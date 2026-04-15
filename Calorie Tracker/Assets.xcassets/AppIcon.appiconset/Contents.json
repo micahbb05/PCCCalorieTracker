@@ -7,30 +7,6 @@
       "size" : "1024x1024"
     },
     {
-      "appearances" : [
-        {
-          "appearance" : "luminosity",
-          "value" : "dark"
-        }
-      ],
-      "filename" : "026C21A4-3DA9-4F62-9A15-16E2687E2BAB copy 2.png",
-      "idiom" : "universal",
-      "platform" : "ios",
-      "size" : "1024x1024"
-    },
-    {
-      "appearances" : [
-        {
-          "appearance" : "luminosity",
-          "value" : "tinted"
-        }
-      ],
-      "filename" : "026C21A4-3DA9-4F62-9A15-16E2687E2BAB copy.png",
-      "idiom" : "universal",
-      "platform" : "ios",
-      "size" : "1024x1024"
-    },
-    {
       "idiom" : "watch",
       "role" : "notificationCenter",
       "scale" : "2x",

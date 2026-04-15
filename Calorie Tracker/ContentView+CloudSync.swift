@@ -540,7 +540,7 @@ extension ContentView {
         selectedMenuType = menuService.currentMenuType()
         applyCentralTimeTransitions(forceMenuReload: false)
         syncInputFieldsToTrackedNutrients()
-        AppIconManager.apply(selectedAppIconChoice)
+        AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
         syncCurrentDayGoalArchive()
         persistStateSnapshot()
 

@@ -32,7 +32,7 @@ extension ContentView {
         }
         applyCentralTimeTransitions(forceMenuReload: false)
         syncInputFieldsToTrackedNutrients()
-        AppIconManager.apply(selectedAppIconChoice)
+        AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
         stepActivityService.refreshIfAuthorized()
         Task {
             await healthKitService.refreshIfPossible()

@@ -154,9 +154,12 @@ extension ContentView {
                 saveQuickAddFoods()
             }
             .onChange(of: selectedAppIconChoiceRaw) { _, newValue in
-                AppIconManager.apply(AppIconChoice(rawValue: newValue) ?? .standard)
+                AppIconManager.apply(AppIconChoice(rawValue: newValue) ?? .standard, themeRaw: appThemeStyleRaw)
                 syncWidgetSnapshot()
                 persistStateSnapshot()
+            }
+            .onChange(of: appThemeStyleRaw) { _, newTheme in
+                AppIconManager.apply(selectedAppIconChoice, themeRaw: newTheme)
             }
             .onChange(of: venueMenus) { _, _ in
                 normalizeTrackingState()

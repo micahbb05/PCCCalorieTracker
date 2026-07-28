@@ -1465,12 +1465,17 @@ struct MenuSheetView: View {
                     ToolbarItem(placement: .topBarTrailing) {
                         let alreadySaved = quickAddFoodNames.contains(MealEntry.normalizedName(item.name))
                         Button {
+                            let selectedServingAmount = max(
+                                roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue),
+                                item.isCountBased ? 0.25 : 0.01
+                            )
+                            let effectiveMultiplier = max(selectedServingEffectiveMultiplier, 0)
                             let food = QuickAddFood(
                                 id: UUID(),
                                 name: item.name,
-                                calories: item.calories,
-                                nutrientValues: item.nutrientValues,
-                                servingAmount: item.servingAmount,
+                                calories: Int((Double(item.calories) * effectiveMultiplier).rounded()),
+                                nutrientValues: item.nutrientValues.mapValues { Int((Double($0) * effectiveMultiplier).rounded()) },
+                                servingAmount: selectedServingAmount,
                                 servingUnit: item.servingUnit,
                                 createdAt: Date()
                             )

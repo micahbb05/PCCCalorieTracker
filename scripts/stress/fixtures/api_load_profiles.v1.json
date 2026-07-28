@@ -76,5 +76,23 @@
       "burst": { "requests": 6, "concurrency": 2 },
       "soak": { "durationSeconds": 3600, "concurrency": 1 }
     }
+  },
+  {
+    "id": "analyze-food-chat",
+    "endpoint": "analyzeFoodChat",
+    "method": "POST",
+    "ai": true,
+    "body": {
+      "messages": [
+        { "role": "user", "text": "I ate chicken rice and broccoli. Make the rice a small scoop.", "imageCount": 0 }
+      ],
+      "images": []
+    },
+    "expectedStatuses": [200],
+    "phases": {
+      "steady": { "requests": 4, "concurrency": 1 },
+      "burst": { "requests": 6, "concurrency": 2 },
+      "soak": { "durationSeconds": 3600, "concurrency": 1 }
+    }
   }
 ]

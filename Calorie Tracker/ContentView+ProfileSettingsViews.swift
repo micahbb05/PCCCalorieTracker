@@ -15,6 +15,18 @@ extension ContentView {
             ScrollView {
                 VStack(spacing: 14) {
                     ProfileGoalsView(
+                        caloriePlanningModeRaw: $caloriePlanningModeRaw,
+                        weightGoalState: Binding(
+                            get: { weightGoalState },
+                            set: { newValue in
+                                weightGoalState = newValue
+                                saveWeightGoalState()
+                                scheduleAdaptiveWeightGoalEvaluation(force: true)
+                                if caloriePlanningMode == .weightGoal {
+                                    syncCurrentDayGoalArchive()
+                                }
+                            }
+                        ),
                         deficitCalories: $storedDeficitCalories,
                         goalTypeRaw: $goalTypeRaw,
                         surplusCalories: $storedSurplusCalories,
@@ -27,11 +39,19 @@ extension ContentView {
                         healthProfile: effectiveHealthProfile,
                         isUsingSyncedHealthFallback: isUsingSyncedHealthFallback,
                         syncedHealthSourceLabel: syncedHealthSourceDeviceType == .iphone ? "iPhone" : nil,
-                        bmrSourceRaw: bmrSourceRaw,
+                        bmrSourceRaw: $bmrSourceRaw,
+                        manualBMRCalories: $storedManualBMRCalories,
+                        manualProfileAge: $storedManualProfileAge,
+                        manualProfileSexRaw: $storedManualProfileSexRaw,
+                        manualProfileHeightFeet: $storedManualProfileHeightFeet,
+                        manualProfileHeightInches: $storedManualProfileHeightInches,
+                        manualProfileWeightPounds: $storedManualProfileWeightPounds,
                         bmrCalories: currentDailyCalorieModel.bmr,
+                        burnedBaselineCaloriesToday: currentDailyCalorieModel.burnedBaseline,
                         burnedCaloriesToday: burnedCaloriesToday,
                         activeBurnedCaloriesToday: effectiveActivityCaloriesToday + exerciseCaloriesToday,
                         isUsingHealthDerivedBMR: currentDailyCalorieModel.usesBMR,
+                        isUsingManualBodyProfile: isUsingManualBodyProfile,
                         isCalibrationEnabled: Binding(
                             get: { calibrationState.isEnabled },
                             set: { newValue in
@@ -41,16 +61,39 @@ extension ContentView {
                                 if newValue {
                                     scheduleCalibrationEvaluation(force: true)
                                 } else {
-                                    calibrationEvaluationTask?.cancel()
+                                    scheduleCalibrationEvaluation(force: true)
                                 }
                             }
                         ),
                         calibrationOffsetCalories: calibrationOffsetCalories,
                         calibrationStatusText: calibrationStatusText,
-                        calibrationSkipReason: calibrationState.isEnabled && calibrationState.lastRunStatus == .skipped ? calibrationState.lastSkipReason : nil,
+                        calibrationSkipReason: calibrationState.lastRunStatus == .skipped ? calibrationState.lastSkipReason : nil,
                         calibrationLastRunText: calibrationLastRunText,
                         calibrationNextRunText: calibrationNextRunText,
                         calibrationConfidenceText: calibrationConfidence.rawValue,
+                        calibrationAppliedWeekCount: calibrationState.appliedWeekCount,
+                        calibrationDataQualityPasses: calibrationState.dataQualityPasses,
+                        calibrationDataQualityChecks: calibrationState.dataQualityChecks,
+                        smartAdjustmentInsight: smartAdjustmentInsight,
+                        tdeeAnalyticsInsight: tdeeAnalyticsInsight,
+                        adaptiveTDEECalories: resolvedAdaptiveTDEECalories,
+                        adaptiveCalorieTarget: adaptiveWeightGoalCalories,
+                        adaptiveProgressText: adaptiveWeightGoalProgressText,
+                        isCalorieBalancingEnabled: Binding(
+                            get: { calorieBalanceState.isEnabled },
+                            set: { newValue in
+                                calorieBalanceState.isEnabled = newValue
+                                saveCalorieBalanceState()
+                                refreshTodayCalorieArchiveAfterBalanceChange()
+                            }
+                        ),
+                        calorieBalanceRemainingCalories: calorieBalanceState.remainingBalanceCalories,
+                        calorieBalanceDailyAdjustmentCalories: calorieBalanceDailyAdjustmentCalories,
+                        calorieBalanceWindowDays: calorieBalanceState.displayWindowDays,
+                        calorieBalanceDroppedCalories: calorieBalanceState.droppedBalanceCalories,
+                        onResetCalorieBalance: {
+                            resetCalorieBalance()
+                        },
                         onRequestHealthAccess: {
                             Task {
                                 await requestUnifiedHealthAccessAndRefresh()
@@ -84,8 +127,6 @@ extension ContentView {
                         trackedNutrientKeys: $trackedNutrientKeys,
                         availableNutrients: availableNutrients,
                         selectedAppIconChoiceRaw: $selectedAppIconChoiceRaw,
-                        bmrSourceRaw: $bmrSourceRaw,
-                        manualBMRCalories: $storedManualBMRCalories,
                         useAIBaseServings: $useAIBaseServings,
                         smartMealRemindersEnabled: $smartMealRemindersEnabled,
                         appThemeStyleRaw: $appThemeStyleRaw,
@@ -98,6 +139,11 @@ extension ContentView {
                             Task(priority: .utility) {
                                 await bootstrapCloudSync(trigger: .manual)
                             }
+                        },
+                        primaryHealthSourceStatusText: primaryHealthSourceStatusText,
+                        isCurrentDevicePrimaryHealthSource: isCurrentDevicePrimaryHealthSource,
+                        onMakePrimaryHealthSource: {
+                            makeThisDevicePrimaryHealthSource()
                         }
                     )
 
@@ -154,7 +200,11 @@ extension ContentView {
                                 exportShareURL = nil
                             }) {
                                 if let exportShareURL {
-                                    ShareSheet(activityItems: [ExportFileActivityItemSource(fileURL: exportShareURL)])
+                                    ShareSheet(
+                                        activityItems: [ExportFileActivityItemSource(fileURL: exportShareURL)],
+                                        applicationActivities: [CopyExportFileActivity(fileURL: exportShareURL)],
+                                        excludedActivityTypes: [.copyToPasteboard]
+                                    )
                                 } else {
                                     EmptyView()
                                 }
@@ -376,7 +426,7 @@ extension ContentView {
         }
 
         func activityViewController(_ activityViewController: UIActivityViewController, itemForActivityType activityType: UIActivity.ActivityType?) -> Any? {
-            fileURL
+            return fileURL
         }
 
         func activityViewController(_ activityViewController: UIActivityViewController, dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?) -> String {
@@ -385,6 +435,69 @@ extension ContentView {
 
         func activityViewController(_ activityViewController: UIActivityViewController, subjectForActivityType activityType: UIActivity.ActivityType?) -> String {
             "Calorie Tracker Data Export"
+        }
+    }
+
+    final class CopyExportFileActivity: UIActivity {
+        private let fileURL: URL
+
+        init(fileURL: URL) {
+            self.fileURL = fileURL
+            super.init()
+        }
+
+        override class var activityCategory: UIActivity.Category {
+            .action
+        }
+
+        override var activityType: UIActivity.ActivityType? {
+            UIActivity.ActivityType("com.calorietracker.copy-json-export")
+        }
+
+        override var activityTitle: String? {
+            "Copy"
+        }
+
+        override var activityImage: UIImage? {
+            UIImage(systemName: "doc.on.doc")
+        }
+
+        override func canPerform(withActivityItems activityItems: [Any]) -> Bool {
+            true
+        }
+
+        override func perform() {
+            guard let data = try? Data(contentsOf: fileURL) else {
+                activityDidFinish(false)
+                return
+            }
+
+            let provider = NSItemProvider()
+            provider.suggestedName = fileURL.lastPathComponent
+            provider.registerDataRepresentation(
+                forTypeIdentifier: UTType.json.identifier,
+                visibility: .all
+            ) { completion in
+                completion(data, nil)
+                return nil
+            }
+            provider.registerDataRepresentation(
+                forTypeIdentifier: UTType.data.identifier,
+                visibility: .all
+            ) { completion in
+                completion(data, nil)
+                return nil
+            }
+            provider.registerFileRepresentation(
+                forTypeIdentifier: UTType.json.identifier,
+                fileOptions: [],
+                visibility: .all
+            ) { completion in
+                completion(self.fileURL, false, nil)
+                return nil
+            }
+            UIPasteboard.general.setItemProviders([provider], localOnly: false, expirationDate: nil)
+            activityDidFinish(true)
         }
     }
 
@@ -501,7 +614,7 @@ extension ContentView {
             )
         }
 
-        let dayEntries: [String: [MealEntry]] = decodeJSONString(snapshot.dailyEntryArchiveData) ?? [:]
+        let dayEntries = exportMealEntryArchive(from: snapshot)
         let dayBurned: [String: Int] = decodeJSONString(snapshot.dailyBurnedCalorieArchiveData) ?? [:]
         let dayGoal: [String: Int] = decodeJSONString(snapshot.dailyCalorieGoalArchiveData) ?? [:]
         let dayGoalType: [String: String] = decodeJSONString(snapshot.dailyGoalTypeArchiveData) ?? [:]
@@ -680,6 +793,24 @@ extension ContentView {
     static func decodeJSONString<T: Decodable>(_ jsonString: String) -> T? {
         guard !jsonString.isEmpty, let data = jsonString.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
+    }
+
+    static func exportMealEntryArchive(from snapshot: PersistentAppStateSnapshot) -> [String: [MealEntry]] {
+        var dayEntries: [String: [MealEntry]] = decodeJSONString(snapshot.dailyEntryArchiveData) ?? [:]
+        guard let legacyEntries: [MealEntry] = decodeJSONString(snapshot.mealEntriesData), !legacyEntries.isEmpty else {
+            return dayEntries
+        }
+
+        var knownEntryIDs = Set(dayEntries.values.flatMap { $0.map(\.id) })
+        for entry in legacyEntries where !knownEntryIDs.contains(entry.id) {
+            let dayIdentifier = launchDayIdentifier(for: entry.createdAt)
+            dayEntries[dayIdentifier, default: []].append(entry)
+            knownEntryIDs.insert(entry.id)
+        }
+
+        return dayEntries.mapValues { entries in
+            entries.sorted { $0.createdAt < $1.createdAt }
+        }
     }
 
 

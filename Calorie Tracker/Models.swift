@@ -74,6 +74,9 @@ struct MealEntry: Identifiable, Codable, Equatable {
     let protein: Int
     let nutrientValues: [String: Int]
     let loggedCount: Int?
+    let servingAmount: Double?
+    let servingUnit: String?
+    let loggedRecipe: Recipe?
     let createdAt: Date
     let mealGroup: MealGroup
 
@@ -84,6 +87,9 @@ struct MealEntry: Identifiable, Codable, Equatable {
         case protein
         case nutrientValues
         case loggedCount
+        case servingAmount
+        case servingUnit
+        case loggedRecipe
         case createdAt
         case mealGroup
     }
@@ -94,6 +100,9 @@ struct MealEntry: Identifiable, Codable, Equatable {
         calories: Int,
         nutrientValues: [String: Int],
         loggedCount: Int? = nil,
+        servingAmount: Double? = nil,
+        servingUnit: String? = nil,
+        loggedRecipe: Recipe? = nil,
         createdAt: Date,
         mealGroup: MealGroup
     ) {
@@ -106,6 +115,17 @@ struct MealEntry: Identifiable, Codable, Equatable {
             guard let loggedCount, loggedCount > 1 else { return nil }
             return loggedCount
         }()
+        self.servingAmount = {
+            guard let servingAmount, servingAmount > 0 else { return nil }
+            return servingAmount
+        }()
+        self.servingUnit = {
+            let normalizedUnit = (servingUnit ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            return normalizedUnit.isEmpty ? nil : normalizedUnit
+        }()
+        self.loggedRecipe = loggedRecipe
         self.createdAt = createdAt
         self.mealGroup = mealGroup
     }
@@ -132,6 +152,20 @@ struct MealEntry: Identifiable, Codable, Equatable {
             guard let decodedCount, decodedCount > 1 else { return nil }
             return decodedCount
         }()
+        servingAmount = {
+            guard let decodedAmount = try? container.decodeIfPresent(Double.self, forKey: .servingAmount),
+                  decodedAmount > 0 else {
+                return nil
+            }
+            return decodedAmount
+        }()
+        servingUnit = {
+            let decodedUnit = ((try? container.decodeIfPresent(String.self, forKey: .servingUnit)) ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            return decodedUnit.isEmpty ? nil : decodedUnit
+        }()
+        loggedRecipe = try container.decodeIfPresent(Recipe.self, forKey: .loggedRecipe)
         mealGroup = try container.decodeIfPresent(MealGroup.self, forKey: .mealGroup)
             ?? MealEntry.inferredMealGroup(for: createdAt)
     }
@@ -167,7 +201,7 @@ struct MealEntry: Identifiable, Codable, Equatable {
 
 struct QuickAddFood: Identifiable, Codable, Equatable {
     let id: UUID
-    let name: String
+    var name: String
     let calories: Int
     let nutrientValues: [String: Int]
     let servingAmount: Double
@@ -398,6 +432,173 @@ enum CalibrationRunStatus: String, Codable, Equatable {
     case skipped
 }
 
+enum CaloriePlanningMode: String, Codable, CaseIterable, Identifiable {
+    case calorieBased
+    case weightGoal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .calorieBased: return "Calorie Based"
+        case .weightGoal: return "Weight Goal"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .calorieBased:
+            return "BMR + today's activity, with an optional learned correction"
+        case .weightGoal:
+            return "A stable calorie target learned from intake and weight trend"
+        }
+    }
+}
+
+enum TDEEActivityLevel: String, Codable, CaseIterable, Identifiable {
+    case sedentary
+    case lightlyActive
+    case moderatelyActive
+    case veryActive
+    case extremelyActive
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .sedentary: return "Mostly sedentary"
+        case .lightlyActive: return "Lightly active"
+        case .moderatelyActive: return "Moderately active"
+        case .veryActive: return "Very active"
+        case .extremelyActive: return "Extremely active"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .sedentary: return "Desk-based day with little intentional exercise"
+        case .lightlyActive: return "Some walking or exercise 1–3 days per week"
+        case .moderatelyActive: return "Exercise 3–5 days per week"
+        case .veryActive: return "Hard exercise most days or an active job"
+        case .extremelyActive: return "Very hard training plus a highly active job"
+        }
+    }
+
+    var multiplier: Double {
+        switch self {
+        case .sedentary: return 1.20
+        case .lightlyActive: return 1.375
+        case .moderatelyActive: return 1.55
+        case .veryActive: return 1.725
+        case .extremelyActive: return 1.90
+        }
+    }
+}
+
+enum AdaptiveEstimateConfidence: String, Codable, Equatable {
+    case starting = "Starting"
+    case low = "Low"
+    case medium = "Medium"
+    case high = "High"
+}
+
+struct WeightGoalState: Codable, Equatable {
+    var targetWeightPounds: Double?
+    /// Signed fraction of trend body weight per week.
+    var weeklyRateFraction: Double
+    /// Explicit signed pounds per week. Nil preserves older percentage-based saves.
+    var weeklyChangePounds: Double?
+    var activityLevel: TDEEActivityLevel
+    var estimatedTDEECalories: Double?
+    var trendWeightPounds: Double?
+    var estimateConfidence: AdaptiveEstimateConfidence
+    var lastEvaluationDate: Date?
+    var lastAppliedWeekID: String?
+    var qualifyingIntakeDays: Int
+    var qualifyingWeighIns: Int
+    var observationDayCount: Int
+    var mostRecentSuggestedCalories: Int?
+
+    static let `default` = WeightGoalState(
+        targetWeightPounds: nil,
+        weeklyRateFraction: 0,
+        weeklyChangePounds: 0,
+        activityLevel: .moderatelyActive,
+        estimatedTDEECalories: nil,
+        trendWeightPounds: nil,
+        estimateConfidence: .starting,
+        lastEvaluationDate: nil,
+        lastAppliedWeekID: nil,
+        qualifyingIntakeDays: 0,
+        qualifyingWeighIns: 0,
+        observationDayCount: 0,
+        mostRecentSuggestedCalories: nil
+    )
+
+    enum CodingKeys: String, CodingKey {
+        case targetWeightPounds
+        case weeklyRateFraction
+        case weeklyChangePounds
+        case activityLevel
+        case estimatedTDEECalories
+        case trendWeightPounds
+        case estimateConfidence
+        case lastEvaluationDate
+        case lastAppliedWeekID
+        case qualifyingIntakeDays
+        case qualifyingWeighIns
+        case observationDayCount
+        case mostRecentSuggestedCalories
+    }
+
+    init(
+        targetWeightPounds: Double?,
+        weeklyRateFraction: Double,
+        weeklyChangePounds: Double? = nil,
+        activityLevel: TDEEActivityLevel,
+        estimatedTDEECalories: Double?,
+        trendWeightPounds: Double?,
+        estimateConfidence: AdaptiveEstimateConfidence,
+        lastEvaluationDate: Date?,
+        lastAppliedWeekID: String?,
+        qualifyingIntakeDays: Int,
+        qualifyingWeighIns: Int,
+        observationDayCount: Int,
+        mostRecentSuggestedCalories: Int?
+    ) {
+        self.targetWeightPounds = targetWeightPounds
+        self.weeklyRateFraction = weeklyRateFraction
+        self.weeklyChangePounds = weeklyChangePounds
+        self.activityLevel = activityLevel
+        self.estimatedTDEECalories = estimatedTDEECalories
+        self.trendWeightPounds = trendWeightPounds
+        self.estimateConfidence = estimateConfidence
+        self.lastEvaluationDate = lastEvaluationDate
+        self.lastAppliedWeekID = lastAppliedWeekID
+        self.qualifyingIntakeDays = qualifyingIntakeDays
+        self.qualifyingWeighIns = qualifyingWeighIns
+        self.observationDayCount = observationDayCount
+        self.mostRecentSuggestedCalories = mostRecentSuggestedCalories
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        targetWeightPounds = try container.decodeIfPresent(Double.self, forKey: .targetWeightPounds)
+        weeklyRateFraction = try container.decodeIfPresent(Double.self, forKey: .weeklyRateFraction) ?? 0
+        weeklyChangePounds = try container.decodeIfPresent(Double.self, forKey: .weeklyChangePounds)
+        activityLevel = try container.decodeIfPresent(TDEEActivityLevel.self, forKey: .activityLevel) ?? .moderatelyActive
+        estimatedTDEECalories = try container.decodeIfPresent(Double.self, forKey: .estimatedTDEECalories)
+        trendWeightPounds = try container.decodeIfPresent(Double.self, forKey: .trendWeightPounds)
+        estimateConfidence = try container.decodeIfPresent(AdaptiveEstimateConfidence.self, forKey: .estimateConfidence) ?? .starting
+        lastEvaluationDate = try container.decodeIfPresent(Date.self, forKey: .lastEvaluationDate)
+        lastAppliedWeekID = try container.decodeIfPresent(String.self, forKey: .lastAppliedWeekID)
+        qualifyingIntakeDays = try container.decodeIfPresent(Int.self, forKey: .qualifyingIntakeDays) ?? 0
+        qualifyingWeighIns = try container.decodeIfPresent(Int.self, forKey: .qualifyingWeighIns) ?? 0
+        observationDayCount = try container.decodeIfPresent(Int.self, forKey: .observationDayCount) ?? 0
+        mostRecentSuggestedCalories = try container.decodeIfPresent(Int.self, forKey: .mostRecentSuggestedCalories)
+    }
+}
+
 struct CalibrationState: Codable, Equatable {
     var isEnabled: Bool
     var calibrationOffsetCalories: Int
@@ -472,6 +673,109 @@ struct CalibrationState: Codable, Equatable {
         self.lastSkipReason = try container.decodeIfPresent(String.self, forKey: .lastSkipReason)
         self.dataQualityPasses = try container.decode(Int.self, forKey: .dataQualityPasses)
         self.dataQualityChecks = try container.decode(Int.self, forKey: .dataQualityChecks)
+    }
+}
+
+struct CalorieBalanceState: Codable, Equatable {
+    var isEnabled: Bool
+    var remainingBalanceCalories: Int
+    var activeWindowDays: Int
+    var lastAppliedDayIdentifier: String?
+    var droppedBalanceCalories: Int
+    var lastObservedDayIdentifier: String?
+    var lastObservedDifferenceCalories: Int
+
+    static let `default` = CalorieBalanceState(
+        isEnabled: false,
+        remainingBalanceCalories: 0,
+        activeWindowDays: 7,
+        lastAppliedDayIdentifier: nil,
+        droppedBalanceCalories: 0,
+        lastObservedDayIdentifier: nil,
+        lastObservedDifferenceCalories: 0
+    )
+
+    enum CodingKeys: String, CodingKey {
+        case isEnabled
+        case remainingBalanceCalories
+        case activeWindowDays
+        case lastAppliedDayIdentifier
+        case droppedBalanceCalories
+        case lastObservedDayIdentifier
+        case lastObservedDifferenceCalories
+    }
+
+    init(
+        isEnabled: Bool,
+        remainingBalanceCalories: Int,
+        activeWindowDays: Int,
+        lastAppliedDayIdentifier: String?,
+        droppedBalanceCalories: Int,
+        lastObservedDayIdentifier: String?,
+        lastObservedDifferenceCalories: Int
+    ) {
+        self.isEnabled = isEnabled
+        self.remainingBalanceCalories = remainingBalanceCalories
+        self.activeWindowDays = activeWindowDays
+        self.lastAppliedDayIdentifier = lastAppliedDayIdentifier
+        self.droppedBalanceCalories = droppedBalanceCalories
+        self.lastObservedDayIdentifier = lastObservedDayIdentifier
+        self.lastObservedDifferenceCalories = lastObservedDifferenceCalories
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false
+        remainingBalanceCalories = try container.decodeIfPresent(Int.self, forKey: .remainingBalanceCalories) ?? 0
+        activeWindowDays = try container.decodeIfPresent(Int.self, forKey: .activeWindowDays) ?? 7
+        lastAppliedDayIdentifier = try container.decodeIfPresent(String.self, forKey: .lastAppliedDayIdentifier)
+        droppedBalanceCalories = try container.decodeIfPresent(Int.self, forKey: .droppedBalanceCalories) ?? 0
+        lastObservedDayIdentifier = try container.decodeIfPresent(String.self, forKey: .lastObservedDayIdentifier)
+        lastObservedDifferenceCalories = try container.decodeIfPresent(Int.self, forKey: .lastObservedDifferenceCalories) ?? 0
+    }
+
+    var dailyAdjustmentCalories: Int {
+        Self.dailyAdjustment(for: remainingBalanceCalories, windowDays: activeWindowDays)
+    }
+
+    var displayWindowDays: Int {
+        activeWindowDays.clamped(to: 7...14)
+    }
+
+    var hasActiveBalance: Bool {
+        remainingBalanceCalories != 0
+    }
+
+    static func dailyAdjustment(for balance: Int, windowDays: Int) -> Int {
+        guard balance != 0 else { return 0 }
+        let days = max(windowDays, 1)
+        return Int((Double(balance) / Double(days)).rounded())
+    }
+
+    static func resolvedWindowDays(for balance: Int) -> Int {
+        let sevenDayAdjustment = abs(dailyAdjustment(for: balance, windowDays: 7))
+        if sevenDayAdjustment <= 100 { return 7 }
+
+        let tenDayAdjustment = abs(dailyAdjustment(for: balance, windowDays: 10))
+        if tenDayAdjustment <= 100 { return 10 }
+
+        return 14
+    }
+
+    static func cappedBalance(_ balance: Int, for windowDays: Int) -> (balance: Int, dropped: Int) {
+        guard windowDays >= 14 else { return (balance, 0) }
+
+        let maxBalance = 150 * 14
+        if abs(balance) <= maxBalance { return (balance, 0) }
+
+        let capped = balance > 0 ? maxBalance : -maxBalance
+        return (capped, balance - capped)
+    }
+}
+
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
     }
 }
 

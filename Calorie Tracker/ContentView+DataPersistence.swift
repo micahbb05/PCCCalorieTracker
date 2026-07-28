@@ -5,6 +5,42 @@ import WidgetKit
 
 extension ContentView {
 
+    func loadWeightGoalState() {
+        guard
+            !storedWeightGoalStateData.isEmpty,
+            let data = storedWeightGoalStateData.data(using: .utf8),
+            let decoded = try? JSONDecoder().decode(WeightGoalState.self, from: data)
+        else {
+            weightGoalState = .default
+            seedWeightGoalFromCurrentProfileIfNeeded()
+            return
+        }
+        weightGoalState = decoded
+        seedWeightGoalFromCurrentProfileIfNeeded()
+    }
+
+    func saveWeightGoalState() {
+        guard let data = try? JSONEncoder().encode(weightGoalState) else { return }
+        storedWeightGoalStateData = String(decoding: data, as: UTF8.self)
+        persistStateSnapshot()
+    }
+
+    func seedWeightGoalFromCurrentProfileIfNeeded() {
+        if weightGoalState.trendWeightPounds == nil {
+            weightGoalState.trendWeightPounds = healthWeighIns.last?.representativePounds
+                ?? effectiveHealthProfile.map { Double($0.weightPounds) }
+        }
+        if weightGoalState.targetWeightPounds == nil, let current = weightGoalState.trendWeightPounds {
+            weightGoalState.targetWeightPounds = max(current * 0.90, 1)
+        }
+        if weightGoalState.estimatedTDEECalories == nil {
+            weightGoalState.estimatedTDEECalories = AdaptiveWeightGoalEngine.initialTDEE(
+                bmrCalories: resolvedBMRCalories,
+                activityLevel: weightGoalState.activityLevel
+            )
+        }
+    }
+
     func loadCalibrationState() {
         guard
             !storedCalibrationStateData.isEmpty,
@@ -21,6 +57,67 @@ extension ContentView {
         guard let data = try? JSONEncoder().encode(calibrationState) else { return }
         storedCalibrationStateData = String(decoding: data, as: UTF8.self)
         persistStateSnapshot()
+    }
+
+    func loadCalorieBalanceState() {
+        guard
+            !storedCalorieBalanceStateData.isEmpty,
+            let data = storedCalorieBalanceStateData.data(using: .utf8),
+            let decoded = try? JSONDecoder().decode(CalorieBalanceState.self, from: data)
+        else {
+            calorieBalanceState = .default
+            return
+        }
+        calorieBalanceState = decoded
+    }
+
+    func saveCalorieBalanceState() {
+        guard let data = try? JSONEncoder().encode(calorieBalanceState) else { return }
+        storedCalorieBalanceStateData = String(decoding: data, as: UTF8.self)
+        persistStateSnapshot()
+    }
+
+    func resetCalorieBalance() {
+        calorieBalanceState.remainingBalanceCalories = 0
+        calorieBalanceState.activeWindowDays = 7
+        calorieBalanceState.lastAppliedDayIdentifier = nil
+        calorieBalanceState.droppedBalanceCalories = 0
+        calorieBalanceState.lastObservedDayIdentifier = nil
+        calorieBalanceState.lastObservedDifferenceCalories = 0
+        saveCalorieBalanceState()
+        refreshTodayCalorieArchiveAfterBalanceChange()
+    }
+
+    func refreshTodayCalorieArchiveAfterBalanceChange() {
+        dailyCalorieGoalArchive[todayDayIdentifier] = nil
+        dailyBurnedCalorieArchive[todayDayIdentifier] = nil
+        syncCurrentDayGoalArchive()
+        syncWidgetSnapshot(force: true)
+    }
+
+    func applyCalorieBalanceForCompletedDay(_ identifier: String) {
+        guard calorieBalanceState.lastObservedDayIdentifier != identifier else { return }
+
+        let consumed = entries(forDayIdentifier: identifier).reduce(0) { $0 + $1.calories }
+        let goal = calorieGoalForDay(identifier)
+        let completedDayDifference = consumed - goal
+        calorieBalanceState.lastObservedDayIdentifier = identifier
+        calorieBalanceState.lastObservedDifferenceCalories = completedDayDifference
+        let previousDailyAdjustment = calorieBalanceState.isEnabled
+            ? calorieBalanceState.dailyAdjustmentCalories
+            : 0
+        let remainingAfterToday = calorieBalanceState.remainingBalanceCalories - previousDailyAdjustment
+        let proposedBalance = remainingAfterToday + completedDayDifference
+        let resolvedWindowDays = CalorieBalanceState.resolvedWindowDays(for: proposedBalance)
+        let capped = CalorieBalanceState.cappedBalance(proposedBalance, for: resolvedWindowDays)
+
+        calorieBalanceState.remainingBalanceCalories = capped.balance
+        calorieBalanceState.activeWindowDays = resolvedWindowDays
+        if calorieBalanceState.isEnabled {
+            calorieBalanceState.lastAppliedDayIdentifier = identifier
+        }
+        calorieBalanceState.droppedBalanceCalories += capped.dropped
+        saveCalorieBalanceState()
     }
 
     func loadHealthWeighIns() {
@@ -48,7 +145,7 @@ extension ContentView {
         isRefreshingWeightChangeComparison = true
         defer { isRefreshingWeightChangeComparison = false }
 
-        let reducedWeights = await healthKitService.fetchReducedBodyMassHistory(days: NetHistoryRange.twoYears.dayCount)
+        let reducedWeights = await healthKitService.fetchReducedBodyMassHistory(days: nil)
         guard !reducedWeights.isEmpty else { return }
 
         healthWeighIns = reducedWeights
@@ -70,6 +167,7 @@ extension ContentView {
         exercises = exercises(forDayIdentifier: todayDayIdentifier)
         loadDailyCalorieGoalArchive()
         loadDailyBurnedCalorieArchive()
+        loadDailyCalibrationOffsetArchive()
         loadDailyGoalTypeArchive()
         syncCurrentDayGoalArchive()
         syncHistorySelection(preferToday: true)
@@ -133,6 +231,23 @@ extension ContentView {
         }
         storedDailyBurnedCalorieArchiveData = String(decoding: data, as: UTF8.self)
         persistStateSnapshot()
+    }
+
+    func loadDailyCalibrationOffsetArchive() {
+        guard
+            !storedDailyCalibrationOffsetArchiveData.isEmpty,
+            let data = storedDailyCalibrationOffsetArchiveData.data(using: .utf8),
+            let decoded = try? JSONDecoder().decode([String: Int].self, from: data)
+        else {
+            dailyCalibrationOffsetArchive = [:]
+            return
+        }
+        dailyCalibrationOffsetArchive = decoded
+    }
+
+    func saveDailyCalibrationOffsetArchive() {
+        guard let data = try? JSONEncoder().encode(dailyCalibrationOffsetArchive) else { return }
+        storedDailyCalibrationOffsetArchiveData = String(decoding: data, as: UTF8.self)
     }
 
     func loadDailyExerciseArchive() {
@@ -210,6 +325,9 @@ extension ContentView {
                 calories: $0.calories,
                 nutrientValues: $0.nutrientValues,
                 loggedCount: $0.loggedCount,
+                servingAmount: $0.servingAmount,
+                servingUnit: $0.servingUnit,
+                loggedRecipe: $0.loggedRecipe,
                 createdAt: $0.createdAt,
                 mealGroup: $0.mealGroup
             )
@@ -341,50 +459,98 @@ extension ContentView {
     func syncCurrentDayGoalArchive() {
         guard hasResolvedInitialLiveCalorieInputsThisLaunch else { return }
 
-        // Only write the archive when real activity has been detected: steps, a HealthKit
-        // workout, or a manually-logged exercise. This single gate replaces all the
-        // high-water-mark guards — zero-step HealthKit results never reach the archive,
-        // so there is nothing to protect against afterward.
         let hasActivity = stepActivityService.todayStepCount > 0
             || !effectiveTodayHealthWorkouts.isEmpty
             || !exercises.isEmpty
-        guard hasActivity else { return }
 
         dailyExerciseArchive[todayDayIdentifier] = exercises
-        let freshBurned = burnedCaloriesToday
-        let freshGoal = calorieGoal
+        let freshModel = hasActivity
+            ? currentDailyCalorieModel
+            : zeroActivityDailyCalorieModel(for: todayDayIdentifier)
+        let freshBurned = freshModel.burned
+        let freshGoal = freshModel.goal
         dailyCalorieGoalArchive[todayDayIdentifier] = freshGoal
         dailyBurnedCalorieArchive[todayDayIdentifier] = freshBurned
-        dailyGoalTypeArchive[todayDayIdentifier] = goalType.rawValue
-        activityDetectedDayIdentifier = todayDayIdentifier
+        dailyCalibrationOffsetArchive[todayDayIdentifier] =
+            caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed
+            ? calibrationState.calibrationOffsetCalories
+            : 0
+        dailyGoalTypeArchive[todayDayIdentifier] = goalTypeForDay(todayDayIdentifier).rawValue
+        if hasActivity {
+            activityDetectedDayIdentifier = todayDayIdentifier
+        }
 
         saveDailyExerciseArchive()
         saveDailyCalorieGoalArchive()
         saveDailyBurnedCalorieArchive()
+        saveDailyCalibrationOffsetArchive()
         saveDailyGoalTypeArchive()
 
-        // Cache for the background widget service so it has a reliable burned/goal
-        // fallback when its own HealthKit queries return no activity.
-        let calorieCacheComponents = centralCalendar.dateComponents([.year, .month, .day], from: centralCalendar.startOfDay(for: Date()))
-        let calorieCacheDayID = String(format: "%04d-%02d-%02d", calorieCacheComponents.year ?? 0, calorieCacheComponents.month ?? 1, calorieCacheComponents.day ?? 1)
-        let calorieModelCache = CachedCalorieModel(dayIdentifier: calorieCacheDayID, goal: freshGoal, burned: freshBurned)
-        if let cacheData = try? JSONEncoder().encode(calorieModelCache) {
-            UserDefaults.standard.set(String(decoding: cacheData, as: UTF8.self), forKey: "cachedTodayCalorieModel")
-        }
+        cacheTodayCalorieModel(goal: freshGoal, burned: freshBurned)
         syncWidgetSnapshot()
     }
 
+    func ensureTodayBaselineCalorieArchiveIfNeeded() {
+        guard dailyCalorieGoalArchive[todayDayIdentifier] == nil
+            || dailyBurnedCalorieArchive[todayDayIdentifier] == nil
+        else { return }
+
+        // NEW ZERO-ACTIVITY BASELINE MODEL:
+        // First open after midnight creates today's archive with 0 active calories.
+        // Old behavior taken out: waiting for >0 activity before any archive existed.
+        let baseline = zeroActivityDailyCalorieModel(for: todayDayIdentifier)
+        dailyCalorieGoalArchive[todayDayIdentifier] = baseline.goal
+        dailyBurnedCalorieArchive[todayDayIdentifier] = baseline.burned
+        dailyCalibrationOffsetArchive[todayDayIdentifier] =
+            caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed
+            ? calibrationState.calibrationOffsetCalories
+            : 0
+        dailyGoalTypeArchive[todayDayIdentifier] = goalTypeForDay(todayDayIdentifier).rawValue
+
+        saveDailyCalorieGoalArchive()
+        saveDailyBurnedCalorieArchive()
+        saveDailyCalibrationOffsetArchive()
+        saveDailyGoalTypeArchive()
+
+        cacheTodayCalorieModel(goal: baseline.goal, burned: baseline.burned)
+    }
+
+    func cacheTodayCalorieModel(goal: Int, burned: Int) {
+        let calorieCacheComponents = centralCalendar.dateComponents([.year, .month, .day], from: centralCalendar.startOfDay(for: Date()))
+        let calorieCacheDayID = String(format: "%04d-%02d-%02d", calorieCacheComponents.year ?? 0, calorieCacheComponents.month ?? 1, calorieCacheComponents.day ?? 1)
+        let calorieModelCache = CachedCalorieModel(dayIdentifier: calorieCacheDayID, goal: goal, burned: burned)
+        if let cacheData = try? JSONEncoder().encode(calorieModelCache) {
+            UserDefaults.standard.set(String(decoding: cacheData, as: UTF8.self), forKey: "cachedTodayCalorieModel")
+        }
+    }
+
     func syncWidgetSnapshot(force: Bool = false) {
-        // Don't push a BMR-only snapshot to the widget before any activity has been
-        // detected for today. If activity has been detected the archive holds real
-        // values and currentDailyCalorieModel already returns them, so the snapshot
-        // will be correct even before HealthKit finishes its fresh load.
+        // Don't push a BMR-only snapshot to the widget before the app itself has
+        // enough live or archived data to show calories. Once today's archive has
+        // been initialized, currentDailyCalorieModel is the same source the app UI
+        // uses, even if fresh HealthKit inputs are still loading.
         // `force: true` bypasses this guard for new-day resets, where consumed = 0
         // is correct and we need to immediately clear yesterday's stale snapshot.
-        if !force, !hasResolvedInitialLiveCalorieInputsThisLaunch, !activityDetectedToday {
+        if !force, shouldDeferCalorieDisplay {
+            syncDeferredWidgetFoodSnapshot()
             return
         }
-        let safeGoal = max(calorieGoal, 1)
+        saveWidgetSnapshot(goal: calorieGoal, burned: burnedCaloriesToday)
+    }
+
+    func syncDeferredWidgetFoodSnapshot() {
+        guard
+            let existing = WidgetSnapshotStore.load(),
+            centralDayIdentifier(for: existing.updatedAt) == todayDayIdentifier
+        else {
+            return
+        }
+
+        saveWidgetSnapshot(goal: existing.goalCalories, burned: existing.burnedCalories)
+    }
+
+    func saveWidgetSnapshot(goal: Int, burned: Int) {
+        let safeGoal = max(goal, 1)
         let progress = min(max(Double(totalCalories) / Double(safeGoal), 0), 1)
         let nutrientSummaries = trackedNutrientKeys
             .filter { !NutrientCatalog.nonTrackableKeys.contains($0.lowercased()) }
@@ -407,10 +573,10 @@ extension ContentView {
             updatedAt: Date(),
             consumedCalories: max(totalCalories, 0),
             goalCalories: safeGoal,
-            burnedCalories: max(burnedCaloriesToday, 0),
-            caloriesLeft: max(caloriesLeft, 0),
+            burnedCalories: max(burned, 0),
+            caloriesLeft: max(safeGoal - totalCalories, 0),
             progress: progress,
-            goalTypeRaw: goalType.rawValue,
+            goalTypeRaw: goalTypeForDay(todayDayIdentifier).rawValue,
             selectedAppIconChoiceRaw: selectedAppIconChoiceRaw,
             trackedNutrients: Array(nutrientSummaries)
         )
@@ -519,6 +685,7 @@ extension ContentView {
             venueMenuSignaturesData: storedVenueMenuSignaturesData,
             quickAddFoodsData: storedQuickAddFoodsData,
             calibrationStateData: storedCalibrationStateData,
+            calorieBalanceStateData: storedCalorieBalanceStateData,
             healthWeighInsData: storedHealthWeighInsData,
             cloudSyncLocalModifiedAt: cloudSyncLocalModifiedAt,
             useAIBaseServings: useAIBaseServings
@@ -548,6 +715,7 @@ extension ContentView {
         storedVenueMenuSignaturesData = snapshot.venueMenuSignaturesData
         storedQuickAddFoodsData = snapshot.quickAddFoodsData
         storedCalibrationStateData = snapshot.calibrationStateData
+        storedCalorieBalanceStateData = snapshot.calorieBalanceStateData
         storedHealthWeighInsData = snapshot.healthWeighInsData
         cloudSyncLocalModifiedAt = snapshot.cloudSyncLocalModifiedAt
         useAIBaseServings = snapshot.useAIBaseServings

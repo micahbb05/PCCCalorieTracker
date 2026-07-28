@@ -16,6 +16,8 @@
 		6B2A90012F70000100A8457B /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90032F70000100A8457B /* FirebaseAppCheck */; };
 		7599AA562F62000100A8457B /* Calorie Tracker Widgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 7599AA502F62000100A8457B /* Calorie Tracker Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		97BC18349E10C32914BD87E3 /* CalorieTrackerWatchMVPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BA400B2873148EB85090C68 /* CalorieTrackerWatchMVPApp.swift */; };
+		A8F291012F70000100A8457B /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90022F70000100A8457B /* FirebaseCore */; };
+		A8F291022F70000100A8457B /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90032F70000100A8457B /* FirebaseAppCheck */; };
 		D057AF91C786E2A34800A166 /* WatchSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1EC2F5563DD928FDC5F12E /* WatchSyncService.swift */; };
 		DE91529CCF74891863181411 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 394A2D1B7F3521740085021C /* Foundation.framework */; };
 		FA1650C3B7EAF2B336074587 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10B06D7DA13A5540BBB7CB0E /* DashboardView.swift */; };
@@ -163,6 +165,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A8F291022F70000100A8457B /* FirebaseAppCheck in Frameworks */,
+				A8F291012F70000100A8457B /* FirebaseCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -340,6 +344,10 @@
 				CA0007C8301840DD9A660FAA /* Calorie TrackerTests */,
 			);
 			name = "Calorie TrackerTests";
+			packageProductDependencies = (
+				6B2A90022F70000100A8457B /* FirebaseCore */,
+				6B2A90032F70000100A8457B /* FirebaseAppCheck */,
+			);
 			productName = "Calorie TrackerTests";
 			productReference = 3A658497F2964DC6877299CA /* Calorie TrackerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -641,14 +649,15 @@
 		7587F5282F5209DF00A8457B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = AppIconPink;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
+				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
@@ -668,7 +677,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-Tracker";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -685,14 +694,15 @@
 		7587F5292F5209DF00A8457B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = AppIconPink;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
+				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
@@ -712,7 +722,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-Tracker";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -732,8 +742,8 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker Widgets/Calorie Tracker Widgets.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
-				"CURRENT_PROJECT_VERSION[sdk=watch*]" = 3;
+				CURRENT_PROJECT_VERSION = 5;
+				"CURRENT_PROJECT_VERSION[sdk=watch*]" = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Calorie-Tracker-Widgets-Info.plist";
@@ -743,7 +753,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-Tracker.widgets";
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=watch*]" = "Micah.Calorie-Tracker.watch.widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -763,8 +773,8 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker Widgets/Calorie Tracker Widgets.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
-				"CURRENT_PROJECT_VERSION[sdk=watch*]" = 3;
+				CURRENT_PROJECT_VERSION = 5;
+				"CURRENT_PROJECT_VERSION[sdk=watch*]" = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Calorie-Tracker-Widgets-Info.plist";
@@ -774,7 +784,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-Tracker.widgets";
 				"PRODUCT_BUNDLE_IDENTIFIER[sdk=watch*]" = "Micah.Calorie-Tracker.watch.widgets";
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -793,7 +803,7 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -802,7 +812,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-TrackerUITests";
 				PRODUCT_MODULE_NAME = Calorie_TrackerUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -819,7 +829,7 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -828,7 +838,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-TrackerUITests";
 				PRODUCT_MODULE_NAME = Calorie_TrackerUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -847,11 +857,11 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker Watch/Calorie Tracker Watch.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Calorie Tracker Watch/Info.plist";
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-Tracker.watch";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -869,11 +879,11 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker Watch/Calorie Tracker Watch.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Calorie Tracker Watch/Info.plist";
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "Micah.Calorie-Tracker.watch";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -890,7 +900,7 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -899,7 +909,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.calorie-tracker.tests";
 				PRODUCT_MODULE_NAME = Calorie_TrackerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -916,7 +926,7 @@
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -925,7 +935,7 @@
 					"@executable_path/Frameworks",
 					"@loader_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.11;
+				MARKETING_VERSION = 1.14;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.calorie-tracker.tests";
 				PRODUCT_MODULE_NAME = Calorie_TrackerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

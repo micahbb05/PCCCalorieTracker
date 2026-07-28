@@ -1,0 +1,17 @@
+# macOS and editor metadata
+.DS_Store
+
+# Xcode local output
+build/
+DerivedData/
+.clang-module-cache/
+.swift-module-cache/
+
+# Local scratch and generated artifacts
+.tmp/
+tmp/
+output/
+
+# Logs
+*.log
+firebase-debug.log

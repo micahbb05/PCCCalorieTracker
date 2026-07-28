@@ -41,6 +41,7 @@ extension ContentView {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     Image(systemName: "chevron.down")
                                         .font(.caption.weight(.bold))
+                                        .accessibilityHidden(true)
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(textPrimary)
@@ -55,6 +56,9 @@ extension ContentView {
                                     Capsule(style: .continuous)
                                         .stroke(textSecondary.opacity(0.16), lineWidth: 1)
                                 )
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Calorie trends range")
+                                .accessibilityValue(expandedHistoryChartRange.title)
                             }
                         }
 
@@ -139,6 +143,7 @@ extension ContentView {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     Image(systemName: "chevron.down")
                                         .font(.caption.weight(.bold))
+                                        .accessibilityHidden(true)
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(textPrimary)
@@ -153,6 +158,9 @@ extension ContentView {
                                     Capsule(style: .continuous)
                                         .stroke(textSecondary.opacity(0.16), lineWidth: 1)
                                 )
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("Weight change range")
+                                .accessibilityValue(weightChangeComparisonRange.title)
                             }
                         }
 
@@ -375,6 +383,9 @@ extension ContentView {
                 .foregroundStyle(textSecondary)
             }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(style == .bars ? "Seven day calorie trend chart" : "Calorie trends chart")
+        .accessibilityValue(points.isEmpty ? "No logged calories" : "\(points.count) days shown")
     }
 
     private var calorieTrendConsumedColor: Color { accent }
@@ -438,6 +449,9 @@ extension ContentView {
         }
         .chartYScale(domain: yDomain)
         .chartLegend(.hidden)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Weight change chart")
+        .accessibilityValue(points.isEmpty ? "No weight change data" : "\(points.count) points shown")
     }
 
     func chartXAxisValues(for points: [CalorieGraphPoint]) -> [Date] {
@@ -487,7 +501,7 @@ extension ContentView {
 
     func smoothingWindow(for range: HistoryChartRange) -> Int {
         switch range {
-        case .sevenDays, .thirtyDays:
+        case .sevenDays, .thirtyDays, .sixtyDays:
             return 1
         case .sixMonths:
             return 5
@@ -554,7 +568,7 @@ extension ContentView {
 
     func weightChangeAggregation(for range: NetHistoryRange) -> WeightChangeAggregation {
         switch range {
-        case .sevenDays, .thirtyDays:
+        case .sevenDays, .thirtyDays, .sixtyDays:
             return .daily
         case .sixMonths:
             return .weekly

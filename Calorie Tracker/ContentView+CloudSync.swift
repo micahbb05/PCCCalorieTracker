@@ -152,7 +152,8 @@ extension ContentView {
                         updatedAt: timestamp,
                         payload: payload,
                         storageVersion: Self.cloudSyncStorageVersion,
-                        originDeviceType: currentCloudOriginDeviceType
+                        originDeviceType: currentCloudOriginDeviceType,
+                        originDeviceID: currentHealthSourceDeviceID
                     )
                 )
                 await MainActor.run {
@@ -177,82 +178,171 @@ extension ContentView {
         primary: CloudSyncPayload,
         secondary: CloudSyncPayload,
         primaryDeviceType: CloudSyncOriginDeviceType,
-        secondaryDeviceType: CloudSyncOriginDeviceType
+        secondaryDeviceType: CloudSyncOriginDeviceType,
+        primaryDeviceID: String?,
+        secondaryDeviceID: String?
     ) -> CloudSyncPayload {
         let primaryIsPhone = primaryDeviceType == .iphone
         let secondaryIsPhone = secondaryDeviceType == .iphone
+        let preferredSecondaryDayIdentifiers: Set<String>
+        let selectedPrimaryHealthSourceID = preferredNonEmptyString(
+            primary.primaryHealthSourceDeviceID,
+            fallback: secondary.primaryHealthSourceDeviceID
+        )
+        let secondaryIsSelectedPrimaryHealthSource =
+            selectedPrimaryHealthSourceID?.isEmpty == false
+            && secondaryDeviceID == selectedPrimaryHealthSourceID
+            && primaryDeviceID != selectedPrimaryHealthSourceID
 
-        guard primaryIsPhone != secondaryIsPhone else {
-            return primary
-        }
-
-        if secondaryIsPhone {
-            let preferredDayIdentifiers = Set(
+        if secondaryIsSelectedPrimaryHealthSource || (primaryIsPhone != secondaryIsPhone && secondaryIsPhone) {
+            preferredSecondaryDayIdentifiers = Set(
                 [todayDayIdentifier, primary.lastCentralDayIdentifier, secondary.lastCentralDayIdentifier]
                     .filter { !$0.isEmpty }
             )
-            let mergedEntryArchiveData = mergedMealEntryArchiveData(
-                primaryData: primary.dailyEntryArchiveData,
-                secondaryData: secondary.dailyEntryArchiveData,
-                preferSecondaryDayIdentifiers: preferredDayIdentifiers
-            )
-            let mergedMealEntriesData = mergedTodayEntriesData(
-                todayIdentifier: todayDayIdentifier,
-                archiveData: mergedEntryArchiveData,
-                fallback: secondary.mealEntriesData
-            )
-            let mergedExerciseArchiveData = mergedExerciseArchiveData(
-                primaryData: primary.dailyExerciseArchiveData,
-                secondaryData: secondary.dailyExerciseArchiveData,
-                preferSecondaryDayIdentifiers: preferredDayIdentifiers
-            )
-            let mergedGoalArchiveData = mergedIntegerArchiveData(
-                primaryData: primary.dailyCalorieGoalArchiveData,
-                secondaryData: secondary.dailyCalorieGoalArchiveData,
-                preferSecondaryDayIdentifiers: preferredDayIdentifiers
-            )
-            let mergedBurnedArchiveData = mergedIntegerArchiveData(
-                primaryData: primary.dailyBurnedCalorieArchiveData,
-                secondaryData: secondary.dailyBurnedCalorieArchiveData,
-                preferSecondaryDayIdentifiers: preferredDayIdentifiers
-            )
-            let mergedGoalTypeArchiveData = mergedStringArchiveData(
-                primaryData: primary.dailyGoalTypeArchiveData,
-                secondaryData: secondary.dailyGoalTypeArchiveData,
-                preferSecondaryDayIdentifiers: preferredDayIdentifiers
-            )
-            return CloudSyncPayload(
-                hasCompletedOnboarding: primary.hasCompletedOnboarding,
-                deficitCalories: primary.deficitCalories,
-                useWeekendDeficit: primary.useWeekendDeficit,
-                weekendDeficitCalories: primary.weekendDeficitCalories,
-                goalTypeRaw: primary.goalTypeRaw,
-                surplusCalories: primary.surplusCalories,
-                fixedGoalCalories: primary.fixedGoalCalories,
-                dailyGoalTypeArchiveData: mergedGoalTypeArchiveData,
-                proteinGoal: primary.proteinGoal,
-                mealEntriesData: mergedMealEntriesData,
-                trackedNutrientsData: primary.trackedNutrientsData,
-                nutrientGoalsData: primary.nutrientGoalsData,
-                lastCentralDayIdentifier: max(primary.lastCentralDayIdentifier, secondary.lastCentralDayIdentifier),
-                selectedAppIconChoiceRaw: primary.selectedAppIconChoiceRaw,
-                dailyEntryArchiveData: mergedEntryArchiveData,
-                dailyCalorieGoalArchiveData: mergedGoalArchiveData,
-                dailyBurnedCalorieArchiveData: mergedBurnedArchiveData,
-                dailyExerciseArchiveData: mergedExerciseArchiveData,
-                venueMenusData: primary.venueMenusData,
-                venueMenuSignaturesData: primary.venueMenuSignaturesData,
-                quickAddFoodsData: primary.quickAddFoodsData,
-                useAIBaseServings: primary.useAIBaseServings,
-                calibrationStateData: secondary.calibrationStateData,
-                healthWeighInsData: secondary.healthWeighInsData,
-                syncedHealthProfileData: secondary.syncedHealthProfileData,
-                syncedTodayWorkoutsData: secondary.syncedTodayWorkoutsData,
-                syncedHealthSourceDeviceTypeRaw: secondary.syncedHealthSourceDeviceTypeRaw
-            )
+        } else {
+            preferredSecondaryDayIdentifiers = []
         }
 
+        let mergedEntryArchiveData = mergedMealEntryArchiveData(
+            primaryData: primary.dailyEntryArchiveData,
+            secondaryData: secondary.dailyEntryArchiveData,
+            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+        )
+        let mergedExerciseArchiveData = mergedExerciseArchiveData(
+            primaryData: primary.dailyExerciseArchiveData,
+            secondaryData: secondary.dailyExerciseArchiveData,
+            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+        )
+        let mergedGoalArchiveData = mergedIntegerArchiveData(
+            primaryData: primary.dailyCalorieGoalArchiveData,
+            secondaryData: secondary.dailyCalorieGoalArchiveData,
+            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+        )
+        let mergedBurnedArchiveData = mergedIntegerArchiveData(
+            primaryData: primary.dailyBurnedCalorieArchiveData,
+            secondaryData: secondary.dailyBurnedCalorieArchiveData,
+            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+        )
+        let mergedGoalTypeArchiveData = mergedStringArchiveData(
+            primaryData: primary.dailyGoalTypeArchiveData,
+            secondaryData: secondary.dailyGoalTypeArchiveData,
+            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+        )
+        let mergedHealthWeighInsData = mergedHealthWeighInsData(
+            primaryData: primary.healthWeighInsData,
+            secondaryData: secondary.healthWeighInsData
+        )
+        let resolvedPrimaryHealthSource = mergedPrimaryHealthSource(
+            primary: primary,
+            secondary: secondary,
+            primaryDeviceType: primaryDeviceType,
+            secondaryDeviceType: secondaryDeviceType,
+            primaryDeviceID: primaryDeviceID,
+            secondaryDeviceID: secondaryDeviceID
+        )
+        return CloudSyncPayload(
+            hasCompletedOnboarding: primary.hasCompletedOnboarding,
+            deficitCalories: primary.deficitCalories,
+            useWeekendDeficit: primary.useWeekendDeficit,
+            weekendDeficitCalories: primary.weekendDeficitCalories,
+            goalTypeRaw: primary.goalTypeRaw,
+            surplusCalories: primary.surplusCalories,
+            fixedGoalCalories: primary.fixedGoalCalories,
+            dailyGoalTypeArchiveData: mergedGoalTypeArchiveData,
+            proteinGoal: primary.proteinGoal,
+            mealEntriesData: mergedTodayEntriesData(
+                todayIdentifier: todayDayIdentifier,
+                archiveData: mergedEntryArchiveData,
+                fallback: preferredNonEmptyString(primary.mealEntriesData, fallback: secondary.mealEntriesData)
+            ),
+            trackedNutrientsData: preferredNonEmptyString(primary.trackedNutrientsData, fallback: secondary.trackedNutrientsData),
+            nutrientGoalsData: preferredNonEmptyString(primary.nutrientGoalsData, fallback: secondary.nutrientGoalsData),
+            lastCentralDayIdentifier: max(primary.lastCentralDayIdentifier, secondary.lastCentralDayIdentifier),
+            selectedAppIconChoiceRaw: primary.selectedAppIconChoiceRaw,
+            dailyEntryArchiveData: mergedEntryArchiveData,
+            dailyCalorieGoalArchiveData: mergedGoalArchiveData,
+            dailyBurnedCalorieArchiveData: mergedBurnedArchiveData,
+            dailyExerciseArchiveData: mergedExerciseArchiveData,
+            venueMenusData: preferredNonEmptyString(primary.venueMenusData, fallback: secondary.venueMenusData),
+            venueMenuSignaturesData: preferredNonEmptyString(primary.venueMenuSignaturesData, fallback: secondary.venueMenuSignaturesData),
+            quickAddFoodsData: preferredNonEmptyString(primary.quickAddFoodsData, fallback: secondary.quickAddFoodsData),
+            useAIBaseServings: primary.useAIBaseServings,
+            calibrationStateData: preferredNonEmptyString(primary.calibrationStateData, fallback: secondary.calibrationStateData),
+            calorieBalanceStateData: preferredNonEmptyString(primary.calorieBalanceStateData, fallback: secondary.calorieBalanceStateData),
+            healthWeighInsData: mergedHealthWeighInsData,
+            syncedHealthProfileData: preferredNonEmptyString(primary.syncedHealthProfileData, fallback: secondary.syncedHealthProfileData),
+            syncedTodayWorkoutsData: preferredNonEmptyString(primary.syncedTodayWorkoutsData, fallback: secondary.syncedTodayWorkoutsData),
+            syncedHealthSourceDeviceTypeRaw: preferredNonEmptyString(
+                primary.syncedHealthSourceDeviceTypeRaw,
+                fallback: secondary.syncedHealthSourceDeviceTypeRaw
+            ),
+            syncedHealthSourceDeviceID: preferredNonEmptyString(
+                primary.syncedHealthSourceDeviceID,
+                fallback: secondary.syncedHealthSourceDeviceID
+            ),
+            primaryHealthSourceDeviceID: resolvedPrimaryHealthSource.id,
+            primaryHealthSourceDeviceTypeRaw: resolvedPrimaryHealthSource.typeRaw,
+            caloriePlanningModeRaw: preferredNonEmptyString(primary.caloriePlanningModeRaw, fallback: secondary.caloriePlanningModeRaw),
+            weightGoalStateData: preferredNonEmptyString(primary.weightGoalStateData, fallback: secondary.weightGoalStateData),
+            bmrSourceRaw: preferredNonEmptyString(primary.bmrSourceRaw, fallback: secondary.bmrSourceRaw),
+            manualBMRCalories: primary.manualBMRCalories ?? secondary.manualBMRCalories,
+            manualProfileAge: primary.manualProfileAge ?? secondary.manualProfileAge,
+            manualProfileSexRaw: preferredNonEmptyString(primary.manualProfileSexRaw, fallback: secondary.manualProfileSexRaw),
+            manualProfileHeightFeet: primary.manualProfileHeightFeet ?? secondary.manualProfileHeightFeet,
+            manualProfileHeightInches: primary.manualProfileHeightInches ?? secondary.manualProfileHeightInches,
+            manualProfileWeightPounds: primary.manualProfileWeightPounds ?? secondary.manualProfileWeightPounds
+        )
+    }
+
+    func preferredNonEmptyString(_ primary: String?, fallback: String?) -> String? {
+        guard let primary, !primary.isEmpty else { return fallback?.isEmpty == false ? fallback : nil }
         return primary
+    }
+
+    func preferredNonEmptyString(_ primary: String, fallback: String) -> String {
+        primary.isEmpty ? fallback : primary
+    }
+
+    func ensureExplicitPrimaryHealthSourceForNewCloudAccount() {
+        guard storedPrimaryHealthSourceDeviceID.isEmpty, storedSyncedHealthSourceDeviceID.isEmpty else {
+            return
+        }
+
+        let deviceID = currentHealthSourceDeviceID
+        storedPrimaryHealthSourceDeviceID = deviceID
+        storedPrimaryHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
+        storedSyncedHealthSourceDeviceID = deviceID
+        storedSyncedHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
+        persistStateSnapshot()
+    }
+
+    func mergedPrimaryHealthSource(
+        primary: CloudSyncPayload,
+        secondary: CloudSyncPayload,
+        primaryDeviceType: CloudSyncOriginDeviceType,
+        secondaryDeviceType: CloudSyncOriginDeviceType,
+        primaryDeviceID: String?,
+        secondaryDeviceID: String?
+    ) -> (id: String?, typeRaw: String?) {
+        if let id = preferredNonEmptyString(primary.primaryHealthSourceDeviceID, fallback: secondary.primaryHealthSourceDeviceID) {
+            let typeRaw = preferredNonEmptyString(primary.primaryHealthSourceDeviceTypeRaw, fallback: secondary.primaryHealthSourceDeviceTypeRaw)
+            return (id, typeRaw)
+        }
+
+        if let id = preferredNonEmptyString(primary.syncedHealthSourceDeviceID, fallback: secondary.syncedHealthSourceDeviceID) {
+            let typeRaw = preferredNonEmptyString(primary.syncedHealthSourceDeviceTypeRaw, fallback: secondary.syncedHealthSourceDeviceTypeRaw)
+            return (id, typeRaw)
+        }
+
+        if primaryDeviceType == .iphone, let primaryDeviceID, !primaryDeviceID.isEmpty {
+            return (primaryDeviceID, primaryDeviceType.rawValue)
+        }
+
+        if secondaryDeviceType == .iphone, let secondaryDeviceID, !secondaryDeviceID.isEmpty {
+            return (secondaryDeviceID, secondaryDeviceType.rawValue)
+        }
+
+        return (nil, nil)
     }
 
     func mergedMealEntryArchiveData(
@@ -267,11 +357,12 @@ extension ContentView {
             return primaryData
         }
 
-        var merged = primaryArchive
-        for dayIdentifier in preferSecondaryDayIdentifiers {
-            let primaryEntries = primaryArchive[dayIdentifier] ?? []
+        var merged = secondaryArchive
+        for (dayIdentifier, primaryEntries) in primaryArchive {
             let secondaryEntries = secondaryArchive[dayIdentifier] ?? []
-            merged[dayIdentifier] = mergedMealEntries(primary: primaryEntries, secondary: secondaryEntries)
+            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
+                ? mergedMealEntries(primary: primaryEntries, secondary: secondaryEntries)
+                : mergedMealEntries(primary: secondaryEntries, secondary: primaryEntries)
         }
 
         return encodedArchive(merged, fallback: primaryData)
@@ -297,11 +388,12 @@ extension ContentView {
             return primaryData
         }
 
-        var merged = primaryArchive
-        for dayIdentifier in preferSecondaryDayIdentifiers {
-            let primaryEntries = primaryArchive[dayIdentifier] ?? []
+        var merged = secondaryArchive
+        for (dayIdentifier, primaryEntries) in primaryArchive {
             let secondaryEntries = secondaryArchive[dayIdentifier] ?? []
-            merged[dayIdentifier] = mergedExerciseEntriesForCloud(primary: primaryEntries, secondary: secondaryEntries)
+            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
+                ? mergedExerciseEntriesForCloud(primary: primaryEntries, secondary: secondaryEntries)
+                : mergedExerciseEntriesForCloud(primary: secondaryEntries, secondary: primaryEntries)
         }
 
         return encodedArchive(merged, fallback: primaryData)
@@ -319,11 +411,11 @@ extension ContentView {
             return primaryData
         }
 
-        var merged = primaryArchive
-        for dayIdentifier in preferSecondaryDayIdentifiers {
-            if let secondaryValue = secondaryArchive[dayIdentifier] {
-                merged[dayIdentifier] = secondaryValue
-            }
+        var merged = secondaryArchive
+        for (dayIdentifier, primaryValue) in primaryArchive {
+            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
+                ? (secondaryArchive[dayIdentifier] ?? primaryValue)
+                : primaryValue
         }
         return encodedArchive(merged, fallback: primaryData)
     }
@@ -340,12 +432,30 @@ extension ContentView {
             return primaryData
         }
 
-        var merged = primaryArchive
-        for dayIdentifier in preferSecondaryDayIdentifiers {
-            if let secondaryValue = secondaryArchive[dayIdentifier] {
-                merged[dayIdentifier] = secondaryValue
-            }
+        var merged = secondaryArchive
+        for (dayIdentifier, primaryValue) in primaryArchive {
+            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
+                ? (secondaryArchive[dayIdentifier] ?? primaryValue)
+                : primaryValue
         }
+        return encodedArchive(merged, fallback: primaryData)
+    }
+
+    func mergedHealthWeighInsData(primaryData: String?, secondaryData: String?) -> String? {
+        guard
+            let primaryData,
+            let secondaryData,
+            let primaryWeighIns = decodedArchive(primaryData, as: [HealthWeighInDay].self),
+            let secondaryWeighIns = decodedArchive(secondaryData, as: [HealthWeighInDay].self)
+        else {
+            return preferredNonEmptyString(primaryData, fallback: secondaryData)
+        }
+
+        var mergedByDay = Dictionary(uniqueKeysWithValues: secondaryWeighIns.map { ($0.dayIdentifier, $0) })
+        for weighIn in primaryWeighIns {
+            mergedByDay[weighIn.dayIdentifier] = weighIn
+        }
+        let merged = mergedByDay.values.sorted { $0.selectedSampleDate < $1.selectedSampleDate }
         return encodedArchive(merged, fallback: primaryData)
     }
 
@@ -416,22 +526,27 @@ extension ContentView {
             subscriptionWarning = "Sync can still work, but CloudKit background pushes may be delayed on this device."
         }
 
-        let localPayload = cloudSyncPayload
         let localUpdatedAt = cloudSyncLocalModifiedAt
         let localDeviceType = currentCloudOriginDeviceType
 
         do {
             if let cloudEnvelope = try await AppCloudSyncService.shared.fetchEnvelope() {
+                let localPayload = cloudSyncPayload
                 let cloudIsNewer = cloudEnvelope.updatedAt > localUpdatedAt
                 let primaryPayload = cloudIsNewer ? cloudEnvelope.payload : localPayload
                 let secondaryPayload = cloudIsNewer ? localPayload : cloudEnvelope.payload
                 let primaryDeviceType = cloudIsNewer ? cloudEnvelope.originDeviceType : localDeviceType
                 let secondaryDeviceType = cloudIsNewer ? localDeviceType : cloudEnvelope.originDeviceType
+                let localDeviceID = currentHealthSourceDeviceID
+                let primaryDeviceID = cloudIsNewer ? cloudEnvelope.originDeviceID : localDeviceID
+                let secondaryDeviceID = cloudIsNewer ? localDeviceID : cloudEnvelope.originDeviceID
                 let mergedPayload = mergedCloudSyncPayload(
                     primary: primaryPayload,
                     secondary: secondaryPayload,
                     primaryDeviceType: primaryDeviceType,
-                    secondaryDeviceType: secondaryDeviceType
+                    secondaryDeviceType: secondaryDeviceType,
+                    primaryDeviceID: primaryDeviceID,
+                    secondaryDeviceID: secondaryDeviceID
                 )
                 let mergedUpdatedAt = max(localUpdatedAt, cloudEnvelope.updatedAt)
 
@@ -444,6 +559,7 @@ extension ContentView {
                 if cloudEnvelope.payload != mergedPayload
                     || cloudEnvelope.storageVersion < Self.cloudSyncStorageVersion
                     || cloudEnvelope.originDeviceType != localDeviceType
+                    || cloudEnvelope.originDeviceID != currentHealthSourceDeviceID
                     || localUpdatedAt > cloudEnvelope.updatedAt {
                     let timestamp = max(localUpdatedAt, Date().timeIntervalSince1970)
                     cloudSyncLocalModifiedAt = timestamp
@@ -452,7 +568,8 @@ extension ContentView {
                             updatedAt: timestamp,
                             payload: mergedPayload,
                             storageVersion: Self.cloudSyncStorageVersion,
-                            originDeviceType: localDeviceType
+                            originDeviceType: localDeviceType,
+                            originDeviceID: currentHealthSourceDeviceID
                         )
                     )
                 }
@@ -466,6 +583,8 @@ extension ContentView {
                     markSuccessAt: Date(timeIntervalSince1970: mergedUpdatedAt)
                 )
             } else {
+                ensureExplicitPrimaryHealthSourceForNewCloudAccount()
+                let localPayload = cloudSyncPayload
                 let timestamp = max(localUpdatedAt, Date().timeIntervalSince1970)
                 cloudSyncLocalModifiedAt = timestamp
                 try await AppCloudSyncService.shared.saveEnvelope(
@@ -473,7 +592,8 @@ extension ContentView {
                         updatedAt: timestamp,
                         payload: localPayload,
                         storageVersion: Self.cloudSyncStorageVersion,
-                        originDeviceType: localDeviceType
+                        originDeviceType: localDeviceType,
+                        originDeviceID: currentHealthSourceDeviceID
                     )
                 )
                 setCloudSyncStatus(
@@ -520,19 +640,30 @@ extension ContentView {
         storedQuickAddFoodsData = payload.quickAddFoodsData
         useAIBaseServings = payload.useAIBaseServings
         storedCalibrationStateData = payload.calibrationStateData ?? ""
+        storedCalorieBalanceStateData = payload.calorieBalanceStateData ?? ""
         storedHealthWeighInsData = payload.healthWeighInsData ?? ""
         storedSyncedHealthProfileData = payload.syncedHealthProfileData ?? ""
         storedSyncedTodayWorkoutsData = payload.syncedTodayWorkoutsData ?? ""
         storedSyncedHealthSourceDeviceTypeRaw = payload.syncedHealthSourceDeviceTypeRaw ?? ""
+        storedSyncedHealthSourceDeviceID = payload.syncedHealthSourceDeviceID ?? ""
+        storedPrimaryHealthSourceDeviceID = payload.primaryHealthSourceDeviceID ?? ""
+        storedPrimaryHealthSourceDeviceTypeRaw = payload.primaryHealthSourceDeviceTypeRaw ?? ""
+        caloriePlanningModeRaw = payload.caloriePlanningModeRaw ?? caloriePlanningModeRaw
+        storedWeightGoalStateData = payload.weightGoalStateData ?? ""
+        bmrSourceRaw = payload.bmrSourceRaw ?? bmrSourceRaw
+        storedManualBMRCalories = payload.manualBMRCalories ?? storedManualBMRCalories
+        storedManualProfileAge = payload.manualProfileAge ?? storedManualProfileAge
+        storedManualProfileSexRaw = payload.manualProfileSexRaw ?? storedManualProfileSexRaw
+        storedManualProfileHeightFeet = payload.manualProfileHeightFeet ?? storedManualProfileHeightFeet
+        storedManualProfileHeightInches = payload.manualProfileHeightInches ?? storedManualProfileHeightInches
+        storedManualProfileWeightPounds = payload.manualProfileWeightPounds ?? storedManualProfileWeightPounds
         cloudSyncLocalModifiedAt = updatedAt
 
         loadTrackingPreferences()
+        loadCalorieBalanceState()
         loadDailyEntryArchive()
         loadCalibrationState()
-        if goalType == .fixed, calibrationState.isEnabled {
-            calibrationState.isEnabled = false
-            saveCalibrationState()
-        }
+        loadWeightGoalState()
         loadHealthWeighIns()
         loadQuickAddFoods()
         loadCloudSyncedHealthState()
@@ -575,7 +706,7 @@ extension ContentView {
 
     var cloudSyncPayload: CloudSyncPayload {
         let liveProfileData: String? = {
-            guard currentCloudOriginDeviceType == .iphone, let profile = healthKitService.profile else {
+            guard isCurrentDevicePrimaryHealthSource, let profile = healthKitService.profile else {
                 return storedSyncedHealthProfileData.isEmpty ? nil : storedSyncedHealthProfileData
             }
             guard let data = try? JSONEncoder().encode(profile) else { return nil }
@@ -583,12 +714,14 @@ extension ContentView {
         }()
 
         let liveWorkoutData: String? = {
-            guard currentCloudOriginDeviceType == .iphone else {
+            guard isCurrentDevicePrimaryHealthSource else {
                 return storedSyncedTodayWorkoutsData.isEmpty ? nil : storedSyncedTodayWorkoutsData
             }
             guard let data = try? JSONEncoder().encode(healthKitService.todayWorkouts) else { return nil }
             return String(decoding: data, as: UTF8.self)
         }()
+        let effectivePrimaryHealthSourceDeviceID = primaryHealthSourceDeviceIDForSync
+        let effectivePrimaryHealthSourceDeviceTypeRaw = primaryHealthSourceDeviceTypeForSync.rawValue
 
         return CloudSyncPayload(
             hasCompletedOnboarding: hasCompletedOnboarding,
@@ -614,12 +747,29 @@ extension ContentView {
             quickAddFoodsData: storedQuickAddFoodsData,
             useAIBaseServings: useAIBaseServings,
             calibrationStateData: storedCalibrationStateData,
+            calorieBalanceStateData: storedCalorieBalanceStateData,
             healthWeighInsData: storedHealthWeighInsData,
             syncedHealthProfileData: liveProfileData,
             syncedTodayWorkoutsData: liveWorkoutData,
-            syncedHealthSourceDeviceTypeRaw: currentCloudOriginDeviceType == .iphone
-                ? CloudSyncOriginDeviceType.iphone.rawValue
-                : (storedSyncedHealthSourceDeviceTypeRaw.isEmpty ? nil : storedSyncedHealthSourceDeviceTypeRaw)
+            syncedHealthSourceDeviceTypeRaw: isCurrentDevicePrimaryHealthSource
+                ? currentCloudOriginDeviceType.rawValue
+                : (storedSyncedHealthSourceDeviceTypeRaw.isEmpty ? nil : storedSyncedHealthSourceDeviceTypeRaw),
+            syncedHealthSourceDeviceID: isCurrentDevicePrimaryHealthSource
+                ? currentHealthSourceDeviceID
+                : (storedSyncedHealthSourceDeviceID.isEmpty ? nil : storedSyncedHealthSourceDeviceID),
+            primaryHealthSourceDeviceID: effectivePrimaryHealthSourceDeviceID.isEmpty
+                ? nil
+                : effectivePrimaryHealthSourceDeviceID,
+            primaryHealthSourceDeviceTypeRaw: effectivePrimaryHealthSourceDeviceTypeRaw,
+            caloriePlanningModeRaw: caloriePlanningModeRaw,
+            weightGoalStateData: storedWeightGoalStateData,
+            bmrSourceRaw: bmrSourceRaw,
+            manualBMRCalories: storedManualBMRCalories,
+            manualProfileAge: storedManualProfileAge,
+            manualProfileSexRaw: storedManualProfileSexRaw,
+            manualProfileHeightFeet: storedManualProfileHeightFeet,
+            manualProfileHeightInches: storedManualProfileHeightInches,
+            manualProfileWeightPounds: storedManualProfileWeightPounds
         )
     }
 
@@ -633,6 +783,99 @@ extension ContentView {
             return .mac
         default:
             return .unknown
+        }
+    }
+
+    var currentHealthSourceDeviceID: String {
+        let resolved = AppDeviceIdentity.currentDeviceID()
+        if localHealthSourceDeviceID != resolved {
+            localHealthSourceDeviceID = resolved
+        }
+        return resolved
+    }
+
+    var primaryHealthSourceDeviceIDForSync: String {
+        if storedPrimaryHealthSourceDeviceID.isEmpty, !storedSyncedHealthSourceDeviceID.isEmpty {
+            return storedSyncedHealthSourceDeviceID
+        }
+        if storedPrimaryHealthSourceDeviceID.isEmpty, currentCloudOriginDeviceType == .iphone {
+            return currentHealthSourceDeviceID
+        }
+        return storedPrimaryHealthSourceDeviceID
+    }
+
+    var primaryHealthSourceDeviceTypeForSync: CloudSyncOriginDeviceType {
+        if let stored = CloudSyncOriginDeviceType(rawValue: storedPrimaryHealthSourceDeviceTypeRaw) {
+            return stored
+        }
+        if
+            storedPrimaryHealthSourceDeviceID.isEmpty,
+            let synced = CloudSyncOriginDeviceType(rawValue: storedSyncedHealthSourceDeviceTypeRaw)
+        {
+            return synced
+        }
+        if storedPrimaryHealthSourceDeviceID.isEmpty, currentCloudOriginDeviceType == .iphone {
+            return .iphone
+        }
+        return .unknown
+    }
+
+    var isCurrentDevicePrimaryHealthSource: Bool {
+        let currentID = currentHealthSourceDeviceID
+        if storedPrimaryHealthSourceDeviceID.isEmpty {
+            if !storedSyncedHealthSourceDeviceID.isEmpty {
+                return storedSyncedHealthSourceDeviceID == currentID
+            }
+            return currentCloudOriginDeviceType == .iphone
+        }
+        return storedPrimaryHealthSourceDeviceID == currentID
+    }
+
+    var primaryHealthSourceStatusText: String {
+        if isCurrentDevicePrimaryHealthSource {
+            return "This device is the primary Health source."
+        }
+        let sourceType = primaryHealthSourceDeviceTypeForSync
+        switch sourceType {
+        case .iphone:
+            return "Another iPhone is the primary Health source."
+        case .ipad:
+            return "An iPad is the primary Health source."
+        case .mac:
+            return "A Mac is the primary Health source."
+        case .unknown:
+            return "Another device is the primary Health source."
+        }
+    }
+
+    func makeThisDevicePrimaryHealthSource() {
+        let deviceID = currentHealthSourceDeviceID
+        storedPrimaryHealthSourceDeviceID = deviceID
+        storedPrimaryHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
+        storedSyncedHealthSourceDeviceID = deviceID
+        storedSyncedHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
+
+        if let profile = healthKitService.profile,
+           let data = try? JSONEncoder().encode(profile) {
+            storedSyncedHealthProfileData = String(decoding: data, as: UTF8.self)
+            cloudSyncedHealthProfile = profile
+        }
+
+        if let data = try? JSONEncoder().encode(healthKitService.todayWorkouts) {
+            storedSyncedTodayWorkoutsData = String(decoding: data, as: UTF8.self)
+            cloudSyncedTodayWorkouts = healthKitService.todayWorkouts
+        }
+
+        syncCurrentDayGoalArchive()
+        persistStateSnapshot()
+        scheduleCloudSyncUpload(for: cloudSyncPayload)
+
+        Task {
+            await requestUnifiedHealthAccessAndRefresh()
+            await MainActor.run {
+                syncCurrentDayGoalArchive()
+                scheduleCloudSyncUpload(for: cloudSyncPayload)
+            }
         }
     }
 

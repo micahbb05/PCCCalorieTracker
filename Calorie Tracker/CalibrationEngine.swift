@@ -51,7 +51,7 @@ struct CalibrationEngine {
             errorClamp: 100,
             alpha: isFastStart ? 0.5 : 0.2,
             maxStep: isFastStart ? 60 : 40,
-            offsetLimit: 300
+            offsetLimit: 450
         )
 
         let trailing = Array(recentErrors.suffix(3))
@@ -76,7 +76,7 @@ struct CalibrationEngine {
             errorClamp: 100 * intensity,
             alpha: (isFastStart ? 0.5 : 0.2) + (isFastStart ? 0.1 : 0.15) * (intensity - 1),
             maxStep: (isFastStart ? 60 : 40) * intensity,
-            offsetLimit: 300 + (300 * (intensity - 1))
+            offsetLimit: 450 + (150 * (intensity - 1))
         )
     }
 }

@@ -303,6 +303,13 @@ extension ContentView {
             weightLoggedDays: weightLoggedDays
         )
 
+        let goalContext = WeeklyInsightSummaryPayload.GoalContext(
+            currentGoalTypeRaw: goalTypeForDay(todayDayIdentifier).rawValue,
+            currentGoalOffsetCalories: deficitForDay(todayDayIdentifier),
+            currentCalorieGoal: calorieGoal,
+            currentCaloriesBurned: burnedCaloriesToday
+        )
+
         let intake = WeeklyInsightSummaryPayload.CalorieIntake(
             averageCaloriesIn: avgCaloriesIn,
             minCaloriesIn: minCaloriesIn,
@@ -565,6 +572,7 @@ extension ContentView {
         return WeeklyInsightSummaryPayload(
             days: days,
             weekOverview: weekOverview,
+            goalContext: goalContext,
             intake: intake,
             activity: activity,
             balance: balance,

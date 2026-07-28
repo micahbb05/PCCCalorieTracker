@@ -2,12 +2,19 @@ import SwiftUI
 
 struct OnboardingFlowView: View {
     @Binding var currentPage: Int
+    @Binding var caloriePlanningModeRaw: String
+    @Binding var weightGoalState: WeightGoalState
     @Binding var deficitCalories: Int
     @Binding var goalTypeRaw: String
     @Binding var surplusCalories: Int
     @Binding var fixedGoalCalories: Int
     @Binding var manualBMRCalories: Int
     @Binding var bmrSourceRaw: String
+    @Binding var manualProfileAge: Int
+    @Binding var manualProfileSexRaw: String
+    @Binding var manualProfileHeightFeet: Int
+    @Binding var manualProfileHeightInches: Int
+    @Binding var manualProfileWeightPounds: Int
     @Binding var trackedNutrientKeys: [String]
     @Binding var nutrientGoals: [String: Int]
     let availableNutrients: [NutrientDefinition]
@@ -24,7 +31,20 @@ struct OnboardingFlowView: View {
     let onSkip: () -> Void
     let onFinish: () -> Void
 
-    private let pageCount = 4
+    @State private var energySetupRoute = "health"
+    @State private var weeklyRateText = ""
+    @FocusState private var focusedField: ManualProfileField?
+
+    private enum ManualProfileField {
+        case age
+        case heightFeet
+        case heightInches
+        case weight
+        case bmr
+        case weeklyRate
+    }
+
+    private let pageCount = 9
 
     var body: some View {
         ZStack {
@@ -38,28 +58,9 @@ struct OnboardingFlowView: View {
             VStack(spacing: 0) {
                 header
 
-                TabView(selection: $currentPage) {
-                    onboardingCard {
-                        welcomeSlide
-                    }
-                    .tag(0)
-
-                    onboardingCard {
-                        healthSlide
-                    }
-                    .tag(1)
-
-                    onboardingCard {
-                        deficitSlide
-                    }
-                    .tag(2)
-
-                    onboardingCard {
-                        nutrientSlide
-                    }
-                    .tag(3)
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
+                currentOnboardingCard
+                    .id(currentPage)
+                    .transition(.opacity)
 
                 footer
             }
@@ -71,18 +72,83 @@ struct OnboardingFlowView: View {
         .onChange(of: trackedNutrientKeys) { _, _ in
             ensureNutrientGoalsExist()
         }
+        .onChange(of: healthProfile) { _, profile in
+            guard profile != nil else { return }
+            guard currentPage == 1 || (energySetupRoute == "healthFallback" && (2...5).contains(currentPage)) else {
+                return
+            }
+            completeHealthOnboardingStep()
+        }
+        .onChange(of: hasRequestedHealthAccess) { _, requested in
+            guard currentPage == 1, requested else { return }
+            if healthProfile != nil {
+                completeHealthOnboardingStep()
+            } else {
+                energySetupRoute = "healthFallback"
+                bmrSourceRaw = ContentView.BMRSource.bodyDetails.rawValue
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    currentPage = 2
+                }
+            }
+        }
+        .onChange(of: healthAuthorizationState) { _, state in
+            guard currentPage == 1, state == .connected, healthProfile != nil else { return }
+            completeHealthOnboardingStep()
+        }
+        .onChange(of: currentPage) { _, page in
+            focusedField = switch page {
+            case 2: .age
+            case 4: .heightFeet
+            case 5: .weight
+            case 6: .bmr
+            default: nil
+            }
+            if page == 7 {
+                weeklyRateText = formattedWeeklyRate(onboardingWeeklyPoundsBinding.wrappedValue)
+            }
+        }
+        .onChange(of: focusedField) { oldField, newField in
+            if oldField == .weeklyRate, newField != .weeklyRate {
+                finishWeeklyRateEditing()
+            } else if newField == .weeklyRate {
+                weeklyRateText = formattedWeeklyRate(onboardingWeeklyPoundsBinding.wrappedValue)
+            }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Button("Done") {
+                    focusedField = nil
+                }
+
+                Spacer()
+
+                if currentPage != 1 {
+                    Button(currentPage == 8 ? "Finish" : "Continue") {
+                        focusedField = nil
+                        if currentPage == 8 {
+                            onFinish()
+                        } else {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                currentPage = nextOnboardingPage
+                            }
+                        }
+                    }
+                    .disabled(!canContinueCurrentPage)
+                }
+            }
+        }
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Welcome")
+                Text(headerTitle)
                     .font(.system(size: 32, weight: .bold, design: .default))
                     .foregroundStyle(textPrimary)
 
                 Spacer()
 
-                if currentPage < pageCount - 1 {
+                if currentPage == 0 {
                     Button("Skip", action: onSkip)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(textSecondary)
@@ -92,14 +158,48 @@ struct OnboardingFlowView: View {
             HStack(spacing: 8) {
                 ForEach(0..<pageCount, id: \.self) { index in
                     Capsule(style: .continuous)
-                        .fill(index == currentPage ? accent : Color.white.opacity(0.12))
+                        .fill(index <= currentPage ? accent.opacity(index == currentPage ? 1 : 0.42) : Color.white.opacity(0.12))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 6)
+                        .frame(height: 5)
                         .animation(.easeInOut(duration: 0.2), value: currentPage)
                 }
             }
         }
         .padding(.bottom, 20)
+    }
+
+    private var headerTitle: String {
+        switch currentPage {
+        case 0: return "Welcome"
+        case 1: return "Health"
+        case 2...6: return "Your Details"
+        case 7: return "Your Goal"
+        default: return "Nutrients"
+        }
+    }
+
+    @ViewBuilder
+    private var currentOnboardingCard: some View {
+        switch currentPage {
+        case 0:
+            onboardingCard { welcomeSlide }
+        case 1:
+            onboardingCard { healthSlide }
+        case 2:
+            onboardingCard { ageSlide }
+        case 3:
+            onboardingCard { sexSlide }
+        case 4:
+            onboardingCard { heightSlide }
+        case 5:
+            onboardingCard { weightSlide }
+        case 6:
+            onboardingCard { manualBMRSlide }
+        case 7:
+            onboardingCard { deficitSlide }
+        default:
+            onboardingCard { nutrientSlide }
+        }
     }
 
     private func onboardingCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
@@ -108,9 +208,10 @@ struct OnboardingFlowView: View {
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
-            .frame(minHeight: 580, alignment: .top)
+            .padding(currentPage >= 2 && currentPage <= 6 ? 20 : 24)
+            .frame(minHeight: currentPage >= 2 && currentPage <= 6 ? 430 : 500, alignment: .top)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(surfacePrimary.opacity(0.96))
@@ -143,8 +244,8 @@ struct OnboardingFlowView: View {
                 )
                 welcomeFeatureCard(
                     icon: "target",
-                    title: "Deficit, surplus, or fixed",
-                    detail: "Choose a dynamic goal from burn (deficit/surplus) or a fixed daily calorie target.",
+                    title: "Choose how goals work",
+                    detail: "Set calories directly or choose a weekly weight goal that adapts from your logged intake and weight trend.",
                     tint: accent
                 )
                 welcomeFeatureCard(
@@ -158,135 +259,602 @@ struct OnboardingFlowView: View {
     }
 
     private var healthSlide: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 24) {
             slideHeading(
-                eyebrow: "Slide 2 of 4",
-                title: "Connect Apple Health",
-                detail: "Read height, weight, sex, and age so the app can calculate BMR and personalize step-calorie estimates."
+                eyebrow: "Your energy profile",
+                title: "Use Apple Health?",
+                detail: "Health can securely provide the body details needed for calorie estimates and keep your weight current."
             )
 
-            if let healthProfile, healthAuthorizationState == .connected {
-                HStack {
-                    statusBadge(title: healthAuthorizationState.title, isConnected: true)
-                    Spacer()
-                }
-
-                HStack(spacing: 10) {
-                    healthValueChip(title: "Sex", value: healthProfile.bmrProfile.sex.title)
-                    healthValueChip(title: "Height", value: healthProfile.heightDisplay)
-                    healthValueChip(title: "Weight", value: healthProfile.weightDisplay)
-                }
-
-                Text("Health is connected. The app will keep using the latest profile data it can read from Apple Health.")
-                    .font(.subheadline)
-                    .foregroundStyle(textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                VStack(alignment: .leading, spacing: 12) {
-                    Button(action: onRequestHealthAccess) {
-                        Text("Connect Apple Health")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+            VStack(spacing: 12) {
+                onboardingChoiceButton(
+                    icon: "heart.fill",
+                    title: "Yes, connect Health",
+                    detail: "Fastest setup. You choose exactly what the app can read.",
+                    isPrimary: true
+                ) {
+                    if healthProfile != nil {
+                        completeHealthOnboardingStep()
+                    } else {
+                        onRequestHealthAccess()
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(accent)
-
-                    Text(healthFallbackText)
-                        .font(.caption)
-                        .foregroundStyle(textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(18)
-                .background(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(Color.white.opacity(0.04))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
-                )
+
+                onboardingChoiceButton(
+                    icon: "person.text.rectangle",
+                    title: "No, enter my details",
+                    detail: "Answer four short questions. You can connect Health later.",
+                    isPrimary: false
+                ) {
+                    energySetupRoute = "manual"
+                    if manualProfileAge == 0,
+                       manualProfileHeightFeet == 0,
+                       manualProfileWeightPounds == 0 {
+                        manualProfileSexRaw = ""
+                    }
+                    bmrSourceRaw = ContentView.BMRSource.bodyDetails.rawValue
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        currentPage = 2
+                    }
+                }
+
+                Button {
+                    energySetupRoute = "bmr"
+                    bmrSourceRaw = ContentView.BMRSource.manual.rawValue
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        currentPage = 6
+                    }
+                } label: {
+                    Text("I already know my BMR")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("BMR Source")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(textPrimary)
+            Text("Your health information stays in Apple Health. The app only reads the categories you approve.")
+                .font(.caption)
+                .foregroundStyle(textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 
-                Picker("BMR Source", selection: $bmrSourceRaw) {
-                    Text("Automatic").tag(ContentView.BMRSource.automatic.rawValue)
-                    Text("Manual").tag(ContentView.BMRSource.manual.rawValue)
+    private func completeHealthOnboardingStep() {
+        energySetupRoute = "health"
+        bmrSourceRaw = ContentView.BMRSource.automatic.rawValue
+        focusedField = nil
+        withAnimation(.easeInOut(duration: 0.25)) {
+            currentPage = 7
+        }
+    }
+
+    private func onboardingChoiceButton(
+        icon: String,
+        title: String,
+        detail: String,
+        isPrimary: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(isPrimary ? .white : accent)
+                    .frame(width: 32)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(isPrimary ? .white : textPrimary)
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(isPrimary ? Color.white.opacity(0.72) : textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(isPrimary ? Color.white.opacity(0.8) : textSecondary)
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(isPrimary ? accent : Color.white.opacity(0.05))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .stroke(isPrimary ? Color.clear : Color.white.opacity(0.08), lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var ageSlide: some View {
+        manualQuestionSlide(
+            eyebrow: "About you",
+            title: "How old are you?",
+            detail: energySetupRoute == "healthFallback"
+                ? "Health did not provide a complete body profile. Add the missing details now; you can reconnect Health later."
+                : "Age is one input in the resting-energy calculation."
+        ) {
+            largeNumberField(value: $manualProfileAge, placeholder: "Age", suffix: "years", field: .age)
+        }
+    }
+
+    private var sexSlide: some View {
+        manualQuestionSlide(
+            eyebrow: "About you",
+            title: "Which equation should we use?",
+            detail: "Mifflin–St Jeor uses a sex-specific constant. Choose the option used by your medical records."
+        ) {
+            VStack(spacing: 12) {
+                ForEach(BMRSex.allCases) { sex in
+                    onboardingChoiceButton(
+                        icon: sex == .male ? "person.fill" : "person.fill",
+                        title: sex.title,
+                        detail: "Use the \(sex.title.lowercased()) Mifflin–St Jeor equation",
+                        isPrimary: manualProfileSexRaw == sex.rawValue
+                    ) {
+                        manualProfileSexRaw = sex.rawValue
+                    }
+                }
+            }
+        }
+    }
+
+    private var heightSlide: some View {
+        manualQuestionSlide(
+            eyebrow: "About you",
+            title: "How tall are you?",
+            detail: "Height helps estimate resting energy needs."
+        ) {
+            HStack(spacing: 12) {
+                largeNumberField(value: $manualProfileHeightFeet, placeholder: "5", suffix: "ft", field: .heightFeet)
+                largeNumberField(value: $manualProfileHeightInches, placeholder: "10", suffix: "in", field: .heightInches)
+            }
+        }
+    }
+
+    private var weightSlide: some View {
+        manualQuestionSlide(
+            eyebrow: "About you",
+            title: "What do you weigh now?",
+            detail: "This initializes your calorie estimate. Repeated weigh-ins will make it much more accurate."
+        ) {
+            largeNumberField(value: $manualProfileWeightPounds, placeholder: "170", suffix: "lb", field: .weight)
+        }
+    }
+
+    private var manualBMRSlide: some View {
+        manualQuestionSlide(
+            eyebrow: "Direct setup",
+            title: "What is your BMR?",
+            detail: "Enter a measured or trusted resting-energy value. You can switch to body details later."
+        ) {
+            largeNumberField(value: $manualBMRCalories, placeholder: "1800", suffix: "cal/day", field: .bmr)
+        }
+    }
+
+    private func manualQuestionSlide<Content: View>(
+        eyebrow: String,
+        title: String,
+        detail: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            slideHeading(eyebrow: eyebrow, title: title, detail: detail)
+            content()
+        }
+    }
+
+    private func largeNumberField(
+        value: Binding<Int>,
+        placeholder: String,
+        suffix: String,
+        field: ManualProfileField
+    ) -> some View {
+        let textValue = Binding<String>(
+            get: { value.wrappedValue == 0 ? "" : String(value.wrappedValue) },
+            set: { newValue in
+                value.wrappedValue = Int(newValue.filter(\.isNumber)) ?? 0
+            }
+        )
+        return VStack(spacing: 10) {
+            TextField(placeholder, text: textValue)
+                .keyboardType(.numberPad)
+                .focused($focusedField, equals: field)
+                .font(.system(size: 42, weight: .bold, design: .rounded))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(textPrimary)
+                .padding(.vertical, 14)
+                .padding(.horizontal, 16)
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(Color.white.opacity(0.06))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .stroke(focusedField == field ? accent : Color.white.opacity(0.09), lineWidth: 1.5)
+                        )
+                )
+            Text(suffix)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(textSecondary)
+        }
+    }
+
+    private var deficitSlide: some View {
+        return VStack(alignment: .leading, spacing: 16) {
+            slideHeading(
+                eyebrow: "Your calorie plan",
+                title: caloriePlanningModeRaw == CaloriePlanningMode.weightGoal.rawValue
+                    ? "Choose a weight goal"
+                    : "Choose a calorie goal",
+                detail: caloriePlanningModeRaw == CaloriePlanningMode.weightGoal.rawValue
+                    ? "Set the weekly trend you want. Your calorie target becomes more personal as you log food and weight."
+                    : "Set your calories directly from your daily burn."
+            )
+
+            HStack(spacing: 10) {
+                ForEach(CaloriePlanningMode.allCases) { mode in
+                    onboardingPlanningModeButton(mode)
+                }
+            }
+
+            if caloriePlanningModeRaw == CaloriePlanningMode.weightGoal.rawValue {
+                onboardingWeightGoalControls
+            } else {
+                Picker("Goal Type", selection: $goalTypeRaw) {
+                    Text("Deficit").tag("deficit")
+                    Text("Surplus").tag("surplus")
+                    Text("Fixed").tag("fixed")
                 }
                 .pickerStyle(.segmented)
 
-                if bmrSourceRaw == ContentView.BMRSource.manual.rawValue {
+                if goalTypeRaw == "deficit" {
                     DeficitGoalEditor(
-                        deficitCalories: $manualBMRCalories,
-                        title: "Manual BMR",
-                        subtitle: "Calories burned at rest each day",
-                        helperText: "This value will be used for calorie targets until you switch BMR Source back to Automatic.",
+                        deficitCalories: $deficitCalories,
+                        title: "Daily deficit",
+                        subtitle: "Common moderate range: 250-500 cal",
+                        helperText: "You can change this later in Profile.",
+                        accent: accent
+                    )
+                } else if goalTypeRaw == "surplus" {
+                    DeficitGoalEditor(
+                        deficitCalories: $surplusCalories,
+                        title: "Daily surplus",
+                        subtitle: "Common moderate range: 200-500 cal",
+                        helperText: "You can change this later in Profile.",
+                        accent: accent
+                    )
+                } else {
+                    DeficitGoalEditor(
+                        deficitCalories: $fixedGoalCalories,
+                        title: "Daily calorie goal",
+                        subtitle: "Total calories to eat per day",
+                        helperText: "You can change this later in Profile.",
                         accent: accent,
-                        minCalories: 800,
-                        maxCalories: 4000
+                        maxCalories: 6000
                     )
                 }
             }
         }
     }
 
-    private var deficitSlide: some View {
-        return VStack(alignment: .leading, spacing: 18) {
-            slideHeading(
-                eyebrow: "Slide 3 of 4",
-                title: goalTypeRaw == "fixed" ? "Set Your Fixed Goal" : (goalTypeRaw == "surplus" ? "Set Your Surplus Goal" : "Set Your Deficit Goal"),
-                detail: goalTypeRaw == "fixed"
-                    ? "This is your direct daily intake target, independent of calories burned."
-                    : (goalTypeRaw == "surplus"
-                        ? "This amount is added to calories burned to create your daily intake target."
-                        : "This amount is subtracted from calories burned to create your daily intake target.")
+    private func onboardingPlanningModeButton(_ mode: CaloriePlanningMode) -> some View {
+        let isSelected = caloriePlanningModeRaw == mode.rawValue
+        return Button {
+            caloriePlanningModeRaw = mode.rawValue
+            Haptics.impact(.light)
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: mode == .weightGoal ? "scalemass.fill" : "flame.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(isSelected ? accent : textSecondary)
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? accent : textSecondary.opacity(0.5))
+                }
+
+                Text(mode.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(textPrimary)
+
+                Text(mode == .weightGoal ? "Set a weekly trend" : "Set calories directly")
+                    .font(.caption)
+                    .foregroundStyle(textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(isSelected ? accent.opacity(0.10) : Color.white.opacity(0.05))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(isSelected ? accent.opacity(0.7) : Color.white.opacity(0.08), lineWidth: 1)
+                    )
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var onboardingWeightGoalControls: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if !hasKnownReferenceWeight {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Current weight")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(textPrimary)
+
+                    HStack {
+                        TextField(
+                            "170",
+                            text: onboardingWeightTextBinding
+                        )
+                        .keyboardType(.numberPad)
+                        .font(.title3.monospacedDigit().weight(.bold))
+                        .foregroundStyle(textPrimary)
+
+                        Text("lb")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(textSecondary)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(height: 52)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.white.opacity(0.06))
+                    )
+
+                    Text("Needed to translate your weekly weight goal into a calorie target.")
+                        .font(.caption)
+                        .foregroundStyle(textSecondary)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Change per week")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(textPrimary)
+
+                signedWeightRateControl(
+                    value: onboardingWeeklyPoundsBinding,
+                    foreground: textPrimary,
+                    secondary: textSecondary,
+                    surface: Color.white.opacity(0.06)
+                )
+
+                Text("Negative loses weight, 0 maintains, and positive gains weight. Range: −2.00 to +2.00 lb/week.")
+                    .font(.caption)
+                    .foregroundStyle(textSecondary)
+            }
+
+            if weightGoalState.estimateConfidence == .starting {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Typical activity")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(textSecondary)
+
+                    Picker("Typical activity", selection: $weightGoalState.activityLevel) {
+                        ForEach(TDEEActivityLevel.allCases) { level in
+                            Text(level.title).tag(level)
+                        }
+                    }
+                    .tint(accent)
+                }
+                .pickerStyle(.menu)
+            }
+
+            HStack(spacing: 12) {
+                Image(systemName: "waveform.path.ecg")
+                    .foregroundStyle(accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(weightGoalState.estimateConfidence == .starting ? "Starting estimate" : "Current learned estimate")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(textSecondary)
+                    Text("\(onboardingStartingTDEE) cal/day")
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(textPrimary)
+                }
+                Spacer()
+            }
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.white.opacity(0.05))
             )
 
-            Picker("Goal Type", selection: $goalTypeRaw) {
-                Text("Deficit").tag("deficit")
-                Text("Surplus").tag("surplus")
-                Text("Fixed").tag("fixed")
-            }
-            .pickerStyle(.segmented)
-
-            if goalTypeRaw == "deficit" {
-                DeficitGoalEditor(
-                    deficitCalories: $deficitCalories,
-                    title: "Daily deficit",
-                    subtitle: "Common moderate range: 250-500 cal",
-                    helperText: "You can change this later in Profile. The app allows any value from 0 to 2500 calories.",
-                    accent: accent
-                )
-            } else if goalTypeRaw == "surplus" {
-                DeficitGoalEditor(
-                    deficitCalories: $surplusCalories,
-                    title: "Daily surplus",
-                    subtitle: "Common moderate range: 200-500 cal",
-                    helperText: "You can change this later in Profile. The app allows any value from 0 to 2500 calories.",
-                    accent: accent
-                )
-            } else {
-                DeficitGoalEditor(
-                    deficitCalories: $fixedGoalCalories,
-                    title: "Daily calorie goal",
-                    subtitle: "Total calories to eat per day",
-                    helperText: "You can change this later in Profile. The app allows any value from 1 to 6000 calories.",
-                    accent: accent,
-                    maxCalories: 6000
-                )
-            }
+            Text("Log food and weigh in 3–4 times per week. The app will replace this starting estimate with your observed expenditure.")
+                .font(.caption)
+                .foregroundStyle(textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var onboardingReferenceWeight: Double {
+        max(
+            healthProfile.map { Double($0.weightPounds) }
+                ?? weightGoalState.trendWeightPounds
+                ?? (manualProfileWeightPounds > 0 ? Double(manualProfileWeightPounds) : nil)
+                ?? 170,
+            1
+        )
+    }
+
+    private var hasKnownReferenceWeight: Bool {
+        healthProfile != nil
+            || weightGoalState.trendWeightPounds != nil
+            || manualProfileWeightPounds > 0
+    }
+
+    private var onboardingWeightTextBinding: Binding<String> {
+        Binding(
+            get: { manualProfileWeightPounds == 0 ? "" : String(manualProfileWeightPounds) },
+            set: { manualProfileWeightPounds = Int($0.filter(\.isNumber)) ?? 0 }
+        )
+    }
+
+    private var onboardingWeeklyPoundsBinding: Binding<Double> {
+        Binding(
+            get: {
+                let pounds = weightGoalState.weeklyChangePounds
+                    ?? weightGoalState.weeklyRateFraction * onboardingReferenceWeight
+                return abs(pounds) < 0.125 ? 0 : pounds
+            },
+            set: { pounds in
+                let bounded = min(max(pounds, -2), 2)
+                weightGoalState.weeklyChangePounds = bounded
+                weightGoalState.weeklyRateFraction = bounded / onboardingReferenceWeight
+            }
+        )
+    }
+
+    private func signedWeightRateControl(
+        value: Binding<Double>,
+        foreground: Color,
+        secondary: Color,
+        surface: Color
+    ) -> some View {
+        HStack(spacing: 0) {
+            quarterStepButton(systemName: "minus", value: value, direction: -1, foreground: foreground)
+
+            Divider()
+                .overlay(secondary.opacity(0.25))
+                .padding(.vertical, 11)
+
+            TextField("0.00", text: weeklyRateTextBinding(value: value))
+            .keyboardType(.numbersAndPunctuation)
+            .focused($focusedField, equals: .weeklyRate)
+            .font(.title2.monospacedDigit().weight(.bold))
+            .foregroundStyle(foreground)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+
+            Text("lb/wk")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(secondary)
+
+            Divider()
+                .overlay(secondary.opacity(0.25))
+                .padding(.vertical, 11)
+                .padding(.leading, 10)
+
+            quarterStepButton(systemName: "plus", value: value, direction: 1, foreground: foreground)
+        }
+        .frame(height: 56)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(accent.opacity(0.55), lineWidth: 1)
+                )
+        )
+    }
+
+    private func quarterStepButton(
+        systemName: String,
+        value: Binding<Double>,
+        direction: Double,
+        foreground: Color
+    ) -> some View {
+        Button {
+            let scaled = value.wrappedValue * 4
+            let isOnQuarter = abs(scaled.rounded() - scaled) < 0.0001
+            let nextScaled = isOnQuarter
+                ? scaled.rounded() + direction
+                : scaled.rounded()
+            value.wrappedValue = min(max(nextScaled / 4, -2), 2)
+            weeklyRateText = formattedWeeklyRate(value.wrappedValue)
+            Haptics.impact(.light)
+        } label: {
+            Image(systemName: systemName)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(foreground)
+                .frame(width: 52, height: 56)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(direction < 0 ? value.wrappedValue <= -2 : value.wrappedValue >= 2)
+    }
+
+    private func weeklyRateTextBinding(value: Binding<Double>) -> Binding<String> {
+        Binding(
+            get: {
+                if focusedField == .weeklyRate {
+                    return weeklyRateText
+                }
+                return formattedWeeklyRate(value.wrappedValue)
+            },
+            set: { text in
+                weeklyRateText = text
+                guard let parsed = Double(text), parsed.isFinite else { return }
+                value.wrappedValue = min(max(parsed, -2), 2)
+            }
+        )
+    }
+
+    private func finishWeeklyRateEditing() {
+        if let parsed = Double(weeklyRateText), parsed.isFinite {
+            onboardingWeeklyPoundsBinding.wrappedValue = min(max(parsed, -2), 2)
+        }
+        weeklyRateText = formattedWeeklyRate(onboardingWeeklyPoundsBinding.wrappedValue)
+    }
+
+    private func formattedWeeklyRate(_ value: Double) -> String {
+        String(format: value > 0 ? "+%.2f" : "%.2f", value)
+    }
+
+    private var onboardingStartingTDEE: Int {
+        let bmr: Int
+        if let profile = healthProfile?.bmrProfile, profile.isComplete {
+            let kilograms = Double(profile.weightPounds) * 0.45359237
+            let centimeters = Double(profile.heightFeet * 12 + profile.heightInches) * 2.54
+            let constant = profile.sex == .male ? 5.0 : -161.0
+            bmr = max(Int((10 * kilograms + 6.25 * centimeters - 5 * Double(profile.age) + constant).rounded()), 800)
+        } else if manualProfileIsComplete {
+            let profile = BMRProfile(
+                age: manualProfileAge,
+                sex: BMRSex(rawValue: manualProfileSexRaw) ?? .male,
+                heightFeet: manualProfileHeightFeet,
+                heightInches: manualProfileHeightInches,
+                weightPounds: manualProfileWeightPounds
+            )
+            let kilograms = Double(profile.weightPounds) * 0.45359237
+            let centimeters = Double(profile.heightFeet * 12 + profile.heightInches) * 2.54
+            let constant = profile.sex == .male ? 5.0 : -161.0
+            bmr = max(Int((10 * kilograms + 6.25 * centimeters - 5 * Double(profile.age) + constant).rounded()), 800)
+        } else {
+            bmr = max(manualBMRCalories, 800)
+        }
+        return Int(AdaptiveWeightGoalEngine.initialTDEE(
+            bmrCalories: bmr,
+            activityLevel: weightGoalState.activityLevel
+        ).rounded())
+    }
+
+    private var manualProfileIsComplete: Bool {
+        manualProfileAge > 0
+            && manualProfileHeightFeet > 0
+            && manualProfileHeightInches >= 0
+            && manualProfileHeightInches < 12
+            && manualProfileWeightPounds > 0
     }
 
     private var nutrientSlide: some View {
         VStack(alignment: .leading, spacing: 18) {
             slideHeading(
-                eyebrow: "Slide 4 of 4",
+                eyebrow: "Final step",
                 title: "Choose Nutrients to Track",
                 detail: "Your selections determine which nutrient inputs, progress cards, and goals appear throughout the app."
             )
@@ -307,7 +875,7 @@ struct OnboardingFlowView: View {
             if currentPage > 0 {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        currentPage = max(currentPage - 1, 0)
+                        currentPage = previousOnboardingPage
                     }
                 } label: {
                     Text("Back")
@@ -324,29 +892,73 @@ struct OnboardingFlowView: View {
                 .buttonStyle(.plain)
             }
 
-            Button {
-                if currentPage == pageCount - 1 {
-                    onFinish()
-                } else {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        currentPage = min(currentPage + 1, pageCount - 1)
+            if currentPage != 1 {
+                Button {
+                    focusedField = nil
+                    if currentPage == 8 {
+                        onFinish()
+                    } else {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            currentPage = nextOnboardingPage
+                        }
                     }
+                } label: {
+                    Text(currentPage == 8 ? "Finish" : "Continue")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(canContinueCurrentPage ? accent : accent.opacity(0.35))
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-            } label: {
-                Text(currentPage == pageCount - 1 ? "Finish" : "Continue")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(accent)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .buttonStyle(.plain)
+                .disabled(!canContinueCurrentPage)
             }
-            .buttonStyle(.plain)
         }
         .padding(.top, 18)
+    }
+
+    private var previousOnboardingPage: Int {
+        switch currentPage {
+        case 2: return 1
+        case 6: return 1
+        case 7:
+            if energySetupRoute == "manual" || energySetupRoute == "healthFallback" { return 5 }
+            if energySetupRoute == "bmr" { return 6 }
+            return 1
+        default: return max(currentPage - 1, 0)
+        }
+    }
+
+    private var nextOnboardingPage: Int {
+        switch currentPage {
+        case 0: return 1
+        case 2: return 3
+        case 3: return 4
+        case 4: return 5
+        case 5, 6: return 7
+        case 7: return 8
+        default: return min(currentPage + 1, 8)
+        }
+    }
+
+    private var canContinueCurrentPage: Bool {
+        switch currentPage {
+        case 2: return (13...100).contains(manualProfileAge)
+        case 3: return BMRSex(rawValue: manualProfileSexRaw) != nil
+        case 4:
+            return (3...8).contains(manualProfileHeightFeet)
+                && (0...11).contains(manualProfileHeightInches)
+        case 5: return (60...700).contains(manualProfileWeightPounds)
+        case 6: return (800...4000).contains(manualBMRCalories)
+        case 7:
+            return caloriePlanningModeRaw != CaloriePlanningMode.weightGoal.rawValue
+                || hasKnownReferenceWeight
+        default: return true
+        }
     }
 
     private var healthFallbackText: String {

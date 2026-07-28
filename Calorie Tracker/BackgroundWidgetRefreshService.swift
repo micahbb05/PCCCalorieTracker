@@ -10,6 +10,7 @@ final class BackgroundWidgetRefreshService {
         enum GoalType: String {
             case deficit
             case surplus
+            case fixed
         }
 
         let entries: [MealEntry]
@@ -27,6 +28,9 @@ final class BackgroundWidgetRefreshService {
         let weekendDeficitCalories: Int
         let manualBMRCalories: Int
         let calibrationState: CalibrationState
+        let calorieBalanceState: CalorieBalanceState
+        let planningMode: CaloriePlanningMode
+        let weightGoalState: WeightGoalState
     }
 
     private struct StepMetrics {
@@ -69,9 +73,9 @@ final class BackgroundWidgetRefreshService {
 
         let stepMetrics = await fetchStepMetrics()
 
-        // Activity is detected when steps or workouts are present. The archive and the
-        // activityDetectedDayIdentifier flag are only written when this is true, so
-        // zero-step results can never corrupt today's burned/goal baseline.
+        // Activity is detected when steps or workouts are present. Positive activity
+        // still controls activityDetectedDayIdentifier; a separate 0-active baseline
+        // write below can seed today's archive when it does not exist yet.
         let hasActivity = stepMetrics.steps > 0 || !effectiveHealthWorkouts.isEmpty
 
         let snapshot = makeSnapshot(
@@ -90,6 +94,12 @@ final class BackgroundWidgetRefreshService {
         if hasActivity {
             persistDailyTotals(goal: snapshot.goalCalories, burned: snapshot.burnedCalories, todayID: todayID)
             defaults.set(todayID, forKey: "activityDetectedDayIdentifier")
+        } else if state.dailyCalorieGoalArchive[todayID] == nil || state.dailyBurnedCalorieArchive[todayID] == nil {
+            // NEW ZERO-ACTIVITY BASELINE MODEL:
+            // Old behavior taken out: background refresh with 0 activity only wrote
+            // the widget snapshot. If this is the first post-midnight run, persist
+            // the BMR-only baseline so the archive remains the source of truth.
+            persistDailyTotals(goal: snapshot.goalCalories, burned: snapshot.burnedCalories, todayID: todayID)
         }
         WidgetSnapshotStore.save(snapshot)
         WatchAppSyncService.shared.push(context: makeWatchSyncContext(from: snapshot, state: state))
@@ -107,8 +117,32 @@ final class BackgroundWidgetRefreshService {
         let todayEntries = todayEntries(from: state, todayID: todayID)
         let totalCalories = max(todayEntries.reduce(0) { $0 + $1.calories }, 0)
 
+        let foregroundCache = loadCachedCalorieModelForToday()
         let (safeGoal, burned): (Int, Int)
-        if hasActivity {
+        if state.planningMode == .weightGoal {
+            let bmr = calculatedBMR(for: profile) ?? state.manualBMRCalories
+            let tdee = state.weightGoalState.estimatedTDEECalories
+                ?? AdaptiveWeightGoalEngine.initialTDEE(
+                    bmrCalories: bmr,
+                    activityLevel: state.weightGoalState.activityLevel
+                )
+            let trendWeight = state.weightGoalState.trendWeightPounds
+                ?? profile.map { Double($0.weightPounds) }
+                ?? Self.defaultWeightPounds
+            let weeklyChangePounds = state.weightGoalState.weeklyChangePounds
+                ?? state.weightGoalState.weeklyRateFraction * trendWeight
+            let baseGoal = AdaptiveWeightGoalEngine.suggestedCalories(
+                tdeeCalories: tdee,
+                trendWeightPounds: trendWeight,
+                requestedWeeklyChangePounds: weeklyChangePounds,
+                bmrCalories: bmr
+            )
+            safeGoal = max(
+                baseGoal - (state.calorieBalanceState.isEnabled ? state.calorieBalanceState.dailyAdjustmentCalories : 0),
+                1
+            )
+            burned = max(Int(tdee.rounded()), 1)
+        } else if hasActivity {
             let manualExercises = state.exercisesByDay[todayID] ?? []
             let allExercises = manualExercises + healthWorkouts
             let activityCalories = estimatedActivityCalories(stepMetrics: stepMetrics, profile: profile)
@@ -125,12 +159,11 @@ final class BackgroundWidgetRefreshService {
                 exerciseCalories: exerciseCalories,
                 effectiveActivityCalories: effectiveActivityCalories
             )
-            safeGoal = max(calorieModel.goal, 1)
-            burned = max(calorieModel.burned, 0)
+            safeGoal = max(calorieModel.goal, foregroundCache?.goal ?? 0, 1)
+            burned = max(calorieModel.burned, foregroundCache?.burned ?? 0, 0)
         } else {
             // No activity from HealthKit — use the foreground cache written by the main
             // app when it last had real data, falling back to today's archive, then BMR.
-            let foregroundCache = loadCachedCalorieModelForToday()
             let bmr = calculatedBMR(for: profile) ?? state.manualBMRCalories
             let fallbackBurned = foregroundCache?.burned ?? state.dailyBurnedCalorieArchive[todayID] ?? bmr
             let fallbackGoal = foregroundCache?.goal ?? state.dailyCalorieGoalArchive[todayID] ?? max(bmr - deficitForDay(state: state, dayIdentifier: todayID), 1)
@@ -164,7 +197,17 @@ final class BackgroundWidgetRefreshService {
             burnedCalories: burned,
             caloriesLeft: max(safeGoal - totalCalories, 0),
             progress: max(Double(totalCalories) / Double(safeGoal), 0),
-            goalTypeRaw: state.goalType.rawValue,
+            goalTypeRaw: {
+                if state.planningMode == .weightGoal {
+                    let weeklyChange = state.weightGoalState.weeklyChangePounds
+                        ?? state.weightGoalState.weeklyRateFraction
+                            * max(state.weightGoalState.trendWeightPounds ?? Self.defaultWeightPounds, 1)
+                    if weeklyChange > 0.0001 { return "surplus" }
+                    if weeklyChange < -0.0001 { return "deficit" }
+                    return "fixed"
+                }
+                return state.goalType.rawValue
+            }(),
             selectedAppIconChoiceRaw: defaults.string(forKey: "selectedAppIconChoice") ?? AppIconChoice.standard.rawValue,
             trackedNutrients: Array(trackedNutrients)
         )
@@ -196,6 +239,30 @@ final class BackgroundWidgetRefreshService {
     private func syncedHealthSourceDeviceType() -> CloudSyncOriginDeviceType {
         let raw = defaults.string(forKey: "syncedHealthSourceDeviceTypeRaw") ?? ""
         return CloudSyncOriginDeviceType(rawValue: raw) ?? .unknown
+    }
+
+    private func syncedHealthSourceDeviceID() -> String {
+        defaults.string(forKey: "syncedHealthSourceDeviceID") ?? ""
+    }
+
+    private func currentHealthSourceDeviceID() -> String {
+        AppDeviceIdentity.currentDeviceID(defaults: defaults)
+    }
+
+    private func primaryHealthSourceDeviceID() -> String {
+        defaults.string(forKey: "primaryHealthSourceDeviceID") ?? ""
+    }
+
+    private func isCurrentDevicePrimaryHealthSource() -> Bool {
+        let primaryID = primaryHealthSourceDeviceID()
+        if primaryID.isEmpty {
+            let syncedID = syncedHealthSourceDeviceID()
+            if !syncedID.isEmpty {
+                return syncedID == currentHealthSourceDeviceID()
+            }
+            return currentCloudOriginDeviceType() == .iphone
+        }
+        return primaryID == currentHealthSourceDeviceID()
     }
 
     private func loadCloudSyncedBMRProfile() -> BMRProfile? {
@@ -236,7 +303,7 @@ final class BackgroundWidgetRefreshService {
         }
         let syncedFiltered = synced
 
-        if currentCloudOriginDeviceType() == .iphone {
+        if isCurrentDevicePrimaryHealthSource() {
             if localFiltered.isEmpty {
                 return syncedFiltered
             }
@@ -246,10 +313,15 @@ final class BackgroundWidgetRefreshService {
             return mergedWorkoutEntries(primary: localFiltered, secondary: syncedFiltered)
         }
 
-        let shouldUseIPhoneExerciseSource =
-            currentCloudOriginDeviceType() != .iphone && syncedHealthSourceDeviceType() == .iphone
+        let shouldUseSyncedPrimaryHealthSource = primaryHealthSourceDeviceID().isEmpty
+            ? (
+                !syncedHealthSourceDeviceID().isEmpty
+                    ? syncedHealthSourceDeviceID() != currentHealthSourceDeviceID()
+                    : (currentCloudOriginDeviceType() != .iphone && syncedHealthSourceDeviceType() == .iphone)
+            )
+            : !isCurrentDevicePrimaryHealthSource()
 
-        if shouldUseIPhoneExerciseSource {
+        if shouldUseSyncedPrimaryHealthSource {
             return syncedFiltered
         }
 
@@ -331,8 +403,9 @@ final class BackgroundWidgetRefreshService {
     }
 
     private func persistDailyTotals(goal: Int, burned: Int, todayID: String) {
-        // Only called when activity has been detected, so no high-water mark is needed —
-        // zero-step results are rejected upstream and never reach here.
+        // NEW ZERO-ACTIVITY BASELINE MODEL:
+        // Old behavior taken out: this was only called after activity existed. It now
+        // also seeds a missing today archive with the first 0-active baseline.
         var goalArchive: [String: Int] = decodeStringBackedJSON(forKey: "dailyCalorieGoalArchiveData", fallback: [:])
         goalArchive[todayID] = max(goal, 1)
         if let encodedGoals = try? JSONEncoder().encode(goalArchive) {
@@ -492,6 +565,10 @@ final class BackgroundWidgetRefreshService {
         let nutrientGoals: [String: Int] = decodeStringBackedJSON(forKey: "nutrientGoalsData", fallback: [:])
         let goalTypeByDay: [String: String] = decodeStringBackedJSON(forKey: "dailyGoalTypeArchiveData", fallback: [:])
         let calibrationState: CalibrationState = decodeStringBackedJSON(forKey: "calibrationStateData", fallback: .default)
+        let calorieBalanceState: CalorieBalanceState = decodeStringBackedJSON(forKey: "calorieBalanceStateData", fallback: .default)
+        let planningModeRaw = defaults.string(forKey: "caloriePlanningModeRaw") ?? CaloriePlanningMode.calorieBased.rawValue
+        let planningMode = CaloriePlanningMode(rawValue: planningModeRaw) ?? .calorieBased
+        let weightGoalState: WeightGoalState = decodeStringBackedJSON(forKey: "weightGoalStateData", fallback: .default)
 
         let goalTypeRaw = defaults.string(forKey: "goalTypeRaw") ?? "deficit"
         let goalType = StoredState.GoalType(rawValue: goalTypeRaw) ?? .deficit
@@ -516,7 +593,10 @@ final class BackgroundWidgetRefreshService {
             useWeekendDeficit: useWeekendDeficit,
             weekendDeficitCalories: weekendDeficitCalories,
             manualBMRCalories: manualBMRCalories,
-            calibrationState: calibrationState
+            calibrationState: calibrationState,
+            calorieBalanceState: calorieBalanceState,
+            planningMode: planningMode,
+            weightGoalState: weightGoalState
         )
     }
 

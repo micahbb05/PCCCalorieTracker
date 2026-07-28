@@ -2,6 +2,39 @@
 
 import Foundation
 import CloudKit
+import UIKit
+
+enum AppDeviceIdentity {
+    static let deviceIDKey = "localHealthSourceDeviceID"
+    static let deviceVendorIDKey = "localHealthSourceVendorID"
+
+    static func currentDeviceID(defaults: UserDefaults = .standard) -> String {
+        let currentVendorID = UIDevice.current.identifierForVendor?.uuidString ?? ""
+        let storedVendorID = defaults.string(forKey: deviceVendorIDKey) ?? ""
+
+        if
+            let existing = defaults.string(forKey: deviceIDKey),
+            !existing.isEmpty,
+            currentVendorID.isEmpty
+        {
+            return existing
+        }
+
+        if
+            let existing = defaults.string(forKey: deviceIDKey),
+            !existing.isEmpty,
+            !currentVendorID.isEmpty,
+            storedVendorID == currentVendorID
+        {
+            return existing
+        }
+
+        let generated = UUID().uuidString
+        defaults.set(generated, forKey: deviceIDKey)
+        defaults.set(currentVendorID, forKey: deviceVendorIDKey)
+        return generated
+    }
+}
 
 struct CloudSyncPayload: Codable, Equatable, Sendable {
     let hasCompletedOnboarding: Bool
@@ -27,10 +60,23 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     let quickAddFoodsData: String
     let useAIBaseServings: Bool
     let calibrationStateData: String?
+    let calorieBalanceStateData: String?
     let healthWeighInsData: String?
     let syncedHealthProfileData: String?
     let syncedTodayWorkoutsData: String?
     let syncedHealthSourceDeviceTypeRaw: String?
+    let syncedHealthSourceDeviceID: String?
+    let primaryHealthSourceDeviceID: String?
+    let primaryHealthSourceDeviceTypeRaw: String?
+    let caloriePlanningModeRaw: String?
+    let weightGoalStateData: String?
+    let bmrSourceRaw: String?
+    let manualBMRCalories: Int?
+    let manualProfileAge: Int?
+    let manualProfileSexRaw: String?
+    let manualProfileHeightFeet: Int?
+    let manualProfileHeightInches: Int?
+    let manualProfileWeightPounds: Int?
 }
 
 enum CloudSyncOriginDeviceType: String, Codable, Sendable {
@@ -45,24 +91,28 @@ struct CloudSyncEnvelope: Codable, Sendable {
     let payload: CloudSyncPayload
     let storageVersion: Int
     let originDeviceType: CloudSyncOriginDeviceType
+    let originDeviceID: String?
 
     private enum CodingKeys: String, CodingKey {
         case updatedAt
         case payload
         case storageVersion
         case originDeviceType
+        case originDeviceID
     }
 
     init(
         updatedAt: Double,
         payload: CloudSyncPayload,
         storageVersion: Int = 2,
-        originDeviceType: CloudSyncOriginDeviceType = .unknown
+        originDeviceType: CloudSyncOriginDeviceType = .unknown,
+        originDeviceID: String? = nil
     ) {
         self.updatedAt = updatedAt
         self.payload = payload
         self.storageVersion = storageVersion
         self.originDeviceType = originDeviceType
+        self.originDeviceID = originDeviceID
     }
 
     init(from decoder: Decoder) throws {
@@ -71,6 +121,7 @@ struct CloudSyncEnvelope: Codable, Sendable {
         payload = try container.decode(CloudSyncPayload.self, forKey: .payload)
         storageVersion = try container.decodeIfPresent(Int.self, forKey: .storageVersion) ?? 1
         originDeviceType = try container.decodeIfPresent(CloudSyncOriginDeviceType.self, forKey: .originDeviceType) ?? .unknown
+        originDeviceID = try container.decodeIfPresent(String.self, forKey: .originDeviceID)
     }
 }
 
@@ -125,6 +176,7 @@ enum AppCloudSyncError: LocalizedError {
 
 actor AppCloudSyncService {
     static let shared = AppCloudSyncService()
+    static let containerIdentifier = "iCloud.Micah.Calorie-Tracker"
 
     private let recordID = CKRecord.ID(recordName: "user-state")
     private let recordType = "AppState"
@@ -228,13 +280,13 @@ actor AppCloudSyncService {
 
     private func privateCloudDatabase() throws -> CKDatabase {
         try requireCloudKitRuntimeAvailable()
-        return CKContainer.default().privateCloudDatabase
+        return CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase
     }
 
     private func cloudAccountStatus() async throws -> CKAccountStatus {
         try requireCloudKitRuntimeAvailable()
         let status: CKAccountStatus = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CKAccountStatus, Error>) in
-            CKContainer.default().accountStatus { status, error in
+            CKContainer(identifier: Self.containerIdentifier).accountStatus { status, error in
                 if let error {
                     continuation.resume(throwing: error)
                 } else {

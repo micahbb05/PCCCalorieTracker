@@ -4,8 +4,6 @@ struct AppSettingsTabView: View {
     @Binding var trackedNutrientKeys: [String]
     let availableNutrients: [NutrientDefinition]
     @Binding var selectedAppIconChoiceRaw: String
-    @Binding var bmrSourceRaw: String
-    @Binding var manualBMRCalories: Int
     @Binding var useAIBaseServings: Bool
     @Binding var smartMealRemindersEnabled: Bool
     @Binding var appThemeStyleRaw: String
@@ -15,6 +13,9 @@ struct AppSettingsTabView: View {
     let cloudSyncLastSuccessText: String
     let isCloudSyncInFlight: Bool
     let onRetryCloudSync: () -> Void
+    let primaryHealthSourceStatusText: String
+    let isCurrentDevicePrimaryHealthSource: Bool
+    let onMakePrimaryHealthSource: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     private var isBlueprint: Bool { appThemeStyleRaw == AppThemeStyle.blueprint.rawValue }
@@ -109,8 +110,7 @@ struct AppSettingsTabView: View {
 
                         Spacer(minLength: 0)
 
-                        Toggle("", isOn: $useAIBaseServings)
-                            .labelsHidden()
+                        settingsSwitchButton(isOn: $useAIBaseServings, label: "Let AI adjust base servings")
                     }
 
                     Text("Only affects AI plate estimates for items with unclear menu units like \"serving\" or \"each.\" When on, AI can infer the base serving. When off, the menu serving is used.")
@@ -131,8 +131,7 @@ struct AppSettingsTabView: View {
 
                         Spacer(minLength: 0)
 
-                        Toggle("", isOn: $smartMealRemindersEnabled)
-                            .labelsHidden()
+                        settingsSwitchButton(isOn: $smartMealRemindersEnabled, label: "Smart meal reminders")
                     }
 
                     Text("Learns the meal types and times you usually log, then reminds you only after that meal appears to be missed.")
@@ -142,31 +141,45 @@ struct AppSettingsTabView: View {
                 }
             }
 
-            settingsCard(title: "BMR Source") {
-                Picker("BMR Source", selection: bmrSourceBinding) {
-                    Text("Automatic").tag(ContentView.BMRSource.automatic.rawValue)
-                    Text("Manual").tag(ContentView.BMRSource.manual.rawValue)
-                }
-                .accessibilityLabel("BMR Source")
-                .pickerStyle(.segmented)
+            settingsCard(title: "Health Source", subtitle: "Choose which device supplies Health workouts and body details for synced calorie estimates.") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: isCurrentDevicePrimaryHealthSource ? "checkmark.circle.fill" : "iphone.gen3")
+                            .symbolRenderingMode(.monochrome)
+                            .foregroundStyle(isCurrentDevicePrimaryHealthSource ? AppTheme.success : nutritionAccentColor)
+                            .frame(width: 22)
 
-                Text("Automatic uses Health profile data when available. Manual always uses your configured manual BMR.")
-                    .font(.caption)
-                    .foregroundStyle(secondaryTextColor)
-                    .fixedSize(horizontal: false, vertical: true)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(primaryHealthSourceStatusText)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(titleColor)
 
-                if bmrSourceRaw == ContentView.BMRSource.manual.rawValue {
-                    DeficitGoalEditor(
-                        deficitCalories: $manualBMRCalories,
-                        title: "Manual BMR",
-                        subtitle: "Calories burned at rest each day",
-                        helperText: "Used while BMR Source is set to Manual.",
-                        accent: AppTheme.accent,
-                        minCalories: 800,
-                        maxCalories: 4000
-                    )
+                            Text("Use this when switching phones so workouts, steps, and Health profile data come from the phone you actually carry.")
+                                .font(.caption)
+                                .foregroundStyle(secondaryTextColor)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+
+                    Button {
+                        onMakePrimaryHealthSource()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.seal")
+                            Text(isCurrentDevicePrimaryHealthSource ? "This Device Is Primary" : "Make This Device Primary")
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(nutritionAccentColor)
+                    .disabled(isCurrentDevicePrimaryHealthSource)
                 }
             }
+
         }
         .onAppear(perform: normalizePickerSelections)
     }
@@ -184,30 +197,32 @@ struct AppSettingsTabView: View {
         )
     }
 
-    private var bmrSourceBinding: Binding<String> {
-        Binding(
-            get: {
-                ContentView.BMRSource(rawValue: bmrSourceRaw)?.rawValue
-                    ?? ContentView.BMRSource.automatic.rawValue
-            },
-            set: { newValue in
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    bmrSourceRaw = ContentView.BMRSource(rawValue: newValue)?.rawValue
-                        ?? ContentView.BMRSource.automatic.rawValue
-                }
-            }
-        )
-    }
-
     private func normalizePickerSelections() {
         if AppIconChoice(rawValue: selectedAppIconChoiceRaw) == nil {
             selectedAppIconChoiceRaw = AppIconChoice.standard.rawValue
         }
-        if ContentView.BMRSource(rawValue: bmrSourceRaw) == nil {
-            bmrSourceRaw = ContentView.BMRSource.automatic.rawValue
+    }
+
+    private func settingsSwitchButton(isOn: Binding<Bool>, label: String) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            ZStack(alignment: isOn.wrappedValue ? .trailing : .leading) {
+                Capsule(style: .continuous)
+                    .fill(isOn.wrappedValue ? nutritionAccentColor : secondaryTextColor.opacity(0.24))
+                    .frame(width: 52, height: 32)
+
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 26, height: 26)
+                    .shadow(color: Color.black.opacity(0.18), radius: 2, y: 1)
+                    .padding(.horizontal, 3)
+            }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn.wrappedValue ? "On" : "Off")
+        .accessibilityHint("Toggles this setting")
     }
 
     private func settingsCard<Content: View>(

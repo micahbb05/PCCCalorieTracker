@@ -4,6 +4,17 @@ struct QuickAddPickerView: View {
     private struct ServingSheetContext: Identifiable {
         let id = UUID()
         let item: QuickAddFood
+        let allowsEditing: Bool
+    }
+
+    private struct EditorContext: Identifiable {
+        let id = UUID()
+        let item: QuickAddFood?
+    }
+
+    private struct RecipeEditorContext: Identifiable {
+        let id = UUID()
+        let recipe: Recipe?
     }
 
     private struct QuickAddStatusState {
@@ -21,14 +32,19 @@ struct QuickAddPickerView: View {
         let foods: [QuickAddFood]
     }
 
-    let quickAddFoods: [QuickAddFood]
+    @Binding var quickAddFoods: [QuickAddFood]
+    @Binding var recipes: [Recipe]
+    let loggedEntries: [MealEntry]
     let surfacePrimary: Color
     let surfaceSecondary: Color
     let textPrimary: Color
     let textSecondary: Color
     let accent: Color
     let trackedNutrientKeys: [String]
-    let onAddSelected: ([(item: QuickAddFood, quantity: Int, multiplier: Double)]) -> Void
+    let onAddSelected: ([(item: QuickAddFood, quantity: Int, multiplier: Double, servingAmount: Double, servingUnit: String)]) -> Void
+    let onLogRecipe: ((Recipe) -> Void)?
+    let onSearchFoodsForRecipe: ((String) async throws -> [QuickAddFood])?
+    let onLookupBarcodeForRecipe: ((String) async throws -> QuickAddFood)?
     let onManage: (() -> Void)?
     let onClose: (() -> Void)?
     let showsStandaloneChrome: Bool
@@ -40,11 +56,18 @@ struct QuickAddPickerView: View {
     @State private var searchText = ""
     @State private var selectedQuantitiesByID: [UUID: Int] = [:]
     @State private var selectedServingMultiplierByID: [UUID: Double] = [:]
+    @State private var selectedServingAmountByID: [UUID: Double] = [:]
+    @State private var selectedServingUnitByID: [UUID: String] = [:]
 
     @State private var servingSheetContext: ServingSheetContext?
+    @State private var editorContext: EditorContext?
+    @State private var pendingDeleteItem: QuickAddFood?
     @State private var servingSliderBaselineByItemId: [UUID: Double] = [:]
     @State private var servingSliderValueByItemId: [UUID: Double] = [:]
     @State private var expandedSectionIDs: Set<String> = []
+    @State private var searchLoggingRecipe: Recipe?
+    @State private var recipeEditorContext: RecipeEditorContext?
+    @State private var pendingDeleteRecipe: Recipe?
 
     private var trimmedSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -54,6 +77,10 @@ struct QuickAddPickerView: View {
         quickAddFoods.count > 8
     }
 
+    private var usesSearchSectionedLayout: Bool {
+        usesSectionedLayout || !previouslyLoggedSearchFoods.isEmpty || !filteredRecipes.isEmpty
+    }
+
     private var flatFilteredFoods: [QuickAddFood] {
         guard !trimmedSearchText.isEmpty else { return quickAddFoods }
         return quickAddFoods.filter { $0.name.localizedCaseInsensitiveContains(trimmedSearchText) }
@@ -61,6 +88,10 @@ struct QuickAddPickerView: View {
 
     private var recentFoods: [QuickAddFood] {
         Array(quickAddFoods.sorted { $0.lastUsedAt > $1.lastUsedAt }.prefix(5))
+    }
+
+    private var sortedRecipes: [Recipe] {
+        recipes.sorted { $0.lastUsedAt > $1.lastUsedAt }
     }
 
     private var sectionOverridesByID: [UUID: QuickAddSectionClassifier.Section] {
@@ -121,7 +152,7 @@ struct QuickAddPickerView: View {
     }
 
     private var searchLines: [QuickAddSectionLine] {
-        guard usesSectionedLayout else { return [] }
+        guard usesSearchSectionedLayout else { return [] }
         guard !trimmedSearchText.isEmpty else { return [] }
 
         var grouped: [QuickAddSectionClassifier.Section: [QuickAddFood]] = [:]
@@ -145,7 +176,48 @@ struct QuickAddPickerView: View {
                 )
             )
         }
+
         return lines
+    }
+
+    private var previouslyLoggedSearchLine: QuickAddSectionLine? {
+        guard !previouslyLoggedSearchFoods.isEmpty else { return nil }
+        return QuickAddSectionLine(
+            id: "previously-logged",
+            title: "Previously Logged",
+            subtitle: "\(previouslyLoggedSearchFoods.count) match\(previouslyLoggedSearchFoods.count == 1 ? "" : "es")",
+            iconSeed: "previously logged meals",
+            systemIconName: "clock.badge.checkmark",
+            foods: previouslyLoggedSearchFoods
+        )
+    }
+
+    private var filteredRecipes: [Recipe] {
+        guard !trimmedSearchText.isEmpty else { return [] }
+        return recipes.filter { $0.name.localizedCaseInsensitiveContains(trimmedSearchText) }
+    }
+
+    private var previouslyLoggedSearchFoods: [QuickAddFood] {
+        guard !trimmedSearchText.isEmpty else { return [] }
+        let quickAddNames = Set(quickAddFoods.map(\.name))
+        var seenLoggedNames: Set<String> = []
+        return loggedEntries
+            .sorted { $0.createdAt > $1.createdAt }
+            .compactMap { entry in
+                guard entry.name.localizedCaseInsensitiveContains(trimmedSearchText) else { return nil }
+                guard !quickAddNames.contains(entry.name) else { return nil }
+                guard seenLoggedNames.insert(entry.name).inserted else { return nil }
+                return QuickAddFood(
+                    id: entry.id,
+                    name: entry.name,
+                    calories: entry.calories,
+                    nutrientValues: entry.nutrientValues,
+                    servingAmount: entry.servingAmount ?? Double(max(1, entry.loggedCount ?? 1)),
+                    servingUnit: entry.servingUnit ?? "serving",
+                    createdAt: entry.createdAt,
+                    lastUsedAt: entry.createdAt
+                )
+            }
     }
 
     private var browsingStatusState: QuickAddStatusState? {
@@ -154,23 +226,23 @@ struct QuickAddPickerView: View {
             return QuickAddStatusState(
                 systemImage: "fork.knife",
                 title: "No quick add foods yet.",
-                message: "Tap settings to create your first quick add food."
+                message: "Tap Create to add your first quick add food."
             )
         }
         return nil
     }
 
     private var searchStatusState: QuickAddStatusState? {
-        guard usesSectionedLayout else { return nil }
+        guard usesSearchSectionedLayout else { return nil }
         guard !trimmedSearchText.isEmpty else { return nil }
-        if quickAddFoods.isEmpty {
+        if quickAddFoods.isEmpty && loggedEntries.isEmpty {
             return QuickAddStatusState(
                 systemImage: "fork.knife",
                 title: "No quick add foods yet.",
-                message: "Tap settings to create your first quick add food."
+                message: "Tap Create to add your first quick add food."
             )
         }
-        if searchLines.isEmpty {
+        if searchLines.isEmpty && filteredRecipes.isEmpty && previouslyLoggedSearchFoods.isEmpty {
             return QuickAddStatusState(
                 systemImage: "magnifyingglass",
                 title: "No results found",
@@ -188,12 +260,20 @@ struct QuickAddPickerView: View {
         selectedCount > 0
     }
 
-    private var selectedFoodsAndQuantities: [(item: QuickAddFood, quantity: Int, multiplier: Double)] {
-        quickAddFoods.compactMap { item in
+    private var selectedFoodsAndQuantities: [(item: QuickAddFood, quantity: Int, multiplier: Double, servingAmount: Double, servingUnit: String)] {
+        availableSelectionFoods.compactMap { item in
             let quantity = selectedQuantitiesByID[item.id] ?? 0
             guard quantity > 0 else { return nil }
-            return (item, quantity, multiplier(for: item.id))
+            let multiplier = multiplier(for: item.id)
+            let servingAmount = selectedServingAmountByID[item.id]
+                ?? roundToServingSelectorIncrement(item.servingAmount * multiplier)
+            let servingUnit = selectedServingUnitByID[item.id] ?? item.servingUnit
+            return (item, quantity, multiplier, servingAmount, servingUnit)
         }
+    }
+
+    private var availableSelectionFoods: [QuickAddFood] {
+        quickAddFoods + previouslyLoggedSearchFoods
     }
 
     private var isBlueprint: Bool { appThemeStyleRaw == AppThemeStyle.blueprint.rawValue }
@@ -232,31 +312,152 @@ struct QuickAddPickerView: View {
                 scrollContent
             }
         }
-        .sheet(item: $servingSheetContext, onDismiss: {
-            servingSheetContext = nil
-        }) { context in
+        .sheet(item: $servingSheetContext) { context in
             QuickAddServingSheetView(
                 item: context.item,
                 initialBaseline: servingSliderBaselineByItemId[context.item.id],
                 initialSlider: servingSliderValueByItemId[context.item.id],
                 initialMultiplier: selectedServingMultiplierByID[context.item.id] ?? 1.0,
+                allowsEditing: context.allowsEditing,
+                isSavedToQuickAdd: quickAddFoods.contains { $0.name == context.item.name },
                 trackedNutrientKeys: trackedNutrientKeys,
                 surfacePrimary: surfacePrimary,
                 surfaceSecondary: surfaceSecondary,
                 textPrimary: textPrimary,
                 textSecondary: textSecondary,
                 accent: accent
-            ) { effectiveMultiplier, baseline, sliderValue in
+            ) { effectiveMultiplier, baseline, sliderValue, _, servingUnit in
                 applyServingSelection(
                     for: context.item.id,
                     effectiveMultiplier: effectiveMultiplier,
                     baseline: baseline,
-                    sliderValue: sliderValue
+                    sliderValue: sliderValue,
+                    servingUnit: servingUnit
                 )
+            } onEdit: {
+                if context.allowsEditing {
+                    editQuickAddItem(context.item)
+                }
+            } onSaveToQuickAdd: { savedItem in
+                savePreviouslyLoggedItemToQuickAdd(savedItem)
             } onDismiss: {
                 servingSheetContext = nil
             }
         }
+        .sheet(item: $searchLoggingRecipe) { recipe in
+            RecipeLogSheet(
+                recipe: recipe,
+                quickAddFoods: quickAddFoods,
+                loggedEntries: loggedEntries,
+                trackedNutrientKeys: trackedNutrientKeys,
+                surfacePrimary: surfacePrimary,
+                surfaceSecondary: surfaceSecondary,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+                accent: accent,
+                onSearchFoods: onSearchFoodsForRecipe ?? { _ in [] },
+                onLookupBarcode: onLookupBarcodeForRecipe ?? { _ in throw URLError(.badURL) },
+                onLog: { logged in
+                    onLogRecipe?(logged)
+                    updateRecipeLastUsed(logged)
+                    searchLoggingRecipe = nil
+                    searchText = ""
+                },
+                onEdit: { recipe in
+                    searchLoggingRecipe = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        recipeEditorContext = RecipeEditorContext(recipe: recipe)
+                    }
+                }
+            )
+            .id(recipe.id)
+        }
+        .sheet(item: $recipeEditorContext) { context in
+            RecipeEditorSheet(
+                recipe: context.recipe,
+                quickAddFoods: quickAddFoods,
+                loggedEntries: loggedEntries,
+                trackedNutrientKeys: trackedNutrientKeys,
+                surfacePrimary: surfacePrimary,
+                surfaceSecondary: surfaceSecondary,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+                accent: accent,
+                onSearchFoods: onSearchFoodsForRecipe ?? { _ in [] },
+                onLookupBarcode: onLookupBarcodeForRecipe ?? { _ in throw URLError(.badURL) },
+                onSave: saveOrUpdateRecipe
+            )
+        }
+        .sheet(item: $editorContext) { context in
+            QuickAddEditorView(
+                item: context.item,
+                initialSection: context.item.map(section(for:)) ?? .meal,
+                trackedNutrientKeys: trackedNutrientKeys,
+                storedVenueMenus: [:],
+                surfacePrimary: surfacePrimary,
+                surfaceSecondary: surfaceSecondary,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+                accent: accent
+            ) { savedItem, selectedSection in
+                saveQuickAddEditorItem(savedItem, selectedSection: selectedSection)
+            }
+        }
+        .alert(
+            "Delete Quick Add?",
+            isPresented: Binding(
+                get: { pendingDeleteItem != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingDeleteItem = nil
+                    }
+                }
+            )
+        ) {
+            Button("Delete", role: .destructive) {
+                if let pendingDeleteItem {
+                    deleteQuickAddItem(pendingDeleteItem)
+                }
+                pendingDeleteItem = nil
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDeleteItem = nil
+            }
+        } message: {
+            Text("This removes the saved quick add food. Meals already logged will stay in your history.")
+        }
+        .confirmationDialog(
+            "Delete Recipe?",
+            isPresented: Binding(
+                get: { pendingDeleteRecipe != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        pendingDeleteRecipe = nil
+                    }
+                }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let pendingDeleteRecipe {
+                Button("Delete \"\(pendingDeleteRecipe.name)\"", role: .destructive) {
+                    deleteRecipe(pendingDeleteRecipe)
+                    self.pendingDeleteRecipe = nil
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                pendingDeleteRecipe = nil
+            }
+        } message: {
+            Text("This cannot be undone.")
+        }
+        .interactiveDismissDisabled(
+            servingSheetContext != nil ||
+            editorContext != nil ||
+            pendingDeleteItem != nil ||
+            pendingDeleteRecipe != nil ||
+            searchLoggingRecipe != nil ||
+            recipeEditorContext != nil
+        )
     }
 
     /// Title, caption, actions, and search stay fixed; only the food list scrolls.
@@ -317,6 +518,7 @@ struct QuickAddPickerView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(searchText.isEmpty)
+                    .accessibilityLabel("Clear quick add search")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
@@ -349,12 +551,13 @@ struct QuickAddPickerView: View {
             if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 expandedSectionIDs = []
             }
+            pruneUnavailableSelections()
         }
     }
 
     @ViewBuilder
     private var content: some View {
-        if usesSectionedLayout {
+        if usesSectionedLayout || !recipes.isEmpty || (!trimmedSearchText.isEmpty && usesSearchSectionedLayout) {
             if !trimmedSearchText.isEmpty {
                 searchContent
             } else {
@@ -369,13 +572,71 @@ struct QuickAddPickerView: View {
     private var browseContent: some View {
         if let state = browsingStatusState {
             statusCard(state)
+            recipesDropdownCard
         } else {
             LazyVStack(alignment: .leading, spacing: 18) {
                 ForEach(browsingLines) { line in
                     browsingLineCard(line)
                 }
+                recipesDropdownCard
             }
         }
+    }
+
+    private var recipesDropdownCard: some View {
+        let expanded = isSectionExpandedBinding(for: "recipes")
+
+        return VStack(spacing: 0) {
+            Button {
+                expanded.wrappedValue.toggle()
+                Haptics.selection()
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "book.closed.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 36, height: 36)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Recipes")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(textPrimary)
+                        Text(recipes.isEmpty ? "Create a combined food entry" : "\(recipes.count) saved")
+                            .font(.caption)
+                            .foregroundStyle(textSecondary)
+                    }
+
+                    Spacer()
+
+                    Image(systemName: expanded.wrappedValue ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(textSecondary.opacity(0.95))
+                }
+                .padding(18)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded.wrappedValue {
+                Divider()
+                    .overlay(textSecondary.opacity(0.10))
+                    .padding(.horizontal, 18)
+
+                VStack(spacing: 8) {
+                    if sortedRecipes.isEmpty {
+                        createRecipeRow
+                    } else {
+                        ForEach(sortedRecipes) { recipe in
+                            recipeDropdownRow(recipe)
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 14)
+            }
+        }
+        .cardStyle(surface: surfacePrimary.opacity(0.95), stroke: textSecondary.opacity(0.15))
     }
 
     @ViewBuilder
@@ -387,8 +648,205 @@ struct QuickAddPickerView: View {
                 ForEach(searchLines) { line in
                     searchLineCard(line)
                 }
+                if !filteredRecipes.isEmpty {
+                    recipeSearchSection
+                }
+                if let previouslyLoggedSearchLine {
+                    searchLineCard(previouslyLoggedSearchLine)
+                }
             }
         }
+    }
+
+    private var recipeSearchSection: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "book.closed.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 36, height: 36)
+
+                Text("Recipes")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(textPrimary)
+
+                Spacer()
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
+            .padding(.bottom, 8)
+
+            Divider()
+                .overlay(textSecondary.opacity(0.10))
+
+            VStack(spacing: 8) {
+                ForEach(filteredRecipes) { recipe in
+                    recipeSearchRow(recipe)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            .padding(.bottom, 4)
+        }
+    }
+
+    private func recipeSearchRow(_ recipe: Recipe) -> some View {
+        Button {
+            searchLoggingRecipe = recipe
+            Haptics.selection()
+        } label: {
+            HStack(spacing: 12) {
+                FoodLogIconView(
+                    token: FoodIconMLMapper.icon(for: recipe.name),
+                    accent: accent,
+                    size: 28
+                )
+                .frame(width: 36, height: 36)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(recipe.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(textPrimary)
+                        .lineLimit(1)
+                    Text("\(recipe.totalCalories) cal · \(recipe.ingredients.count) ingredient\(recipe.ingredients.count == 1 ? "" : "s")")
+                        .font(.caption)
+                        .foregroundStyle(textSecondary)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(textSecondary.opacity(0.4))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .cardStyle(surface: surfacePrimary.opacity(0.95), stroke: textSecondary.opacity(0.13))
+    }
+
+    private var createRecipeRow: some View {
+        Button {
+            createRecipe()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 36, height: 36)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Create Recipe")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(textPrimary)
+                    Text("Combine multiple foods into one item")
+                        .font(.caption)
+                        .foregroundStyle(textSecondary)
+                }
+
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(menuSurfaceSecondary.opacity(0.94))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+        )
+    }
+
+    private func recipeDropdownRow(_ recipe: Recipe) -> some View {
+        Button {
+            searchLoggingRecipe = recipe
+            Haptics.selection()
+        } label: {
+            HStack(spacing: 12) {
+                FoodLogIconView(
+                    token: FoodIconMLMapper.icon(for: recipe.name),
+                    accent: accent,
+                    size: 28
+                )
+                .frame(width: 36, height: 36)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(recipe.name)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(textPrimary)
+                        .lineLimit(1)
+                    Text("\(recipe.totalCalories) cal • \(recipe.ingredients.count) ingredient\(recipe.ingredients.count == 1 ? "" : "s")")
+                        .font(.caption)
+                        .foregroundStyle(textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(textSecondary.opacity(0.4))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(menuSurfaceSecondary.opacity(0.94))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+        )
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contextMenu {
+            Button {
+                editRecipe(recipe)
+            } label: {
+                Label("Edit Recipe", systemImage: "pencil")
+            }
+            Button(role: .destructive) {
+                prepareDeleteRecipe(recipe)
+            } label: {
+                Label("Delete Recipe", systemImage: "trash")
+            }
+        } preview: {
+            recipeContextPreview(recipe)
+        }
+    }
+
+    private func recipeContextPreview(_ recipe: Recipe) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            FoodLogIconView(
+                token: FoodIconMLMapper.icon(for: recipe.name),
+                accent: accent,
+                size: 28
+            )
+            .frame(width: 34, height: 34)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(recipe.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(textPrimary)
+                    .lineLimit(2)
+                Text("\(recipe.totalCalories) cal • \(recipe.ingredients.count) ingredient\(recipe.ingredients.count == 1 ? "" : "s")")
+                    .font(.caption)
+                    .foregroundStyle(textSecondary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(width: 300, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(menuSurfaceSecondary.opacity(0.94))
+        )
     }
 
     @ViewBuilder
@@ -398,7 +856,7 @@ struct QuickAddPickerView: View {
                 Text(quickAddFoods.isEmpty ? "No quick add foods yet." : "No quick add foods match your search.")
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(textPrimary)
-                Text(quickAddFoods.isEmpty ? "Tap settings to create your first quick add food." : "Try a broader search term.")
+                Text(quickAddFoods.isEmpty ? "Tap Create to add your first quick add food." : "Try a broader search term.")
                     .font(.subheadline)
                     .foregroundStyle(textSecondary)
             }
@@ -485,7 +943,11 @@ struct QuickAddPickerView: View {
 
             VStack(spacing: 8) {
                 ForEach(line.foods) { item in
-                    quickAddItemRow(item, compact: true)
+                    quickAddItemRow(
+                        item,
+                        compact: true,
+                        allowsManagement: line.id != "previously-logged"
+                    )
                 }
             }
             .padding(.horizontal, 8)
@@ -547,12 +1009,20 @@ struct QuickAddPickerView: View {
 
     private var compactHeaderActions: some View {
         HStack(spacing: 10) {
-            if let onManage {
+            Menu {
                 Button {
-                    onManage()
-                    Haptics.impact(.light)
+                    createQuickAddItem()
                 } label: {
-                    Image(systemName: "gearshape")
+                    Label("Create Quick Add Item", systemImage: "fork.knife")
+                }
+
+                Button {
+                    createRecipe()
+                } label: {
+                    Label("Create Recipe", systemImage: "book.closed")
+                }
+            } label: {
+                    Image(systemName: "plus")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(textPrimary)
                         .frame(width: 40, height: 40)
@@ -564,9 +1034,9 @@ struct QuickAddPickerView: View {
                             Circle()
                                 .stroke(textSecondary.opacity(0.18), lineWidth: 1)
                         )
-                }
-                .buttonStyle(.plain)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Create")
 
             compactAddSelectedButton
         }
@@ -603,6 +1073,8 @@ struct QuickAddPickerView: View {
             selectedQuantitiesByID.removeAll()
             for id in selectedIDs {
                 selectedServingMultiplierByID.removeValue(forKey: id)
+                selectedServingAmountByID.removeValue(forKey: id)
+                selectedServingUnitByID.removeValue(forKey: id)
                 servingSliderBaselineByItemId.removeValue(forKey: id)
                 servingSliderValueByItemId.removeValue(forKey: id)
             }
@@ -639,7 +1111,11 @@ struct QuickAddPickerView: View {
         .buttonStyle(.plain)
     }
 
-    private func quickAddItemRow(_ item: QuickAddFood, compact: Bool = false) -> some View {
+    private func quickAddItemRow(
+        _ item: QuickAddFood,
+        compact: Bool = false,
+        allowsManagement: Bool = true
+    ) -> some View {
         let currentMultiplier = multiplier(for: item.id)
         let displayedCalories = Int((Double(item.calories) * currentMultiplier).rounded())
         let displayedProtein = Int((Double(item.nutrientValues["g_protein"] ?? 0) * currentMultiplier).rounded())
@@ -657,7 +1133,10 @@ struct QuickAddPickerView: View {
                 HStack(spacing: 6) {
                     Text("\(displayedCalories) cal • \(displayedProtein)g protein")
                     if abs(currentMultiplier - 1.0) > 0.001 {
-                        Text(formattedDisplayServingWithUnit(item.servingAmount * currentMultiplier, unit: item.servingUnit))
+                        let selectedServingAmount = selectedServingAmountByID[item.id]
+                            ?? roundToServingSelectorIncrement(item.servingAmount * currentMultiplier)
+                        let selectedServingUnit = selectedServingUnitByID[item.id] ?? item.servingUnit
+                        Text(formattedDisplayServingWithUnit(selectedServingAmount, unit: selectedServingUnit))
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.cyan)
                             .padding(.horizontal, 6)
@@ -674,7 +1153,7 @@ struct QuickAddPickerView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {
-                openServingSheet(for: item)
+                openServingSheet(for: item, allowsEditing: allowsManagement)
             }
 
             Spacer()
@@ -731,6 +1210,52 @@ struct QuickAddPickerView: View {
             RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous)
                 .stroke(textSecondary.opacity(0.12), lineWidth: 1)
         )
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous))
+        .contextMenu {
+            if allowsManagement {
+                Button {
+                    editQuickAddItem(item)
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+
+                Button(role: .destructive) {
+                    prepareDeleteQuickAddItem(item)
+                } label: {
+                    Label("Delete", systemImage: "trash")
+                }
+            }
+        } preview: {
+            quickAddContextPreview(item, compact: compact)
+        }
+    }
+
+    private func quickAddContextPreview(_ item: QuickAddFood, compact: Bool) -> some View {
+        let currentMultiplier = multiplier(for: item.id)
+        let displayedCalories = Int((Double(item.calories) * currentMultiplier).rounded())
+        let displayedProtein = Int((Double(item.nutrientValues["g_protein"] ?? 0) * currentMultiplier).rounded())
+
+        return HStack(alignment: .center, spacing: 12) {
+            FoodLogIconView(token: FoodIconMLMapper.icon(for: item.name), accent: accent, size: compact ? 28 : 30)
+                .frame(width: compact ? 30 : 32, height: compact ? 30 : 32)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.name)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(textPrimary)
+                    .lineLimit(2)
+                Text("\(displayedCalories) cal • \(displayedProtein)g protein")
+                    .font(.caption)
+                    .foregroundStyle(textSecondary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(width: compact ? 300 : 320, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: compact ? 14 : 16, style: .continuous)
+                .fill(compact ? menuSurfaceSecondary.opacity(0.94) : menuSurfaceSecondary)
+        )
     }
 
     private func quantity(for id: UUID) -> Int {
@@ -754,6 +1279,8 @@ struct QuickAddPickerView: View {
         if next <= 0 {
             selectedQuantitiesByID.removeValue(forKey: id)
             selectedServingMultiplierByID.removeValue(forKey: id)
+            selectedServingAmountByID.removeValue(forKey: id)
+            selectedServingUnitByID.removeValue(forKey: id)
             servingSliderBaselineByItemId.removeValue(forKey: id)
             servingSliderValueByItemId.removeValue(forKey: id)
         } else {
@@ -762,12 +1289,12 @@ struct QuickAddPickerView: View {
         Haptics.selection()
     }
 
-    private func openServingSheet(for item: QuickAddFood) {
+    private func openServingSheet(for item: QuickAddFood, allowsEditing: Bool = true) {
         dismissKeyboard()
         servingSheetContext = nil
         Haptics.impact(.light)
         DispatchQueue.main.async {
-            servingSheetContext = ServingSheetContext(item: item)
+            servingSheetContext = ServingSheetContext(item: item, allowsEditing: allowsEditing)
         }
     }
 
@@ -775,18 +1302,160 @@ struct QuickAddPickerView: View {
         for id: UUID,
         effectiveMultiplier: Double,
         baseline: Double,
-        sliderValue: Double
+        sliderValue: Double,
+        servingUnit: String
     ) {
         // Close first so the dismissal animation is not competing with heavy list re-render work.
         servingSheetContext = nil
         DispatchQueue.main.async {
             selectedServingMultiplierByID[id] = effectiveMultiplier
+            selectedServingAmountByID[id] = max(
+                roundToServingSelectorIncrement(baseline * sliderValue),
+                0.01
+            )
+            selectedServingUnitByID[id] = servingUnit
             servingSliderBaselineByItemId[id] = baseline
             servingSliderValueByItemId[id] = sliderValue
             if selectedQuantitiesByID[id] == nil || selectedQuantitiesByID[id] == 0 {
                 selectedQuantitiesByID[id] = 1
             }
         }
+    }
+
+    private func editQuickAddItem(_ item: QuickAddFood) {
+        servingSheetContext = nil
+        dismissKeyboard()
+        Haptics.impact(.light)
+        DispatchQueue.main.async {
+            editorContext = EditorContext(item: item)
+        }
+    }
+
+    private func createQuickAddItem() {
+        dismissKeyboard()
+        Haptics.impact(.light)
+        DispatchQueue.main.async {
+            editorContext = EditorContext(item: nil)
+        }
+    }
+
+    private func createRecipe() {
+        dismissKeyboard()
+        Haptics.impact(.light)
+        DispatchQueue.main.async {
+            recipeEditorContext = RecipeEditorContext(recipe: nil)
+        }
+    }
+
+    private func editRecipe(_ recipe: Recipe) {
+        searchLoggingRecipe = nil
+        dismissKeyboard()
+        Haptics.impact(.light)
+        DispatchQueue.main.async {
+            recipeEditorContext = RecipeEditorContext(recipe: recipe)
+        }
+    }
+
+    private func prepareDeleteRecipe(_ recipe: Recipe) {
+        searchLoggingRecipe = nil
+        dismissKeyboard()
+        Haptics.impact(.light)
+        DispatchQueue.main.async {
+            pendingDeleteRecipe = recipe
+        }
+    }
+
+    private func deleteRecipe(_ recipe: Recipe) {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            recipes.removeAll { $0.id == recipe.id }
+        }
+        if recipeEditorContext?.recipe?.id == recipe.id {
+            recipeEditorContext = nil
+        }
+        if searchLoggingRecipe?.id == recipe.id {
+            searchLoggingRecipe = nil
+        }
+        Haptics.selection()
+    }
+
+    private func prepareDeleteQuickAddItem(_ item: QuickAddFood) {
+        servingSheetContext = nil
+        dismissKeyboard()
+        Haptics.impact(.light)
+        DispatchQueue.main.async {
+            pendingDeleteItem = item
+        }
+    }
+
+    private func deleteQuickAddItem(_ item: QuickAddFood) {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            quickAddFoods.removeAll { $0.id == item.id }
+        }
+
+        if editorContext?.item?.id == item.id {
+            editorContext = nil
+        }
+        selectedQuantitiesByID.removeValue(forKey: item.id)
+        selectedServingMultiplierByID.removeValue(forKey: item.id)
+        selectedServingAmountByID.removeValue(forKey: item.id)
+        selectedServingUnitByID.removeValue(forKey: item.id)
+        servingSliderBaselineByItemId.removeValue(forKey: item.id)
+        servingSliderValueByItemId.removeValue(forKey: item.id)
+
+        var updatedOverrides = sectionOverridesByID
+        updatedOverrides.removeValue(forKey: item.id)
+        saveSectionOverrides(updatedOverrides)
+        Haptics.selection()
+    }
+
+    private func saveQuickAddEditorItem(
+        _ savedItem: QuickAddFood,
+        selectedSection: QuickAddSectionClassifier.Section
+    ) {
+        let predictedSection = QuickAddSectionClassifier.shared.classify(savedItem)
+        var updatedOverrides = sectionOverridesByID
+        if predictedSection == selectedSection {
+            updatedOverrides.removeValue(forKey: savedItem.id)
+        } else {
+            updatedOverrides[savedItem.id] = selectedSection
+        }
+
+        var updatedFoods = quickAddFoods
+        if let existingIndex = updatedFoods.firstIndex(where: { $0.id == savedItem.id }) {
+            updatedFoods[existingIndex] = savedItem
+        } else {
+            updatedFoods.insert(savedItem, at: 0)
+        }
+
+        quickAddFoods = reorderItemsAfterSectionChange(
+            movingItemID: savedItem.id,
+            targetSection: selectedSection,
+            foods: updatedFoods,
+            overrides: updatedOverrides
+        )
+        saveSectionOverrides(updatedOverrides)
+    }
+
+    private func saveOrUpdateRecipe(_ recipe: Recipe) {
+        if let idx = recipes.firstIndex(where: { $0.id == recipe.id }) {
+            recipes[idx] = recipe
+        } else {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                recipes.append(recipe)
+                expandedSectionIDs.insert("recipes")
+            }
+        }
+    }
+
+    private func updateRecipeLastUsed(_ recipe: Recipe) {
+        guard let idx = recipes.firstIndex(where: { $0.id == recipe.id }) else { return }
+        recipes[idx] = recipes[idx].withLastUsedAt(Date())
+    }
+
+    private func savePreviouslyLoggedItemToQuickAdd(_ item: QuickAddFood) {
+        guard !quickAddFoods.contains(where: { $0.name == item.name }) else { return }
+        quickAddFoods.insert(item, at: 0)
+        Haptics.notification(.success)
     }
 
     private func dismissKeyboard() {
@@ -805,6 +1474,14 @@ struct QuickAddPickerView: View {
         return n == "g" || n == "gram" || n == "grams" || n == "grms"
     }
 
+    private func saveSectionOverrides(_ overrides: [UUID: QuickAddSectionClassifier.Section]) {
+        let payload = overrides.reduce(into: [String: String]()) { partialResult, entry in
+            partialResult[entry.key.uuidString] = entry.value.rawValue
+        }
+        guard let data = try? JSONEncoder().encode(payload) else { return }
+        sectionOverridesData = String(decoding: data, as: UTF8.self)
+    }
+
     private func section(for item: QuickAddFood) -> QuickAddSectionClassifier.Section {
         if let override = sectionOverridesByID[item.id] {
             return override
@@ -812,13 +1489,50 @@ struct QuickAddPickerView: View {
         return QuickAddSectionClassifier.shared.classify(item)
     }
 
+    private func reorderItemsAfterSectionChange(
+        movingItemID: UUID,
+        targetSection: QuickAddSectionClassifier.Section,
+        foods: [QuickAddFood],
+        overrides: [UUID: QuickAddSectionClassifier.Section]
+    ) -> [QuickAddFood] {
+        guard let fromIndex = foods.firstIndex(where: { $0.id == movingItemID }) else {
+            return foods
+        }
+        var updated = foods
+        let movingItem = updated.remove(at: fromIndex)
+
+        func resolvedSection(for item: QuickAddFood) -> QuickAddSectionClassifier.Section {
+            if let override = overrides[item.id] {
+                return override
+            }
+            return QuickAddSectionClassifier.shared.classify(item)
+        }
+
+        if let lastTargetIndex = updated.lastIndex(where: { resolvedSection(for: $0) == targetSection }) {
+            updated.insert(movingItem, at: lastTargetIndex + 1)
+            return updated
+        }
+
+        let allSections = QuickAddSectionClassifier.Section.allCases
+        let targetRank = allSections.firstIndex(of: targetSection) ?? allSections.count
+        let boundary = updated.firstIndex {
+            let rank = allSections.firstIndex(of: resolvedSection(for: $0)) ?? allSections.count
+            return rank > targetRank
+        } ?? updated.endIndex
+        updated.insert(movingItem, at: boundary)
+        return updated
+    }
+
     private func pruneUnavailableSelections() {
-        let availableIDs = Set(quickAddFoods.map(\.id))
+        let availableIDs = Set(availableSelectionFoods.map(\.id))
         selectedQuantitiesByID = selectedQuantitiesByID.filter { availableIDs.contains($0.key) && $0.value > 0 }
         selectedServingMultiplierByID = selectedServingMultiplierByID.filter { availableIDs.contains($0.key) && $0.value > 0 }
+        selectedServingAmountByID = selectedServingAmountByID.filter { availableIDs.contains($0.key) && $0.value > 0 }
+        selectedServingUnitByID = selectedServingUnitByID.filter { availableIDs.contains($0.key) && !$0.value.isEmpty }
         servingSliderBaselineByItemId = servingSliderBaselineByItemId.filter { availableIDs.contains($0.key) }
         servingSliderValueByItemId = servingSliderValueByItemId.filter { availableIDs.contains($0.key) }
     }
+
 }
 
 struct QuickAddSectionClassifier {
@@ -1215,14 +1929,63 @@ struct QuickAddServingSheetView: View {
     let initialBaseline: Double?
     let initialSlider: Double?
     let initialMultiplier: Double
+    let allowsEditing: Bool
+    let renamedFoodName: Binding<String>?
+    let confirmButtonTitle: String
+    let isSavedToQuickAdd: Bool
+    let showsSaveToQuickAdd: Bool
     let trackedNutrientKeys: [String]
     let surfacePrimary: Color
     let surfaceSecondary: Color
     let textPrimary: Color
     let textSecondary: Color
     let accent: Color
-    let onConfirm: (_ effectiveMultiplier: Double, _ baseline: Double, _ sliderValue: Double) -> Void
+    let onConfirm: (_ effectiveMultiplier: Double, _ baseline: Double, _ sliderValue: Double, _ baseServingAmount: Double, _ servingUnit: String) -> Void
+    let onEdit: () -> Void
+    let onSaveToQuickAdd: (QuickAddFood) -> Void
     let onDismiss: () -> Void
+
+    init(
+        item: QuickAddFood,
+        initialBaseline: Double?,
+        initialSlider: Double?,
+        initialMultiplier: Double,
+        allowsEditing: Bool,
+        renamedFoodName: Binding<String>? = nil,
+        confirmButtonTitle: String = "Set Serving Size",
+        isSavedToQuickAdd: Bool,
+        showsSaveToQuickAdd: Bool = true,
+        trackedNutrientKeys: [String],
+        surfacePrimary: Color,
+        surfaceSecondary: Color,
+        textPrimary: Color,
+        textSecondary: Color,
+        accent: Color,
+        onConfirm: @escaping (_ effectiveMultiplier: Double, _ baseline: Double, _ sliderValue: Double, _ baseServingAmount: Double, _ servingUnit: String) -> Void,
+        onEdit: @escaping () -> Void,
+        onSaveToQuickAdd: @escaping (QuickAddFood) -> Void,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.item = item
+        self.initialBaseline = initialBaseline
+        self.initialSlider = initialSlider
+        self.initialMultiplier = initialMultiplier
+        self.allowsEditing = allowsEditing
+        self.renamedFoodName = renamedFoodName
+        self.confirmButtonTitle = confirmButtonTitle
+        self.isSavedToQuickAdd = isSavedToQuickAdd
+        self.showsSaveToQuickAdd = showsSaveToQuickAdd
+        self.trackedNutrientKeys = trackedNutrientKeys
+        self.surfacePrimary = surfacePrimary
+        self.surfaceSecondary = surfaceSecondary
+        self.textPrimary = textPrimary
+        self.textSecondary = textSecondary
+        self.accent = accent
+        self.onConfirm = onConfirm
+        self.onEdit = onEdit
+        self.onSaveToQuickAdd = onSaveToQuickAdd
+        self.onDismiss = onDismiss
+    }
 
     private let minMultiplier = 0.25
     private let maxMultiplier = 1.75
@@ -1231,9 +1994,15 @@ struct QuickAddServingSheetView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedMultiplierValue = 1.0
     @State private var selectedServingBaselineAmount = 1.0
+    @State private var baseServingAmount = 1.0
+    @State private var baseServingUnit = "serving"
     @State private var selectedServingAmountText = ""
     @State private var isUpdatingServingTextFromSlider = false
-    @State private var isServingKeyboardVisible = false
+    @State private var isQuickAddSaveToastPresented = false
+    @State private var isBaseServingAdjustmentPresented = false
+    @State private var quickAddSaveToastTask: Task<Void, Never>?
+    @State private var keyboardDismissDragInProgress = false
+    @FocusState private var isNameFieldFocused: Bool
     @FocusState private var isServingAmountFieldFocused: Bool
 
     private var backgroundTop: Color {
@@ -1245,10 +2014,28 @@ struct QuickAddServingSheetView: View {
     }
 
     private var effectiveMultiplier: Double {
-        let baseAmount = item.servingAmount
-        guard baseAmount > 0 else { return 1.0 }
-        let selectedAmount = roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue)
-        return max(selectedAmount / baseAmount, 0)
+        guard baseServingAmount > 0 else { return 1.0 }
+        return max(currentSelectedServingAmount / baseServingAmount, 0)
+    }
+
+    private var currentSelectedServingAmount: Double {
+        max(
+            roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue),
+            isCountBased(item: baseServingItem) ? 0.25 : 0.01
+        )
+    }
+
+    private var baseServingItem: QuickAddFood {
+        QuickAddFood(
+            id: item.id,
+            name: item.name,
+            calories: item.calories,
+            nutrientValues: item.nutrientValues,
+            servingAmount: baseServingAmount,
+            servingUnit: baseServingUnit,
+            createdAt: item.createdAt,
+            lastUsedAt: item.lastUsedAt
+        )
     }
 
     var body: some View {
@@ -1268,18 +2055,30 @@ struct QuickAddServingSheetView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(accent)
 
-                            Text(item.name)
-                                .font(.system(size: 28, weight: .bold, design: .default))
-                                .foregroundStyle(textPrimary)
-                                .lineLimit(3)
-                                .fixedSize(horizontal: false, vertical: true)
+                            if let renamedFoodName {
+                                TextField("Ingredient name", text: renamedFoodName)
+                                    .font(.system(size: 28, weight: .bold, design: .default))
+                                    .focused($isNameFieldFocused)
+                                    .autocorrectionDisabled()
+                                    .servingTitleInputStyle(
+                                        surface: surfacePrimary.opacity(0.94),
+                                        text: textPrimary,
+                                        secondary: textSecondary
+                                    )
+                            } else {
+                                Text(item.name)
+                                    .font(.system(size: 28, weight: .bold, design: .default))
+                                    .foregroundStyle(textPrimary)
+                                    .lineLimit(3)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
 
-                            Text("Base serve: \(formattedDisplayServingWithUnit(item.servingAmount, unit: item.servingUnit))")
+                            Text("Base serve: \(formattedDisplayServingWithUnit(baseServingAmount, unit: baseServingUnit))")
                                 .font(.subheadline)
                                 .foregroundStyle(textSecondary)
                         }
 
-                        if isCountBased(item: item) {
+                        if isCountBased(item: baseServingItem) {
                             countServingControl
                         } else {
                             sliderServingControl
@@ -1298,6 +2097,21 @@ struct QuickAddServingSheetView: View {
                             labelColor: textSecondary,
                             valueColor: textPrimary
                         )
+
+                        Button {
+                            isBaseServingAdjustmentPresented = true
+                            Haptics.impact(.light)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "slider.horizontal.3")
+                                Text("Adjust Base Serving")
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(accent)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 24)
@@ -1311,13 +2125,14 @@ struct QuickAddServingSheetView: View {
                 Button {
                     confirmServing()
                 } label: {
-                    Text("Set Serving Size")
+                    Text(confirmButtonTitle)
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(accent)
+                .disabled(isRenameInvalid)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 .padding(.bottom, 12)
@@ -1333,6 +2148,31 @@ struct QuickAddServingSheetView: View {
                     .ignoresSafeArea(edges: .bottom)
                 )
             }
+            .overlay(alignment: .bottom) {
+                if isQuickAddSaveToastPresented {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(accent)
+                            .symbolEffect(.bounce, value: isQuickAddSaveToastPresented)
+                        Text("Added to Quick Add")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(textPrimary)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 13)
+                    .background(Capsule(style: .continuous).fill(.ultraThinMaterial))
+                    .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                    .shadow(color: accent.opacity(0.22), radius: 20, y: 8)
+                    .shadow(color: Color.black.opacity(0.18), radius: 8, y: 4)
+                    .padding(.bottom, 124)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.88)),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    ))
+                    .allowsHitTesting(false)
+                }
+            }
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isQuickAddSaveToastPresented)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { onDismiss() } label: {
@@ -1340,22 +2180,72 @@ struct QuickAddServingSheetView: View {
                     }
                     .foregroundStyle(textPrimary)
                 }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-                isServingKeyboardVisible = visibleHeight > 20
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isServingKeyboardVisible = false
+                ToolbarItem(placement: .topBarTrailing) {
+                    if allowsEditing {
+                        Button {
+                            onEdit()
+                        } label: {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(accent)
+                        }
+                        .tint(accent)
+                    }
+                }
+                if !allowsEditing && showsSaveToQuickAdd {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            let food = QuickAddFood(
+                                id: UUID(),
+                                name: item.name,
+                                calories: Int((Double(item.calories) * effectiveMultiplier).rounded()),
+                                nutrientValues: item.nutrientValues.mapValues { Int((Double($0) * effectiveMultiplier).rounded()) },
+                                servingAmount: currentSelectedServingAmount,
+                                servingUnit: baseServingUnit,
+                                createdAt: Date()
+                            )
+                            onSaveToQuickAdd(food)
+                            showQuickAddSaveToast()
+                        } label: {
+                            Text(isSavedToQuickAdd ? "Saved to Quick Add" : "Save to Quick Add")
+                        }
+                        .tint(accent)
+                        .disabled(isSavedToQuickAdd)
+                        .opacity(isSavedToQuickAdd ? 0.4 : 1)
+                    }
+                }
             }
             .onAppear {
-                isServingKeyboardVisible = false
+                isNameFieldFocused = false
                 isServingAmountFieldFocused = false
                 initializeState()
             }
+            .sheet(isPresented: $isBaseServingAdjustmentPresented) {
+                QuickAddBaseServingSheetView(
+                    item: QuickAddFood(
+                        id: item.id,
+                        name: item.name,
+                        calories: item.calories,
+                        nutrientValues: item.nutrientValues,
+                        servingAmount: baseServingAmount,
+                        servingUnit: baseServingUnit,
+                        createdAt: item.createdAt,
+                        lastUsedAt: item.lastUsedAt
+                    ),
+                    trackedNutrientKeys: trackedNutrientKeys,
+                    surfacePrimary: surfacePrimary,
+                    surfaceSecondary: surfaceSecondary,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                    accent: accent
+                ) { adjustedItem in
+                    applyAdjustedBaseServing(adjustedItem)
+                } onDismiss: {
+                    isBaseServingAdjustmentPresented = false
+                }
+            }
             .onDisappear {
-                isServingKeyboardVisible = false
+                quickAddSaveToastTask?.cancel()
             }
             .onChange(of: selectedMultiplierValue) { _, _ in
                 if !isServingAmountFieldFocused { syncAmountText() }
@@ -1364,21 +2254,41 @@ struct QuickAddServingSheetView: View {
                 if !isServingAmountFieldFocused { syncAmountText() }
             }
             .onChange(of: selectedServingAmountText) { _, newValue in
-                if isCountBased(item: item) {
+                if isCountBased(item: baseServingItem) {
                     applyTypedCountServing(newValue)
                 } else {
                     applyTypedServing(text: newValue)
                 }
             }
-            .interactiveDismissDisabled(isServingKeyboardVisible)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        guard value.translation.height > 8 else { return }
+                        guard isNameFieldFocused || isServingAmountFieldFocused else { return }
+                        keyboardDismissDragInProgress = true
+                        isNameFieldFocused = false
+                        isServingAmountFieldFocused = false
+                    }
+                    .onEnded { _ in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                            keyboardDismissDragInProgress = false
+                        }
+                    }
+            )
+            .interactiveDismissDisabled(keyboardDismissDragInProgress || isNameFieldFocused || isServingAmountFieldFocused)
         }
+    }
+
+    private var isRenameInvalid: Bool {
+        guard let renamedFoodName else { return false }
+        return renamedFoodName.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var sliderServingControl: some View {
         VStack(alignment: .leading, spacing: 14) {
             let minAmt = formattedServingAmount(selectedServingBaselineAmount * minMultiplier)
             let maxAmt = formattedServingAmount(selectedServingBaselineAmount * maxMultiplier)
-            let displayUnit = isGramUnit(item.servingUnit) ? "g" : item.servingUnit
+            let displayUnit = isGramUnit(baseServingUnit) ? "g" : baseServingUnit
             let minUnit = inflectServingUnitToken(displayUnit, quantity: selectedServingBaselineAmount * minMultiplier)
             let maxUnit = inflectServingUnitToken(displayUnit, quantity: selectedServingBaselineAmount * maxMultiplier)
             HStack {
@@ -1411,7 +2321,7 @@ struct QuickAddServingSheetView: View {
                     .padding(.trailing, 52)
                     .inputStyle(surface: surfaceSecondary, text: textPrimary, secondary: textSecondary)
                     .overlay(alignment: .trailing) {
-                        Text(inflectedTextFieldUnit(for: item.servingUnit, amountText: selectedServingAmountText))
+                        Text(inflectedTextFieldUnit(for: baseServingUnit, amountText: selectedServingAmountText))
                             .font(.headline.weight(.semibold))
                             .foregroundStyle(textSecondary)
                             .padding(.trailing, 14)
@@ -1433,7 +2343,7 @@ struct QuickAddServingSheetView: View {
 
     private var countServingControl: some View {
         let quantity = max(roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue), 0.25)
-        let unit = inflectCountUnitToken(item.servingUnit, quantity: quantity)
+        let unit = inflectCountUnitToken(baseServingUnit, quantity: quantity)
         return VStack(alignment: .leading, spacing: 10) {
             Text("Quantity")
                 .font(.caption.weight(.semibold))
@@ -1453,7 +2363,7 @@ struct QuickAddServingSheetView: View {
                 .disabled(quantity <= 0.25)
 
                 TextField("", text: $selectedServingAmountText)
-                    .font(.headline.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                     .keyboardType(.decimalPad)
                     .focused($isServingAmountFieldFocused)
                     .multilineTextAlignment(.leading)
@@ -1472,7 +2382,7 @@ struct QuickAddServingSheetView: View {
                     )
                     .overlay(alignment: .trailing) {
                         Text(unit)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(textSecondary)
                             .padding(.trailing, 10)
                             .allowsHitTesting(false)
@@ -1503,6 +2413,8 @@ struct QuickAddServingSheetView: View {
 
     private func initializeState() {
         let baseAmount = item.servingAmount
+        baseServingAmount = max(roundToServingSelectorIncrement(baseAmount), 0.01)
+        baseServingUnit = item.servingUnit
         if let savedBaseline = initialBaseline, let savedSlider = initialSlider {
             selectedServingBaselineAmount = max(roundToServingSelectorIncrement(savedBaseline), 0)
             selectedMultiplierValue = min(max(savedSlider, minMultiplier), maxMultiplier)
@@ -1514,13 +2426,36 @@ struct QuickAddServingSheetView: View {
     }
 
     private func confirmServing() {
-        let baseAmount = item.servingAmount
-        let selectedAmount = roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue)
-        let mult = baseAmount > 0 ? max(selectedAmount / baseAmount, 0) : 1.0
+        let selectedAmount = currentSelectedServingAmount
+        let mult = baseServingAmount > 0 ? max(selectedAmount / baseServingAmount, 0) : 1.0
         let baseline = max(roundToServingSelectorIncrement(selectedServingBaselineAmount), 0)
         let slider = min(max(selectedMultiplierValue, minMultiplier), maxMultiplier)
         Haptics.notification(.success)
-        onConfirm(mult, baseline, slider)
+        onConfirm(mult, baseline, slider, baseServingAmount, baseServingUnit)
+    }
+
+    private func applyAdjustedBaseServing(_ adjustedItem: QuickAddFood) {
+        baseServingAmount = adjustedItem.servingAmount
+        baseServingUnit = adjustedItem.servingUnit
+        selectedServingBaselineAmount = adjustedItem.servingAmount
+        selectedMultiplierValue = 1.0
+        syncAmountText()
+        isBaseServingAdjustmentPresented = false
+        Haptics.notification(.success)
+    }
+
+    private func showQuickAddSaveToast() {
+        quickAddSaveToastTask?.cancel()
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+            isQuickAddSaveToastPresented = true
+        }
+        quickAddSaveToastTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.35))
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+                isQuickAddSaveToastPresented = false
+            }
+        }
     }
 
     private func syncAmountText() {
@@ -1604,6 +2539,10 @@ struct QuickAddServingSheetView: View {
     private func isCountBased(item: QuickAddFood) -> Bool {
         let unit = item.servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        if normalizedRecipeMeasurement(amount: item.servingAmount, unit: item.servingUnit) != nil {
+            return false
+        }
 
         if unit.contains("cup") || unit.contains("oz")
             || unit == "g" || unit == "gram" || unit == "grams" || unit == "grms"

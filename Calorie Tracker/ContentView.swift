@@ -11,7 +11,7 @@ import WatchConnectivity
 import UserNotifications
 
 struct ContentView: View {
-    static let cloudSyncStorageVersion = 2
+    static let cloudSyncStorageVersion = 3
     static let dailyEntryArchiveStorageKey = "dailyEntryArchiveData"
     static let dailyCalorieGoalArchiveStorageKey = "dailyCalorieGoalArchiveData"
     static let dailyBurnedCalorieArchiveStorageKey = "dailyBurnedCalorieArchiveData"
@@ -49,7 +49,7 @@ struct ContentView: View {
     }
 
     struct FoodReviewItem: Identifiable {
-        let id = UUID()
+        let id: UUID
         let name: String
         let subtitle: String?
         let calories: Int
@@ -104,6 +104,7 @@ struct ContentView: View {
         }
 
         init(
+            id: UUID = UUID(),
             name: String,
             subtitle: String?,
             calories: Int,
@@ -114,6 +115,7 @@ struct ContentView: View {
             displayedNutrientKeys: [String]?,
             quickAddID: UUID? = nil
         ) {
+            self.id = id
             self.name = name
             self.subtitle = subtitle
             self.calories = calories
@@ -400,6 +402,7 @@ struct ContentView: View {
     enum HistoryChartRange: String, CaseIterable, Identifiable {
         case sevenDays
         case thirtyDays
+        case sixtyDays
         case sixMonths
         case oneYear
         case twoYears
@@ -410,6 +413,7 @@ struct ContentView: View {
             switch self {
             case .sevenDays: return "7 Days"
             case .thirtyDays: return "30 Days"
+            case .sixtyDays: return "60 Days"
             case .sixMonths: return "6 Months"
             case .oneYear: return "1 Year"
             case .twoYears: return "2 Years"
@@ -420,6 +424,7 @@ struct ContentView: View {
             switch self {
             case .sevenDays: return 7
             case .thirtyDays: return 30
+            case .sixtyDays: return 60
             case .sixMonths: return 182
             case .oneYear: return 365
             case .twoYears: return 730
@@ -430,6 +435,7 @@ struct ContentView: View {
     enum NetHistoryRange: String, CaseIterable, Identifiable {
         case sevenDays
         case thirtyDays
+        case sixtyDays
         case sixMonths
         case oneYear
         case twoYears
@@ -440,6 +446,7 @@ struct ContentView: View {
             switch self {
             case .sevenDays: return "7 Days"
             case .thirtyDays: return "30 Days"
+            case .sixtyDays: return "60 Days"
             case .sixMonths: return "6 Months"
             case .oneYear: return "1 Year"
             case .twoYears: return "2 Years"
@@ -450,6 +457,7 @@ struct ContentView: View {
             switch self {
             case .sevenDays: return 7
             case .thirtyDays: return 30
+            case .sixtyDays: return 60
             case .sixMonths: return 182
             case .oneYear: return 365
             case .twoYears: return 730
@@ -489,11 +497,17 @@ struct ContentView: View {
     @AppStorage("useWeekendDeficit") var useWeekendDeficit: Bool = false
     @AppStorage("weekendDeficitCalories") var storedWeekendDeficitCalories: Int = 0
     @AppStorage("goalTypeRaw") var goalTypeRaw: String = GoalType.deficit.rawValue
+    @AppStorage("caloriePlanningModeRaw") var caloriePlanningModeRaw: String = CaloriePlanningMode.weightGoal.rawValue
     /// Remembers whether smart adjustment (calibration) was enabled before switching to a fixed goal.
     @AppStorage("calibrationWasEnabledBeforeFixed") var calibrationWasEnabledBeforeFixed: Bool = true
     @AppStorage("surplusCalories") var storedSurplusCalories: Int = 300
     @AppStorage("fixedGoalCalories") var storedFixedGoalCalories: Int = 2000
     @AppStorage("manualBMRCalories") var storedManualBMRCalories: Int = 1800
+    @AppStorage("manualProfileAge") var storedManualProfileAge: Int = 0
+    @AppStorage("manualProfileSexRaw") var storedManualProfileSexRaw: String = BMRSex.male.rawValue
+    @AppStorage("manualProfileHeightFeet") var storedManualProfileHeightFeet: Int = 0
+    @AppStorage("manualProfileHeightInches") var storedManualProfileHeightInches: Int = 0
+    @AppStorage("manualProfileWeightPounds") var storedManualProfileWeightPounds: Int = 0
     @AppStorage("dailyGoalTypeArchiveData") var storedDailyGoalTypeArchiveData: String = ""
 
     enum GoalType: String, CaseIterable {
@@ -524,12 +538,14 @@ struct ContentView: View {
 
     enum BMRSource: String, CaseIterable {
         case automatic
+        case bodyDetails
         case manual
 
         var title: String {
             switch self {
-            case .automatic: return "Automatic"
-            case .manual: return "Manual"
+            case .automatic: return "Apple Health"
+            case .bodyDetails: return "Body Details"
+            case .manual: return "Enter BMR"
             }
         }
     }
@@ -548,15 +564,23 @@ struct ContentView: View {
     @AppStorage("dailyEntryArchiveData") var storedDailyEntryArchiveData: String = ""
     @AppStorage("dailyCalorieGoalArchiveData") var storedDailyCalorieGoalArchiveData: String = ""
     @AppStorage("dailyBurnedCalorieArchiveData") var storedDailyBurnedCalorieArchiveData: String = ""
+    @AppStorage("dailyCalibrationOffsetArchiveData") var storedDailyCalibrationOffsetArchiveData: String = ""
     @AppStorage("dailyExerciseArchiveData") var storedDailyExerciseArchiveData: String = ""
     @AppStorage("venueMenusData") var storedVenueMenusData: String = ""
     @AppStorage("venueMenuSignaturesData") var storedVenueMenuSignaturesData: String = ""
     @AppStorage("quickAddFoodsData") var storedQuickAddFoodsData: String = ""
+    @AppStorage("recipesData") var storedRecipesData: String = ""
     @AppStorage("calibrationStateData") var storedCalibrationStateData: String = ""
+    @AppStorage("weightGoalStateData") var storedWeightGoalStateData: String = ""
+    @AppStorage("calorieBalanceStateData") var storedCalorieBalanceStateData: String = ""
     @AppStorage("healthWeighInsData") var storedHealthWeighInsData: String = ""
     @AppStorage("syncedHealthProfileData") var storedSyncedHealthProfileData: String = ""
     @AppStorage("syncedTodayWorkoutsData") var storedSyncedTodayWorkoutsData: String = ""
     @AppStorage("syncedHealthSourceDeviceTypeRaw") var storedSyncedHealthSourceDeviceTypeRaw: String = ""
+    @AppStorage("syncedHealthSourceDeviceID") var storedSyncedHealthSourceDeviceID: String = ""
+    @AppStorage("primaryHealthSourceDeviceID") var storedPrimaryHealthSourceDeviceID: String = ""
+    @AppStorage("primaryHealthSourceDeviceTypeRaw") var storedPrimaryHealthSourceDeviceTypeRaw: String = ""
+    @AppStorage(AppDeviceIdentity.deviceIDKey) var localHealthSourceDeviceID: String = ""
     @AppStorage("activityDetectedDayIdentifier") var activityDetectedDayIdentifier: String = ""
     @AppStorage("cloudSyncLocalModifiedAt") var cloudSyncLocalModifiedAt: Double = 0
     /// When true, Gemini can override ambiguous base servings (e.g. \"1 each\" entrees) with its inferred base oz.
@@ -570,10 +594,14 @@ struct ContentView: View {
     @State var dailyEntryArchive: [String: [MealEntry]] = [:]
     @State var dailyCalorieGoalArchive: [String: Int] = [:]
     @State var dailyBurnedCalorieArchive: [String: Int] = [:]
+    @State var dailyCalibrationOffsetArchive: [String: Int] = [:]
     @State var dailyExerciseArchive: [String: [ExerciseEntry]] = [:]
     @State var dailyGoalTypeArchive: [String: String] = [:]
     @State var quickAddFoods: [QuickAddFood] = []
+    @State var recipes: [Recipe] = []
     @State var calibrationState: CalibrationState = .default
+    @State var weightGoalState: WeightGoalState = .default
+    @State var calorieBalanceState: CalorieBalanceState = .default
     @State var healthWeighIns: [HealthWeighInDay] = []
     @State var cloudSyncedHealthProfile: HealthKitService.SyncedProfile?
     @State var cloudSyncedTodayWorkouts: [ExerciseEntry] = []
@@ -600,12 +628,14 @@ struct ContentView: View {
     @State var foodReviewNameText = ""
     @State var selectedFoodReviewMultiplier = 1.0
     @State var selectedFoodReviewBaselineAmount = 1.0
+    @State var selectedFoodReviewBaseServingAmount = 1.0
+    @State var selectedFoodReviewBaseServingUnit = "serving"
+    @State var isFoodReviewBaseServingAdjustmentPresented = false
     @State var foodReviewSliderBaselineBySignature: [String: Double] = [:]
     @State var foodReviewSliderValueBySignature: [String: Double] = [:]
     @State var selectedFoodReviewAmountText = ""
     @State var isUpdatingFoodReviewTextFromSlider = false
     @State var isFoodReviewKeyboardVisible = false
-    @State var selectedFoodReviewQuantity = 1
     @State var aiFoodPhotoRequestedPickerSource: PlateImagePickerView.Source?
     @State var isAIFoodPhotoLoading = false
     @State var aiFoodPhotoErrorMessage: String?
@@ -619,6 +649,11 @@ struct ContentView: View {
     @State var aiPhotoItems: [MenuItem]?
     @State var aiPhotoOzByItemId: [String: Double] = [:]
     @State var aiPhotoBaseOzByItemId: [String: Double] = [:]
+    @State var isSmartLogChatPresented = false
+    @StateObject var smartLogChatStore = SmartLogChatRequestStore()
+    @State var aiChatPlateItems: [MenuItem]?
+    @State var aiChatOzByItemId: [String: Double] = [:]
+    @State var aiChatBaseOzByItemId: [String: Double] = [:]
     @State var selectedTab: AppTab = .today
     @State var selectedAddDestination: AddDestination = .manualEntry
     @State var isAddDestinationPickerPresented = false
@@ -638,6 +673,10 @@ struct ContentView: View {
     @State var isWeeklyInsightLoading = false
     @State var weeklyInsightText: String?
     @State var weeklyInsightErrorMessage: String?
+    @State var isCalorieChatPresented = false
+    @State var calorieChatInput = ""
+    @State var calorieChatMessages: [CalorieChatMessage] = []
+    @State var isCalorieChatLoading = false
     @AppStorage("weeklyInsightCachedDayIdentifier") var weeklyInsightCachedDayIdentifier = ""
     @AppStorage("weeklyInsightCachedText") var weeklyInsightCachedText = ""
     @State var editingEntry: MealEntry?
@@ -674,6 +713,7 @@ struct ContentView: View {
     @State var cloudSyncLastSuccessAt: Date?
     @State var isCloudSyncInFlight = false
     @State var calibrationEvaluationTask: Task<Void, Never>?
+    @State var adaptiveWeightGoalEvaluationTask: Task<Void, Never>?
     @State var lastCalibrationEvaluationAt: Date?
     @State var isAddConfirmationPresented = false
     @State var addConfirmationTask: Task<Void, Never>?
@@ -685,6 +725,7 @@ struct ContentView: View {
     @FocusState var focusedField: Field?
     @FocusState var foodReviewFocusedField: FoodReviewField?
     @FocusState var aiMealTextFocused: Bool
+    @FocusState var calorieChatFocused: Bool
     @StateObject var stepActivityService = StepActivityService()
     @StateObject var healthKitService = HealthKitService()
 
@@ -692,7 +733,8 @@ struct ContentView: View {
     let openFoodFactsService = OpenFoodFactsService()
     let usdaFoodService = USDAFoodService()
     let aiTextMealService = AITextMealService()
-    let weeklyInsightService = GeminiWeeklyInsightService()
+    let weeklyInsightService = HybridWeeklyInsightService()
+    let calorieChatService = CalorieChatService()
     let clockTimer = Timer.publish(every: 120, on: .main, in: .common).autoconnect()
     let disableUSDASearchForDebug = false
 
@@ -715,10 +757,33 @@ struct ContentView: View {
     enum OnboardingPage: Int, CaseIterable {
         case welcome
         case health
+        case age
+        case sex
+        case height
+        case weight
+        case directBMR
         case deficit
         case nutrients
     }
 
+}
+
+struct CalorieChatMessage: Identifiable, Equatable {
+    enum Role {
+        case user
+        case assistant
+    }
+
+    let id = UUID()
+    let role: Role
+    let text: String
+    let reasoningSummary: String?
+
+    init(role: Role, text: String, reasoningSummary: String? = nil) {
+        self.role = role
+        self.text = text
+        self.reasoningSummary = reasoningSummary
+    }
 }
 
 #Preview {

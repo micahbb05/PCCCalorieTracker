@@ -8,6 +8,7 @@
 import SwiftUI
 import UIKit
 import BackgroundTasks
+import AppIntents
 final class AppDelegate: NSObject, UIApplicationDelegate {
     private let menuRefreshTaskIdentifier = "Micah.Calorie-Tracker.refreshMenu"
 
@@ -104,6 +105,7 @@ struct Calorie_TrackerApp: App {
 
     init() {
         AppTheme.applyControlAppearance(style: AppThemeStyle.active)
+        CalorieTrackerShortcuts.updateAppShortcutParameters()
     }
 
     private var accentColor: Color {

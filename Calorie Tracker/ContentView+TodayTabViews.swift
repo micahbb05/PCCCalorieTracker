@@ -8,9 +8,28 @@ extension ContentView {
     var foodLogSections: some View {
         if groupedTodayEntries.isEmpty {
             Section {
-                Text("No entries yet.")
-                    .foregroundStyle(textSecondary)
-                    .listRowBackground(surfacePrimary)
+                HStack(spacing: 12) {
+                    Text("No entries yet.")
+                        .foregroundStyle(textSecondary)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 8)
+
+                    Button {
+                        openAddDestination(.manualEntry)
+                        Haptics.impact(.light)
+                    } label: {
+                        Text("Log food")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 9)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(accent)
+                }
+                .padding(.vertical, 2)
+                .listRowBackground(surfacePrimary)
             } header: {
                 Text("Today's Food Log")
                 .foregroundStyle(textSecondary)
@@ -517,9 +536,10 @@ extension ContentView {
             return
         }
 
+        let entryName = entryNameText.trimmingCharacters(in: .whitespacesAndNewlines)
         let newEntry = MealEntry(
             id: UUID(),
-            name: entryNameText,
+            name: entryName.isEmpty ? "Manual Entry" : entryName,
             calories: calories,
             nutrientValues: nutrientMap,
             createdAt: Date(),

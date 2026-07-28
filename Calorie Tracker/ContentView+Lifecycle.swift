@@ -13,15 +13,14 @@ extension ContentView {
         bootstrapPersistentStateStore()
         sanitizeStoredGoals()
         loadTrackingPreferences()
-        loadDailyEntryArchive()
         loadCalibrationState()
-        if goalType == .fixed, calibrationState.isEnabled {
-            calibrationState.isEnabled = false
-            saveCalibrationState()
-        }
+        loadWeightGoalState()
+        loadCalorieBalanceState()
+        loadDailyEntryArchive()
         loadHealthWeighIns()
         loadCloudSyncedHealthState()
         loadQuickAddFoods()
+        loadRecipes()
         loadVenueMenus()
         selectedMenuType = menuService.currentMenuType()
         Task(priority: .userInitiated) {
@@ -38,13 +37,19 @@ extension ContentView {
             await healthKitService.refreshIfPossible()
             await MainActor.run {
                 scheduleCalibrationEvaluation()
+                scheduleAdaptiveWeightGoalEvaluation()
             }
         }
         syncCurrentDayGoalArchive()
         scheduleCalibrationEvaluation()
+        scheduleAdaptiveWeightGoalEvaluation()
         persistStateSnapshot()
         bootstrapSmartMealReminders()
         pushWatchSnapshot()
+        if AddOptionsShortcutRouter.consumePendingOpenAddOptions() {
+            handleOpenAddOptionsShortcutRequest()
+        }
+        consumePendingShortcutDestination()
     }
 
     func pushWatchSnapshot() {
@@ -89,7 +94,7 @@ extension ContentView {
             "goalCalories": calorieGoal,
             "activityCalories": activityCalories,
             "currentMealTitle": mealTitle,
-            "goalTypeRaw": goalType.rawValue,
+            "goalTypeRaw": goalTypeForDay(todayDayIdentifier).rawValue,
             "selectedAppIconChoiceRaw": selectedAppIconChoiceRaw,
             "venueMenuItems": venueMenuItems,
             "entries": recentEntries
@@ -252,6 +257,9 @@ extension ContentView {
         sanitizeStoredGoals()
         normalizeTrackingState()
         saveTrackingPreferences()
+        seedWeightGoalFromCurrentProfileIfNeeded()
+        saveWeightGoalState()
+        scheduleAdaptiveWeightGoalEvaluation(force: true)
         syncInputFieldsToTrackedNutrients()
         selectedTab = .today
         onboardingPage = OnboardingPage.welcome.rawValue
@@ -263,6 +271,9 @@ extension ContentView {
         sanitizeStoredGoals()
         normalizeTrackingState()
         saveTrackingPreferences()
+        seedWeightGoalFromCurrentProfileIfNeeded()
+        saveWeightGoalState()
+        scheduleAdaptiveWeightGoalEvaluation(force: true)
         syncInputFieldsToTrackedNutrients()
         selectedTab = .today
         onboardingPage = OnboardingPage.welcome.rawValue
@@ -271,14 +282,24 @@ extension ContentView {
     }
 
     func handleHealthProfileChange(_ newProfile: HealthKitService.SyncedProfile?) {
+        seedWeightGoalFromCurrentProfileIfNeeded()
         syncCurrentDayGoalArchive()
         scheduleCalibrationEvaluation()
+        scheduleAdaptiveWeightGoalEvaluation()
+    }
+
+    func handleManualEnergyProfileChange() {
+        syncCurrentDayGoalArchive()
+        scheduleAdaptiveWeightGoalEvaluation(force: true)
+        persistStateSnapshot()
+        pushWatchSnapshot()
     }
 
     func requestUnifiedHealthAccessAndRefresh() async {
         await healthKitService.requestAccessAndRefresh()
         stepActivityService.refreshIfAuthorized()
         scheduleCalibrationEvaluation()
+        scheduleAdaptiveWeightGoalEvaluation(force: true)
     }
 
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
@@ -368,11 +389,11 @@ extension ContentView {
     var activeTabContent: some View {
         Group {
             switch selectedTab {
-            case .today:    todayTabView
-            case .history:  historyTabView
-            case .add:      addTabView
-            case .profile:  profileTabView
-            case .settings: settingsTabView
+            case .today:    AnyView(todayTabView)
+            case .history:  AnyView(historyTabView)
+            case .add:      AnyView(addTabView)
+            case .profile:  AnyView(profileTabView)
+            case .settings: AnyView(settingsTabView)
             }
         }
         .id(selectedTab)

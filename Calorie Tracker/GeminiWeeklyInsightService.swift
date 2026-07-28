@@ -36,6 +36,13 @@ struct WeeklyInsightSummaryPayload: Codable {
         let weightLoggedDays: Int
     }
 
+    struct GoalContext: Codable {
+        let currentGoalTypeRaw: String
+        let currentGoalOffsetCalories: Int
+        let currentCalorieGoal: Int
+        let currentCaloriesBurned: Int
+    }
+
     // Category 2: Calorie Intake
     struct CalorieIntake: Codable {
         let averageCaloriesIn: Int
@@ -179,6 +186,7 @@ struct WeeklyInsightSummaryPayload: Codable {
 
     let days: [Day]
     let weekOverview: WeekOverview
+    let goalContext: GoalContext
     let intake: CalorieIntake
     let activity: Activity
     let balance: CalorieBalance

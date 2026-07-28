@@ -102,6 +102,62 @@ extension ContentView {
         .cardStyle(surface: surfacePrimary, stroke: textSecondary.opacity(0.18))
     }
 
+    var aiChatCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Chat With AI")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(textPrimary)
+
+            Text("Add photos and context, then refine the draft before reviewing foods.")
+                .font(.caption)
+                .foregroundStyle(textSecondary)
+
+            Button {
+                isSmartLogChatPresented = true
+            } label: {
+                HStack(spacing: 16) {
+                    ZStack {
+                        Circle()
+                            .fill(accent.opacity(0.12))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "bubble.left.and.bubble.right.fill")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(accent)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Open Chat")
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(textPrimary)
+                        Text("Use Local Foundation Models or Gemini")
+                            .font(.caption)
+                            .foregroundStyle(textSecondary)
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(textSecondary.opacity(0.5))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(surfaceSecondary.opacity(0.95))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(isAIFoodPhotoLoading || isAITextLoading)
+        }
+        .padding(18)
+        .cardStyle(surface: surfacePrimary, stroke: textSecondary.opacity(0.18))
+    }
+
     var aiModeOrDivider: some View {
         HStack(spacing: 10) {
             Rectangle()

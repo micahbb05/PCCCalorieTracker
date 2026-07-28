@@ -60,7 +60,7 @@ function calibrationAdjustmentParameters(recentErrors, isFastStart) {
     errorClamp: 100,
     alpha: isFastStart ? 0.5 : 0.2,
     maxStep: isFastStart ? 60 : 40,
-    offsetLimit: 300,
+    offsetLimit: 450,
   };
 
   const trailing = recentErrors.slice(-3);
@@ -80,7 +80,7 @@ function calibrationAdjustmentParameters(recentErrors, isFastStart) {
     errorClamp: 100 * intensity,
     alpha: (isFastStart ? 0.5 : 0.2) + (isFastStart ? 0.1 : 0.15) * (intensity - 1),
     maxStep: (isFastStart ? 60 : 40) * intensity,
-    offsetLimit: 300 + (300 * (intensity - 1)),
+    offsetLimit: 450 + (150 * (intensity - 1)),
   };
 }
 
@@ -393,7 +393,7 @@ const scenarios = [
       intakePerDay: 2550,
       burnPerDay: 2500,
     })),
-    assert: (runs) => runs.every((run) => run.status === "applied") && Math.abs(runs.at(-1).offsetAfter) <= 300,
+    assert: (runs) => runs.every((run) => run.status === "applied") && Math.abs(runs.at(-1).offsetAfter) <= 450,
   },
   {
     name: "persistent-large-negative-error-can-reach-expanded-cap",
@@ -410,7 +410,7 @@ const scenarios = [
   },
   {
     name: "persistent-large-error-can-reach-expanded-cap",
-    expectation: "Persistent same-sign large errors can move cap beyond +/-300.",
+    expectation: "Persistent same-sign large errors can move cap beyond +/-450.",
     weeks: Array.from({ length: 16 }, () => makeWeek({
       priorWeights: [200.4, 200.1, 199.9, 200.3, 199.8, 200.0, 199.5],
       currentWeights: [198.8, 198.7, 198.4, 198.6, 198.2, 198.5, 198.3],

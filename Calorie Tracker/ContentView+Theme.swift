@@ -96,6 +96,16 @@ extension ContentView {
 
     func goalTypeForDay(_ identifier: String) -> GoalType {
         if identifier == todayDayIdentifier {
+            if caloriePlanningMode == .weightGoal {
+                let weeklyChange = resolvedWeeklyWeightGoalPounds(
+                    referenceWeight: weightGoalState.trendWeightPounds
+                        ?? effectiveHealthProfile.map { Double($0.weightPounds) }
+                        ?? 170
+                )
+                if weeklyChange > 0.0001 { return .surplus }
+                if weeklyChange < -0.0001 { return .deficit }
+                return .fixed
+            }
             return goalType
         }
         if let raw = dailyGoalTypeArchive[identifier], let type = GoalType(rawValue: raw) {

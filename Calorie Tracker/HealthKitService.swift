@@ -179,19 +179,21 @@ final class HealthKitService: ObservableObject {
         todayWorkouts = await fetchTodayWorkouts(profile: profile?.bmrProfile)
     }
 
-    func fetchReducedBodyMassHistory(days: Int = 21) async -> [HealthWeighInDay] {
+    func fetchReducedBodyMassHistory(days: Int? = 21) async -> [HealthWeighInDay] {
         guard authorizationState == .connected || profile != nil else {
             return []
         }
         guard
-            let bodyMassType = HKObjectType.quantityType(forIdentifier: .bodyMass),
-            days > 0
+            let bodyMassType = HKObjectType.quantityType(forIdentifier: .bodyMass)
         else {
+            return []
+        }
+        if let days, days <= 0 {
             return []
         }
 
         let startOfToday = calendar.startOfDay(for: Date())
-        let startDate = calendar.date(byAdding: .day, value: -(days - 1), to: startOfToday) ?? startOfToday
+        let startDate = days.flatMap { calendar.date(byAdding: .day, value: -($0 - 1), to: startOfToday) }
         let predicate = HKQuery.predicateForSamples(withStart: startDate, end: Date(), options: .strictStartDate)
         let sortDescriptor = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
 

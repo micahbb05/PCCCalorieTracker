@@ -60,6 +60,11 @@ function validateContract(endpoint, status, json) {
   if (endpoint === 'analyzeFoodText') {
     return Array.isArray(obj.items) && obj.items.every((x) => typeof x.name === 'string' && typeof x.calories === 'number');
   }
+  if (endpoint === 'analyzeFoodChat') {
+    return typeof obj.responseText === 'string' &&
+      Array.isArray(obj.items) &&
+      obj.items.every((x) => typeof x.name === 'string' && typeof x.calories === 'number');
+  }
   if (endpoint === 'proxyNutrislice') {
     return typeof obj === 'object';
   }

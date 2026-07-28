@@ -9,6 +9,8 @@ struct PlateEstimateResultView: View {
     let mealGroup: MealGroup
     let onConfirm: ([(MenuItem, oz: Double, baseOz: Double)]) -> Void
     let onDismiss: () -> Void
+    var onAddToQuickAdd: ((QuickAddFood) -> Void)? = nil
+    var quickAddFoodNames: Set<String> = []
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -21,9 +23,13 @@ struct PlateEstimateResultView: View {
     @State private var adjusterQuantity: Double = 1
     @State private var adjusterCountText: String = "1"
     @State private var adjusterQuantityByItemId: [String: Double] = [:]
+    @State private var editedNameByItemId: [String: String] = [:]
     @State private var preparedAdjusterItemId: String?
     @State private var isUpdatingAdjusterTextFromSlider = false
     @State private var isAdjusterKeyboardVisible = false
+    @State private var isQuickAddSaveToastPresented = false
+    @State private var quickAddSaveToastTask: Task<Void, Never>?
+    @FocusState private var isAdjusterNameFieldFocused: Bool
     @FocusState private var isAdjusterAmountFieldFocused: Bool
 
     @AppStorage("appThemeStyle") private var appThemeStyleRaw: String = AppThemeStyle.ember.rawValue
@@ -34,6 +40,11 @@ struct PlateEstimateResultView: View {
         colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.13, green: 0.15, blue: 0.20) : Color(red: 0.140, green: 0.118, blue: 0.094))
             : Color.white
+    }
+    private var surfaceSecondary: Color {
+        colorScheme == .dark
+            ? AppTheme.inputSurface(for: isBlueprint ? .blueprint : .ember)
+            : (isBlueprint ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.97, green: 0.96, blue: 0.94))
     }
     private var textPrimary: Color {
         colorScheme == .dark
@@ -103,7 +114,7 @@ struct PlateEstimateResultView: View {
                         let pairs = itemsOnPlate.map { item -> (MenuItem, oz: Double, baseOz: Double) in
                             let oz = ozByItemId[item.id] ?? 0
                             let baseOz = baseOzByItemId[item.id] ?? item.servingOzForPortions
-                            return (item, oz, baseOz)
+                            return (renamedItem(item), oz, baseOz)
                         }
                         onConfirm(pairs)
                     } label: {
@@ -176,7 +187,7 @@ struct PlateEstimateResultView: View {
                     } else {
                         ForEach(itemsOnPlate) { item in
                             PlateSwipeDeleteRow(
-                                item: item,
+                                item: renamedItem(item),
                                 portionSummary: itemPortionSummary(item),
                                 caloriesAtPortion: itemNutritionAtCurrentPortion(item).calories,
                                 proteinAtPortion: itemNutritionAtCurrentPortion(item).protein,
@@ -226,6 +237,7 @@ struct PlateEstimateResultView: View {
             .background(gradientBg.ignoresSafeArea())
             .navigationBarHidden(true)
             .sheet(item: $selectedAdjustItem, onDismiss: {
+                isAdjusterNameFieldFocused = false
                 isAdjusterAmountFieldFocused = false
                 preparedAdjusterItemId = nil
             }) { item in
@@ -323,6 +335,31 @@ struct PlateEstimateResultView: View {
                     .ignoresSafeArea(edges: .bottom)
                 )
             }
+            .overlay(alignment: .bottom) {
+                if isQuickAddSaveToastPresented {
+                    HStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(accent)
+                            .symbolEffect(.bounce, value: isQuickAddSaveToastPresented)
+                        Text("Added to Quick Add")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(textPrimary)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 13)
+                    .background(Capsule(style: .continuous).fill(.ultraThinMaterial))
+                    .overlay(Capsule(style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                    .shadow(color: accent.opacity(0.22), radius: 20, y: 8)
+                    .shadow(color: Color.black.opacity(0.18), radius: 8, y: 4)
+                    .padding(.bottom, 124)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.88)),
+                        removal: .move(edge: .bottom).combined(with: .opacity)
+                    ))
+                    .allowsHitTesting(false)
+                }
+            }
+            .animation(.spring(response: 0.32, dampingFraction: 0.86), value: isQuickAddSaveToastPresented)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
@@ -332,9 +369,49 @@ struct PlateEstimateResultView: View {
                     }
                     .foregroundStyle(textPrimary)
                 }
+                if let onAddToQuickAdd {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        let currentItem = renamedItem(item)
+                        let alreadySaved = quickAddFoodNames.contains(MealEntry.normalizedName(currentItem.name))
+                        Button {
+                            let nutrition = draftNutritionAtCurrentPortion(currentItem)
+                            let selectedServingAmount = max(
+                                currentItem.isCountBased ? adjusterQuantity : roundToServingSelectorIncrement(currentAdjusterAmount()),
+                                currentItem.isCountBased ? 0.25 : 0.01
+                            )
+                            let food = QuickAddFood(
+                                id: UUID(),
+                                name: currentItem.name,
+                                calories: nutrition.calories,
+                                nutrientValues: currentItem.nutrientValues.mapValues { Int((Double($0) * nutrition.multiplier).rounded()) },
+                                servingAmount: selectedServingAmount,
+                                servingUnit: currentItem.servingUnit,
+                                createdAt: Date()
+                            )
+                            onAddToQuickAdd(food)
+                            quickAddSaveToastTask?.cancel()
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                                isQuickAddSaveToastPresented = true
+                            }
+                            quickAddSaveToastTask = Task { @MainActor in
+                                try? await Task.sleep(for: .seconds(1.35))
+                                guard !Task.isCancelled else { return }
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+                                    isQuickAddSaveToastPresented = false
+                                }
+                            }
+                        } label: {
+                            Text(alreadySaved ? "Saved to Quick Add" : "Save to Quick Add")
+                        }
+                        .tint(accent)
+                        .disabled(alreadySaved)
+                        .opacity(alreadySaved ? 0.4 : 1)
+                    }
+                }
             }
             .onAppear {
                 isAdjusterKeyboardVisible = false
+                isAdjusterNameFieldFocused = false
                 isAdjusterAmountFieldFocused = false
                 prepareServingAdjuster(for: item)
             }
@@ -372,11 +449,15 @@ struct PlateEstimateResultView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(accent)
 
-            Text(item.name)
+            TextField("Food name", text: editedNameBinding(for: item))
                 .font(.system(size: 28, weight: .bold, design: .default))
-                .foregroundStyle(textPrimary)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
+                .submitLabel(.done)
+                .focused($isAdjusterNameFieldFocused)
+                .servingTitleInputStyle(
+                    surface: surfacePrimary.opacity(0.94),
+                    text: textPrimary,
+                    secondary: textSecondary
+                )
 
             Text("Base serve: \(formattedDisplayServingWithUnit(item.servingAmount, unit: item.servingUnit))")
                 .font(.subheadline)
@@ -420,16 +501,6 @@ struct PlateEstimateResultView: View {
 
                 servingAdjusterSingleInput(for: item)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(surfacePrimary.opacity(0.94))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(textSecondary.opacity(0.12), lineWidth: 1)
-            )
         )
     }
 
@@ -515,17 +586,7 @@ struct PlateEstimateResultView: View {
                 .keyboardType(.decimalPad)
                 .focused($isAdjusterAmountFieldFocused)
                 .padding(.trailing, 52)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .foregroundStyle(textPrimary)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(surfacePrimary.opacity(0.95))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(textSecondary.opacity(0.18), lineWidth: 1)
-                )
+                .inputStyle(surface: surfaceSecondary, text: textPrimary, secondary: textSecondary)
                 .overlay(alignment: .trailing) {
                     Text(inflectedTextFieldUnit(for: item.servingUnit, amountText: adjusterAmountText))
                         .font(.headline.weight(.semibold))
@@ -534,9 +595,22 @@ struct PlateEstimateResultView: View {
                         .allowsHitTesting(false)
                 }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(surfacePrimary.opacity(0.94))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+        )
     }
 
     private func prepareServingAdjuster(for item: MenuItem) {
+        if editedNameByItemId[item.id] == nil {
+            editedNameByItemId[item.id] = item.name
+        }
         let currentStoredAmount = max(ozByItemId[item.id] ?? 0, 0.01)
         if item.isCountBased {
             let quantity = max(0.25, adjusterQuantityByItemId[item.id] ?? roundToServingSelectorIncrement(currentStoredAmount))
@@ -560,6 +634,35 @@ struct PlateEstimateResultView: View {
             syncAdjusterAmountTextFromSlider()
         }
         preparedAdjusterItemId = item.id
+    }
+
+    private func editedNameBinding(for item: MenuItem) -> Binding<String> {
+        Binding(
+            get: {
+                editedNameByItemId[item.id] ?? item.name
+            },
+            set: { newValue in
+                editedNameByItemId[item.id] = newValue
+            }
+        )
+    }
+
+    private func editedName(for item: MenuItem) -> String {
+        let trimmed = (editedNameByItemId[item.id] ?? item.name)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? item.name : MealEntry.normalizedName(trimmed)
+    }
+
+    private func renamedItem(_ item: MenuItem) -> MenuItem {
+        MenuItem(
+            id: item.id,
+            name: editedName(for: item),
+            calories: item.calories,
+            nutrientValues: item.nutrientValues,
+            servingAmount: item.servingAmount,
+            servingUnit: item.servingUnit,
+            calorieSource: item.calorieSource
+        )
     }
 
     private func syncAdjusterAmountTextFromSlider() {

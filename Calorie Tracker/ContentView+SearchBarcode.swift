@@ -4,6 +4,39 @@ import SwiftUI
 
 extension ContentView {
 
+    func presentAddDestinationPicker() {
+        dismissKeyboard()
+        isAddDestinationPickerPresented = true
+    }
+
+    func handleOpenAddOptionsShortcutRequest() {
+        guard hasCompletedOnboarding else { return }
+        DispatchQueue.main.async {
+            presentAddDestinationPicker()
+        }
+    }
+
+    func consumePendingShortcutDestination() {
+        guard hasCompletedOnboarding,
+              let destination = AddOptionsShortcutRouter.consumePendingDestination()
+        else { return }
+
+        switch destination {
+        case .addFood:
+            handleOpenAddOptionsShortcutRequest()
+        case .today:
+            selectedTab = .today
+        case .quickAdd:
+            openAddDestination(.quickAdd)
+        case .recipes:
+            openAddDestination(.quickAdd)
+        case .history:
+            selectedTab = .history
+        case .goals:
+            selectedTab = .profile
+        }
+    }
+
     func openAddDestination(_ destination: AddDestination) {
         dismissKeyboard()
         if selectedAddDestination == .pccMenu, destination != .pccMenu {

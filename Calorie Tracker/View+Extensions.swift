@@ -30,6 +30,22 @@ extension View {
             )
     }
 
+    func servingTitleInputStyle(surface: Color, text: Color, secondary: Color) -> some View {
+        foregroundStyle(text)
+            .tint(text)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(secondary.opacity(0.24), lineWidth: 1)
+            )
+    }
+
     func pressableCardStyle() -> some View {
         buttonStyle(PressableCardButtonStyle())
     }

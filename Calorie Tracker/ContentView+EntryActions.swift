@@ -1,13 +1,13 @@
 // Calorie Tracker 2026
 
 import SwiftUI
+import AppIntents
 
 extension ContentView {
 
     func addReviewedFood(_ item: FoodReviewItem) {
         let multiplier = selectedFoodReviewEffectiveMultiplier
         let signature = foodReviewSliderSignature(for: item)
-        let quantity = max(1, selectedFoodReviewQuantity)
         let editedName = MealEntry.normalizedName(foodReviewNameText)
         let selectedServingAmount = max(
             roundToServingSelectorIncrement(selectedFoodReviewBaselineAmount * selectedFoodReviewMultiplier),
@@ -22,35 +22,22 @@ extension ContentView {
         let resolvedMealGroup = mealGroup(for: now, source: item.entrySource)
         let scaledCalories = Int((Double(item.calories) * multiplier).rounded())
         let selectedCount = inferredLoggedItemCount(from: selectedServingAmount)
-        let shouldStoreAsCountedSingleEntry = item.isCountBased && quantity == 1 && selectedCount > 1
-        let newEntries: [MealEntry]
-        if shouldStoreAsCountedSingleEntry {
-            newEntries = [
-                MealEntry(
-                    id: UUID(),
-                    name: editedName,
-                    calories: scaledCalories,
-                    nutrientValues: scaledNutrients,
-                    loggedCount: selectedCount,
-                    createdAt: now,
-                    mealGroup: resolvedMealGroup
-                )
-            ]
-        } else {
-            newEntries = (0..<quantity).map { _ in
-                MealEntry(
-                    id: UUID(),
-                    name: editedName,
-                    calories: scaledCalories,
-                    nutrientValues: scaledNutrients,
-                    createdAt: now,
-                    mealGroup: resolvedMealGroup
-                )
-            }
-        }
+        let normalizedServingUnit = item.servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let adjustedServingUnit = selectedFoodReviewBaseServingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let newEntry = MealEntry(
+            id: UUID(),
+            name: editedName,
+            calories: scaledCalories,
+            nutrientValues: scaledNutrients,
+            loggedCount: isCountBasedServingUnit(adjustedServingUnit.isEmpty ? normalizedServingUnit : adjustedServingUnit) && selectedCount > 1 ? selectedCount : nil,
+            servingAmount: selectedServingAmount,
+            servingUnit: adjustedServingUnit.isEmpty ? normalizedServingUnit : adjustedServingUnit,
+            createdAt: now,
+            mealGroup: resolvedMealGroup
+        )
 
         withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-            entries.append(contentsOf: newEntries)
+            entries.append(newEntry)
         }
 
         if let quickAddID = item.quickAddID {
@@ -67,8 +54,9 @@ extension ContentView {
         }
         selectedFoodReviewMultiplier = 1.0
         selectedFoodReviewBaselineAmount = 1.0
+        selectedFoodReviewBaseServingAmount = 1.0
+        selectedFoodReviewBaseServingUnit = "serving"
         selectedFoodReviewAmountText = ""
-        selectedFoodReviewQuantity = 1
         barcodeLookupError = nil
         usdaSearchError = nil
         showAddConfirmation()
@@ -200,6 +188,36 @@ extension ContentView {
         }
         if BMRSource(rawValue: bmrSourceRaw) == nil {
             bmrSourceRaw = BMRSource.automatic.rawValue
+        }
+        if BMRSex(rawValue: storedManualProfileSexRaw) == nil {
+            storedManualProfileSexRaw = BMRSex.male.rawValue
+        }
+        storedManualProfileAge = min(max(storedManualProfileAge, 0), 120)
+        storedManualProfileHeightFeet = min(max(storedManualProfileHeightFeet, 0), 8)
+        storedManualProfileHeightInches = min(max(storedManualProfileHeightInches, 0), 11)
+        storedManualProfileWeightPounds = min(max(storedManualProfileWeightPounds, 0), 700)
+        if CaloriePlanningMode(rawValue: caloriePlanningModeRaw) == nil {
+            caloriePlanningModeRaw = CaloriePlanningMode.calorieBased.rawValue
+        }
+        let rateReferenceWeight = max(
+            weightGoalState.trendWeightPounds
+                ?? weightGoalState.targetWeightPounds
+                ?? (storedManualProfileWeightPounds > 0 ? Double(storedManualProfileWeightPounds) : 170),
+            1
+        )
+        let maximumRateFraction = AdaptiveWeightGoalEngine.maximumWeeklyChangePounds / rateReferenceWeight
+        if let weeklyChange = weightGoalState.weeklyChangePounds {
+            weightGoalState.weeklyChangePounds = min(
+                max(weeklyChange, -AdaptiveWeightGoalEngine.maximumWeeklyChangePounds),
+                AdaptiveWeightGoalEngine.maximumWeeklyChangePounds
+            )
+        }
+        weightGoalState.weeklyRateFraction = min(
+            max(weightGoalState.weeklyRateFraction, -maximumRateFraction),
+            maximumRateFraction
+        )
+        if let target = weightGoalState.targetWeightPounds, target <= 0 {
+            weightGoalState.targetWeightPounds = nil
         }
     }
 
@@ -368,7 +386,12 @@ extension ContentView {
     }
 
     func presentFoodReview(_ item: FoodReviewItem, initialMultiplier: Double = 1.0) {
-        let baseAmount = convertedServingAmount(item.servingAmount, unit: item.servingUnit)
+        let normalizedUnit = normalizedReviewServingUnit(item.servingUnit)
+        let baseAmount = convertedServingAmount(item.servingAmount, unit: normalizedUnit)
+        foodReviewItem = nil
+        isFoodReviewBaseServingAdjustmentPresented = false
+        selectedFoodReviewBaseServingAmount = max(roundToServingSelectorIncrement(baseAmount), 0.01)
+        selectedFoodReviewBaseServingUnit = normalizedUnit
         let signature = foodReviewSliderSignature(for: item)
         if case .quickAdd = item.entrySource {
             selectedFoodReviewBaselineAmount = max(roundToServingSelectorIncrement(baseAmount * initialMultiplier), 0)
@@ -382,9 +405,56 @@ extension ContentView {
             selectedFoodReviewMultiplier = 1.0
         }
         selectedFoodReviewAmountText = formattedServingAmount(selectedFoodReviewBaselineAmount * selectedFoodReviewMultiplier)
-        selectedFoodReviewQuantity = 1
         foodReviewNameText = item.name
         foodReviewItem = item
+    }
+
+    func resetFoodReviewState() {
+        foodReviewNameText = ""
+        selectedFoodReviewBaselineAmount = 1.0
+        selectedFoodReviewBaseServingAmount = 1.0
+        selectedFoodReviewBaseServingUnit = "serving"
+        selectedFoodReviewAmountText = ""
+        selectedFoodReviewMultiplier = 1.0
+        isFoodReviewBaseServingAdjustmentPresented = false
+        foodReviewFocusedField = nil
+    }
+
+    func normalizedReviewServingUnit(_ unit: String) -> String {
+        let trimmed = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty ? "serving" : trimmed
+    }
+
+    func repairFoodReviewBaseServingIfNeeded(for item: FoodReviewItem) {
+        let itemUnit = normalizedReviewServingUnit(item.servingUnit)
+        let selectedUnit = normalizedReviewServingUnit(selectedFoodReviewBaseServingUnit)
+        let itemAmount = max(roundToServingSelectorIncrement(convertedServingAmount(item.servingAmount, unit: itemUnit)), 0.01)
+        let selectedAmount = roundToServingSelectorIncrement(selectedFoodReviewBaselineAmount * selectedFoodReviewMultiplier)
+        let selectedBaseAmount = roundToServingSelectorIncrement(selectedFoodReviewBaseServingAmount)
+        let selectedUnitIsGeneric = selectedUnit == "serving" || selectedUnit == "servings"
+        let selectedBaseLooksGeneric = abs(selectedBaseAmount - 1.0) < 0.0005 || abs(selectedBaseAmount - itemAmount) < 0.0005
+        let selectedLooksLikeItemAmount = abs(selectedAmount - itemAmount) < 0.0005
+
+        guard !isGenericReviewServingUnit(itemUnit), selectedUnitIsGeneric, selectedBaseLooksGeneric, selectedLooksLikeItemAmount else { return }
+
+        selectedFoodReviewBaseServingAmount = itemAmount
+        selectedFoodReviewBaseServingUnit = itemUnit
+        syncFoodReviewAmountText()
+    }
+
+    func isGenericReviewServingUnit(_ unit: String) -> Bool {
+        let normalizedUnit = normalizedReviewServingUnit(unit)
+        return normalizedUnit == "serving" || normalizedUnit == "servings"
+    }
+
+    func applyFoodReviewServing(amount: Double, unit: String) {
+        let normalizedUnit = normalizedReviewServingUnit(unit)
+        let normalizedAmount = max(roundToServingSelectorIncrement(convertedServingAmount(amount, unit: normalizedUnit)), 0.01)
+        selectedFoodReviewBaseServingAmount = normalizedAmount
+        selectedFoodReviewBaseServingUnit = normalizedUnit
+        selectedFoodReviewBaselineAmount = normalizedAmount
+        selectedFoodReviewMultiplier = 1.0
+        syncFoodReviewAmountText()
     }
 
     func foodReviewSliderSignature(for item: FoodReviewItem) -> String {
@@ -437,6 +507,29 @@ extension ContentView {
         }
     }
 
+    func applyAdjustedFoodReviewBaseServing(_ adjustedItem: QuickAddFood) {
+        guard let currentItem = foodReviewItem else { return }
+        selectedFoodReviewBaseServingAmount = adjustedItem.servingAmount
+        selectedFoodReviewBaseServingUnit = adjustedItem.servingUnit
+        selectedFoodReviewBaselineAmount = adjustedItem.servingAmount
+        selectedFoodReviewMultiplier = 1.0
+        foodReviewItem = FoodReviewItem(
+            id: currentItem.id,
+            name: currentItem.name,
+            subtitle: currentItem.subtitle,
+            calories: adjustedItem.calories,
+            nutrientValues: adjustedItem.nutrientValues,
+            servingAmount: adjustedItem.servingAmount,
+            servingUnit: adjustedItem.servingUnit,
+            entrySource: currentItem.entrySource,
+            displayedNutrientKeys: currentItem.displayedNutrientKeys,
+            quickAddID: currentItem.quickAddID
+        )
+        syncFoodReviewAmountText()
+        isFoodReviewBaseServingAdjustmentPresented = false
+        Haptics.notification(.success)
+    }
+
     func parsedDecimalAmount(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -475,6 +568,10 @@ extension ContentView {
                 displayedNutrientKeys: nil
             )
             )
+            applyFoodReviewServing(amount: result.servingAmount, unit: result.servingUnit)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                applyFoodReviewServing(amount: result.servingAmount, unit: result.servingUnit)
+            }
         }
     }
 
@@ -501,6 +598,10 @@ extension ContentView {
                     displayedNutrientKeys: nil
                 )
             )
+            applyFoodReviewServing(amount: result.servingAmount, unit: result.servingUnit)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                applyFoodReviewServing(amount: result.servingAmount, unit: result.servingUnit)
+            }
         }
     }
 
@@ -603,6 +704,7 @@ extension ContentView {
         }
 
         quickAddFoods = decoded
+        CalorieTrackerShortcuts.updateAppShortcutParameters()
     }
 
     func saveQuickAddFoods() {
@@ -611,6 +713,50 @@ extension ContentView {
         }
         storedQuickAddFoodsData = String(decoding: data, as: UTF8.self)
         persistStateSnapshot()
+        CalorieTrackerShortcuts.updateAppShortcutParameters()
+    }
+
+    func loadRecipes() {
+        guard
+            !storedRecipesData.isEmpty,
+            let data = storedRecipesData.data(using: .utf8),
+            let decoded = try? JSONDecoder().decode([Recipe].self, from: data)
+        else {
+            recipes = []
+            return
+        }
+        recipes = decoded
+    }
+
+    func saveRecipes() {
+        guard let data = try? JSONEncoder().encode(recipes) else { return }
+        storedRecipesData = String(decoding: data, as: UTF8.self)
+    }
+
+    func logRecipe(_ recipe: Recipe) {
+        let now = Date()
+        let mealGrp = genericMealGroup(for: now)
+        var totalCals = 0
+        var totalNutrients: [String: Int] = [:]
+        for ing in recipe.ingredients {
+            totalCals += ing.loggedCalories
+            for (k, v) in ing.loggedNutrients {
+                totalNutrients[k, default: 0] += v
+            }
+        }
+        let entry = MealEntry(
+            id: UUID(),
+            name: recipe.name,
+            calories: totalCals,
+            nutrientValues: totalNutrients,
+            loggedRecipe: recipe,
+            createdAt: now,
+            mealGroup: mealGrp
+        )
+        withAnimation(.easeInOut(duration: 0.25)) {
+            entries.append(entry)
+        }
+        showAddConfirmation()
     }
 
     func presentQuickAddManagerFromPicker() {
@@ -648,22 +794,30 @@ extension ContentView {
     }
 
     func addQuickAddFoods(
-        _ selections: [(item: QuickAddFood, quantity: Int, multiplier: Double)],
+        _ selections: [(item: QuickAddFood, quantity: Int, multiplier: Double, servingAmount: Double, servingUnit: String)],
         dismissPickerAfterAdd: Bool
     ) {
         let now = Date()
         let mealGrp = genericMealGroup(for: now)
         var newEntries: [MealEntry] = []
 
-        for (item, quantity, multiplier) in selections {
+        for (item, quantity, multiplier, servingAmount, servingUnit) in selections {
             guard quantity > 0 else { continue }
             let normalizedName = MealEntry.normalizedName(item.name)
+            let adjustedServingAmount = max(roundToServingSelectorIncrement(servingAmount), 0.01)
+            let normalizedServingUnit = servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let adjustedLoggedCount = isCountBasedServingUnit(normalizedServingUnit)
+                ? inferredLoggedItemCount(from: adjustedServingAmount)
+                : 1
             let itemEntries = (0..<quantity).map { _ in
                 MealEntry(
                     id: UUID(),
                     name: normalizedName,
                     calories: Int((Double(item.calories) * multiplier).rounded()),
                     nutrientValues: item.nutrientValues.mapValues { Int((Double($0) * multiplier).rounded()) },
+                    loggedCount: adjustedLoggedCount > 1 ? adjustedLoggedCount : nil,
+                    servingAmount: adjustedServingAmount,
+                    servingUnit: normalizedServingUnit,
                     createdAt: now,
                     mealGroup: mealGrp
                 )
@@ -691,19 +845,27 @@ extension ContentView {
     }
 
     /// Saves the food from a review item directly to the quick add list.
-    /// Uses the edited name from the review form, and the base serving size (not the user's current selection).
+    /// Uses the edited name from the review form and the currently selected serving.
     func addItemToQuickAdd(from item: FoodReviewItem) {
         let now = Date()
         let resolvedName = foodReviewNameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? item.name
             : foodReviewNameText
+        let selectedServingAmount: Double = {
+            let currentAmount = roundToServingSelectorIncrement(selectedFoodReviewBaselineAmount * selectedFoodReviewMultiplier)
+            if item.isCountBased {
+                return max(currentAmount, 0.25)
+            }
+            return max(currentAmount, 0.01)
+        }()
+        let totalMultiplier = max(selectedFoodReviewTotalMultiplier, 0)
         let newFood = QuickAddFood(
             id: UUID(),
             name: resolvedName,
-            calories: item.calories,
-            nutrientValues: item.nutrientValues,
-            servingAmount: item.servingAmount,
-            servingUnit: item.servingUnit,
+            calories: Int((Double(item.calories) * totalMultiplier).rounded()),
+            nutrientValues: item.nutrientValues.mapValues { Int((Double($0) * totalMultiplier).rounded()) },
+            servingAmount: selectedServingAmount,
+            servingUnit: selectedFoodReviewBaseServingUnit,
             createdAt: now
         )
         quickAddFoods.append(newFood)
@@ -875,12 +1037,39 @@ extension ContentView {
                 nutrientValues: totalNutrients,
                 createdAt: sortedGroupEntries.first?.createdAt ?? .distantPast,
                 servingCount: sortedGroupEntries.count,
-                displayCount: sortedGroupEntries.reduce(0) { partialResult, entry in
-                    partialResult + max(entry.loggedCount ?? 1, 1)
-                }
+                displayCount: displayCount(for: sortedGroupEntries)
             )
         }
         .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    private func displayCount(for entries: [MealEntry]) -> Int {
+        guard let primaryEntry = entries.first else { return 1 }
+        guard let servingUnit = primaryEntry.servingUnit, isCountBasedServingUnit(servingUnit) else {
+            return entries.count
+        }
+        return entries.reduce(0) { partialResult, entry in
+            partialResult + max(entry.loggedCount ?? 1, 1)
+        }
+    }
+
+    func isCountBasedServingUnit(_ unit: String) -> Bool {
+        let normalizedUnit = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let countUnits: Set<String> = [
+            "piece", "pieces",
+            "slice", "slices",
+            "nugget", "nuggets",
+            "sandwich", "sandwiches",
+            "burger", "burgers",
+            "taco", "tacos",
+            "burrito", "burritos",
+            "wrap", "wraps",
+            "quesadilla", "quesadillas",
+            "cookie", "cookies",
+            "chip", "chips",
+            "gummy", "gummies"
+        ]
+        return countUnits.contains(normalizedUnit)
     }
 
     func foodLogAggregationKey(for entry: MealEntry) -> String {
@@ -924,15 +1113,14 @@ extension ContentView {
     }
 
     var selectedFoodReviewEffectiveMultiplier: Double {
-        guard let item = foodReviewItem else { return 1.0 }
+        guard foodReviewItem != nil else { return 1.0 }
         let selectedAmount = roundToServingSelectorIncrement(selectedFoodReviewBaselineAmount * selectedFoodReviewMultiplier)
-        let baseAmount = convertedServingAmount(item.servingAmount, unit: item.servingUnit)
-        guard baseAmount > 0 else { return 1.0 }
-        return max(selectedAmount / baseAmount, 0)
+        guard selectedFoodReviewBaseServingAmount > 0 else { return 1.0 }
+        return max(selectedAmount / selectedFoodReviewBaseServingAmount, 0)
     }
 
     var selectedFoodReviewTotalMultiplier: Double {
-        selectedFoodReviewEffectiveMultiplier * Double(selectedFoodReviewQuantity)
+        selectedFoodReviewEffectiveMultiplier
     }
 
 

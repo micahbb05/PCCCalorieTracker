@@ -24,6 +24,7 @@ struct PersistentAppStateSnapshot: Equatable, Codable {
     var venueMenuSignaturesData: String
     var quickAddFoodsData: String
     var calibrationStateData: String
+    var calorieBalanceStateData: String
     var healthWeighInsData: String
     var cloudSyncLocalModifiedAt: Double
     var useAIBaseServings: Bool
@@ -38,6 +39,7 @@ struct PersistentAppStateSnapshot: Equatable, Codable {
         if !nutrientGoalsData.isEmpty { return true }
         if !healthWeighInsData.isEmpty { return true }
         if !calibrationStateData.isEmpty { return true }
+        if !calorieBalanceStateData.isEmpty { return true }
         if !venueMenusData.isEmpty { return true }
         if !venueMenuSignaturesData.isEmpty { return true }
         if !lastCentralDayIdentifier.isEmpty { return true }
@@ -54,6 +56,7 @@ struct PersistentAppStateSnapshot: Equatable, Codable {
         + quickAddFoodsData.count
         + healthWeighInsData.count
         + calibrationStateData.count
+        + calorieBalanceStateData.count
         + trackedNutrientsData.count
         + nutrientGoalsData.count
     }
@@ -84,6 +87,7 @@ final class PersistentAppStateRecord {
     var venueMenuSignaturesData: String
     var quickAddFoodsData: String
     var calibrationStateData: String
+    var calorieBalanceStateData: String
     var healthWeighInsData: String
     var cloudSyncLocalModifiedAt: Double
     var useAIBaseServings: Bool
@@ -113,6 +117,7 @@ final class PersistentAppStateRecord {
         venueMenuSignaturesData = snapshot.venueMenuSignaturesData
         quickAddFoodsData = snapshot.quickAddFoodsData
         calibrationStateData = snapshot.calibrationStateData
+        calorieBalanceStateData = snapshot.calorieBalanceStateData
         healthWeighInsData = snapshot.healthWeighInsData
         cloudSyncLocalModifiedAt = snapshot.cloudSyncLocalModifiedAt
         useAIBaseServings = snapshot.useAIBaseServings
@@ -142,6 +147,7 @@ final class PersistentAppStateRecord {
         venueMenuSignaturesData = snapshot.venueMenuSignaturesData
         quickAddFoodsData = snapshot.quickAddFoodsData
         calibrationStateData = snapshot.calibrationStateData
+        calorieBalanceStateData = snapshot.calorieBalanceStateData
         healthWeighInsData = snapshot.healthWeighInsData
         cloudSyncLocalModifiedAt = snapshot.cloudSyncLocalModifiedAt
         useAIBaseServings = snapshot.useAIBaseServings
@@ -172,6 +178,7 @@ final class PersistentAppStateRecord {
             venueMenuSignaturesData: venueMenuSignaturesData,
             quickAddFoodsData: quickAddFoodsData,
             calibrationStateData: calibrationStateData,
+            calorieBalanceStateData: calorieBalanceStateData,
             healthWeighInsData: healthWeighInsData,
             cloudSyncLocalModifiedAt: cloudSyncLocalModifiedAt,
             useAIBaseServings: useAIBaseServings
@@ -288,6 +295,7 @@ final class PersistentAppStateStore {
             venueMenuSignaturesData: "",
             quickAddFoodsData: "",
             calibrationStateData: "",
+            calorieBalanceStateData: "",
             healthWeighInsData: "",
             cloudSyncLocalModifiedAt: 0,
             useAIBaseServings: true
@@ -354,6 +362,7 @@ final class PersistentAppStateStore {
             venueMenuSignaturesData: string(forKey: "venueMenuSignaturesData", defaults: defaults, fallback: fallback.venueMenuSignaturesData),
             quickAddFoodsData: string(forKey: "quickAddFoodsData", defaults: defaults, fallback: fallback.quickAddFoodsData),
             calibrationStateData: string(forKey: "calibrationStateData", defaults: defaults, fallback: fallback.calibrationStateData),
+            calorieBalanceStateData: string(forKey: "calorieBalanceStateData", defaults: defaults, fallback: fallback.calorieBalanceStateData),
             healthWeighInsData: string(forKey: "healthWeighInsData", defaults: defaults, fallback: fallback.healthWeighInsData),
             cloudSyncLocalModifiedAt: double(forKey: "cloudSyncLocalModifiedAt", defaults: defaults, fallback: fallback.cloudSyncLocalModifiedAt),
             useAIBaseServings: bool(forKey: "useAIBaseServings", defaults: defaults, fallback: fallback.useAIBaseServings)
@@ -402,7 +411,11 @@ final class PersistentAppStateStore {
             venueMenuSignaturesData: preferredNonEmptyString(primary.venueMenuSignaturesData, fallback: secondary.venueMenuSignaturesData),
             quickAddFoodsData: preferredNonEmptyString(primary.quickAddFoodsData, fallback: secondary.quickAddFoodsData),
             calibrationStateData: preferredNonEmptyString(primary.calibrationStateData, fallback: secondary.calibrationStateData),
-            healthWeighInsData: preferredNonEmptyString(primary.healthWeighInsData, fallback: secondary.healthWeighInsData),
+            calorieBalanceStateData: preferredNonEmptyString(primary.calorieBalanceStateData, fallback: secondary.calorieBalanceStateData),
+            healthWeighInsData: mergedHealthWeighInsData(
+                primary.healthWeighInsData,
+                secondary.healthWeighInsData
+            ),
             cloudSyncLocalModifiedAt: max(primary.cloudSyncLocalModifiedAt, secondary.cloudSyncLocalModifiedAt),
             useAIBaseServings: primary.useAIBaseServings
         )
@@ -472,6 +485,22 @@ final class PersistentAppStateStore {
         return encodedArchive(merged, fallback: primaryData)
     }
 
+    private func mergedHealthWeighInsData(_ primaryData: String, _ secondaryData: String) -> String {
+        guard
+            let primaryWeighIns = decodedArchive(primaryData, as: [HealthWeighInDay].self),
+            let secondaryWeighIns = decodedArchive(secondaryData, as: [HealthWeighInDay].self)
+        else {
+            return preferredNonEmptyString(primaryData, fallback: secondaryData)
+        }
+
+        var mergedByDay = Dictionary(uniqueKeysWithValues: secondaryWeighIns.map { ($0.dayIdentifier, $0) })
+        for weighIn in primaryWeighIns {
+            mergedByDay[weighIn.dayIdentifier] = weighIn
+        }
+        let merged = mergedByDay.values.sorted { $0.selectedSampleDate < $1.selectedSampleDate }
+        return encodedArchive(merged, fallback: primaryData)
+    }
+
     private func decodedArchive<T: Decodable>(_ data: String, as type: T.Type) -> T? {
         guard !data.isEmpty, let encoded = data.data(using: .utf8) else { return nil }
         return try? JSONDecoder().decode(type, from: encoded)
@@ -505,6 +534,7 @@ final class PersistentAppStateStore {
         defaults.set(snapshot.venueMenuSignaturesData, forKey: "venueMenuSignaturesData")
         defaults.set(snapshot.quickAddFoodsData, forKey: "quickAddFoodsData")
         defaults.set(snapshot.calibrationStateData, forKey: "calibrationStateData")
+        defaults.set(snapshot.calorieBalanceStateData, forKey: "calorieBalanceStateData")
         defaults.set(snapshot.healthWeighInsData, forKey: "healthWeighInsData")
         defaults.set(snapshot.cloudSyncLocalModifiedAt, forKey: "cloudSyncLocalModifiedAt")
         defaults.set(snapshot.useAIBaseServings, forKey: "useAIBaseServings")

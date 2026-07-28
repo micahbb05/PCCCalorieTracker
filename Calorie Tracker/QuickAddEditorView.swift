@@ -36,6 +36,7 @@ struct QuickAddEditorView: View {
     }
 
     let item: QuickAddFood?
+    let initialSection: QuickAddSectionClassifier.Section
     let trackedNutrientKeys: [String]
     let storedVenueMenus: [DiningVenue: [NutrisliceMenuService.MenuType: NutrisliceMenu]]
     let surfacePrimary: Color
@@ -43,13 +44,14 @@ struct QuickAddEditorView: View {
     let textPrimary: Color
     let textSecondary: Color
     let accent: Color
-    let onSave: (QuickAddFood) -> Void
+    let onSave: (QuickAddFood, QuickAddSectionClassifier.Section) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var nameText: String
     @State private var caloriesText: String
     @State private var servingAmountText: String
     @State private var servingUnitText: String
+    @State private var selectedSection: QuickAddSectionClassifier.Section
     @State private var nutrientTexts: [String: String]
     @State private var preservedHiddenNutrients: [String: Int]
     @State private var isKeyboardVisible = false
@@ -80,6 +82,7 @@ struct QuickAddEditorView: View {
     @State private var aiImportError: String?
     @State private var aiImportCandidates: [AIImportCandidate] = []
     @State private var isAIImportSelectionPresented = false
+    @State private var isBaseServingAdjustmentPresented = false
 
     private let menuService = NutrisliceMenuService()
     private let openFoodFactsService = OpenFoodFactsService()
@@ -89,6 +92,7 @@ struct QuickAddEditorView: View {
 
     init(
         item: QuickAddFood?,
+        initialSection: QuickAddSectionClassifier.Section,
         trackedNutrientKeys: [String],
         storedVenueMenus: [DiningVenue: [NutrisliceMenuService.MenuType: NutrisliceMenu]],
         surfacePrimary: Color,
@@ -96,9 +100,10 @@ struct QuickAddEditorView: View {
         textPrimary: Color,
         textSecondary: Color,
         accent: Color,
-        onSave: @escaping (QuickAddFood) -> Void
+        onSave: @escaping (QuickAddFood, QuickAddSectionClassifier.Section) -> Void
     ) {
         self.item = item
+        self.initialSection = initialSection
         self.trackedNutrientKeys = trackedNutrientKeys
         self.storedVenueMenus = storedVenueMenus
         self.surfacePrimary = surfacePrimary
@@ -111,6 +116,7 @@ struct QuickAddEditorView: View {
         _caloriesText = State(initialValue: item.map { $0.calories == 0 ? "" : "\($0.calories)" } ?? "")
         _servingAmountText = State(initialValue: formatServingSelectorAmount(item?.servingAmount ?? 1))
         _servingUnitText = State(initialValue: item?.servingUnit ?? "serving")
+        _selectedSection = State(initialValue: initialSection)
         let editableNutrients = QuickAddEditorView.editableNutrientDefinitions(for: item, trackedNutrientKeys: trackedNutrientKeys)
         _nutrientTexts = State(initialValue: editableNutrients.reduce(into: [:]) { partialResult, nutrient in
             let value = item?.nutrientValues[nutrient.key] ?? 0
@@ -312,6 +318,15 @@ struct QuickAddEditorView: View {
                                     .inputStyle(surface: surfaceSecondary, text: textPrimary, secondary: textSecondary)
                             }
 
+                            labeledField("Meal Group") {
+                                Picker("Meal Group", selection: $selectedSection) {
+                                    ForEach(QuickAddSectionClassifier.Section.allCases, id: \.self) { section in
+                                        Text(section.title).tag(section)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                            }
+
                             if editableNutrients.isEmpty {
                                 labeledField("Calories") {
                                     TextField("Calories", text: $caloriesText)
@@ -355,6 +370,28 @@ struct QuickAddEditorView: View {
                                 }
                                 servingFields
                             }
+
+                            Button {
+                                dismissKeyboard()
+                                isBaseServingAdjustmentPresented = true
+                                Haptics.impact(.light)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "slider.horizontal.3")
+                                    Text("Adjust Base Serving")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                            }
+                            .buttonStyle(
+                                QuickAddSecondaryActionButtonStyle(
+                                    surface: surfacePrimary,
+                                    text: textPrimary,
+                                    stroke: textSecondary
+                                )
+                            )
+                            .disabled(currentQuickAddDraft == nil)
 
                             if let errorText = validationError {
                                 Text(errorText)
@@ -480,6 +517,23 @@ struct QuickAddEditorView: View {
             .sheet(isPresented: $isAIImportSelectionPresented) {
                 quickAddAIImportSelectionSheet
             }
+            .sheet(isPresented: $isBaseServingAdjustmentPresented) {
+                if let draft = currentQuickAddDraft {
+                    QuickAddBaseServingSheetView(
+                        item: draft,
+                        trackedNutrientKeys: trackedNutrientKeys,
+                        surfacePrimary: surfacePrimary,
+                        surfaceSecondary: surfaceSecondary,
+                        textPrimary: textPrimary,
+                        textSecondary: textSecondary,
+                        accent: accent
+                    ) { adjustedItem in
+                        applyAdjustedBaseServing(adjustedItem)
+                    } onDismiss: {
+                        isBaseServingAdjustmentPresented = false
+                    }
+                }
+            }
             .overlay {
                 if isAIImportLoading {
                     ZStack {
@@ -530,6 +584,10 @@ struct QuickAddEditorView: View {
         return trimmed.isEmpty ? "serving" : trimmed
     }
 
+    private var editableNutrientKeys: Set<String> {
+        Set(editableNutrients.map(\.key))
+    }
+
     private var parsedNutrients: [String: Int]? {
         var result: [String: Int] = [:]
         for nutrient in editableNutrients {
@@ -539,6 +597,27 @@ struct QuickAddEditorView: View {
             result[nutrient.key] = parsed
         }
         return result
+    }
+
+    private var currentQuickAddDraft: QuickAddFood? {
+        guard
+            let calories = parsedCalories,
+            let nutrients = parsedNutrients,
+            let servingAmount = parsedServingAmount,
+            let servingUnit = parsedServingUnit
+        else { return nil }
+
+        let mergedNutrients = preservedHiddenNutrients.merging(nutrients) { _, new in new }
+        return QuickAddFood(
+            id: item?.id ?? UUID(),
+            name: nameText,
+            calories: calories,
+            nutrientValues: mergedNutrients,
+            servingAmount: servingAmount,
+            servingUnit: servingUnit,
+            createdAt: item?.createdAt ?? Date(),
+            lastUsedAt: item?.lastUsedAt
+        )
     }
 
     private var canSave: Bool {
@@ -753,6 +832,19 @@ struct QuickAddEditorView: View {
                 servingUnitText = normalizedServingUnit
             }
         }
+        Haptics.notification(.success)
+    }
+
+    private func applyAdjustedBaseServing(_ adjustedItem: QuickAddFood) {
+        caloriesText = adjustedItem.calories > 0 ? "\(adjustedItem.calories)" : ""
+        servingAmountText = formatServingSelectorAmount(adjustedItem.servingAmount)
+        servingUnitText = adjustedItem.servingUnit
+        preservedHiddenNutrients = adjustedItem.nutrientValues.filter { !editableNutrientKeys.contains($0.key) }
+        for nutrient in editableNutrients {
+            let value = adjustedItem.nutrientValues[nutrient.key] ?? 0
+            nutrientTexts[nutrient.key] = value == 0 ? "" : "\(value)"
+        }
+        isBaseServingAdjustmentPresented = false
         Haptics.notification(.success)
     }
 
@@ -993,7 +1085,7 @@ struct QuickAddEditorView: View {
             createdAt: item?.createdAt ?? Date(),
             lastUsedAt: item?.lastUsedAt
         )
-        onSave(saved)
+        onSave(saved, selectedSection)
         dismiss()
     }
 
@@ -1016,6 +1108,10 @@ struct QuickAddEditorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private var quickAddBarcodeScannerSheet: some View {
@@ -1497,6 +1593,365 @@ struct QuickAddEditorView: View {
                 }
                 return lhs.name < rhs.name
             }
+    }
+}
+
+struct QuickAddBaseServingSheetView: View {
+    let item: QuickAddFood
+    let trackedNutrientKeys: [String]
+    let surfacePrimary: Color
+    let surfaceSecondary: Color
+    let textPrimary: Color
+    let textSecondary: Color
+    let accent: Color
+    let onConfirm: (QuickAddFood) -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var selectedServingBaselineAmount = 1.0
+    @State private var selectedServingAmountText = ""
+    @State private var selectedServingUnitText = ""
+    @State private var caloriesText = ""
+    @State private var nutrientTexts: [String: String] = [:]
+    @State private var isServingKeyboardVisible = false
+    @FocusState private var isServingAmountFieldFocused: Bool
+    @FocusState private var isServingUnitFieldFocused: Bool
+
+    private var backgroundTop: Color {
+        colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
+    }
+
+    private var backgroundBottom: Color {
+        colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
+    }
+
+    private var adjustedServingAmount: Double {
+        let typedAmount = parsedAmount(selectedServingAmountText)
+        return roundToServingSelectorIncrement(typedAmount ?? selectedServingBaselineAmount)
+    }
+
+    private var adjustedServingUnit: String {
+        let trimmed = selectedServingUnitText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty ? "serving" : trimmed
+    }
+
+    private var editableNutrients: [NutrientDefinition] {
+        trackedNutrientKeys
+            .map { $0.lowercased() }
+            .filter { $0 != "calories" && !NutrientCatalog.nonTrackableKeys.contains($0) }
+            .reduce(into: [String]()) { keys, key in
+                if !keys.contains(key) {
+                    keys.append(key)
+                }
+            }
+            .map { NutrientCatalog.definition(for: $0) }
+            .sorted { lhs, rhs in
+                let lhsRank = NutrientCatalog.preferredOrder.firstIndex(of: lhs.key) ?? Int.max
+                let rhsRank = NutrientCatalog.preferredOrder.firstIndex(of: rhs.key) ?? Int.max
+                if lhsRank != rhsRank {
+                    return lhsRank < rhsRank
+                }
+                return lhs.name < rhs.name
+            }
+    }
+
+    private var editableNutrientKeys: Set<String> {
+        Set(editableNutrients.map(\.key))
+    }
+
+    private var adjustedCalories: Int? {
+        parsedWholeNumber(caloriesText)
+    }
+
+    private var adjustedNutrients: [String: Int]? {
+        var result: [String: Int] = [:]
+        for nutrient in editableNutrients {
+            guard let parsed = parsedWholeNumber(nutrientTexts[nutrient.key] ?? "") else {
+                return nil
+            }
+            result[nutrient.key] = parsed
+        }
+        return result
+    }
+
+    private var canConfirmSelection: Bool {
+        guard let typedAmount = parsedAmount(selectedServingAmountText) else { return false }
+        guard typedAmount > 0 && !selectedServingUnitText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        guard let calories = adjustedCalories, let nutrients = adjustedNutrients else { return false }
+        return calories + nutrients.values.reduce(0, +) > 0
+    }
+
+    private var baseServingSummaryText: String {
+        guard canConfirmSelection, let calories = adjustedCalories else { return "Enter base serving and nutrition." }
+        return "\(calories) cal per \(formattedDisplayServingWithUnit(adjustedServingAmount, unit: adjustedServingUnit))"
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                LinearGradient(
+                    colors: [backgroundTop, backgroundBottom],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Adjust Info")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(accent)
+
+                            Text(item.name)
+                                .font(.system(size: 28, weight: .bold, design: .default))
+                                .foregroundStyle(textPrimary)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Text("Current base: \(formattedDisplayServingWithUnit(item.servingAmount, unit: item.servingUnit))")
+                                .font(.subheadline)
+                                .foregroundStyle(textSecondary)
+
+                            Text(baseServingSummaryText)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(textPrimary)
+                        }
+
+                        baseServingEditorControl
+                        nutritionEditorControl
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
+                    .padding(.bottom, 120)
+                }
+                .scrollBounceBehavior(.always)
+                .scrollDismissesKeyboard(.interactively)
+                .scrollIndicators(.hidden)
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    confirmSelection()
+                } label: {
+                    Text("Use Adjusted Info")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(accent)
+                .disabled(!canConfirmSelection)
+                .opacity(canConfirmSelection ? 1 : 0.55)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+                .background(
+                    ZStack {
+                        Rectangle().fill(.ultraThinMaterial)
+                        LinearGradient(
+                            colors: [surfacePrimary.opacity(0.24), surfacePrimary.opacity(0.96)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                )
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { onDismiss() } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .foregroundStyle(textPrimary)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
+                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
+                isServingKeyboardVisible = visibleHeight > 20
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isServingKeyboardVisible = false
+            }
+            .onAppear {
+                isServingKeyboardVisible = false
+                isServingAmountFieldFocused = false
+                isServingUnitFieldFocused = false
+                initializeState()
+            }
+            .onDisappear {
+                isServingKeyboardVisible = false
+            }
+            .interactiveDismissDisabled(isServingKeyboardVisible)
+        }
+    }
+
+    private var baseServingEditorControl: some View {
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Base Serving")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Amount")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(textSecondary)
+
+                    TextField("1", text: $selectedServingAmountText)
+                        .keyboardType(.decimalPad)
+                        .focused($isServingAmountFieldFocused)
+                        .inputStyle(surface: surfaceSecondary, text: textPrimary, secondary: textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Unit")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(textSecondary)
+
+                    TextField("serving", text: $selectedServingUnitText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($isServingUnitFieldFocused)
+                        .inputStyle(surface: surfaceSecondary, text: textPrimary, secondary: textSecondary)
+                }
+                .frame(maxWidth: 138)
+            }
+
+            Text("This defines the serving size those nutrition values belong to.")
+                .font(.footnote)
+                .foregroundStyle(textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 118, alignment: .leading)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(surfacePrimary.opacity(0.94))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+        )
+    }
+
+    private var nutritionEditorControl: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Nutrition")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(textSecondary)
+
+            labeledNumberField(title: "Calories", text: $caloriesText, placeholder: "0", suffix: "cal")
+
+            ForEach(editableNutrients) { nutrient in
+                labeledNumberField(
+                    title: nutrient.name,
+                    text: nutrientTextBinding(for: nutrient.key),
+                    placeholder: "0",
+                    suffix: nutrient.unit
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(surfacePrimary.opacity(0.94))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+        )
+    }
+
+    private func labeledNumberField(title: String, text: Binding<String>, placeholder: String, suffix: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(suffix.isEmpty ? title : "\(title) (\(suffix))")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(textSecondary)
+
+            TextField(placeholder, text: text)
+                .keyboardType(.numberPad)
+                .inputStyle(surface: surfaceSecondary, text: textPrimary, secondary: textSecondary)
+        }
+    }
+
+    private func initializeState() {
+        selectedServingBaselineAmount = max(roundToServingSelectorIncrement(item.servingAmount), 0)
+        selectedServingUnitText = item.servingUnit
+        caloriesText = item.calories > 0 ? "\(item.calories)" : ""
+        for nutrient in editableNutrients {
+            let value = item.nutrientValues[nutrient.key] ?? 0
+            nutrientTexts[nutrient.key] = value > 0 ? "\(value)" : ""
+        }
+        syncAmountText()
+    }
+
+    private func confirmSelection() {
+        guard
+            canConfirmSelection,
+            let calories = adjustedCalories,
+            let nutrients = adjustedNutrients
+        else { return }
+        let preservedHiddenNutrients = item.nutrientValues.filter { !editableNutrientKeys.contains($0.key) }
+        let mergedNutrients = preservedHiddenNutrients.merging(nutrients) { _, new in new }
+        let adjustedItem = QuickAddFood(
+            id: item.id,
+            name: item.name,
+            calories: calories,
+            nutrientValues: mergedNutrients,
+            servingAmount: max(adjustedServingAmount, 0.01),
+            servingUnit: adjustedServingUnit,
+            createdAt: item.createdAt,
+            lastUsedAt: item.lastUsedAt
+        )
+        Haptics.notification(.success)
+        onConfirm(adjustedItem)
+    }
+
+    private func syncAmountText() {
+        let amount = formattedServingAmount(adjustedServingAmount)
+        if selectedServingAmountText != amount {
+            selectedServingAmountText = amount
+        }
+    }
+
+    private func parsedAmount(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return Double(trimmed.replacingOccurrences(of: ",", with: "."))
+    }
+
+    private func parsedWholeNumber(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return 0 }
+        guard let value = Int(trimmed), value >= 0 else { return nil }
+        return value
+    }
+
+    private func nutrientTextBinding(for key: String) -> Binding<String> {
+        Binding(
+            get: { nutrientTexts[key] ?? "" },
+            set: { nutrientTexts[key] = $0 }
+        )
+    }
+
+    private func formattedServingAmount(_ amount: Double) -> String {
+        formatServingSelectorAmount(amount)
+    }
+
+    private func formattedDisplayServingWithUnit(_ amount: Double, unit: String) -> String {
+        let displayUnit = isGramUnit(unit) ? "g" : unit
+        let unitText = inflectServingUnitToken(displayUnit, quantity: amount)
+        return "\(formatServingSelectorAmount(amount)) \(unitText)"
+    }
+
+    private func isGramUnit(_ unit: String) -> Bool {
+        let n = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return n == "g" || n == "gram" || n == "grams" || n == "grms"
     }
 }
 

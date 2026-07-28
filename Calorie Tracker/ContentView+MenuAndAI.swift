@@ -160,15 +160,11 @@ extension ContentView {
                 dailyEntryArchive[currentCentralDay] = normalizedEntries(entries)
             }
             dailyExerciseArchive[currentCentralDay] = exercises
-            dailyCalorieGoalArchive[currentCentralDay] = CalibrationEngine.floorAgainstArchive(
-                calorieGoal,
-                archivedValue: dailyCalorieGoalArchive[currentCentralDay]
-            )
-            dailyBurnedCalorieArchive[currentCentralDay] = CalibrationEngine.floorAgainstArchive(
-                burnedCaloriesToday,
-                archivedValue: dailyBurnedCalorieArchive[currentCentralDay]
-            )
-            dailyGoalTypeArchive[currentCentralDay] = goalType.rawValue
+            // NEW ZERO-ACTIVITY BASELINE MODEL:
+            // Old behavior taken out: first launch wrote the current live calorieGoal
+            // directly into today's archive. The new source-of-truth archive starts
+            // with 0 active calories only when today's model is missing.
+            ensureTodayBaselineCalorieArchiveIfNeeded()
             saveDailyEntryArchive()
             saveDailyExerciseArchive()
             saveDailyCalorieGoalArchive()
@@ -195,6 +191,7 @@ extension ContentView {
             dailyCalorieGoalArchive[lastCentralDayIdentifier] = calorieGoalForDay(lastCentralDayIdentifier)
             dailyBurnedCalorieArchive[lastCentralDayIdentifier] = burnedCaloriesForDay(lastCentralDayIdentifier)
             dailyGoalTypeArchive[lastCentralDayIdentifier] = goalType.rawValue
+            applyCalorieBalanceForCompletedDay(lastCentralDayIdentifier)
             lastCentralDayIdentifier = currentCentralDay
             entries = entries(forDayIdentifier: currentCentralDay)
             exercises = exercises(forDayIdentifier: currentCentralDay)
@@ -204,15 +201,11 @@ extension ContentView {
             if dailyExerciseArchive[currentCentralDay] == nil {
                 dailyExerciseArchive[currentCentralDay] = []
             }
-            dailyCalorieGoalArchive[currentCentralDay] = CalibrationEngine.floorAgainstArchive(
-                calorieGoal,
-                archivedValue: dailyCalorieGoalArchive[currentCentralDay]
-            )
-            dailyBurnedCalorieArchive[currentCentralDay] = CalibrationEngine.floorAgainstArchive(
-                burnedCaloriesToday,
-                archivedValue: dailyBurnedCalorieArchive[currentCentralDay]
-            )
-            dailyGoalTypeArchive[currentCentralDay] = goalType.rawValue
+            // NEW ZERO-ACTIVITY BASELINE MODEL:
+            // Old behavior taken out: midnight rollover wrote whatever live model
+            // existed at that instant. New behavior creates a 0-active baseline
+            // archive and lets >0 activity replace it later.
+            ensureTodayBaselineCalorieArchiveIfNeeded()
             saveEntries()
             saveDailyEntryArchive()
             saveDailyExerciseArchive()
@@ -272,6 +265,9 @@ extension ContentView {
                         name: item.name,
                         calories: scaledCalories,
                         nutrientValues: scaledNutrients,
+                        loggedCount: item.isCountBased ? inferredLoggedItemCount(from: item.servingAmount) : nil,
+                        servingAmount: item.servingAmount,
+                        servingUnit: item.servingUnit,
                         createdAt: now,
                         mealGroup: mealGroup(for: selectedMenuType)
                     )
@@ -614,6 +610,72 @@ extension ContentView {
         aiTextBaseOzByItemId = baseOzById
     }
 
+    func presentAIChatPlateResults(_ result: SmartLogChatAnalysisResult) {
+        guard !result.items.isEmpty else {
+            aiTextErrorMessage = "AI could not find any foods from that chat."
+            return
+        }
+
+        let normalizedItems = result.items.map {
+            normalizedCountServingForAIItem(
+                name: $0.name,
+                servingAmount: $0.servingAmount,
+                servingUnit: $0.servingUnit,
+                servingItemsCount: $0.servingItemsCount,
+                estimatedServings: $0.estimatedServings,
+                estimatedItemCount: $0.estimatedItemCount
+            )
+        }
+
+        let menuItems = zip(result.items.enumerated(), normalizedItems).map { pair -> MenuItem in
+            let (indexedItem, normalized) = pair
+            let (index, item) = indexedItem
+            let cleanedNutrients = NutrientCatalog.acceptedImportedNutrientValues(item.nutrients)
+            let calories = max(item.calories, cleanedNutrients["calories"] ?? 0)
+            let protein = max(item.protein, cleanedNutrients["g_protein"] ?? 0)
+            var nutrientValues = cleanedNutrients
+            nutrientValues.removeValue(forKey: "calories")
+            if protein > 0, nutrientValues["g_protein"] == nil {
+                nutrientValues["g_protein"] = protein
+            }
+            return MenuItem(
+                id: "ai-chat-\(index)-\(UUID().uuidString)",
+                name: item.name,
+                calories: calories,
+                nutrientValues: nutrientValues,
+                servingAmount: normalized.servingAmount,
+                servingUnit: normalized.servingUnit,
+                calorieSource: item.sourceType == .real ? .web : .estimated
+            )
+        }
+
+        var ozById: [String: Double] = [:]
+        var baseOzById: [String: Double] = [:]
+        for ((menuItem, aiItem), normalized) in zip(zip(menuItems, result.items), normalizedItems) {
+            let estimatedServings = normalizedEstimatedServingsForCountItems(
+                name: aiItem.name,
+                servingAmount: normalized.servingAmount,
+                servingUnit: normalized.servingUnit,
+                estimatedServings: normalized.estimatedServings
+            )
+            if menuItem.isCountBased {
+                let consumedCount = normalized.consumedItemCount ?? max(normalized.servingAmount * estimatedServings, 0.01)
+                ozById[menuItem.id] = max(consumedCount, 0.25)
+            } else if isAmbiguousAIServingUnit(menuItem.servingUnit) {
+                baseOzById[menuItem.id] = 1.0
+                ozById[menuItem.id] = max(estimatedServings, 0.01)
+            } else {
+                let baseOz = menuItem.servingOzForPortions
+                baseOzById[menuItem.id] = baseOz
+                ozById[menuItem.id] = max(baseOz * estimatedServings, 0.01)
+            }
+        }
+
+        aiChatPlateItems = menuItems
+        aiChatOzByItemId = ozById
+        aiChatBaseOzByItemId = baseOzById
+    }
+
     @MainActor
     func handleAIFoodPhotoResult(_ result: AIFoodPhotoAnalysisResult) {
         func makeAIPhotoMenuItem(
@@ -762,6 +824,12 @@ extension ContentView {
         aiTextBaseOzByItemId = [:]
     }
 
+    func clearAIChatPlateState() {
+        aiChatPlateItems = nil
+        aiChatOzByItemId = [:]
+        aiChatBaseOzByItemId = [:]
+    }
+
     func addAIPhotoItemsWithPortions(_ pairs: [(item: MenuItem, oz: Double, baseOz: Double)]) {
         let now = Date()
         let mealGrp = genericMealGroup(for: now)
@@ -782,6 +850,8 @@ extension ContentView {
                 calories: scaledCalories,
                 nutrientValues: scaledNutrients,
                 loggedCount: loggedCount > 1 ? loggedCount : nil,
+                servingAmount: max(pair.oz, 0.01),
+                servingUnit: pair.item.servingUnit,
                 createdAt: now,
                 mealGroup: mealGrp
             )
@@ -815,6 +885,8 @@ extension ContentView {
                 calories: scaledCalories,
                 nutrientValues: scaledNutrients,
                 loggedCount: loggedCount > 1 ? loggedCount : nil,
+                servingAmount: max(pair.oz, 0.01),
+                servingUnit: pair.item.servingUnit,
                 createdAt: now,
                 mealGroup: mealGrp
             )
@@ -853,6 +925,8 @@ extension ContentView {
                     calories: scaledCalories,
                     nutrientValues: scaledNutrients,
                     loggedCount: loggedCount > 1 ? loggedCount : nil,
+                    servingAmount: max(oz, 0.01),
+                    servingUnit: item.servingUnit,
                     createdAt: now,
                     mealGroup: mealGrp
                 )
@@ -863,6 +937,10 @@ extension ContentView {
             entries.append(contentsOf: expandedSelections)
         }
         showAddConfirmation()
+    }
+
+    func addAIChatItemsWithPortions(_ pairs: [(item: MenuItem, oz: Double, baseOz: Double)]) {
+        addAITextItemsWithPortions(pairs)
     }
 
     func preferredMenuType(

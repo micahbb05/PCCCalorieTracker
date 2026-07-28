@@ -12,14 +12,14 @@ extension ContentView {
                 .padding(.bottom, 6)
 
             List {
-                calorieHeroSection
+                AnyView(calorieHeroSection)
                 if !activeNutrients.isEmpty {
-                    progressSection
+                    AnyView(progressSection)
                 }
-                foodLogSections
-                exerciseLogSection
-                mealDistributionSection
-                todayResetSection
+                AnyView(foodLogSections)
+                AnyView(exerciseLogSection)
+                AnyView(mealDistributionSection)
+                AnyView(todayResetSection)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -66,7 +66,8 @@ extension ContentView {
             AnyView(netCalorieHistoryCard),
             AnyView(historyMealDistributionCard),
             AnyView(weightChangeComparisonButton),
-            AnyView(weeklyInsightButton)
+            AnyView(weeklyInsightButton),
+            AnyView(calorieChatButton)
         ]
     }
 
@@ -102,6 +103,8 @@ extension ContentView {
                         aiModeOrDivider
                         aiTextMealCard
                             .id("aiTextMealCard")
+                        aiModeOrDivider
+                        aiChatCard
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -239,7 +242,9 @@ extension ContentView {
     var quickAddTabView: some View {
         VStack(alignment: .leading, spacing: 0) {
             QuickAddPickerView(
-                quickAddFoods: quickAddFoods,
+                quickAddFoods: $quickAddFoods,
+                recipes: $recipes,
+                loggedEntries: dailyEntryArchive.values.flatMap { $0 } + entries,
                 surfacePrimary: surfacePrimary,
                 surfaceSecondary: surfaceSecondary,
                 textPrimary: textPrimary,
@@ -248,6 +253,34 @@ extension ContentView {
                 trackedNutrientKeys: trackedNutrientKeys,
                 onAddSelected: { selections in
                     addQuickAddFoods(selections, dismissPickerAfterAdd: false)
+                },
+                onLogRecipe: { recipe in
+                    logRecipe(recipe)
+                },
+                onSearchFoodsForRecipe: { query in
+                    try await searchFoodsAcrossSources(query: query).map { result in
+                        QuickAddFood(
+                            id: UUID(),
+                            name: result.name,
+                            calories: result.calories,
+                            nutrientValues: result.nutrientValues,
+                            servingAmount: result.servingAmount,
+                            servingUnit: result.servingUnit,
+                            createdAt: Date()
+                        )
+                    }
+                },
+                onLookupBarcodeForRecipe: { barcode in
+                    let product = try await openFoodFactsService.fetchProduct(for: barcode)
+                    return QuickAddFood(
+                        id: UUID(),
+                        name: product.name,
+                        calories: product.calories,
+                        nutrientValues: product.nutrientValues,
+                        servingAmount: product.servingAmount,
+                        servingUnit: product.servingUnit,
+                        createdAt: Date()
+                    )
                 },
                 onManage: {
                     presentQuickAddManagerFromPicker()

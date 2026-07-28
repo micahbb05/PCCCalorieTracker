@@ -79,6 +79,10 @@ extension ContentView {
             let dayCalories = dayEntries.reduce(0) { $0 + $1.calories }
             let dayGoal = calorieGoalForDay(identifier)
             let dayBurned = burnedCaloriesForDay(identifier)
+            let accessibilityDate = date.formatted(.dateTime.month(.wide).day().year())
+            let accessibilitySummary = hasEntries
+                ? "\(dayCalories) calories, goal \(dayGoal), burned \(dayBurned)"
+                : "No logged food"
             let dayDotColor = historyBarColor(
                 calories: dayCalories,
                 goal: dayGoal,
@@ -111,6 +115,9 @@ extension ContentView {
                 )
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("\(accessibilityDate)\(isToday ? ", today" : "")")
+            .accessibilityValue(accessibilitySummary)
+            .accessibilityHint("Opens the day summary")
         } else {
             Color.clear
                 .frame(maxWidth: .infinity, minHeight: 50)
@@ -314,7 +321,9 @@ extension ContentView {
     }
 
     var historyGraphCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let hasLoggedCalories = calorieGraphPoints.contains { $0.calories > 0 }
+
+        return VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("7-Day Calorie Trends")
                     .font(.headline.weight(.semibold))
@@ -329,8 +338,31 @@ extension ContentView {
                 .foregroundStyle(accent)
             }
 
-            calorieChart(points: calorieGraphPoints, labelMode: .weekday)
-                .frame(height: 220)
+            if hasLoggedCalories {
+                calorieChart(points: calorieGraphPoints, labelMode: .weekday)
+                    .frame(height: 220)
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: "chart.bar.xaxis")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(accent.opacity(0.85))
+
+                    Text("No logged calories yet")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(textPrimary)
+
+                    Text("Log food to see your seven-day trend.")
+                        .font(.footnote)
+                        .foregroundStyle(textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 104)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(surfaceSecondary.opacity(0.55))
+                )
+                .accessibilityElement(children: .combine)
+            }
         }
         .padding(18)
         .cardStyle(surface: surfacePrimary, stroke: textSecondary.opacity(0.18))
@@ -372,6 +404,7 @@ extension ContentView {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.down")
                             .font(.caption.weight(.bold))
+                            .accessibilityHidden(true)
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(textPrimary)
@@ -386,6 +419,9 @@ extension ContentView {
                         Capsule(style: .continuous)
                             .stroke(textSecondary.opacity(0.16), lineWidth: 1)
                     )
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Net average intake range")
+                    .accessibilityValue(netHistoryRange.title)
                 }
             }
 
@@ -442,6 +478,7 @@ extension ContentView {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.down")
                             .font(.caption.weight(.bold))
+                            .accessibilityHidden(true)
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(textPrimary)
@@ -456,6 +493,9 @@ extension ContentView {
                         Capsule(style: .continuous)
                             .stroke(textSecondary.opacity(0.16), lineWidth: 1)
                     )
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Average meal distribution range")
+                    .accessibilityValue(historyDistributionRange.title)
                 }
             }
 
@@ -662,6 +702,209 @@ extension ContentView {
                         }
                         .font(.body.weight(.semibold))
                     }
+                }
+            }
+        }
+    }
+
+    var calorieChatButton: some View {
+        Button {
+            Haptics.selection()
+            if calorieChatMessages.isEmpty {
+                calorieChatMessages = [
+                    CalorieChatMessage(role: .assistant, text: "Ask about protein, over-goal days, weight, exercise, or your weekly pattern.")
+                ]
+            }
+            isCalorieChatPresented = true
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "bubble.left.and.text.bubble.right.fill")
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 38, height: 38)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Ask My Log")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(textPrimary)
+                    Text("Ask a private question about your recent calorie, protein, weight, or exercise patterns.")
+                        .font(.subheadline)
+                        .foregroundStyle(textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 12)
+
+                Image(systemName: "arrow.right")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(accent))
+            }
+            .frame(minHeight: 84)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(surfacePrimary)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .stroke(accent.opacity(0.30), lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .pressableCardStyle()
+        .sheet(isPresented: $isCalorieChatPresented) {
+            calorieChatSheet
+        }
+    }
+
+    var calorieChatSheet: some View {
+        NavigationStack {
+            ZStack {
+                LinearGradient(
+                    colors: [backgroundTop, backgroundBottom],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(calorieChatMessages) { message in
+                                HStack {
+                                    if message.role == .user { Spacer(minLength: 40) }
+                                    calorieChatMessageBubble(message)
+                                    if message.role == .assistant { Spacer(minLength: 40) }
+                                }
+                            }
+
+                            if isCalorieChatLoading {
+                                ProgressView()
+                                    .tint(accent)
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .simultaneousGesture(
+                        DragGesture().onChanged { _ in
+                            calorieChatFocused = false
+                        }
+                    )
+
+                    HStack(spacing: 10) {
+                        TextField("Ask about your log", text: $calorieChatInput, axis: .vertical)
+                            .focused($calorieChatFocused)
+                            .textFieldStyle(.plain)
+                            .lineLimit(1...4)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(surfacePrimary)
+                            )
+
+                        Button {
+                            sendCalorieChatMessage()
+                        } label: {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 34, weight: .semibold))
+                                .foregroundStyle(accent)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(calorieChatInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isCalorieChatLoading)
+                    }
+                    .padding(16)
+                    .background(.ultraThinMaterial)
+                }
+            }
+            .navigationTitle("Ask My Log")
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled()
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        calorieChatFocused = false
+                        isCalorieChatPresented = false
+                    }
+                    .font(.body.weight(.semibold))
+                }
+            }
+        }
+    }
+
+    func calorieChatMessageText(_ message: CalorieChatMessage) -> Text {
+        guard message.role == .assistant,
+              let attributed = try? AttributedString(
+                markdown: message.text,
+                options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+              )
+        else {
+            return Text(message.text)
+        }
+        return Text(attributed)
+    }
+
+    @ViewBuilder
+    func calorieChatMessageBubble(_ message: CalorieChatMessage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            calorieChatMessageText(message)
+                .font(.body)
+
+            if message.role == .assistant,
+               let reasoningSummary = message.reasoningSummary?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !reasoningSummary.isEmpty {
+                DisclosureGroup {
+                    Text(reasoningSummary)
+                        .font(.caption)
+                        .foregroundStyle(textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 4)
+                } label: {
+                    Label("How I answered", systemImage: "chevron.right.circle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(accent)
+                }
+                .tint(accent)
+            }
+        }
+        .foregroundStyle(message.role == .user ? Color.white : textPrimary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(message.role == .user ? accent : surfacePrimary)
+        )
+    }
+
+    func sendCalorieChatMessage() {
+        let trimmed = calorieChatInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isCalorieChatLoading else { return }
+        calorieChatInput = ""
+        calorieChatMessages.append(CalorieChatMessage(role: .user, text: trimmed))
+        isCalorieChatLoading = true
+
+        Task {
+            let context = makeCalorieChatContext()
+            let weeklyFallback = makeWeeklyInsightSummaryPayload()
+            do {
+                let response = try await calorieChatService.respond(
+                    to: trimmed,
+                    context: context,
+                    weeklyFallback: weeklyFallback
+                )
+                await MainActor.run {
+                    calorieChatMessages.append(CalorieChatMessage(role: .assistant, text: response.text, reasoningSummary: response.reasoningSummary))
+                    isCalorieChatLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    calorieChatMessages.append(CalorieChatMessage(role: .assistant, text: error.localizedDescription))
+                    isCalorieChatLoading = false
                 }
             }
         }

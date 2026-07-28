@@ -18,6 +18,13 @@ extension ContentView {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { notification in
                 updateKeyboardState(from: notification)
             }
+            .onReceive(NotificationCenter.default.publisher(for: AddOptionsShortcutRouter.requestNotificationName)) { _ in
+                guard AddOptionsShortcutRouter.consumePendingOpenAddOptions() else { return }
+                handleOpenAddOptionsShortcutRequest()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: AddOptionsShortcutRouter.destinationNotificationName)) { _ in
+                consumePendingShortcutDestination()
+            }
             .onOpenURL { url in
                 handleWidgetDeepLink(url)
             }
@@ -52,6 +59,10 @@ extension ContentView {
                 scheduleCalibrationEvaluation()
                 pushWatchSnapshot()
             }
+            .onChange(of: healthKitService.hasLoadedFreshHealthDataThisLaunch) { _, _ in
+                syncCurrentDayGoalArchive()
+                pushWatchSnapshot()
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 handleScenePhaseChange(newPhase)
                 if newPhase == .active {
@@ -64,8 +75,27 @@ extension ContentView {
             }
     }
 
-    var rootStateSyncHost: some View {
+    var rootManualEnergyProfileSyncHost: some View {
         rootPreferenceHost
+            .onChange(of: storedManualProfileAge) { _, _ in
+                handleManualEnergyProfileChange()
+            }
+            .onChange(of: storedManualProfileSexRaw) { _, _ in
+                handleManualEnergyProfileChange()
+            }
+            .onChange(of: storedManualProfileHeightFeet) { _, _ in
+                handleManualEnergyProfileChange()
+            }
+            .onChange(of: storedManualProfileHeightInches) { _, _ in
+                handleManualEnergyProfileChange()
+            }
+            .onChange(of: storedManualProfileWeightPounds) { _, _ in
+                handleManualEnergyProfileChange()
+            }
+    }
+
+    var rootStateSyncHost: some View {
+        rootManualEnergyProfileSyncHost
             .onChange(of: healthKitService.profile) { _, newProfile in
                 handleHealthProfileChange(newProfile)
             }
@@ -88,26 +118,15 @@ extension ContentView {
                 handleSmartMealRemindersPreferenceChange(newValue)
             }
             .onChange(of: goalTypeRaw) { oldValue, newValue in
-                let previousGoalType = GoalType(rawValue: oldValue) ?? .deficit
-                let newGoalType = GoalType(rawValue: newValue) ?? .deficit
-
-                if newGoalType == .fixed {
-                    calibrationWasEnabledBeforeFixed = calibrationState.isEnabled
-                    if calibrationState.isEnabled {
-                        calibrationState.isEnabled = false
-                        saveCalibrationState()
-                        calibrationEvaluationTask?.cancel()
-                    }
-                } else if previousGoalType == .fixed {
-                    if calibrationWasEnabledBeforeFixed, !calibrationState.isEnabled {
-                        calibrationState.isEnabled = true
-                        saveCalibrationState()
-                        scheduleCalibrationEvaluation(force: true)
-                    }
-                }
-
                 syncCurrentDayGoalArchive()
                 persistStateSnapshot()
+                pushWatchSnapshot()
+            }
+            .onChange(of: caloriePlanningModeRaw) { _, _ in
+                syncCurrentDayGoalArchive()
+                persistStateSnapshot()
+                scheduleCalibrationEvaluation(force: true)
+                scheduleAdaptiveWeightGoalEvaluation(force: true)
                 pushWatchSnapshot()
             }
             .onChange(of: storedSurplusCalories) { _, _ in
@@ -138,17 +157,30 @@ extension ContentView {
                 syncCurrentDayGoalArchive()
                 pushWatchSnapshot()
             }
+            .onChange(of: stepActivityService.hasLoadedFreshStepDataThisLaunch) { _, _ in
+                syncCurrentDayGoalArchive()
+                pushWatchSnapshot()
+            }
+    }
+
+    var rootConditionalContentWithRecipes: some View {
+        rootConditionalContent
+            .onChange(of: recipes) { _, _ in
+                saveRecipes()
+            }
     }
 
     var rootPreferenceHost: some View {
-        rootConditionalContent
+        rootConditionalContentWithRecipes
             .onChange(of: trackedNutrientKeys) { _, _ in
                 normalizeTrackingState()
                 saveTrackingPreferences()
                 syncInputFieldsToTrackedNutrients()
+                syncWidgetSnapshot()
             }
             .onChange(of: nutrientGoals) { _, _ in
                 saveTrackingPreferences()
+                syncWidgetSnapshot()
             }
             .onChange(of: quickAddFoods) { _, _ in
                 saveQuickAddFoods()
@@ -159,7 +191,8 @@ extension ContentView {
                 persistStateSnapshot()
             }
             .onChange(of: appThemeStyleRaw) { _, newTheme in
-                AppIconManager.apply(selectedAppIconChoice, themeRaw: newTheme)
+                guard selectedAppIconChoice == .standard else { return }
+                AppIconManager.apply(.standard, themeRaw: newTheme)
             }
             .onChange(of: venueMenus) { _, _ in
                 normalizeTrackingState()
@@ -195,12 +228,19 @@ extension ContentView {
     var onboardingView: some View {
         OnboardingFlowView(
             currentPage: $onboardingPage,
+            caloriePlanningModeRaw: $caloriePlanningModeRaw,
+            weightGoalState: $weightGoalState,
             deficitCalories: $storedDeficitCalories,
             goalTypeRaw: $goalTypeRaw,
             surplusCalories: $storedSurplusCalories,
             fixedGoalCalories: $storedFixedGoalCalories,
             manualBMRCalories: $storedManualBMRCalories,
             bmrSourceRaw: $bmrSourceRaw,
+            manualProfileAge: $storedManualProfileAge,
+            manualProfileSexRaw: $storedManualProfileSexRaw,
+            manualProfileHeightFeet: $storedManualProfileHeightFeet,
+            manualProfileHeightInches: $storedManualProfileHeightInches,
+            manualProfileWeightPounds: $storedManualProfileWeightPounds,
             trackedNutrientKeys: $trackedNutrientKeys,
             nutrientGoals: $nutrientGoals,
             availableNutrients: availableNutrients,
@@ -235,10 +275,8 @@ extension ContentView {
                 usdaSearchSheet
             }
             .sheet(item: $foodReviewItem, onDismiss: {
-                foodReviewNameText = ""
-                selectedFoodReviewBaselineAmount = 1.0
-                selectedFoodReviewAmountText = ""
-                foodReviewItem = nil
+                guard foodReviewItem == nil else { return }
+                resetFoodReviewState()
                 hasScannedBarcodeInCurrentSheet = false
             }) { context in
                 foodReviewSheet(item: context)
@@ -286,7 +324,11 @@ extension ContentView {
                         },
                         onDismiss: {
                             clearAIPhotoMultiItemState()
-                        }
+                        },
+                        onAddToQuickAdd: { food in
+                            addMenuItemToQuickAdd(food)
+                        },
+                        quickAddFoodNames: Set(quickAddFoods.map(\.name))
                     )
                 }
             }
@@ -308,14 +350,48 @@ extension ContentView {
                         },
                         onDismiss: {
                             clearAITextPlateState()
-                        }
+                        },
+                        onAddToQuickAdd: { food in
+                            addMenuItemToQuickAdd(food)
+                        },
+                        quickAddFoodNames: Set(quickAddFoods.map(\.name))
                     )
                 }
+            }
+            .sheet(isPresented: $isSmartLogChatPresented) {
+                SmartLogChatSheet(
+                    requestStore: smartLogChatStore,
+                    reviewItems: $aiChatPlateItems,
+                    reviewOzByItemId: $aiChatOzByItemId,
+                    reviewBaseOzByItemId: $aiChatBaseOzByItemId,
+                    trackedNutrientKeys: trackedNutrientKeys,
+                    mealGroup: genericMealGroup(for: Date()),
+                    quickAddFoodNames: Set(quickAddFoods.map(\.name)),
+                    calorieChatContext: makeCalorieChatContext(),
+                    onReviewDraft: { result in
+                        presentAIChatPlateResults(result)
+                    },
+                    onConfirmReview: { pairs in
+                        addAIChatItemsWithPortions(pairs)
+                        clearAIChatPlateState()
+                    },
+                    onDismissReview: {
+                        clearAIChatPlateState()
+                    },
+                    onAddToQuickAdd: { food in
+                        addMenuItemToQuickAdd(food)
+                    }
+                )
             }
     }
 
     var rootShellModalHost: some View {
         rootShellSheetHost
+            .overlay(alignment: .topTrailing) {
+                smartLogChatStatusPill
+                    .padding(.top, 12)
+                    .padding(.trailing, 16)
+            }
             .sheet(isPresented: $isQuickAddManagerPresented) {
                 quickAddManagerSheet
             }
@@ -371,10 +447,25 @@ extension ContentView {
 
     var addDestinationPickerSheet: some View {
         VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
                 Text("Add Food")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(textPrimary)
+
+                Spacer()
+
+                Button {
+                    isAddDestinationPickerPresented = false
+                    Haptics.selection()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(textSecondary)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(surfaceSecondary.opacity(0.95)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close add food options")
             }
 
             VStack(spacing: 12) {
@@ -435,7 +526,7 @@ extension ContentView {
                         openAddDestination(.aiPhoto)
                     }
 
-                    addDestinationSquareButton(title: "Quick add", icon: "bolt.fill") {
+                    addDestinationSquareButton(title: "Quick Add", icon: "bolt.fill") {
                         openAddDestination(.quickAdd)
                     }
                 }
@@ -674,22 +765,23 @@ extension ContentView {
         )
     }
 
+    @ViewBuilder
     var embeddedMenuAIPopupOverlay: some View {
-        ZStack {
-            Color.black
-                .opacity(isEmbeddedMenuAIPopupPresented ? 0.28 : 0)
-                .ignoresSafeArea()
-                .onTapGesture {
-                    guard isEmbeddedMenuAIPopupPresented else { return }
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        isEmbeddedMenuAIPopupPresented = false
+        if isEmbeddedMenuAIPopupPresented {
+            ZStack {
+                Color.black
+                    .opacity(0.28)
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            isEmbeddedMenuAIPopupPresented = false
+                        }
                     }
-                }
 
-            embeddedMenuAIPopupCard
-                .opacity(isEmbeddedMenuAIPopupPresented ? 1 : 0)
+                embeddedMenuAIPopupCard
+            }
+            .allowsHitTesting(true)
         }
-        .allowsHitTesting(isEmbeddedMenuAIPopupPresented)
     }
 
     var embeddedMenuAIPopupCard: some View {
@@ -909,7 +1001,9 @@ extension ContentView {
 
     var quickAddPickerSheet: some View {
         QuickAddPickerView(
-            quickAddFoods: quickAddFoods,
+            quickAddFoods: $quickAddFoods,
+            recipes: $recipes,
+            loggedEntries: dailyEntryArchive.values.flatMap { $0 } + entries,
             surfacePrimary: surfacePrimary,
             surfaceSecondary: surfaceSecondary,
             textPrimary: textPrimary,
@@ -918,6 +1012,34 @@ extension ContentView {
             trackedNutrientKeys: trackedNutrientKeys,
             onAddSelected: { selections in
                 addQuickAddFoods(selections, dismissPickerAfterAdd: true)
+            },
+            onLogRecipe: { recipe in
+                logRecipe(recipe)
+            },
+            onSearchFoodsForRecipe: { query in
+                try await searchFoodsAcrossSources(query: query).map { result in
+                    QuickAddFood(
+                        id: UUID(),
+                        name: result.name,
+                        calories: result.calories,
+                        nutrientValues: result.nutrientValues,
+                        servingAmount: result.servingAmount,
+                        servingUnit: result.servingUnit,
+                        createdAt: Date()
+                    )
+                }
+            },
+            onLookupBarcodeForRecipe: { barcode in
+                let product = try await openFoodFactsService.fetchProduct(for: barcode)
+                return QuickAddFood(
+                    id: UUID(),
+                    name: product.name,
+                    calories: product.calories,
+                    nutrientValues: product.nutrientValues,
+                    servingAmount: product.servingAmount,
+                    servingUnit: product.servingUnit,
+                    createdAt: Date()
+                )
             },
             onManage: {
                 presentQuickAddManagerFromPicker()
@@ -928,19 +1050,38 @@ extension ContentView {
     }
 
     func editEntrySheet(entry: MealEntry) -> some View {
-        EditMealEntrySheet(
-            entry: entry,
-            editableNutrients: editableNutrients(for: entry),
-            initialMealGroup: entry.mealGroup,
-            surfacePrimary: surfacePrimary,
-            surfaceSecondary: surfaceSecondary,
-            textPrimary: textPrimary,
-            textSecondary: textSecondary,
-            accent: accent,
-            onSave: { updatedEntry in
-                updateEntry(updatedEntry)
+        Group {
+            if let recipe = entry.loggedRecipe {
+                LoggedRecipeEntryEditSheet(
+                    entry: entry,
+                    recipe: recipe,
+                    trackedNutrientKeys: trackedNutrientKeys,
+                    surfacePrimary: surfacePrimary,
+                    surfaceSecondary: surfaceSecondary,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                    accent: accent,
+                    onSave: { updatedEntry in
+                        updateEntry(updatedEntry)
+                    }
+                )
+            } else {
+                EditMealEntrySheet(
+                    entry: entry,
+                    editableNutrients: editableNutrients(for: entry),
+                    trackedNutrientKeys: trackedNutrientKeys,
+                    initialMealGroup: entry.mealGroup,
+                    surfacePrimary: surfacePrimary,
+                    surfaceSecondary: surfaceSecondary,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                    accent: accent,
+                    onSave: { updatedEntry in
+                        updateEntry(updatedEntry)
+                    }
+                )
             }
-        )
+        }
     }
 
     func foodLogEntryPickerSheet(initialContext: FoodLogEntryPickerContext, context: Binding<FoodLogEntryPickerContext?>) -> some View {
@@ -1041,13 +1182,41 @@ extension ContentView {
         }
     }
 
+    @ViewBuilder
+    var smartLogChatStatusPill: some View {
+        if smartLogChatStore.isSending {
+            Button {
+                isSmartLogChatPresented = true
+                smartLogChatStore.markOpened()
+                Haptics.selection()
+            } label: {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(accent)
+                .frame(width: 42, height: 42)
+                .background(
+                    Circle()
+                        .fill(surfacePrimary.opacity(0.96))
+                        .shadow(color: .black.opacity(0.18), radius: 14, x: 0, y: 8)
+                )
+                .overlay {
+                    Circle()
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(smartLogChatStore.statusTitle)
+            .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
+            .zIndex(20)
+        }
+    }
+
     func tabBarButton(for tab: AppTab, isCenter: Bool = false) -> some View {
         let isSelected = selectedTab == tab
 
         return Button {
             if tab == .add {
-                dismissKeyboard()
-                isAddDestinationPickerPresented = true
+                presentAddDestinationPicker()
             } else {
                 if selectedTab == .add, selectedAddDestination == .pccMenu {
                     clearMenuSelection()

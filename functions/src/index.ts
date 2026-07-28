@@ -68,8 +68,8 @@ const TIME_ZONE = "America/Los_Angeles";
 const TARGET_DOC = "menus/today";
 const USDA_SEARCH_URL = "https://api.nal.usda.gov/fdc/v1/foods/search";
 const APP_TIME_ZONE = "America/New_York";
-const DAILY_GEMINI_CALL_LIMIT = 50;
-const HOURLY_IP_GEMINI_CALL_LIMIT = 150;
+const DAILY_GEMINI_CALL_LIMIT = 500;
+const HOURLY_IP_GEMINI_CALL_LIMIT = 500;
 const CLIENT_INSTANCE_ID_HEADER = "X-Client-Instance-Id";
 const APP_CHECK_HEADER = "X-Firebase-AppCheck";
 const ALLOWED_CORS_ORIGINS = new Set([
@@ -1233,6 +1233,8 @@ CRITICAL RULES FOR ALL FOOD PHOTOS:
 - Use "estimatedServings" for how much food is shown in the photo relative to the base serving.
 - Choose a practical base serving that a user can adjust later, such as 1 sandwich, 1 slice, 1 cup, 4 oz, 1 bowl, 1 taco, etc.
 - Keep servingAmount numeric and servingUnit short.
+- Prefer weight-based base servings for foods measured by quantity rather than count. Use grams ("g") over cups/tbsp/tsp/serving for amorphous, chopped, mixed, sauced, or scoopable foods such as pico de gallo, rice, pasta, sauces, dips, salads, and casseroles.
+- Keep explicit edible count units for specific count-based servings. For example, "5 nuggets" should use servingUnit "nuggets", not grams; tacos, slices, cookies, sandwiches, eggs, and similar discrete items should stay count-based when that is the natural serving.
 - For count-based foods (nuggets, tacos, slices, quesadillas, cookies, sandwiches, etc.), do NOT use "serving" as servingUnit. Use the edible count unit.
 - For count-based foods, include:
   - servingItemsCount: how many edible units are in one nutrition serving (e.g., 5 for "5 nuggets per serving"; otherwise 1).
@@ -1257,6 +1259,9 @@ Rules for nutrition_label mode:
 - Do not invent nutrients that are not visible.
 - If a value is unreadable, omit that nutrient.
 - Parse servingAmount and servingUnit from the label when possible.
+- Prefer weight-based serving measurements whenever the label provides both weight and volume/count for the same serving. For example, if the label says "Serving size 2/3 cup (60g)", set servingAmount to 60 and servingUnit to "g" instead of using cups.
+- Weight units include g, gram, grams, oz, ounce, and ounces. If only non-weight measurements are visible (cup, tbsp, tsp, piece, container, packet, etc.), use the visible non-weight measurement.
+- Keep calories, protein, and nutrients aligned to the nutrition serving shown on the label, even when choosing the weight-based servingAmount/servingUnit.
 - Set sourceType to "real" unless the label cannot be read and you must estimate.
 
 General rules:
@@ -1319,12 +1324,126 @@ Rules:
   - servingItemsCount: edible units in one nutrition serving.
   - estimatedItemCount: edible units consumed.
   - nutritionForServings: how many nutrition servings the returned calories/protein/nutrients represent. Usually 1.
-- For non-count foods (oz/g/cup/tbsp/tsp), omit servingItemsCount and estimatedItemCount.
+- Prefer weight-based serving measurements for non-count foods. Use grams ("g") over cups/tbsp/tsp/serving for amorphous, chopped, mixed, sauced, or scoopable foods such as pico de gallo, rice, pasta, sauces, dips, salads, and casseroles.
+- If reliable nutrition data offers both weight and volume for the same non-count serving, choose the weight measurement. If only volume is available, convert to a reasonable gram amount when food density is well known; otherwise use the visible/source unit.
+- Keep discrete user-stated servings as count units. For example, "5 nuggets" should use servingUnit "nuggets" with estimatedItemCount 5, not grams.
+- For non-count foods, omit servingItemsCount and estimatedItemCount.
 - sourceType must be "real" when values are web-sourced (including basic foods), and "estimated" only when no reliable web source is found.
 - If sourceType is "real", include as many known nutrients as available in nutrients.
 - If sourceType is "estimated", include at least calories, protein, carbs, and fat when reasonable.
 - Omit nutrients you truly do not know; do not invent precision.
 - If no foods can be parsed, return {"items":[]}.`;
+
+const AI_CHAT_SYSTEM_PROMPT = `You are a conversational Smart Log assistant for a calorie tracker.
+
+You receive the current chat transcript plus optional meal photos from the latest user turn.
+Your job is to maintain an updated draft of the foods the user appears to want to log.
+You are the final drafting phase of a multi-phase pipeline. A route-detection phase has already classified the latest input.
+
+Return ONLY valid JSON in this exact shape:
+{
+  "responseText": "string",
+  "items": [
+    {
+      "name": "string",
+      "brand": "string",
+      "servingAmount": 1,
+      "servingUnit": "serving",
+      "servingItemsCount": 1,
+      "estimatedServings": 1,
+      "estimatedItemCount": 1,
+      "nutritionForServings": 1,
+      "calories": 0,
+      "protein": 0,
+      "sourceType": "real" | "estimated",
+      "nutrients": {
+        "g_protein": 0,
+        "g_carbs": 0,
+        "g_fat": 0
+      }
+    }
+  ]
+}
+
+Rules:
+- JSON only. No markdown.
+- Follow the detected route supplied in the user prompt.
+- The latest user turn may be a question, comparison, explanation request, or nutrition-menu lookup rather than a request to draft food. If it is not asking to log food, answer in responseText and return "items": [].
+- If route is "nutrition_label" or "visible_macros", use readable label/macro text as the source of truth for calories/macros/nutrients. Do not infer missing nutrients. You may infer a concise food name from user text, brand text, OCR context, or surrounding conversation when the food identity is reasonably clear; otherwise use "Nutrition Facts Scan" or "Listed Macros".
+- If route is "brand_item", prioritize exact product nutrition from barcode/OCR/product name and web search. Use estimated values only if exact truth cannot be found.
+- If route is "restaurant_menu_item", prioritize official restaurant/menu nutrition from web search. Use estimated values only if exact truth cannot be found.
+- If route is "served_meal", first identify distinct foods/components, then estimate visible portion sizes, then ground each portion in real nutrition knowledge or search.
+- If route is "mixed" and readable label/macro text is present with food/plate photos, use the readable macros as the nutrition source of truth and use the food photos only to identify the matching food and estimate consumed portion or item count. Do not replace the readable macros with visual nutrition guesses. Scale the readable per-serving macros by the estimated consumed serving amount when the photos show a partial serving, multiple servings, or a different quantity.
+- If the prompt says multiple photos are attached, treat them as multiple views of the same latest user input unless the user explicitly says they are separate meals/items. Do not duplicate foods just because there are multiple angles.
+- Treat follow-up messages as corrections to the current draft, not as additional unrelated meals unless the user clearly adds more food.
+- If the user says a portion is larger/smaller, ate half, removed an item, swapped an ingredient, or names a brand, update the draft accordingly.
+- Use photos to identify foods and estimate visible portions. Combine photo evidence with user text; explicit user context wins over visual guesses.
+- Include one item per distinct food.
+- Use reliable web or training knowledge for nutrition when possible. Use "real" only for readable labels, exact web/database matches, or stable generic nutrition. Use "estimated" for visual portions, composites, or unknown brands.
+- Prefer weight-based serving measurements for amorphous or scoopable foods. Use edible count units for count foods.
+- For count-based foods, include servingItemsCount and estimatedItemCount.
+- For non-count foods, omit servingItemsCount and estimatedItemCount.
+- Keep responseText concise. Mention when the draft is an estimate or what changed after a user correction.
+- If no foods can be drafted yet, return an empty items array and ask for the missing context in responseText.`;
+
+const AI_CHAT_ROUTE_SYSTEM_PROMPT = `You are the route-detection phase for a calorie tracker Smart Log.
+
+Classify the latest user input into exactly one route:
+- nutrition_label: image/text is primarily a nutrition facts label or supplement facts label.
+- visible_macros: readable calories/macros are listed in text or screenshot and no separate food/plate photo needs portion sizing.
+- brand_item: packaged/branded food, barcode, product wrapper, or product name.
+- restaurant_menu_item: restaurant item, menu board, online menu screenshot, or named restaurant food.
+- served_meal: plate, bowl, served meal, or home-cooked food photo/description needing portion estimation.
+- text_meal: text-only meal description without visible label, brand, or restaurant evidence.
+- mixed: multiple evidence types where no single route fully dominates, especially readable macros/nutrition label plus separate food/plate photos for portion sizing.
+- unknown: not enough food evidence.
+
+Priority rules:
+- If readable calories/macros/nutrition facts are present and the attached images/text are only the label or listed macros, choose nutrition_label or visible_macros.
+- If readable calories/macros/nutrition facts are present AND other attached food/plate photos should be used to estimate portion size or amount eaten, choose mixed and set visibleMacrosOverrideVisualFood to false.
+- If barcode or packaged-product text is present without readable macros, choose brand_item.
+- If restaurant/menu evidence is present, choose restaurant_menu_item.
+- If the input is a served plate/meal, choose served_meal.
+
+Return ONLY JSON:
+{
+  "route": "nutrition_label|visible_macros|brand_item|restaurant_menu_item|served_meal|text_meal|mixed|unknown",
+  "reason": "short reason",
+  "visibleMacrosOverrideVisualFood": true,
+  "intent": "draft_food|answer_question|clarify"
+}`;
+
+const AI_CHAT_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    responseText: { type: "STRING" },
+    items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          name: { type: "STRING" },
+          brand: { type: "STRING", nullable: true },
+          servingAmount: { type: "NUMBER" },
+          servingUnit: { type: "STRING" },
+          servingItemsCount: { type: "NUMBER", nullable: true },
+          estimatedServings: { type: "NUMBER" },
+          estimatedItemCount: { type: "NUMBER", nullable: true },
+          nutritionForServings: { type: "NUMBER", nullable: true },
+          calories: { type: "NUMBER" },
+          protein: { type: "NUMBER" },
+          sourceType: { type: "STRING", enum: ["real", "estimated"] },
+          nutrients: {
+            type: "OBJECT",
+            additionalProperties: { type: "NUMBER" }
+          }
+        },
+        required: ["name", "servingAmount", "servingUnit", "estimatedServings", "calories", "protein", "sourceType", "nutrients"]
+      }
+    }
+  },
+  required: ["responseText", "items"]
+};
 
 const WEEKLY_INSIGHT_SYSTEM_PROMPT = `You are an honest nutrition and fitness coach for a calorie tracking app.
 
@@ -1339,6 +1458,7 @@ You will receive a JSON weekly summary containing these categories:
 Additionally:
 - crossWeekPatterns summarizes recent weekly averages so you can compare the current week against prior weeks.
 - habitPatterns summarizes meal distribution, exercise consistency, late logging, and repeated over-goal food patterns.
+- goalContext states the user's current goal mode and target offset. Use currentGoalTypeRaw as the authoritative current goal intent: "deficit" means the user is trying to lose weight, "surplus" means the user is trying to gain weight, and "fixed" means the user is targeting a fixed intake.
 
 Output requirements:
 - No greetings, no sign-off, no fluff.
@@ -1359,6 +1479,10 @@ Output requirements:
 - Explain mixed signals explicitly when intake, net calories, activity, weight, and data quality point in different directions.
 - Use habitPatterns to connect meals, activity, and logging behavior into one explanation when possible.
 - Do not mention a specific food unless habitPatterns.repeatedOverGoalFoods includes it with overGoalDayCount >= 2. If you do name one, explain why it matters and avoid sounding personal or judgmental.
+- Interpret calorie results through goalContext.currentGoalTypeRaw:
+  - For deficit goals, lower net calories and staying at or below the calorie goal usually supports the goal; being over the calorie goal is the main intake risk.
+  - For surplus goals, the user is intentionally trying to eat above burned calories up to the calorie goal; being under the calorie goal or below burned calories can mean they missed the surplus target, while being above burned but within goal can be good.
+  - For fixed goals, treat the calorie goal as the direct intake target and avoid deficit/surplus language unless net calories clearly supports it.
 - In "Calorie Balance", if the contradiction counters are available, explain why intake-over/under-goal days can still land in deficit/surplus using the provided counts.
 - Include at least 1 concrete next-step action grounded in the data.
 - Prefer pattern-level language over item-level language.
@@ -2351,6 +2475,309 @@ async function performAITextAnalysis(
   }
 }
 
+async function performAIChatAnalysis(
+  apiKey: string,
+  messages: Array<{ role: string; text: string; imageCount?: number }>,
+  images: Array<{ imageBase64: string; mimeType: string }>,
+  localDetection?: {
+    route?: string;
+    summary?: string;
+    visibleText?: string;
+    barcodes?: string[];
+    shouldUseLocalMacroDraftOnly?: boolean;
+  }
+): Promise<{
+  status: number;
+  body: {
+    responseText?: string;
+    items?: Array<{
+      name: string;
+      brand: string | null;
+      servingAmount: number;
+      servingUnit: string;
+      servingItemsCount?: number;
+      estimatedServings: number;
+      estimatedItemCount?: number;
+      calories: number;
+      protein: number;
+      sourceType: "real" | "estimated";
+      nutrients: Record<string, number>;
+    }>;
+    rawJson?: string;
+    error?: string;
+  };
+}> {
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey) {
+    logger.error("AI chat analysis requested without GEMINI_API_KEY configured.");
+    return { status: 500, body: { error: "AI chat analysis is not configured on the server." } };
+  }
+
+  const cleanedMessages = messages
+    .map((message) => ({
+      role: message.role === "assistant" ? "assistant" : "user",
+      text: typeof message.text === "string" ? message.text.trim() : "",
+      imageCount: typeof message.imageCount === "number" && Number.isFinite(message.imageCount) ? Math.max(0, Math.floor(message.imageCount)) : 0
+    }))
+    .filter((message) => message.text || message.imageCount > 0)
+    .slice(-12);
+
+  if (cleanedMessages.length === 0 && images.length === 0) {
+    return { status: 400, body: { error: "Enter a message or attach a photo." } };
+  }
+
+  const transcript = cleanedMessages.map((message) => {
+    const imageSuffix = message.imageCount > 0 ? ` [${message.imageCount} photo(s) attached]` : "";
+    return `${message.role}: ${message.text}${imageSuffix}`;
+  }).join("\n");
+
+  const localDetectionText = localDetection
+    ? [
+        "Client local detection hint:",
+        `route: ${typeof localDetection.route === "string" ? localDetection.route : "unknown"}`,
+        `summary: ${typeof localDetection.summary === "string" ? localDetection.summary : ""}`,
+        `barcodes: ${Array.isArray(localDetection.barcodes) ? localDetection.barcodes.join(", ") : ""}`,
+        `local macro draft only: ${localDetection.shouldUseLocalMacroDraftOnly === true ? "yes" : "no"}`,
+        `visible text: ${typeof localDetection.visibleText === "string" ? localDetection.visibleText.slice(0, 2000) : ""}`
+      ].join("\n")
+    : "Client local detection hint: none.";
+
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+    { text: `Chat transcript:\n${transcript || "No text messages."}\n\n${localDetectionText}` }
+  ];
+  for (const image of images.slice(0, 4)) {
+    const sanitizedBase64 = image.imageBase64.replace(/\s/g, "");
+    if (!sanitizedBase64) continue;
+    parts.push({
+      inlineData: {
+        mimeType: image.mimeType || "image/jpeg",
+        data: sanitizedBase64
+      }
+    });
+  }
+
+  try {
+    const callGemini = async (
+      systemPrompt: string,
+      contentParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>,
+      options: {
+        useGoogleSearch?: boolean;
+        temperature?: number;
+        maxOutputTokens?: number;
+        responseSchema?: unknown;
+      } = {}
+    ): Promise<string> => {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+      const body: {
+        systemInstruction: { parts: Array<{ text: string }> };
+        contents: Array<{ parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> }>;
+        tools?: Array<{ googleSearch: Record<string, never> }>;
+        generationConfig: {
+          temperature: number;
+          maxOutputTokens: number;
+          responseMimeType?: string;
+          responseSchema?: unknown;
+        };
+      } = {
+        systemInstruction: {
+          parts: [{ text: systemPrompt }]
+        },
+        contents: [{ parts: contentParts }],
+        generationConfig: {
+          temperature: options.temperature ?? 0.2,
+          maxOutputTokens: options.maxOutputTokens ?? 4096
+        }
+      };
+
+      if (options.useGoogleSearch) {
+        body.tools = [{ googleSearch: {} }];
+      }
+      if (options.responseSchema) {
+        body.generationConfig.responseMimeType = "application/json";
+        body.generationConfig.responseSchema = options.responseSchema;
+      }
+
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        logger.error("Gemini AI chat upstream failed", { status: response.status, body: errText });
+        let message = `Upstream error (HTTP ${response.status}).`;
+        try {
+          const errJson = JSON.parse(errText) as { error?: { message?: string } };
+          if (errJson?.error?.message) message = errJson.error.message;
+        } catch {
+          // ignore
+        }
+        throw new Error(message);
+      }
+
+      const data = (await response.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      return (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+    };
+
+    const validRoutes = new Set(["nutrition_label", "visible_macros", "brand_item", "restaurant_menu_item", "served_meal", "text_meal", "mixed", "unknown"]);
+    const latestUserText = [...cleanedMessages].reverse().find((message) => message.role === "user")?.text.toLowerCase() ?? "";
+    const latestLooksLikeQuestion = latestUserText.includes("?")
+      || /^(what|how|which|can|should|is|are|does|do|why)\b/.test(latestUserText);
+    const trustedLocalRoute = !latestLooksLikeQuestion
+      && typeof localDetection?.route === "string"
+      && validRoutes.has(localDetection.route)
+      && localDetection.route !== "unknown";
+    let route = trustedLocalRoute ? localDetection.route as string : (images.length > 0 ? "served_meal" : "text_meal");
+    let routeReason = trustedLocalRoute
+      ? "Used the client local detection hint to skip an extra route call."
+      : "Fallback route selected because route detection did not return usable JSON.";
+    let visibleMacrosOverrideVisualFood = localDetection?.shouldUseLocalMacroDraftOnly === true
+      || route === "nutrition_label"
+      || route === "visible_macros";
+    if (route === "mixed") {
+      visibleMacrosOverrideVisualFood = false;
+    }
+    let intent = "draft_food";
+
+    if (!trustedLocalRoute) {
+      const routeText = await callGemini(AI_CHAT_ROUTE_SYSTEM_PROMPT, parts, {
+        temperature: 0,
+        maxOutputTokens: 384,
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            route: {
+              type: "STRING",
+              enum: ["nutrition_label", "visible_macros", "brand_item", "restaurant_menu_item", "served_meal", "text_meal", "mixed", "unknown"]
+            },
+            reason: { type: "STRING" },
+            visibleMacrosOverrideVisualFood: { type: "BOOLEAN" },
+            intent: {
+              type: "STRING",
+              enum: ["draft_food", "answer_question", "clarify"]
+            }
+          },
+          required: ["route", "reason", "visibleMacrosOverrideVisualFood", "intent"]
+        }
+      });
+
+      try {
+        const routeJson = JSON.parse(extractFirstJsonObject(routeText)) as {
+          route?: unknown;
+          reason?: unknown;
+          visibleMacrosOverrideVisualFood?: unknown;
+          intent?: unknown;
+        };
+        if (typeof routeJson.route === "string" && validRoutes.has(routeJson.route)) {
+          route = routeJson.route;
+        }
+        if (typeof routeJson.reason === "string" && routeJson.reason.trim()) {
+          routeReason = routeJson.reason.trim();
+        }
+        if (typeof routeJson.visibleMacrosOverrideVisualFood === "boolean") {
+          visibleMacrosOverrideVisualFood = routeJson.visibleMacrosOverrideVisualFood;
+        }
+        if (typeof routeJson.intent === "string" && ["draft_food", "answer_question", "clarify"].includes(routeJson.intent)) {
+          intent = routeJson.intent;
+        }
+      } catch {
+        logger.warn("AI chat route detection returned invalid JSON", { rawText: routeText });
+      }
+    }
+
+    const finalParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+      {
+        text: [
+          `Detected route: ${route}`,
+          `Route reason: ${routeReason}`,
+          `Intent: ${intent}`,
+          `Visible macros override visual food: ${visibleMacrosOverrideVisualFood ? "yes" : "no"}`,
+          `Photo interpretation: Treat multiple attached photos as alternate views of the same latest input unless the user explicitly says they are separate foods or meals.`,
+          "",
+          localDetectionText,
+          "",
+          `Chat transcript:\n${transcript || "No text messages."}`
+        ].join("\n")
+      },
+      ...parts.slice(1)
+    ];
+
+    const text = await callGemini(AI_CHAT_SYSTEM_PROMPT, finalParts, {
+      useGoogleSearch: true,
+      temperature: 0.2,
+      maxOutputTokens: 3072
+    });
+
+    let jsonText = extractFirstJsonObject(text);
+
+    let parsedRaw: unknown;
+    try {
+      parsedRaw = JSON.parse(jsonText);
+    } catch {
+      logger.warn("AI chat analysis returned non-JSON; retrying with structured repair", { rawText: text });
+      const originalDraftingContext = "text" in finalParts[0] ? finalParts[0].text : "";
+      const repairText = await callGemini(AI_CHAT_SYSTEM_PROMPT, [
+        {
+          text: [
+            "The previous drafting response was not valid JSON.",
+            "Convert the original Smart Log input and the previous response into the required JSON shape.",
+            "Return an empty items array only if no food draft can be supported.",
+            "",
+            "Previous non-JSON response:",
+            text,
+            "",
+            "Original drafting context:",
+            originalDraftingContext
+          ].join("\n")
+        },
+        ...finalParts.slice(1)
+      ], {
+        temperature: 0,
+        maxOutputTokens: 3072,
+        responseSchema: AI_CHAT_RESPONSE_SCHEMA
+      });
+      jsonText = extractFirstJsonObject(repairText);
+      try {
+        parsedRaw = JSON.parse(jsonText);
+      } catch {
+        logger.error("AI chat structured repair returned invalid JSON", { rawText: repairText, originalRawText: text });
+        return { status: 502, body: { error: "AI returned an invalid response.", rawJson: text } };
+      }
+    }
+
+    if (!parsedRaw || typeof parsedRaw !== "object") {
+      return { status: 502, body: { error: "AI returned an invalid response.", rawJson: text } };
+    }
+
+    const responseObject = parsedRaw as { responseText?: unknown; items?: unknown };
+    const parsedItems = parseAITextResponse(JSON.stringify({ items: Array.isArray(responseObject.items) ? responseObject.items : [] }));
+    if (!parsedItems) {
+      logger.error("AI chat analysis returned invalid item JSON", { rawText: text });
+      return { status: 502, body: { error: "AI returned an invalid response.", rawJson: text } };
+    }
+
+    const responseText = typeof responseObject.responseText === "string" && responseObject.responseText.trim()
+      ? responseObject.responseText.trim()
+      : (parsedItems.items.length > 0 ? "I drafted foods for review." : "I need a little more context before I can draft foods.");
+
+    return {
+      status: 200,
+      body: {
+        responseText,
+        items: parsedItems.items,
+        rawJson: jsonText
+      }
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    logger.error("AI chat analysis failed", error);
+    return { status: 502, body: { error: message } };
+  }
+}
+
 type WeeklyInsightDay = {
   dayIdentifier?: string;
   date?: string;
@@ -2376,6 +2803,12 @@ type WeeklyInsightSummaryPayload = {
     daysInPeriod?: number;
     mealLoggedDays?: number;
     weightLoggedDays?: number;
+  };
+  goalContext?: {
+    currentGoalTypeRaw?: string;
+    currentGoalOffsetCalories?: number;
+    currentCalorieGoal?: number;
+    currentCaloriesBurned?: number;
   };
   intake?: {
     averageCaloriesIn?: number;
@@ -2512,6 +2945,22 @@ async function performWeeklyInsightAnalysis(
       netCalories: Number.isFinite(d.netCalories ?? NaN) ? d.netCalories : undefined
     })),
     weekOverview: summary.weekOverview,
+    goalContext: summary.goalContext
+      ? {
+          currentGoalTypeRaw: typeof summary.goalContext.currentGoalTypeRaw === "string"
+            ? summary.goalContext.currentGoalTypeRaw
+            : undefined,
+          currentGoalOffsetCalories: Number.isFinite(summary.goalContext.currentGoalOffsetCalories ?? NaN)
+            ? summary.goalContext.currentGoalOffsetCalories
+            : undefined,
+          currentCalorieGoal: Number.isFinite(summary.goalContext.currentCalorieGoal ?? NaN)
+            ? summary.goalContext.currentCalorieGoal
+            : undefined,
+          currentCaloriesBurned: Number.isFinite(summary.goalContext.currentCaloriesBurned ?? NaN)
+            ? summary.goalContext.currentCaloriesBurned
+            : undefined
+        }
+      : undefined,
     intake: summary.intake,
     activity: summary.activity,
     balance: summary.balance,
@@ -2703,12 +3152,21 @@ async function performWeeklyInsightAnalysis(
   }
 
   try {
+    const currentGoalType = safeSummary.goalContext?.currentGoalTypeRaw;
+    const currentGoalGuidance =
+      currentGoalType === "surplus"
+        ? "Current goal is surplus: evaluate whether the user is eating enough to exceed burned calories without overshooting the surplus target."
+        : currentGoalType === "fixed"
+          ? "Current goal is fixed intake: evaluate alignment to the fixed calorie target."
+          : "Current goal is deficit: evaluate whether the user is staying below the deficit-adjusted calorie target.";
+
     const promptPayload = {
       analysisContext: {
         weekScope: "Calendar week Sunday-Saturday, week-to-date excluding today (Sunday uses previous full week).",
         elapsedDaysInCurrentWeek: elapsedDays,
         weekPhase,
         interpretationGuidance: weekPhaseGuidance,
+        currentGoalGuidance,
         missingDaysRule:
           "Do not interpret missing future days in the current week as user non-compliance."
       },
@@ -2868,6 +3326,80 @@ export const analyzeFoodText = onRequest(
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food text analysis failed", error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  }
+);
+
+export const analyzeFoodChat = onRequest(
+  { region: "us-central1", secrets: [geminiApiKeySecret] },
+  async (req, res) => {
+    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER]);
+    if (!cors.ok) {
+      return;
+    }
+
+    if (req.method !== "POST") {
+      res.status(405).json({ error: "Method not allowed." });
+      return;
+    }
+
+    try {
+      const body = req.body as {
+        messages?: Array<{ role?: string; text?: string; imageCount?: number }>;
+        images?: Array<{ imageBase64?: string; mimeType?: string }>;
+        localDetection?: {
+          route?: string;
+          summary?: string;
+          visibleText?: string;
+          barcodes?: string[];
+          shouldUseLocalMacroDraftOnly?: boolean;
+        };
+      };
+
+      const messages = Array.isArray(body.messages)
+        ? body.messages.map((message) => ({
+          role: typeof message.role === "string" ? message.role : "user",
+          text: typeof message.text === "string" ? message.text : "",
+          imageCount: typeof message.imageCount === "number" ? message.imageCount : 0
+        }))
+        : [];
+      const images = Array.isArray(body.images)
+        ? body.images.slice(0, 4).map((image) => ({
+          imageBase64: typeof image.imageBase64 === "string" ? image.imageBase64 : "",
+          mimeType: typeof image.mimeType === "string" ? image.mimeType : "image/jpeg"
+        })).filter((image) => image.imageBase64)
+        : [];
+
+      const hasText = messages.some((message) => message.text.trim());
+      if (!hasText && images.length === 0) {
+        res.status(400).json({ error: "Enter a message or attach a photo." });
+        return;
+      }
+
+      const authorized = await authorizeAIRequest(req, res, Math.max(1, images.length));
+      if (!authorized) return;
+
+      const apiKey = geminiApiKeySecret.value();
+      const localDetection = body.localDetection && typeof body.localDetection === "object"
+        ? {
+            route: typeof body.localDetection.route === "string" ? body.localDetection.route : undefined,
+            summary: typeof body.localDetection.summary === "string" ? body.localDetection.summary : undefined,
+            visibleText: typeof body.localDetection.visibleText === "string" ? body.localDetection.visibleText : undefined,
+            barcodes: Array.isArray(body.localDetection.barcodes)
+              ? body.localDetection.barcodes.filter((barcode): barcode is string => typeof barcode === "string").slice(0, 8)
+              : undefined,
+            shouldUseLocalMacroDraftOnly: typeof body.localDetection.shouldUseLocalMacroDraftOnly === "boolean"
+              ? body.localDetection.shouldUseLocalMacroDraftOnly
+              : undefined
+          }
+        : undefined;
+      const result = await performAIChatAnalysis(apiKey, messages, images, localDetection);
+      res.status(result.status).json(result.body);
+    } catch (error) {
+      logger.error("AI food chat analysis failed", error);
       res.status(500).json({
         error: error instanceof Error ? error.message : "Unknown error"
       });

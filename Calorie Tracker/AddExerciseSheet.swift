@@ -21,6 +21,7 @@ struct AddExerciseSheet: View {
     @State private var selectedType: ExerciseType = .weightLifting
     @State private var customNameText: String = ""
     @State private var inputText: String = ""
+    @State private var isKeyboardVisible = false
     @FocusState private var isInputFocused: Bool
 
     private var usesDirectCalories: Bool {
@@ -198,6 +199,18 @@ struct AddExerciseSheet: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
+            let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
+            isKeyboardVisible = visibleHeight > 20
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            isKeyboardVisible = false
+        }
+        .onDisappear {
+            isKeyboardVisible = false
+        }
+        .interactiveDismissDisabled(isKeyboardVisible)
     }
 
     private func addExercise() {

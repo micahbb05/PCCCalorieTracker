@@ -144,7 +144,7 @@ final class CalibrationEngineTests: XCTestCase {
         XCTAssertEqual(params.errorClamp, 100)
         XCTAssertEqual(params.alpha, 0.2)
         XCTAssertEqual(params.maxStep, 40)
-        XCTAssertEqual(params.offsetLimit, 300)
+        XCTAssertEqual(params.offsetLimit, 450)
     }
 
     func testCalibrationAdjustmentParametersNoErrorsReturnsDefault() {
@@ -152,7 +152,7 @@ final class CalibrationEngineTests: XCTestCase {
         XCTAssertEqual(params.errorClamp, 100)
         XCTAssertEqual(params.alpha, 0.2)
         XCTAssertEqual(params.maxStep, 40)
-        XCTAssertEqual(params.offsetLimit, 300)
+        XCTAssertEqual(params.offsetLimit, 450)
     }
 
     func testCalibrationAdjustmentParametersDefaultFastStart() {
@@ -183,7 +183,7 @@ final class CalibrationEngineTests: XCTestCase {
         XCTAssertGreaterThan(params.alpha, 0.2)
         XCTAssertGreaterThan(params.maxStep, 40)
         XCTAssertGreaterThan(params.errorClamp, 100)
-        XCTAssertGreaterThan(params.offsetLimit, 300)
+        XCTAssertGreaterThan(params.offsetLimit, 450)
     }
 
     func testCalibrationAdjustmentParametersAggressiveBoostFastStart() {
@@ -197,7 +197,7 @@ final class CalibrationEngineTests: XCTestCase {
         let params = CalibrationEngine.calibrationAdjustmentParameters(recentErrors: [2000, 2000, 2000], isFastStart: false)
         XCTAssertEqual(params.errorClamp, 200, accuracy: 0.001)    // 100 * 2
         XCTAssertEqual(params.maxStep, 80, accuracy: 0.001)         // 40 * 2
-        XCTAssertEqual(params.offsetLimit, 600, accuracy: 0.001)    // 300 + 300
+        XCTAssertEqual(params.offsetLimit, 600, accuracy: 0.001)    // 450 + 150
     }
 
     func testCalibrationAdjustmentParametersMinIntensityAt250() {
@@ -206,7 +206,7 @@ final class CalibrationEngineTests: XCTestCase {
         XCTAssertEqual(params.errorClamp, 100, accuracy: 0.001)
         XCTAssertEqual(params.alpha, 0.2, accuracy: 0.001)
         XCTAssertEqual(params.maxStep, 40, accuracy: 0.001)
-        XCTAssertEqual(params.offsetLimit, 300, accuracy: 0.001)
+        XCTAssertEqual(params.offsetLimit, 450, accuracy: 0.001)
     }
 
     func testCalibrationAdjustmentParametersNegativeErrorsBoost() {

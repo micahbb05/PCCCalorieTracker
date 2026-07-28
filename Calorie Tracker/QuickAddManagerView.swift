@@ -264,6 +264,7 @@ struct QuickAddManagerView: View {
             .sheet(item: $editorContext) { context in
                 QuickAddEditorView(
                     item: context.item,
+                    initialSection: context.item.map(section(for:)) ?? .meal,
                     trackedNutrientKeys: trackedNutrientKeys,
                     storedVenueMenus: storedVenueMenus,
                     surfacePrimary: surfacePrimary,
@@ -271,13 +272,8 @@ struct QuickAddManagerView: View {
                     textPrimary: textPrimary,
                     textSecondary: textSecondary,
                     accent: accent
-                ) { savedItem in
-                    if let index = quickAddFoods.firstIndex(where: { $0.id == savedItem.id }) {
-                        quickAddFoods[index] = savedItem
-                    } else {
-                        quickAddFoods.insert(savedItem, at: 0)
-                    }
-                    pruneSectionOverrides()
+                ) { savedItem, selectedSection in
+                    saveQuickAddEditorItem(savedItem, selectedSection: selectedSection)
                 }
             }
         }
@@ -377,6 +373,40 @@ struct QuickAddManagerView: View {
         sectionOverridesByID.removeValue(forKey: item.id)
         saveSectionOverrides()
         Haptics.selection()
+    }
+
+    private func saveQuickAddEditorItem(
+        _ savedItem: QuickAddFood,
+        selectedSection: QuickAddSectionClassifier.Section
+    ) {
+        let predictedSection = QuickAddSectionClassifier.shared.classify(savedItem)
+        var updatedOverrides = sectionOverridesByID
+        if predictedSection == selectedSection {
+            updatedOverrides.removeValue(forKey: savedItem.id)
+        } else {
+            updatedOverrides[savedItem.id] = selectedSection
+        }
+
+        var updatedFoods = quickAddFoods
+        if let existingIndex = updatedFoods.firstIndex(where: { $0.id == savedItem.id }) {
+            updatedFoods[existingIndex] = savedItem
+        } else {
+            updatedFoods.insert(savedItem, at: 0)
+        }
+
+        let reorderedFoods = reorderItemsAfterCategoryChange(
+            movingItemID: savedItem.id,
+            targetSection: selectedSection,
+            foods: updatedFoods,
+            overrides: updatedOverrides
+        )
+
+        withAnimation(.easeInOut(duration: 0.2)) {
+            sectionOverridesByID = updatedOverrides
+            quickAddFoods = reorderedFoods
+            effectiveSectionByID = computeEffectiveSections(for: reorderedFoods, overrides: updatedOverrides)
+        }
+        saveSectionOverrides()
     }
 
     private func moveItems(in sourceSection: QuickAddSectionClassifier.Section, from source: IndexSet, to destination: Int) {
@@ -501,12 +531,14 @@ struct QuickAddManagerView: View {
     private func reorderItemsAfterCategoryChange(
         movingItemID: UUID,
         targetSection: QuickAddSectionClassifier.Section,
+        foods: [QuickAddFood]? = nil,
         overrides: [UUID: QuickAddSectionClassifier.Section]
     ) -> [QuickAddFood] {
-        guard let fromIndex = quickAddFoods.firstIndex(where: { $0.id == movingItemID }) else {
-            return quickAddFoods
+        let sourceFoods = foods ?? quickAddFoods
+        guard let fromIndex = sourceFoods.firstIndex(where: { $0.id == movingItemID }) else {
+            return sourceFoods
         }
-        var updated = quickAddFoods
+        var updated = sourceFoods
         let movingItem = updated.remove(at: fromIndex)
 
         func resolvedSection(for item: QuickAddFood) -> QuickAddSectionClassifier.Section {

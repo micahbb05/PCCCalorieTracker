@@ -1,5 +1,8 @@
 import WidgetKit
 import SwiftUI
+#if os(iOS)
+import ActivityKit
+#endif
 
 struct WidgetCalorieSnapshot: Codable, Equatable {
     struct TrackedNutrient: Codable, Equatable, Identifiable {
@@ -456,6 +459,180 @@ private enum WidgetDeepLink {
     static let aiMode = URL(string: "calorietracker://open?dest=ai")!
 }
 
+#if os(iOS)
+struct SmartLogLiveActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: SmartLogLiveActivityAttributes.self) { context in
+            SmartLogLiveActivityLockScreenView(state: context.state)
+                .activityBackgroundTint(Color(red: 0.08, green: 0.08, blue: 0.09))
+                .activitySystemActionForegroundColor(.white)
+                .widgetURL(WidgetDeepLink.aiMode)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    SmartLogLiveActivityAIMark(size: 24)
+                }
+
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Smart Log")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(context.state.isLoading ? context.state.phaseTitle : context.state.compactStatusTitle)
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.68))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                DynamicIslandExpandedRegion(.trailing) {
+                    SmartLogLiveActivityStatusBadge(state: context.state, showsText: true)
+                }
+            } compactLeading: {
+                SmartLogLiveActivityAIMark(size: 18)
+            } compactTrailing: {
+                SmartLogLiveActivityStatusGlyph(state: context.state)
+            } minimal: {
+                SmartLogLiveActivityStatusGlyph(state: context.state)
+            }
+            .widgetURL(WidgetDeepLink.aiMode)
+        }
+    }
+}
+
+private struct SmartLogLiveActivityLockScreenView: View {
+    let state: SmartLogLiveActivityAttributes.ContentState
+
+    var body: some View {
+        HStack(spacing: 11) {
+            SmartLogLiveActivityAIMark(size: 32)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Smart Log")
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(state.detailText)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer(minLength: 8)
+
+            SmartLogLiveActivityStatusBadge(state: state, showsText: true)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
+    }
+}
+
+private struct SmartLogLiveActivityAIMark: View {
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color.white.opacity(0.12))
+            Image(systemName: "sparkles")
+                .font(.system(size: size * 0.46, weight: .bold))
+                .foregroundStyle(.white)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private struct SmartLogLiveActivityStatusBadge: View {
+    let state: SmartLogLiveActivityAttributes.ContentState
+    let showsText: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            SmartLogLiveActivityStatusGlyph(state: state)
+
+            if showsText {
+                Text(state.compactStatusTitle)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(state.statusColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+        }
+        .padding(.horizontal, showsText ? 8 : 0)
+        .padding(.vertical, showsText ? 5 : 0)
+        .background {
+            if showsText {
+                Capsule()
+                    .fill(state.statusColor.opacity(0.13))
+            }
+        }
+    }
+}
+
+private struct SmartLogLiveActivityStatusGlyph: View {
+    let state: SmartLogLiveActivityAttributes.ContentState
+
+    var body: some View {
+        Group {
+            switch state.status {
+            case .loading:
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(state.statusColor)
+                    .controlSize(.mini)
+            case .ready:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(state.statusColor)
+            case .failed:
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(state.statusColor)
+            }
+        }
+        .frame(width: 18, height: 18)
+    }
+}
+
+private extension SmartLogLiveActivityAttributes.ContentState {
+    var isLoading: Bool {
+        status == .loading
+    }
+
+    var compactStatusTitle: String {
+        switch status {
+        case .loading: return "Loading"
+        case .ready: return "Ready"
+        case .failed: return "Failed"
+        }
+    }
+
+    var detailText: String {
+        if isLoading {
+            if let detail, !detail.isEmpty {
+                return detail
+            }
+            return phaseTitle
+        }
+        if let detail, !detail.isEmpty {
+            return detail
+        }
+        return "Tap to open Smart Log"
+    }
+
+    var statusColor: Color {
+        switch status {
+        case .loading: return Color(red: 0.98, green: 0.78, blue: 0.35)
+        case .ready: return Color(red: 0.34, green: 0.92, blue: 0.58)
+        case .failed: return Color(red: 1.0, green: 0.42, blue: 0.40)
+        }
+    }
+}
+#endif
+
 struct CalorieDashboardWidgetView: View {
     let entry: CalorieWidgetEntry
 
@@ -591,6 +768,9 @@ struct CalorieTrackerWidgets: WidgetBundle {
         CalorieTrackerCalorieWidget()
         #if !os(watchOS)
         CalorieTrackerDashboardWidget()
+        #endif
+        #if os(iOS)
+        SmartLogLiveActivityWidget()
         #endif
     }
 }

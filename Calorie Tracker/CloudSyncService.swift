@@ -59,6 +59,7 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     let venueMenuSignaturesData: String
     let quickAddFoodsData: String
     let useAIBaseServings: Bool
+    let aiPortionMeasurementPreferenceRaw: String?
     let calibrationStateData: String?
     let calorieBalanceStateData: String?
     let healthWeighInsData: String?

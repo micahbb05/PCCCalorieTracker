@@ -609,13 +609,7 @@ struct CalorieTrackerShortcuts: AppShortcutsProvider {
             intent: LogFoodIntent(),
             phrases: [
                 "Log food in \(.applicationName)",
-                "Add food in \(.applicationName)",
-                "Log \(\.$foodDescription) in \(.applicationName)",
-                "Add \(\.$foodDescription) in \(.applicationName)",
-                "In \(.applicationName), log \(\.$foodDescription)",
-                "In \(.applicationName), add \(\.$foodDescription)",
-                "I just ate \(\.$foodDescription) in \(.applicationName)",
-                "In \(.applicationName), I just ate \(\.$foodDescription)"
+                "Add food in \(.applicationName)"
             ],
             shortTitle: "Log Food",
             systemImageName: "fork.knife.circle"

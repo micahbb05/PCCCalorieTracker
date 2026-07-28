@@ -28,6 +28,7 @@ struct PersistentAppStateSnapshot: Equatable, Codable {
     var healthWeighInsData: String
     var cloudSyncLocalModifiedAt: Double
     var useAIBaseServings: Bool
+    var aiPortionMeasurementPreferenceRaw: String
 
     var hasMeaningfulData: Bool {
         if hasCompletedOnboarding { return true }
@@ -91,6 +92,7 @@ final class PersistentAppStateRecord {
     var healthWeighInsData: String
     var cloudSyncLocalModifiedAt: Double
     var useAIBaseServings: Bool
+    var aiPortionMeasurementPreferenceRaw: String
     var updatedAt: Date
 
     init(id: String, snapshot: PersistentAppStateSnapshot) {
@@ -121,6 +123,7 @@ final class PersistentAppStateRecord {
         healthWeighInsData = snapshot.healthWeighInsData
         cloudSyncLocalModifiedAt = snapshot.cloudSyncLocalModifiedAt
         useAIBaseServings = snapshot.useAIBaseServings
+        aiPortionMeasurementPreferenceRaw = snapshot.aiPortionMeasurementPreferenceRaw
         updatedAt = Date()
     }
 
@@ -151,6 +154,7 @@ final class PersistentAppStateRecord {
         healthWeighInsData = snapshot.healthWeighInsData
         cloudSyncLocalModifiedAt = snapshot.cloudSyncLocalModifiedAt
         useAIBaseServings = snapshot.useAIBaseServings
+        aiPortionMeasurementPreferenceRaw = snapshot.aiPortionMeasurementPreferenceRaw
         updatedAt = Date()
     }
 
@@ -181,7 +185,8 @@ final class PersistentAppStateRecord {
             calorieBalanceStateData: calorieBalanceStateData,
             healthWeighInsData: healthWeighInsData,
             cloudSyncLocalModifiedAt: cloudSyncLocalModifiedAt,
-            useAIBaseServings: useAIBaseServings
+            useAIBaseServings: useAIBaseServings,
+            aiPortionMeasurementPreferenceRaw: aiPortionMeasurementPreferenceRaw
         )
     }
 }
@@ -298,7 +303,8 @@ final class PersistentAppStateStore {
             calorieBalanceStateData: "",
             healthWeighInsData: "",
             cloudSyncLocalModifiedAt: 0,
-            useAIBaseServings: true
+            useAIBaseServings: true,
+            aiPortionMeasurementPreferenceRaw: AIPortionMeasurementPreference.preferWeight.rawValue
         )
     }
 
@@ -365,7 +371,8 @@ final class PersistentAppStateStore {
             calorieBalanceStateData: string(forKey: "calorieBalanceStateData", defaults: defaults, fallback: fallback.calorieBalanceStateData),
             healthWeighInsData: string(forKey: "healthWeighInsData", defaults: defaults, fallback: fallback.healthWeighInsData),
             cloudSyncLocalModifiedAt: double(forKey: "cloudSyncLocalModifiedAt", defaults: defaults, fallback: fallback.cloudSyncLocalModifiedAt),
-            useAIBaseServings: bool(forKey: "useAIBaseServings", defaults: defaults, fallback: fallback.useAIBaseServings)
+            useAIBaseServings: bool(forKey: "useAIBaseServings", defaults: defaults, fallback: fallback.useAIBaseServings),
+            aiPortionMeasurementPreferenceRaw: string(forKey: "aiPortionMeasurementPreferenceRaw", defaults: defaults, fallback: fallback.aiPortionMeasurementPreferenceRaw)
         )
     }
 
@@ -417,7 +424,8 @@ final class PersistentAppStateStore {
                 secondary.healthWeighInsData
             ),
             cloudSyncLocalModifiedAt: max(primary.cloudSyncLocalModifiedAt, secondary.cloudSyncLocalModifiedAt),
-            useAIBaseServings: primary.useAIBaseServings
+            useAIBaseServings: primary.useAIBaseServings,
+            aiPortionMeasurementPreferenceRaw: primary.aiPortionMeasurementPreferenceRaw
         )
     }
 
@@ -538,6 +546,7 @@ final class PersistentAppStateStore {
         defaults.set(snapshot.healthWeighInsData, forKey: "healthWeighInsData")
         defaults.set(snapshot.cloudSyncLocalModifiedAt, forKey: "cloudSyncLocalModifiedAt")
         defaults.set(snapshot.useAIBaseServings, forKey: "useAIBaseServings")
+        defaults.set(snapshot.aiPortionMeasurementPreferenceRaw, forKey: "aiPortionMeasurementPreferenceRaw")
     }
 
     private func string(forKey key: String, defaults: UserDefaults, fallback: String) -> String {

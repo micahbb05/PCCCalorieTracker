@@ -349,7 +349,10 @@ extension ContentView {
             }
             do {
                 let service = AIFoodPhotoService()
-                let result = try await service.analyze(imageData: imageData)
+                let result = try await service.analyze(
+                    imageData: imageData,
+                    portionMeasurementPreference: aiPortionMeasurementPreference
+                )
                 await MainActor.run {
                     handleAIFoodPhotoResult(result)
                     isAIFoodPhotoLoading = false
@@ -383,7 +386,10 @@ extension ContentView {
                 }
             }
             do {
-                let result = try await aiTextMealService.analyze(mealText: mealText)
+                let result = try await aiTextMealService.analyze(
+                    mealText: mealText,
+                    portionMeasurementPreference: aiPortionMeasurementPreference
+                )
                 await MainActor.run {
                     isAITextLoading = false
                     if result.items.isEmpty {
@@ -412,6 +418,10 @@ extension ContentView {
     func endAIBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) {
         guard identifier != .invalid else { return }
         UIApplication.shared.endBackgroundTask(identifier)
+    }
+
+    var aiPortionMeasurementPreference: AIPortionMeasurementPreference {
+        AIPortionMeasurementPreference(rawValue: aiPortionMeasurementPreferenceRaw) ?? .preferWeight
     }
 
     func isAmbiguousAIServingUnit(_ unit: String) -> Bool {
@@ -526,6 +536,23 @@ extension ContentView {
         )
     }
 
+    func normalizedNutritionLabelServingAmountAndUnit(
+        amount: Double,
+        unit: String
+    ) -> (amount: Double, unit: String) {
+        let normalizedUnit = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let safeAmount = max(amount, 0.01)
+        let suspiciousHouseholdServing =
+            (["cup", "cups"].contains(normalizedUnit) && safeAmount > 4)
+            || (["tbsp", "tablespoon", "tablespoons"].contains(normalizedUnit) && safeAmount > 16)
+            || (["tsp", "teaspoon", "teaspoons"].contains(normalizedUnit) && safeAmount > 48)
+
+        guard suspiciousHouseholdServing else {
+            return (safeAmount, normalizedUnit.isEmpty ? "serving" : normalizedUnit)
+        }
+        return (1, "serving")
+    }
+
     func normalizedEstimatedServingsForCountItems(
         name: String,
         servingAmount: Double,
@@ -578,7 +605,7 @@ extension ContentView {
                 nutrientValues: nutrientValues,
                 servingAmount: normalized.servingAmount,
                 servingUnit: normalized.servingUnit,
-                calorieSource: item.sourceType == "real" ? .web : .estimated
+                calorieSource: MenuItem.CalorieSource.aiTextSource(from: item.sourceType)
             )
         }
 
@@ -645,7 +672,7 @@ extension ContentView {
                 nutrientValues: nutrientValues,
                 servingAmount: normalized.servingAmount,
                 servingUnit: normalized.servingUnit,
-                calorieSource: item.sourceType == .real ? .web : .estimated
+                calorieSource: item.sourceType.menuCalorieSource
             )
         }
 
@@ -698,7 +725,9 @@ extension ContentView {
                 nutrientValues: nutrientValues,
                 servingAmount: normalized.servingAmount,
                 servingUnit: normalized.servingUnit,
-                calorieSource: item.sourceType == .real ? .web : .estimated
+                calorieSource: result.mode == .nutritionLabel
+                    ? .nutritionLabel
+                    : (item.sourceType == .real ? .web : .photoEstimate)
             )
         }
 
@@ -791,6 +820,10 @@ extension ContentView {
                 aiFoodPhotoErrorMessage = "AI could not read the nutrition label."
                 return
             }
+            let serving = normalizedNutritionLabelServingAmountAndUnit(
+                amount: item.servingAmount,
+                unit: item.servingUnit
+            )
 
             let nutrientValues = NutrientCatalog.acceptedImportedNutrientValues(item.nutrients)
             let displayedKeys = trackedNutrientKeys
@@ -802,8 +835,8 @@ extension ContentView {
                     subtitle: "AI nutrition label scan",
                     calories: item.calories,
                     nutrientValues: nutrientValues,
-                    servingAmount: item.servingAmount,
-                    servingUnit: item.servingUnit,
+                    servingAmount: serving.amount,
+                    servingUnit: serving.unit,
                     entrySource: .aiNutritionLabel,
                     displayedNutrientKeys: displayedKeys
                 ),

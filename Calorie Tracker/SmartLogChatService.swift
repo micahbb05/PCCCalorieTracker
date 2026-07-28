@@ -35,7 +35,50 @@ struct SmartLogChatMessage: Identifiable, Codable, Equatable {
 struct SmartLogChatDraftItem: Codable, Equatable, Identifiable {
     enum SourceType: String, Codable {
         case real
+        case web
+        case usda
+        case quickAdd = "quick_add"
+        case recentLog = "recent_log"
+        case nutritionLabel = "nutrition_label"
+        case visibleMacros = "visible_macros"
+        case photoEstimate = "photo_estimate"
+        case textEstimate = "text_estimate"
+        case aiEstimate = "ai_estimate"
         case estimated
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let rawValue = try container.decode(String.self).lowercased()
+            self = SourceType(rawValue: rawValue) ?? (rawValue == "real" ? .real : .estimated)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+
+        var menuCalorieSource: MenuItem.CalorieSource {
+            switch self {
+            case .real, .web:
+                return .web
+            case .usda:
+                return .usda
+            case .quickAdd:
+                return .quickAdd
+            case .recentLog:
+                return .recentLog
+            case .nutritionLabel:
+                return .nutritionLabel
+            case .visibleMacros:
+                return .visibleMacros
+            case .photoEstimate:
+                return .photoEstimate
+            case .textEstimate:
+                return .textEstimate
+            case .aiEstimate, .estimated:
+                return .aiEstimate
+            }
+        }
     }
 
     let id = UUID()
@@ -236,11 +279,12 @@ enum SmartLogLocalInputDetector {
 enum SmartLogVisibleMacroParser {
     static func draft(
         from text: String,
-        route: String
+        route: String,
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) -> SmartLogChatAnalysisResult? {
         let isLabel = route == "nutrition_label"
         let items = macroBlocks(from: text)
-            .compactMap { item(from: $0, route: route) }
+            .compactMap { item(from: $0, route: route, portionMeasurementPreference: portionMeasurementPreference) }
 
         guard !items.isEmpty else { return nil }
 
@@ -262,7 +306,8 @@ enum SmartLogVisibleMacroParser {
 
     private static func item(
         from text: String,
-        route: String
+        route: String,
+        portionMeasurementPreference: AIPortionMeasurementPreference
     ) -> SmartLogChatDraftItem? {
         let normalized = text.replacingOccurrences(of: "\n", with: " ")
         let calories = firstInt(in: normalized, patterns: [
@@ -284,7 +329,7 @@ enum SmartLogVisibleMacroParser {
         }
 
         let isLabel = route == "nutrition_label"
-        let serving = parsedServing(from: normalized)
+        let serving = parsedServing(from: normalized, portionMeasurementPreference: portionMeasurementPreference)
         let consumedServings = parsedConsumedServings(from: normalized) ?? 1
         var nutrients: [String: Int] = [:]
         if let calories { nutrients["calories"] = calories }
@@ -311,7 +356,7 @@ enum SmartLogVisibleMacroParser {
             estimatedItemCount: nil,
             calories: calories ?? 0,
             protein: protein ?? 0,
-            sourceType: .real,
+            sourceType: isLabel ? .nutritionLabel : .visibleMacros,
             nutrients: nutrients
         )
     }
@@ -360,7 +405,18 @@ enum SmartLogVisibleMacroParser {
         return nil
     }
 
-    private static func parsedServing(from text: String) -> (amount: Double, unit: String) {
+    private static func parsedServing(
+        from text: String,
+        portionMeasurementPreference: AIPortionMeasurementPreference
+    ) -> (amount: Double, unit: String) {
+        if portionMeasurementPreference == .preferWeight,
+           let weight = firstServingMatch(
+            in: text,
+            units: "g|gram|grams|oz|ounce|ounces"
+           ) {
+            return weight
+        }
+
         let patterns = [
             #"(?i)\bserving size\s*(?:about\s*)?(\d+(?:\.\d+)?|\d+/\d+)\s*(g|gram|grams|oz|ounce|ounces|cup|cups|tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|piece|pieces|bar|container|packet|scoop|slice|slices)\b"#,
             #"(?i)\bper\s+(\d+(?:\.\d+)?|\d+/\d+)\s*(g|gram|grams|oz|ounce|ounces|cup|cups|tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|piece|pieces|bar|container|packet|scoop|slice|slices)\b"#
@@ -376,6 +432,28 @@ enum SmartLogVisibleMacroParser {
             return (max(amount, 0.01), normalizedUnit(String(text[unitRange])))
         }
         return (1, "serving")
+    }
+
+    private static func firstServingMatch(
+        in text: String,
+        units: String
+    ) -> (amount: Double, unit: String)? {
+        let patterns = [
+            "(?i)\\bserving size\\b[^\\n.;:]*?(\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\b",
+            "(?i)\\bper\\b[^\\n.;:]*?(\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\b",
+            "(?i)\\((\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\)"
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  match.numberOfRanges >= 3,
+                  let amountRange = Range(match.range(at: 1), in: text),
+                  let unitRange = Range(match.range(at: 2), in: text),
+                  let amount = numberLike(String(text[amountRange]))
+            else { continue }
+            return (max(amount, 0.01), normalizedUnit(String(text[unitRange])))
+        }
+        return nil
     }
 
     private static func parsedConsumedServings(from text: String) -> Double? {
@@ -519,7 +597,8 @@ protocol SmartLogChatServicing {
     func send(
         transcript: [SmartLogChatMessage],
         imageData: [Data],
-        localDetection: SmartLogLocalDetectionResult?
+        localDetection: SmartLogLocalDetectionResult?,
+        portionMeasurementPreference: AIPortionMeasurementPreference
     ) async throws -> SmartLogChatAnalysisResult
 }
 
@@ -528,7 +607,12 @@ extension SmartLogChatServicing {
         transcript: [SmartLogChatMessage],
         imageData: [Data]
     ) async throws -> SmartLogChatAnalysisResult {
-        try await send(transcript: transcript, imageData: imageData, localDetection: nil)
+        try await send(
+            transcript: transcript,
+            imageData: imageData,
+            localDetection: nil,
+            portionMeasurementPreference: .preferWeight
+        )
     }
 }
 
@@ -544,7 +628,8 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
     func send(
         transcript: [SmartLogChatMessage],
         imageData: [Data],
-        localDetection: SmartLogLocalDetectionResult? = nil
+        localDetection: SmartLogLocalDetectionResult? = nil,
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) async throws -> SmartLogChatAnalysisResult {
         let messages = transcript.map { message -> [String: Any] in
             [
@@ -568,7 +653,8 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
         try await BackendRequestAuth.applyHeaders(to: &request)
         var payload: [String: Any] = [
             "messages": messages,
-            "images": images
+            "images": images,
+            "portionMeasurementPreference": portionMeasurementPreference.rawValue
         ]
         if let localDetection {
             payload["localDetection"] = [
@@ -602,7 +688,11 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
         }
 
         if http.statusCode == 404 {
-            return try await fallbackAnalyzeCurrentTurn(transcript: transcript, imageData: imageData)
+            return try await fallbackAnalyzeCurrentTurn(
+                transcript: transcript,
+                imageData: imageData,
+                portionMeasurementPreference: portionMeasurementPreference
+            )
         }
 
         if let errJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -616,10 +706,14 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
 
     private func fallbackAnalyzeCurrentTurn(
         transcript: [SmartLogChatMessage],
-        imageData: [Data]
+        imageData: [Data],
+        portionMeasurementPreference: AIPortionMeasurementPreference
     ) async throws -> SmartLogChatAnalysisResult {
         if let firstImage = imageData.first {
-            let result = try await AIFoodPhotoService(backendBaseURL: backendBaseURL, session: session).analyze(imageData: firstImage)
+            let result = try await AIFoodPhotoService(backendBaseURL: backendBaseURL, session: session).analyze(
+                imageData: firstImage,
+                portionMeasurementPreference: portionMeasurementPreference
+            )
             return SmartLogChatAnalysisResult(
                 responseText: "I drafted foods from the photo. Follow-up refinements need the chat backend deployment.",
                 items: result.items.map {
@@ -633,7 +727,7 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
                         estimatedItemCount: $0.estimatedItemCount,
                         calories: $0.calories,
                         protein: $0.protein,
-                        sourceType: $0.sourceType == .real ? .real : .estimated,
+                    sourceType: $0.sourceType == .real ? .web : .photoEstimate,
                         nutrients: $0.nutrients
                     )
                 },
@@ -646,7 +740,10 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
             throw AITextMealError.apiError("Enter a message or attach a photo.")
         }
 
-        let result = try await AITextMealService(backendBaseURL: backendBaseURL, session: session).analyze(mealText: latestUserText)
+        let result = try await AITextMealService(backendBaseURL: backendBaseURL, session: session).analyze(
+            mealText: latestUserText,
+            portionMeasurementPreference: portionMeasurementPreference
+        )
         return SmartLogChatAnalysisResult(
             responseText: "I drafted foods from your message. Follow-up refinements need the chat backend deployment.",
             items: result.items.map {
@@ -660,7 +757,8 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
                     estimatedItemCount: $0.estimatedItemCount,
                     calories: $0.calories,
                     protein: $0.protein,
-                    sourceType: $0.sourceType == "real" ? .real : .estimated,
+                    sourceType: SmartLogChatDraftItem.SourceType(rawValue: $0.sourceType.lowercased())
+                        ?? ($0.sourceType.lowercased() == "real" ? .web : .textEstimate),
                     nutrients: $0.nutrients
                 )
             },
@@ -898,7 +996,7 @@ private struct FoundationSmartLogChatDraftGeneration {
         @Guide(description: "Protein grams for one nutrition serving.")
         var protein: Int
 
-        @Guide(description: "Either real or estimated.")
+        @Guide(description: "Use one of: quick_add, recent_log, usda, web, nutrition_label, visible_macros, photo_estimate, text_estimate, ai_estimate, estimated. Use exact source labels when a tool or visible label supplied nutrition; use estimate labels when nutrition or portion was inferred.")
         var sourceType: String
 
         @Guide(description: "Carbohydrate grams for one nutrition serving, or nil when unknown.")
@@ -935,7 +1033,8 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
     func send(
         transcript: [SmartLogChatMessage],
         imageData: [Data],
-        localDetection: SmartLogLocalDetectionResult? = nil
+        localDetection: SmartLogLocalDetectionResult? = nil,
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) async throws -> SmartLogChatAnalysisResult {
         guard FoundationModelAvailability.current(for: .chat).isAvailable else {
             throw AITextMealError.apiError(FoundationModelAvailability.current(for: .chat).reason)
@@ -954,7 +1053,11 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         let evidence = SmartLogEvidence(route: route, transcriptText: transcriptText, imageObservations: observations)
 
         if route == .nutritionLabel || route == .visibleMacros,
-           let labelResult = Self.parseVisibleMacroDraft(from: evidence.allText, route: route) {
+           let labelResult = Self.parseVisibleMacroDraft(
+            from: evidence.allText,
+            route: route,
+            portionMeasurementPreference: portionMeasurementPreference
+           ) {
             return labelResult
         }
 
@@ -978,11 +1081,12 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         Use explicit user text and visible macro/OCR text over image guesses. If food imagery and readable macros conflict, prefer the readable macros.
         Return only foods the user appears to be trying to log. Ask for missing context in responseText when no food can be drafted.
         Before estimating nutrition, use searchSavedFoods and searchRecentLoggedFoods for likely repeat foods. Use searchUSDANutrition for generic foods when an internet connection is available.
-        Prefer exact saved/recent/USDA nutrition over model estimates. Mark sourceType real only when nutrition came from a tool result. Mark sourceType estimated for model-estimated portions, composites, or unknown brands.
+        Prefer exact saved/recent/USDA nutrition over model estimates. Use sourceType quick_add for searchSavedFoods results, recent_log for searchRecentLoggedFoods results, usda for searchUSDANutrition results, nutrition_label or visible_macros for readable label/macro text, and ai_estimate/photo_estimate/text_estimate when nutrition or portion is inferred.
         Use practical serving units and realistic nutrition estimates when exact values are not available after tool lookup.
         For count foods, use edible count units and include estimated item count.
         Include as many known nutrients as the selected tool result provides. Do not invent precision for unknown nutrients.
         Keep the assistant response brief and mention uncertainty when the draft depends on image labels, visual portion estimates, or generic nutrition.
+        Portion unit preference: \(portionMeasurementPreference.promptInstruction)
         This is a draft for user confirmation, not medical advice.
         """
         )
@@ -1060,7 +1164,11 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         return .unknown
     }
 
-    private static func parseVisibleMacroDraft(from text: String, route: SmartLogInputRoute) -> SmartLogChatAnalysisResult? {
+    private static func parseVisibleMacroDraft(
+        from text: String,
+        route: SmartLogInputRoute,
+        portionMeasurementPreference: AIPortionMeasurementPreference
+    ) -> SmartLogChatAnalysisResult? {
         let normalized = text.replacingOccurrences(of: "\n", with: " ")
         let calories = firstInt(in: normalized, patterns: [
             #"(?i)\bcalories\s*(?:from\s+fat\s*)?[:\-]?\s*(\d{1,4})\b"#,
@@ -1080,7 +1188,7 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
             return nil
         }
 
-        let serving = parsedServing(from: normalized)
+        let serving = parsedServing(from: normalized, portionMeasurementPreference: portionMeasurementPreference)
         let consumedServings = parsedConsumedServings(from: normalized) ?? 1
         var nutrients: [String: Int] = [:]
         if let calories { nutrients["calories"] = calories }
@@ -1107,7 +1215,7 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
             estimatedItemCount: nil,
             calories: calories ?? 0,
             protein: protein ?? 0,
-            sourceType: .real,
+            sourceType: route == .nutritionLabel ? .nutritionLabel : .visibleMacros,
             nutrients: nutrients
         )
         return SmartLogChatAnalysisResult(
@@ -1153,7 +1261,18 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         text.range(of: #"(?i)\b(net wt|barcode|ingredients|distributed by|manufactured by|protein bar|fl oz|oz\.)\b"#, options: .regularExpression) != nil
     }
 
-    private static func parsedServing(from text: String) -> (amount: Double, unit: String) {
+    private static func parsedServing(
+        from text: String,
+        portionMeasurementPreference: AIPortionMeasurementPreference
+    ) -> (amount: Double, unit: String) {
+        if portionMeasurementPreference == .preferWeight,
+           let weight = firstServingMatch(
+            in: text,
+            units: "g|gram|grams|oz|ounce|ounces"
+           ) {
+            return weight
+        }
+
         let patterns = [
             #"(?i)\bserving size\s*(?:about\s*)?(\d+(?:\.\d+)?|\d+/\d+)\s*(g|gram|grams|oz|ounce|ounces|cup|cups|tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|piece|pieces|bar|container|packet|scoop|slice|slices)\b"#,
             #"(?i)\bper\s+(\d+(?:\.\d+)?|\d+/\d+)\s*(g|gram|grams|oz|ounce|ounces|cup|cups|tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|piece|pieces|bar|container|packet|scoop|slice|slices)\b"#
@@ -1169,6 +1288,28 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
             return (max(amount, 0.01), normalizedUnit(String(text[unitRange])))
         }
         return (1, "serving")
+    }
+
+    private static func firstServingMatch(
+        in text: String,
+        units: String
+    ) -> (amount: Double, unit: String)? {
+        let patterns = [
+            "(?i)\\bserving size\\b[^\\n.;:]*?(\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\b",
+            "(?i)\\bper\\b[^\\n.;:]*?(\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\b",
+            "(?i)\\((\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\)"
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  match.numberOfRanges >= 3,
+                  let amountRange = Range(match.range(at: 1), in: text),
+                  let unitRange = Range(match.range(at: 2), in: text),
+                  let amount = numberLike(String(text[amountRange]))
+            else { continue }
+            return (max(amount, 0.01), normalizedUnit(String(text[unitRange])))
+        }
+        return nil
     }
 
     private static func parsedConsumedServings(from text: String) -> Double? {

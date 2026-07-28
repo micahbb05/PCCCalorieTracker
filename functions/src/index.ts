@@ -90,6 +90,30 @@ type VerifiedAIRequestIdentity = {
   ipHash: string;
 };
 
+type PortionMeasurementPreference = "preferWeight" | "preferHousehold";
+
+function parsePortionMeasurementPreference(value: unknown): PortionMeasurementPreference {
+  return value === "preferHousehold" ? "preferHousehold" : "preferWeight";
+}
+
+function portionMeasurementPreferencePrompt(preference: PortionMeasurementPreference): string {
+  if (preference === "preferHousehold") {
+    return [
+      "Portion unit preference for this request:",
+      "- Prefer household or edible-count serving measurements such as cups, tbsp, tsp, pieces, slices, sandwiches, packets, containers, or servings when the source provides them and they are natural.",
+      "- Use weight units only when they are the only reliable measurement or the food is not naturally described by household/count units.",
+      "- Keep nutrition values aligned to the same nutrition serving even when choosing between equivalent serving measurements."
+    ].join("\n");
+  }
+
+  return [
+    "Portion unit preference for this request:",
+    "- Prefer weight-based serving measurements such as g, grams, oz, or ounces whenever the source provides a reliable weight.",
+    "- Keep edible count units for truly count-based foods such as nuggets, slices, cookies, sandwiches, tacos, eggs, bars, packets, or containers.",
+    "- Keep nutrition values aligned to the same nutrition serving even when choosing between equivalent serving measurements."
+  ].join("\n");
+}
+
 function toSha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -1233,7 +1257,7 @@ CRITICAL RULES FOR ALL FOOD PHOTOS:
 - Use "estimatedServings" for how much food is shown in the photo relative to the base serving.
 - Choose a practical base serving that a user can adjust later, such as 1 sandwich, 1 slice, 1 cup, 4 oz, 1 bowl, 1 taco, etc.
 - Keep servingAmount numeric and servingUnit short.
-- Prefer weight-based base servings for foods measured by quantity rather than count. Use grams ("g") over cups/tbsp/tsp/serving for amorphous, chopped, mixed, sauced, or scoopable foods such as pico de gallo, rice, pasta, sauces, dips, salads, and casseroles.
+- Follow the portion unit preference supplied with the request for foods measured by quantity rather than count.
 - Keep explicit edible count units for specific count-based servings. For example, "5 nuggets" should use servingUnit "nuggets", not grams; tacos, slices, cookies, sandwiches, eggs, and similar discrete items should stay count-based when that is the natural serving.
 - For count-based foods (nuggets, tacos, slices, quesadillas, cookies, sandwiches, etc.), do NOT use "serving" as servingUnit. Use the edible count unit.
 - For count-based foods, include:
@@ -1259,8 +1283,8 @@ Rules for nutrition_label mode:
 - Do not invent nutrients that are not visible.
 - If a value is unreadable, omit that nutrient.
 - Parse servingAmount and servingUnit from the label when possible.
-- Prefer weight-based serving measurements whenever the label provides both weight and volume/count for the same serving. For example, if the label says "Serving size 2/3 cup (60g)", set servingAmount to 60 and servingUnit to "g" instead of using cups.
-- Weight units include g, gram, grams, oz, ounce, and ounces. If only non-weight measurements are visible (cup, tbsp, tsp, piece, container, packet, etc.), use the visible non-weight measurement.
+- When the label provides both weight and volume/count for the same serving, follow the portion unit preference supplied with the request.
+- Weight units include g, gram, grams, oz, ounce, and ounces. Household/count units include cup, tbsp, tsp, piece, container, packet, scoop, slice, and serving.
 - Keep calories, protein, and nutrients aligned to the nutrition serving shown on the label, even when choosing the weight-based servingAmount/servingUnit.
 - Set sourceType to "real" unless the label cannot be read and you must estimate.
 
@@ -1324,8 +1348,8 @@ Rules:
   - servingItemsCount: edible units in one nutrition serving.
   - estimatedItemCount: edible units consumed.
   - nutritionForServings: how many nutrition servings the returned calories/protein/nutrients represent. Usually 1.
-- Prefer weight-based serving measurements for non-count foods. Use grams ("g") over cups/tbsp/tsp/serving for amorphous, chopped, mixed, sauced, or scoopable foods such as pico de gallo, rice, pasta, sauces, dips, salads, and casseroles.
-- If reliable nutrition data offers both weight and volume for the same non-count serving, choose the weight measurement. If only volume is available, convert to a reasonable gram amount when food density is well known; otherwise use the visible/source unit.
+- Follow the portion unit preference supplied with the request for non-count foods.
+- If reliable nutrition data offers both weight and volume for the same non-count serving, choose according to the request preference. If only one reliable unit is available, use the visible/source unit.
 - Keep discrete user-stated servings as count units. For example, "5 nuggets" should use servingUnit "nuggets" with estimatedItemCount 5, not grams.
 - For non-count foods, omit servingItemsCount and estimatedItemCount.
 - sourceType must be "real" when values are web-sourced (including basic foods), and "estimated" only when no reliable web source is found.
@@ -1380,7 +1404,7 @@ Rules:
 - Use photos to identify foods and estimate visible portions. Combine photo evidence with user text; explicit user context wins over visual guesses.
 - Include one item per distinct food.
 - Use reliable web or training knowledge for nutrition when possible. Use "real" only for readable labels, exact web/database matches, or stable generic nutrition. Use "estimated" for visual portions, composites, or unknown brands.
-- Prefer weight-based serving measurements for amorphous or scoopable foods. Use edible count units for count foods.
+- Follow the portion unit preference supplied with the request for amorphous or scoopable foods. Use edible count units for count foods.
 - For count-based foods, include servingItemsCount and estimatedItemCount.
 - For non-count foods, omit servingItemsCount and estimatedItemCount.
 - Keep responseText concise. Mention when the draft is an estimate or what changed after a user correction.
@@ -2273,7 +2297,8 @@ async function performBrandNutritionLookup(
 async function performAIVisionAnalysis(
   apiKey: string,
   imageBase64: string,
-  mimeType: string
+  mimeType: string,
+  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
 ): Promise<{
   status: number;
   body: {
@@ -2295,7 +2320,7 @@ async function performAIVisionAnalysis(
     contents: [{
       parts: [
         { inlineData: { mimeType, data: sanitizedBase64 } },
-        { text: AI_VISION_SYSTEM_PROMPT }
+        { text: `${AI_VISION_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}` }
       ]
     }],
     generationConfig: {
@@ -2383,7 +2408,8 @@ async function performAIVisionAnalysis(
 
 async function performAITextAnalysis(
   apiKey: string,
-  mealText: string
+  mealText: string,
+  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
 ): Promise<{
   status: number;
   body: {
@@ -2418,7 +2444,7 @@ async function performAITextAnalysis(
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
   const body = {
     systemInstruction: {
-      parts: [{ text: AI_TEXT_SYSTEM_PROMPT }]
+      parts: [{ text: `${AI_TEXT_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}` }]
     },
     contents: [{
       parts: [{ text: `User meal text: ${trimmedMealText}` }]
@@ -2479,6 +2505,7 @@ async function performAIChatAnalysis(
   apiKey: string,
   messages: Array<{ role: string; text: string; imageCount?: number }>,
   images: Array<{ imageBase64: string; mimeType: string }>,
+  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight",
   localDetection?: {
     route?: string;
     summary?: string;
@@ -2705,7 +2732,8 @@ async function performAIChatAnalysis(
       ...parts.slice(1)
     ];
 
-    const text = await callGemini(AI_CHAT_SYSTEM_PROMPT, finalParts, {
+    const chatSystemPrompt = `${AI_CHAT_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}`;
+    const text = await callGemini(chatSystemPrompt, finalParts, {
       useGoogleSearch: true,
       temperature: 0.2,
       maxOutputTokens: 3072
@@ -2719,7 +2747,7 @@ async function performAIChatAnalysis(
     } catch {
       logger.warn("AI chat analysis returned non-JSON; retrying with structured repair", { rawText: text });
       const originalDraftingContext = "text" in finalParts[0] ? finalParts[0].text : "";
-      const repairText = await callGemini(AI_CHAT_SYSTEM_PROMPT, [
+      const repairText = await callGemini(chatSystemPrompt, [
         {
           text: [
             "The previous drafting response was not valid JSON.",
@@ -3275,10 +3303,12 @@ export const analyzeFoodPhoto = onRequest(
       const body = req.body as {
         imageBase64?: string;
         mimeType?: string;
+        portionMeasurementPreference?: unknown;
       };
 
       const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64 : "";
       const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
+      const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
 
       if (!imageBase64) {
         res.status(400).json({ error: "Missing imageBase64." });
@@ -3286,7 +3316,7 @@ export const analyzeFoodPhoto = onRequest(
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performAIVisionAnalysis(apiKey, imageBase64, mimeType);
+      const result = await performAIVisionAnalysis(apiKey, imageBase64, mimeType, portionMeasurementPreference);
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food photo analysis failed", error);
@@ -3314,15 +3344,16 @@ export const analyzeFoodText = onRequest(
       const authorized = await authorizeAIRequest(req, res, 1);
       if (!authorized) return;
 
-      const body = req.body as { mealText?: string };
+      const body = req.body as { mealText?: string; portionMeasurementPreference?: unknown };
       const mealText = typeof body.mealText === "string" ? body.mealText : "";
+      const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
       if (!mealText.trim()) {
         res.status(400).json({ error: "Missing mealText." });
         return;
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performAITextAnalysis(apiKey, mealText);
+      const result = await performAITextAnalysis(apiKey, mealText, portionMeasurementPreference);
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food text analysis failed", error);
@@ -3357,6 +3388,7 @@ export const analyzeFoodChat = onRequest(
           barcodes?: string[];
           shouldUseLocalMacroDraftOnly?: boolean;
         };
+        portionMeasurementPreference?: unknown;
       };
 
       const messages = Array.isArray(body.messages)
@@ -3383,6 +3415,7 @@ export const analyzeFoodChat = onRequest(
       if (!authorized) return;
 
       const apiKey = geminiApiKeySecret.value();
+      const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
       const localDetection = body.localDetection && typeof body.localDetection === "object"
         ? {
             route: typeof body.localDetection.route === "string" ? body.localDetection.route : undefined,
@@ -3394,9 +3427,9 @@ export const analyzeFoodChat = onRequest(
             shouldUseLocalMacroDraftOnly: typeof body.localDetection.shouldUseLocalMacroDraftOnly === "boolean"
               ? body.localDetection.shouldUseLocalMacroDraftOnly
               : undefined
-          }
+        }
         : undefined;
-      const result = await performAIChatAnalysis(apiKey, messages, images, localDetection);
+      const result = await performAIChatAnalysis(apiKey, messages, images, portionMeasurementPreference, localDetection);
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food chat analysis failed", error);

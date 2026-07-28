@@ -66,7 +66,10 @@ final class AIFoodPhotoService {
         self.session = session
     }
 
-    func analyze(imageData: Data) async throws -> AIFoodPhotoAnalysisResult {
+    func analyze(
+        imageData: Data,
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
+    ) async throws -> AIFoodPhotoAnalysisResult {
         let base64 = imageData.base64EncodedString()
         let mimeType = imageData.count >= 8 && imageData[0] == 0x89 && imageData[1] == 0x50 && imageData[2] == 0x4E ? "image/png" : "image/jpeg"
 
@@ -77,7 +80,8 @@ final class AIFoodPhotoService {
         try await BackendRequestAuth.applyHeaders(to: &request)
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "imageBase64": base64,
-            "mimeType": mimeType
+            "mimeType": mimeType,
+            "portionMeasurementPreference": portionMeasurementPreference.rawValue
         ])
 
         let (data, response) = try await session.data(for: request)

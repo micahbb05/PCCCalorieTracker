@@ -190,6 +190,12 @@ extension ContentView {
                 syncWidgetSnapshot()
                 persistStateSnapshot()
             }
+            .onChange(of: aiPortionMeasurementPreferenceRaw) { _, newValue in
+                if AIPortionMeasurementPreference(rawValue: newValue) == nil {
+                    aiPortionMeasurementPreferenceRaw = AIPortionMeasurementPreference.preferWeight.rawValue
+                }
+                persistStateSnapshot()
+            }
             .onChange(of: appThemeStyleRaw) { _, newTheme in
                 guard selectedAppIconChoice == .standard else { return }
                 AppIconManager.apply(.standard, themeRaw: newTheme)
@@ -368,6 +374,7 @@ extension ContentView {
                     mealGroup: genericMealGroup(for: Date()),
                     quickAddFoodNames: Set(quickAddFoods.map(\.name)),
                     calorieChatContext: makeCalorieChatContext(),
+                    portionMeasurementPreference: aiPortionMeasurementPreference,
                     onReviewDraft: { result in
                         presentAIChatPlateResults(result)
                     },

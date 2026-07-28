@@ -43,7 +43,10 @@ final class AITextMealService {
         self.session = session
     }
 
-    func analyze(mealText: String) async throws -> AITextMealAnalysisResult {
+    func analyze(
+        mealText: String,
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
+    ) async throws -> AITextMealAnalysisResult {
         let trimmedText = mealText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else {
             throw AITextMealError.apiError("Enter what you ate.")
@@ -55,7 +58,8 @@ final class AITextMealService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         try await BackendRequestAuth.applyHeaders(to: &request)
         request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "mealText": trimmedText
+            "mealText": trimmedText,
+            "portionMeasurementPreference": portionMeasurementPreference.rawValue
         ])
 
         let (data, response) = try await session.data(for: request)

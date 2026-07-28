@@ -586,6 +586,7 @@ struct ContentView: View {
     /// When true, Gemini can override ambiguous base servings (e.g. \"1 each\" entrees) with its inferred base oz.
     /// When false, base servings always come from the menu's serving size.
     @AppStorage("useAIBaseServings") var useAIBaseServings: Bool = true
+    @AppStorage("aiPortionMeasurementPreferenceRaw") var aiPortionMeasurementPreferenceRaw: String = AIPortionMeasurementPreference.preferWeight.rawValue
     @AppStorage("smartMealRemindersEnabled") var smartMealRemindersEnabled: Bool = false
     @AppStorage("appThemeStyle") var appThemeStyleRaw: String = AppThemeStyle.ember.rawValue
 

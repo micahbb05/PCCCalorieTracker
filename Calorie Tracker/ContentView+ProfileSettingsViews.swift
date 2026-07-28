@@ -128,6 +128,7 @@ extension ContentView {
                         availableNutrients: availableNutrients,
                         selectedAppIconChoiceRaw: $selectedAppIconChoiceRaw,
                         useAIBaseServings: $useAIBaseServings,
+                        aiPortionMeasurementPreferenceRaw: $aiPortionMeasurementPreferenceRaw,
                         smartMealRemindersEnabled: $smartMealRemindersEnabled,
                         appThemeStyleRaw: $appThemeStyleRaw,
                         cloudSyncStatusTitle: cloudSyncStatusTitle,
@@ -295,6 +296,7 @@ extension ContentView {
             let fixedGoalCalories: Int
             let proteinGoal: Int
             let useAIBaseServings: Bool
+            let aiPortionMeasurementPreferenceRaw: String
             let trackedNutrientKeys: [String]
             let nutrientGoals: [String: Int]
         }
@@ -569,6 +571,7 @@ extension ContentView {
                     fixedGoalCalories: 0,
                     proteinGoal: 0,
                     useAIBaseServings: false,
+                    aiPortionMeasurementPreferenceRaw: AIPortionMeasurementPreference.preferWeight.rawValue,
                     trackedNutrientKeys: [],
                     nutrientGoals: [:]
                 ),
@@ -634,6 +637,7 @@ extension ContentView {
             fixedGoalCalories: snapshot.fixedGoalCalories,
             proteinGoal: snapshot.proteinGoal,
             useAIBaseServings: snapshot.useAIBaseServings,
+            aiPortionMeasurementPreferenceRaw: snapshot.aiPortionMeasurementPreferenceRaw,
             trackedNutrientKeys: trackedKeys,
             nutrientGoals: nutrientGoals
         )

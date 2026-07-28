@@ -688,7 +688,8 @@ extension ContentView {
             calorieBalanceStateData: storedCalorieBalanceStateData,
             healthWeighInsData: storedHealthWeighInsData,
             cloudSyncLocalModifiedAt: cloudSyncLocalModifiedAt,
-            useAIBaseServings: useAIBaseServings
+            useAIBaseServings: useAIBaseServings,
+            aiPortionMeasurementPreferenceRaw: aiPortionMeasurementPreferenceRaw
         )
     }
 
@@ -719,6 +720,7 @@ extension ContentView {
         storedHealthWeighInsData = snapshot.healthWeighInsData
         cloudSyncLocalModifiedAt = snapshot.cloudSyncLocalModifiedAt
         useAIBaseServings = snapshot.useAIBaseServings
+        aiPortionMeasurementPreferenceRaw = snapshot.aiPortionMeasurementPreferenceRaw
     }
 
     func bootstrapPersistentStateStore() {

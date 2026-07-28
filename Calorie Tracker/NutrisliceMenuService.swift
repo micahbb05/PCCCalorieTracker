@@ -42,7 +42,39 @@ enum DiningVenue: String, Codable, CaseIterable, Identifiable {
 struct MenuItem: Identifiable, Hashable, Codable {
     enum CalorieSource: String, Hashable, Codable {
         case web
+        case usda
+        case quickAdd
+        case recentLog
+        case nutritionLabel
+        case visibleMacros
+        case photoEstimate
+        case textEstimate
+        case aiEstimate
         case estimated
+
+        var displayTitle: String {
+            switch self {
+            case .web: return "Source: web"
+            case .usda: return "Source: USDA"
+            case .quickAdd: return "Source: Quick Add"
+            case .recentLog: return "Source: recent log"
+            case .nutritionLabel: return "Source: label scan"
+            case .visibleMacros: return "Source: visible macros"
+            case .photoEstimate: return "Source: photo estimate"
+            case .textEstimate: return "Source: text estimate"
+            case .aiEstimate: return "Source: AI estimate"
+            case .estimated: return "Source: estimated"
+            }
+        }
+
+        var isMeasuredSource: Bool {
+            switch self {
+            case .web, .usda, .quickAdd, .recentLog, .nutritionLabel, .visibleMacros:
+                return true
+            case .photoEstimate, .textEstimate, .aiEstimate, .estimated:
+                return false
+            }
+        }
     }
 
     let id: String
@@ -153,6 +185,33 @@ struct MenuItem: Identifiable, Hashable, Codable {
         }
         let oz = Double(calories) / calPerOz
         return max(0.25, min(oz, 20.0))
+    }
+}
+
+extension MenuItem.CalorieSource {
+    static func aiTextSource(from rawValue: String) -> MenuItem.CalorieSource {
+        switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "real", "web":
+            return .web
+        case "usda":
+            return .usda
+        case "quick_add", "quickadd", "saved":
+            return .quickAdd
+        case "recent_log", "recent", "logged":
+            return .recentLog
+        case "nutrition_label", "label":
+            return .nutritionLabel
+        case "visible_macros", "macros":
+            return .visibleMacros
+        case "photo_estimate":
+            return .photoEstimate
+        case "text_estimate":
+            return .textEstimate
+        case "ai_estimate", "estimated":
+            return .aiEstimate
+        default:
+            return .textEstimate
+        }
     }
 }
 

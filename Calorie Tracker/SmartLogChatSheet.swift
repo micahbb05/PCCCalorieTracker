@@ -13,6 +13,7 @@ struct SmartLogChatSheet: View {
     let mealGroup: MealGroup
     let quickAddFoodNames: Set<String>
     let calorieChatContext: CalorieChatContext?
+    let portionMeasurementPreference: AIPortionMeasurementPreference
     let onReviewDraft: (SmartLogChatAnalysisResult) -> Void
     let onConfirmReview: ([(MenuItem, oz: Double, baseOz: Double)]) -> Void
     let onDismissReview: () -> Void
@@ -118,6 +119,9 @@ struct SmartLogChatSheet: View {
             }
             .onAppear {
                 requestStore.markOpened()
+            }
+            .onDisappear {
+                requestStore.markClosed()
             }
             .fullScreenCover(isPresented: Binding(
                 get: { reviewItems != nil },
@@ -393,7 +397,12 @@ struct SmartLogChatSheet: View {
         inputText = ""
         attachedImages = []
         selectedPhotoItems = []
-        requestStore.beginRequest(text: userMessage.text, images: images, calorieChatContext: calorieChatContext)
+        requestStore.beginRequest(
+            text: userMessage.text,
+            images: images,
+            calorieChatContext: calorieChatContext,
+            portionMeasurementPreference: portionMeasurementPreference
+        )
     }
 
     private func addAttachment(_ data: Data) {

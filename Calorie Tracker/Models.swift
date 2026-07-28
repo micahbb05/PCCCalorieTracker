@@ -53,6 +53,31 @@ enum BMRSex: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+enum AIPortionMeasurementPreference: String, Codable, CaseIterable, Identifiable {
+    case preferWeight
+    case preferHousehold
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .preferWeight:
+            return "Weight"
+        case .preferHousehold:
+            return "Cups & pieces"
+        }
+    }
+
+    var promptInstruction: String {
+        switch self {
+        case .preferWeight:
+            return "Prefer weight-based measurements like grams or ounces when a reliable weight is available. Keep edible count units for truly count-based foods."
+        case .preferHousehold:
+            return "Prefer household or edible-count measurements like cups, tbsp, pieces, slices, sandwiches, or servings when they are available and natural. Use weight only when it is the only reliable measurement."
+        }
+    }
+}
+
 struct BMRProfile: Codable, Equatable {
     var age: Int
     var sex: BMRSex

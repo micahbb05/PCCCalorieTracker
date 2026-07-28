@@ -18,6 +18,8 @@ final class SmartLogChatRequestStore: ObservableObject {
     @Published var hasUnreadCompletedDraft = false
 
     private var requestTask: Task<Void, Never>?
+    private var liveActivityImageCount = 0
+    private var isChatOpen = false
 
     var statusTitle: String {
         if isSending {
@@ -32,7 +34,8 @@ final class SmartLogChatRequestStore: ObservableObject {
     func beginRequest(
         text: String,
         images: [Data],
-        calorieChatContext: CalorieChatContext?
+        calorieChatContext: CalorieChatContext?,
+        portionMeasurementPreference: AIPortionMeasurementPreference
     ) {
         guard !isSending, !text.isEmpty || !images.isEmpty else { return }
 
@@ -47,6 +50,8 @@ final class SmartLogChatRequestStore: ObservableObject {
         currentDraft = nil
         hasUnreadCompletedDraft = false
         progressSteps = Self.initialProgressSteps(hasImages: !images.isEmpty)
+        liveActivityImageCount = images.count
+        SmartLogLiveActivityController.shared.start(imageCount: images.count)
 
         let transcript = messages
         requestTask = Task { [weak self] in
@@ -71,7 +76,8 @@ final class SmartLogChatRequestStore: ObservableObject {
                     from: [transcript.map(\.text).joined(separator: "\n"), localDetection.visibleText]
                         .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                         .joined(separator: "\n"),
-                    route: localDetection.route
+                    route: localDetection.route,
+                    portionMeasurementPreference: portionMeasurementPreference
                    ) {
                     await MainActor.run {
                         self?.markProgress(.search, status: .complete, detail: "Skipped web search because readable macros are the source of truth.")
@@ -79,6 +85,10 @@ final class SmartLogChatRequestStore: ObservableObject {
                         self?.messages.append(SmartLogChatMessage(role: .assistant, text: localResult.responseText))
                         self?.currentDraft = localResult
                         self?.hasUnreadCompletedDraft = true
+                        SmartLogLiveActivityController.shared.markReady(detail: "\(localResult.items.count) food\(localResult.items.count == 1 ? "" : "s") ready")
+                        if self?.isChatOpen == true {
+                            SmartLogLiveActivityController.shared.endReadyActivity()
+                        }
                         self?.isSending = false
                     }
                     return
@@ -91,7 +101,8 @@ final class SmartLogChatRequestStore: ObservableObject {
                 let result = try await GeminiSmartLogChatService().send(
                     transcript: transcript,
                     imageData: images,
-                    localDetection: localDetection
+                    localDetection: localDetection,
+                    portionMeasurementPreference: portionMeasurementPreference
                 )
 
                 await MainActor.run {
@@ -100,11 +111,19 @@ final class SmartLogChatRequestStore: ObservableObject {
                     self?.messages.append(SmartLogChatMessage(role: .assistant, text: result.responseText))
                     self?.currentDraft = result
                     self?.hasUnreadCompletedDraft = true
+                    SmartLogLiveActivityController.shared.markReady(detail: result.items.isEmpty ? "Answer ready" : "\(result.items.count) food\(result.items.count == 1 ? "" : "s") ready")
+                    if self?.isChatOpen == true {
+                        SmartLogLiveActivityController.shared.endReadyActivity()
+                    }
                     self?.isSending = false
                 }
             } catch {
                 await MainActor.run {
                     self?.markActiveProgressFailed(error.localizedDescription)
+                    SmartLogLiveActivityController.shared.markFailed(detail: "Tap to retry")
+                    if self?.isChatOpen == true {
+                        SmartLogLiveActivityController.shared.endReadyActivity()
+                    }
                     self?.isSending = false
                     self?.errorMessage = error.localizedDescription
                 }
@@ -113,7 +132,15 @@ final class SmartLogChatRequestStore: ObservableObject {
     }
 
     func markOpened() {
+        isChatOpen = true
         hasUnreadCompletedDraft = false
+        if !isSending {
+            SmartLogLiveActivityController.shared.endReadyActivity()
+        }
+    }
+
+    func markClosed() {
+        isChatOpen = false
     }
 
     private static func initialProgressSteps(hasImages: Bool) -> [SmartLogChatProgressStep] {
@@ -148,6 +175,11 @@ final class SmartLogChatRequestStore: ObservableObject {
             for stepIndex in progressSteps.indices where progressSteps[stepIndex].phase != phase && progressSteps[stepIndex].status == .active {
                 progressSteps[stepIndex].status = .pending
             }
+            SmartLogLiveActivityController.shared.updateLoading(
+                phaseTitle: progressSteps[index].title,
+                detail: progressSteps[index].detail,
+                imageCount: liveActivityImageCount
+            )
         }
     }
 

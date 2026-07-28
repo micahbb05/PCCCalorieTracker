@@ -5,6 +5,7 @@ struct AppSettingsTabView: View {
     let availableNutrients: [NutrientDefinition]
     @Binding var selectedAppIconChoiceRaw: String
     @Binding var useAIBaseServings: Bool
+    @Binding var aiPortionMeasurementPreferenceRaw: String
     @Binding var smartMealRemindersEnabled: Bool
     @Binding var appThemeStyleRaw: String
     let cloudSyncStatusTitle: String
@@ -100,7 +101,7 @@ struct AppSettingsTabView: View {
             }
 
             settingsCard(title: "AI Features") {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 18) {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Let AI adjust base servings")
@@ -117,6 +118,28 @@ struct AppSettingsTabView: View {
                         .font(.caption)
                         .foregroundStyle(secondaryTextColor)
                         .fixedSize(horizontal: false, vertical: true)
+
+                    Divider()
+                        .overlay(secondaryTextColor.opacity(0.2))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("AI portion units")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(titleColor)
+
+                        Picker("AI portion units", selection: aiPortionMeasurementPreferenceBinding) {
+                            ForEach(AIPortionMeasurementPreference.allCases) { preference in
+                                Text(preference.title).tag(preference.rawValue)
+                            }
+                        }
+                        .accessibilityLabel("AI Portion Units")
+                        .pickerStyle(.segmented)
+
+                        Text("Applies to Smart Log, text meal logging, food photos, and nutrition label scans when AI has more than one reasonable way to describe a serving.")
+                            .font(.caption)
+                            .foregroundStyle(secondaryTextColor)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 
@@ -197,9 +220,25 @@ struct AppSettingsTabView: View {
         )
     }
 
+    private var aiPortionMeasurementPreferenceBinding: Binding<String> {
+        Binding(
+            get: {
+                AIPortionMeasurementPreference(rawValue: aiPortionMeasurementPreferenceRaw)?.rawValue
+                    ?? AIPortionMeasurementPreference.preferWeight.rawValue
+            },
+            set: { newValue in
+                aiPortionMeasurementPreferenceRaw = AIPortionMeasurementPreference(rawValue: newValue)?.rawValue
+                    ?? AIPortionMeasurementPreference.preferWeight.rawValue
+            }
+        )
+    }
+
     private func normalizePickerSelections() {
         if AppIconChoice(rawValue: selectedAppIconChoiceRaw) == nil {
             selectedAppIconChoiceRaw = AppIconChoice.standard.rawValue
+        }
+        if AIPortionMeasurementPreference(rawValue: aiPortionMeasurementPreferenceRaw) == nil {
+            aiPortionMeasurementPreferenceRaw = AIPortionMeasurementPreference.preferWeight.rawValue
         }
     }
 

@@ -267,6 +267,7 @@ extension ContentView {
             venueMenuSignaturesData: preferredNonEmptyString(primary.venueMenuSignaturesData, fallback: secondary.venueMenuSignaturesData),
             quickAddFoodsData: preferredNonEmptyString(primary.quickAddFoodsData, fallback: secondary.quickAddFoodsData),
             useAIBaseServings: primary.useAIBaseServings,
+            aiPortionMeasurementPreferenceRaw: primary.aiPortionMeasurementPreferenceRaw,
             calibrationStateData: preferredNonEmptyString(primary.calibrationStateData, fallback: secondary.calibrationStateData),
             calorieBalanceStateData: preferredNonEmptyString(primary.calorieBalanceStateData, fallback: secondary.calorieBalanceStateData),
             healthWeighInsData: mergedHealthWeighInsData,
@@ -639,6 +640,8 @@ extension ContentView {
         storedVenueMenuSignaturesData = payload.venueMenuSignaturesData
         storedQuickAddFoodsData = payload.quickAddFoodsData
         useAIBaseServings = payload.useAIBaseServings
+        aiPortionMeasurementPreferenceRaw = payload.aiPortionMeasurementPreferenceRaw
+            ?? AIPortionMeasurementPreference.preferWeight.rawValue
         storedCalibrationStateData = payload.calibrationStateData ?? ""
         storedCalorieBalanceStateData = payload.calorieBalanceStateData ?? ""
         storedHealthWeighInsData = payload.healthWeighInsData ?? ""
@@ -746,6 +749,7 @@ extension ContentView {
             venueMenuSignaturesData: storedVenueMenuSignaturesData,
             quickAddFoodsData: storedQuickAddFoodsData,
             useAIBaseServings: useAIBaseServings,
+            aiPortionMeasurementPreferenceRaw: aiPortionMeasurementPreferenceRaw,
             calibrationStateData: storedCalibrationStateData,
             calorieBalanceStateData: storedCalorieBalanceStateData,
             healthWeighInsData: storedHealthWeighInsData,

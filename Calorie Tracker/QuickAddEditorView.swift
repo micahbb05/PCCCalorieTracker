@@ -89,6 +89,11 @@ struct QuickAddEditorView: View {
     private let usdaFoodService = USDAFoodService()
     private let aiFoodPhotoService = AIFoodPhotoService()
     private let aiTextMealService = AITextMealService()
+    @AppStorage("aiPortionMeasurementPreferenceRaw") private var aiPortionMeasurementPreferenceRaw: String = AIPortionMeasurementPreference.preferWeight.rawValue
+
+    private var aiPortionMeasurementPreference: AIPortionMeasurementPreference {
+        AIPortionMeasurementPreference(rawValue: aiPortionMeasurementPreferenceRaw) ?? .preferWeight
+    }
 
     init(
         item: QuickAddFood?,
@@ -855,7 +860,10 @@ struct QuickAddEditorView: View {
         aiImportError = nil
 
         do {
-            let result = try await aiFoodPhotoService.analyze(imageData: imageData)
+            let result = try await aiFoodPhotoService.analyze(
+                imageData: imageData,
+                portionMeasurementPreference: aiPortionMeasurementPreference
+            )
             let candidates = aiImportCandidates(from: result)
             handleAIImportCandidates(candidates)
         } catch {
@@ -880,7 +888,10 @@ struct QuickAddEditorView: View {
         aiImportError = nil
 
         do {
-            let result = try await aiTextMealService.analyze(mealText: prompt)
+            let result = try await aiTextMealService.analyze(
+                mealText: prompt,
+                portionMeasurementPreference: aiPortionMeasurementPreference
+            )
             let candidates = aiImportCandidates(from: result)
             handleAIImportCandidates(candidates)
             if !candidates.isEmpty {
@@ -930,10 +941,15 @@ struct QuickAddEditorView: View {
             }
             let baseCalories = max(item.calories, nutrientValues["calories"] ?? 0)
             nutrientValues.removeValue(forKey: "calories")
-            let servingUnit = normalizedAIImportServingUnit(item.servingUnit)
+            let labelServing = normalizedNutritionLabelImportServingIfNeeded(
+                amount: item.servingAmount,
+                unit: item.servingUnit,
+                isNutritionLabel: result.mode == .nutritionLabel
+            )
+            let servingUnit = normalizedAIImportServingUnit(labelServing.unit)
             let scaledPortion = scaledAIPortion(
                 name: item.name,
-                baseServingAmount: item.servingAmount,
+                baseServingAmount: labelServing.amount,
                 servingUnit: servingUnit,
                 servingItemsCount: item.servingItemsCount,
                 estimatedServings: item.estimatedServings,
@@ -1026,6 +1042,21 @@ struct QuickAddEditorView: View {
     private func normalizedAIImportServingUnit(_ servingUnit: String) -> String {
         let normalized = servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return normalized.isEmpty ? "serving" : normalized
+    }
+
+    private func normalizedNutritionLabelImportServingIfNeeded(
+        amount: Double,
+        unit: String,
+        isNutritionLabel: Bool
+    ) -> (amount: Double, unit: String) {
+        let normalizedUnit = normalizedAIImportServingUnit(unit)
+        let safeAmount = max(amount, 0.01)
+        guard isNutritionLabel else { return (safeAmount, normalizedUnit) }
+        let suspiciousHouseholdServing =
+            (["cup", "cups"].contains(normalizedUnit) && safeAmount > 4)
+            || (["tbsp", "tablespoon", "tablespoons"].contains(normalizedUnit) && safeAmount > 16)
+            || (["tsp", "teaspoon", "teaspoons"].contains(normalizedUnit) && safeAmount > 48)
+        return suspiciousHouseholdServing ? (1, "serving") : (safeAmount, normalizedUnit)
     }
 
     private func handleAIImportCandidates(_ candidates: [AIImportCandidate]) {

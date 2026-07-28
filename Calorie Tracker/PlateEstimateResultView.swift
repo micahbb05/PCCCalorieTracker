@@ -905,14 +905,15 @@ private struct PlateSwipeDeleteRow: View {
 
             HStack(spacing: 8) {
                 if let calorieSource {
-                    Text(calorieSource == .web ? "Source: web" : "Source: estimated")
+                    let sourceColor = calorieSource.isMeasuredSource ? Color.green : Color.orange
+                    Text(calorieSource.displayTitle)
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(calorieSource == .web ? Color.green : Color.orange)
+                        .foregroundStyle(sourceColor)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(
                             Capsule(style: .continuous)
-                                .fill((calorieSource == .web ? Color.green : Color.orange).opacity(0.16))
+                                .fill(sourceColor.opacity(0.16))
                         )
                 }
 

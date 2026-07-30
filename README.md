@@ -42,10 +42,32 @@ The backend exposes these HTTP functions:
 - `analyzeFoodPhoto`
 - `analyzeFoodText`
 - `proxyNutrislice`
+- `mirrorRegister`
+- `mirrorSyncSnapshot`
+- `mirrorCreatePairingCode`
+- `mirrorPendingImports`
+- `mirrorAckImports`
+- `mirrorRevokeChatGPT`
+- `oauthAuthorize`
+- `oauthToken`
+- `chatgptMcp`
 
 Current app usage:
 - iOS app calls `searchUSDAFoods`, `estimatePlatePortions`, `analyzeFoodPhoto`, and `analyzeFoodText`.
 - `proxyNutrislice` is used by Firebase Hosting rewrites for `/api/nutrislice/**`.
+
+### ChatGPT MCP integration
+
+The ChatGPT bridge is optional and keeps the iOS app's existing local/iCloud storage model intact. The app mirrors a server-readable copy of meals, quick-add foods, recipes, weight logs, and goal context to Firestore through Cloud Functions. Firestore rules remain deny-all; the Admin SDK is the only access path.
+
+ChatGPT setup points after deploying Functions:
+
+- MCP server URL: `https://us-central1-calorie-tracker-364e3.cloudfunctions.net/chatgptMcp`
+- OAuth authorize URL: `https://us-central1-calorie-tracker-364e3.cloudfunctions.net/oauthAuthorize`
+- OAuth token URL: `https://us-central1-calorie-tracker-364e3.cloudfunctions.net/oauthToken`
+- Privacy policy URL: `https://calorie-tracker-364e3.web.app/privacy`
+
+Users connect by opening app settings, creating a ChatGPT pairing code, and entering it in ChatGPT's connection flow. Write tools are described to require user confirmation before logging food, saving quick-add foods, or saving recipes.
 
 ### Setup
 

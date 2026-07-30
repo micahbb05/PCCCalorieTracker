@@ -3513,3 +3513,15 @@ export const proxyNutrislice = onRequest({ region: "us-central1" }, async (req, 
     });
   }
 });
+
+export {
+  chatgptMcp,
+  mirrorAckImports,
+  mirrorCreatePairingCode,
+  mirrorPendingImports,
+  mirrorRegister,
+  mirrorRevokeChatGPT,
+  mirrorSyncSnapshot,
+  oauthAuthorize,
+  oauthToken
+} from "./chatgptMcp.js";

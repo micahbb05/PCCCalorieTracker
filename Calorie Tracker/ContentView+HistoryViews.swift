@@ -783,8 +783,7 @@ extension ContentView {
                             }
 
                             if isCalorieChatLoading {
-                                ProgressView()
-                                    .tint(accent)
+                                calorieChatLoadingBubble
                             }
                         }
                         .padding(16)
@@ -834,6 +833,45 @@ extension ContentView {
                     .font(.body.weight(.semibold))
                 }
             }
+        }
+    }
+
+    var calorieChatLoadingBubble: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .tint(accent)
+
+                    Text("Thinking through your log")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(textPrimary)
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(calorieChatLiveLog.suffix(5).enumerated()), id: \.offset) { _, line in
+                        HStack(alignment: .top, spacing: 8) {
+                            Circle()
+                                .fill(accent.opacity(0.75))
+                                .frame(width: 5, height: 5)
+                                .padding(.top, 6)
+
+                            Text(line)
+                                .font(.caption)
+                                .foregroundStyle(textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(surfacePrimary)
+            )
+
+            Spacer(minLength: 40)
         }
     }
 
@@ -887,15 +925,25 @@ extension ContentView {
         calorieChatInput = ""
         calorieChatMessages.append(CalorieChatMessage(role: .user, text: trimmed))
         isCalorieChatLoading = true
+        calorieChatLiveLog = ["Reading your saved calorie log context."]
 
         Task {
             let context = makeCalorieChatContext()
             let weeklyFallback = makeWeeklyInsightSummaryPayload()
+            await MainActor.run {
+                appendCalorieChatLiveLog(liveCalorieChatContextLine(context: context, weeklyFallback: weeklyFallback))
+                appendCalorieChatLiveLog("Matching your question to food, calorie, weight, and exercise data.")
+            }
             do {
                 let response = try await calorieChatService.respond(
                     to: trimmed,
                     context: context,
-                    weeklyFallback: weeklyFallback
+                    weeklyFallback: weeklyFallback,
+                    progress: { line in
+                        await MainActor.run {
+                            appendCalorieChatLiveLog(line)
+                        }
+                    }
                 )
                 await MainActor.run {
                     calorieChatMessages.append(CalorieChatMessage(role: .assistant, text: response.text, reasoningSummary: response.reasoningSummary))
@@ -908,6 +956,28 @@ extension ContentView {
                 }
             }
         }
+    }
+
+    func appendCalorieChatLiveLog(_ line: String) {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, calorieChatLiveLog.last != trimmed else { return }
+        calorieChatLiveLog.append(trimmed)
+        if calorieChatLiveLog.count > 6 {
+            calorieChatLiveLog.removeFirst(calorieChatLiveLog.count - 6)
+        }
+    }
+
+    func liveCalorieChatContextLine(
+        context: CalorieChatContext?,
+        weeklyFallback: WeeklyInsightSummaryPayload?
+    ) -> String {
+        if let context {
+            return "Found \(context.days.count) day(s), \(context.weightLogs.count) weigh-in(s), and \(context.quickAddFoods.count) saved foods to check."
+        }
+        if let weeklyFallback {
+            return "Using the local weekly summary covering \(weeklyFallback.weekOverview.daysInPeriod) day(s)."
+        }
+        return "No usable log history found yet."
     }
 
     struct WeeklyInsightSection {

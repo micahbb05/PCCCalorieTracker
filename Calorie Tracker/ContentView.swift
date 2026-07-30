@@ -580,6 +580,10 @@ struct ContentView: View {
     @AppStorage("syncedHealthSourceDeviceID") var storedSyncedHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceID") var storedPrimaryHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceTypeRaw") var storedPrimaryHealthSourceDeviceTypeRaw: String = ""
+    @AppStorage("chatGPTMirrorUserId") var chatGPTMirrorUserId: String = ""
+    @AppStorage("chatGPTMirrorDeviceSecret") var chatGPTMirrorDeviceSecret: String = ""
+    @AppStorage("chatGPTMirrorLastSyncAt") var chatGPTMirrorLastSyncAt: Double = 0
+    @AppStorage("chatGPTMirrorConnectionRevoked") var chatGPTMirrorConnectionRevoked: Bool = false
     @AppStorage(AppDeviceIdentity.deviceIDKey) var localHealthSourceDeviceID: String = ""
     @AppStorage("activityDetectedDayIdentifier") var activityDetectedDayIdentifier: String = ""
     @AppStorage("cloudSyncLocalModifiedAt") var cloudSyncLocalModifiedAt: Double = 0
@@ -606,6 +610,10 @@ struct ContentView: View {
     @State var healthWeighIns: [HealthWeighInDay] = []
     @State var cloudSyncedHealthProfile: HealthKitService.SyncedProfile?
     @State var cloudSyncedTodayWorkouts: [ExerciseEntry] = []
+    @State var chatGPTPairingCode: ChatGPTPairingCodeResponse?
+    @State var chatGPTMirrorStatusMessage = "Not connected"
+    @State var isChatGPTMirrorSyncInFlight = false
+    @State var chatGPTMirrorErrorMessage: String?
     @State var trackedNutrientKeys: [String] = ["g_protein"]
     @State var nutrientGoals: [String: Int] = [:]
     @State var entryNameText = ""
@@ -678,6 +686,7 @@ struct ContentView: View {
     @State var calorieChatInput = ""
     @State var calorieChatMessages: [CalorieChatMessage] = []
     @State var isCalorieChatLoading = false
+    @State var calorieChatLiveLog: [String] = []
     @AppStorage("weeklyInsightCachedDayIdentifier") var weeklyInsightCachedDayIdentifier = ""
     @AppStorage("weeklyInsightCachedText") var weeklyInsightCachedText = ""
     @State var editingEntry: MealEntry?

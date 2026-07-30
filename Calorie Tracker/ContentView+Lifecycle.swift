@@ -29,6 +29,9 @@ extension ContentView {
         Task(priority: .utility) {
             await bootstrapCloudSync(trigger: .launch)
         }
+        Task(priority: .utility) {
+            await syncChatGPTMirror(trigger: "launch")
+        }
         applyCentralTimeTransitions(forceMenuReload: false)
         syncInputFieldsToTrackedNutrients()
         AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
@@ -314,6 +317,9 @@ extension ContentView {
         }
         Task(priority: .utility) {
             await bootstrapCloudSync(trigger: .foreground)
+        }
+        Task(priority: .utility) {
+            await syncChatGPTMirror(trigger: "foreground")
         }
         syncCurrentDayGoalArchive()
         syncHistorySelection(preferToday: true)

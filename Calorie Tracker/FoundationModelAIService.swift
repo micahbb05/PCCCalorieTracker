@@ -298,9 +298,12 @@ struct CalorieChatService {
     func respond(
         to message: String,
         context: CalorieChatContext?,
-        weeklyFallback: WeeklyInsightSummaryPayload?
+        weeklyFallback: WeeklyInsightSummaryPayload?,
+        progress: (String) async -> Void = { _ in }
     ) async throws -> ChatResponse {
+        await progress("Checking private on-device model availability.")
         guard FoundationModelAvailability.current(for: .chat).isAvailable else {
+            await progress("Using the local summary fallback because the on-device model is unavailable.")
             return ChatResponse(
                 text: deterministicResponse(to: message, context: weeklyFallback),
                 requiresConfirmation: false,
@@ -315,6 +318,7 @@ struct CalorieChatService {
 
         #if canImport(FoundationModels)
         guard #available(iOS 26.0, *) else {
+            await progress("Using the local summary fallback because this iOS version cannot run Foundation Models.")
             return ChatResponse(
                 text: deterministicResponse(to: message, context: weeklyFallback),
                 requiresConfirmation: false,
@@ -327,6 +331,7 @@ struct CalorieChatService {
             )
         }
         guard let context else {
+            await progress("No detailed calorie-log context is available for this question.")
             return ChatResponse(
                 text: "I need logged food, weight, or exercise history before I can analyze your data.",
                 requiresConfirmation: false,
@@ -336,6 +341,7 @@ struct CalorieChatService {
 
         let engine = CalorieLogQueryEngine(context: context)
         let dateContext = engine.overview()
+        await progress("Preparing private log tools for the relevant dates and metrics.")
         let session = LanguageModelSession(
             tools: [
                 CalorieLogOverviewTool(engine: engine),
@@ -377,6 +383,7 @@ struct CalorieChatService {
         )
 
         do {
+            await progress("Asking the on-device model to call the needed log tools.")
             let response = try await session.respond(to: """
             User question: \(message)
 
@@ -389,6 +396,7 @@ struct CalorieChatService {
                 reasoningSummary: modelReasoningSummary(message: message, context: context, overview: dateContext)
             )
         } catch {
+            await progress("The model answer failed, so I am using the local summary fallback.")
             return ChatResponse(
                 text: deterministicResponse(to: message, context: weeklyFallback),
                 requiresConfirmation: false,
@@ -401,6 +409,7 @@ struct CalorieChatService {
             )
         }
         #else
+        await progress("Using the local summary fallback because this build cannot import Foundation Models.")
         return ChatResponse(
             text: deterministicResponse(to: message, context: weeklyFallback),
             requiresConfirmation: false,

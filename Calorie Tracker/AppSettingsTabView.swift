@@ -17,6 +17,14 @@ struct AppSettingsTabView: View {
     let primaryHealthSourceStatusText: String
     let isCurrentDevicePrimaryHealthSource: Bool
     let onMakePrimaryHealthSource: () -> Void
+    let chatGPTMirrorStatusMessage: String
+    let chatGPTMirrorLastSyncText: String
+    let chatGPTPairingCode: ChatGPTPairingCodeResponse?
+    let chatGPTMirrorErrorMessage: String?
+    let isChatGPTMirrorSyncInFlight: Bool
+    let onCreateChatGPTPairingCode: () -> Void
+    let onSyncChatGPTMirror: () -> Void
+    let onRevokeChatGPTMirror: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     private var isBlueprint: Bool { appThemeStyleRaw == AppThemeStyle.blueprint.rawValue }
@@ -140,6 +148,76 @@ struct AppSettingsTabView: View {
                             .foregroundStyle(secondaryTextColor)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                }
+            }
+
+            settingsCard(title: "ChatGPT", subtitle: "Connect ChatGPT to log food, save quick adds, save recipes, and read recent weight and intake history.") {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "sparkles.rectangle.stack")
+                            .symbolRenderingMode(.monochrome)
+                            .foregroundStyle(nutritionAccentColor)
+                            .frame(width: 22)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(chatGPTMirrorStatusMessage)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(titleColor)
+
+                            Text("Last sync: \(chatGPTMirrorLastSyncText)")
+                                .font(.caption)
+                                .foregroundStyle(secondaryTextColor)
+                        }
+                    }
+
+                    if let chatGPTPairingCode {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(chatGPTPairingCode.code)
+                                .font(.system(.title2, design: .monospaced).weight(.bold))
+                                .foregroundStyle(titleColor)
+                                .textSelection(.enabled)
+
+                            Text("Expires \(chatGPTPairingCode.expiresAt.formatted(date: .omitted, time: .shortened)).")
+                                .font(.caption)
+                                .foregroundStyle(secondaryTextColor)
+                        }
+                    }
+
+                    if let chatGPTMirrorErrorMessage, !chatGPTMirrorErrorMessage.isEmpty {
+                        Text(chatGPTMirrorErrorMessage)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    HStack(spacing: 10) {
+                        Button {
+                            onCreateChatGPTPairingCode()
+                        } label: {
+                            Label("Connect", systemImage: "link")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(nutritionAccentColor)
+
+                        Button {
+                            onSyncChatGPTMirror()
+                        } label: {
+                            Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .disabled(isChatGPTMirrorSyncInFlight)
+
+                    Button(role: .destructive) {
+                        onRevokeChatGPTMirror()
+                    } label: {
+                        Label("Revoke ChatGPT Access", systemImage: "xmark.shield")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(isChatGPTMirrorSyncInFlight)
                 }
             }
 

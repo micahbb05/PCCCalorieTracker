@@ -283,6 +283,9 @@ extension ContentView {
             ),
             primaryHealthSourceDeviceID: resolvedPrimaryHealthSource.id,
             primaryHealthSourceDeviceTypeRaw: resolvedPrimaryHealthSource.typeRaw,
+            chatGPTMirrorUserId: preferredNonEmptyString(primary.chatGPTMirrorUserId, fallback: secondary.chatGPTMirrorUserId),
+            chatGPTMirrorDeviceSecret: preferredNonEmptyString(primary.chatGPTMirrorDeviceSecret, fallback: secondary.chatGPTMirrorDeviceSecret),
+            chatGPTMirrorConnectionRevoked: primary.chatGPTMirrorConnectionRevoked ?? secondary.chatGPTMirrorConnectionRevoked,
             caloriePlanningModeRaw: preferredNonEmptyString(primary.caloriePlanningModeRaw, fallback: secondary.caloriePlanningModeRaw),
             weightGoalStateData: preferredNonEmptyString(primary.weightGoalStateData, fallback: secondary.weightGoalStateData),
             bmrSourceRaw: preferredNonEmptyString(primary.bmrSourceRaw, fallback: secondary.bmrSourceRaw),
@@ -651,6 +654,9 @@ extension ContentView {
         storedSyncedHealthSourceDeviceID = payload.syncedHealthSourceDeviceID ?? ""
         storedPrimaryHealthSourceDeviceID = payload.primaryHealthSourceDeviceID ?? ""
         storedPrimaryHealthSourceDeviceTypeRaw = payload.primaryHealthSourceDeviceTypeRaw ?? ""
+        chatGPTMirrorUserId = payload.chatGPTMirrorUserId ?? chatGPTMirrorUserId
+        chatGPTMirrorDeviceSecret = payload.chatGPTMirrorDeviceSecret ?? chatGPTMirrorDeviceSecret
+        chatGPTMirrorConnectionRevoked = payload.chatGPTMirrorConnectionRevoked ?? chatGPTMirrorConnectionRevoked
         caloriePlanningModeRaw = payload.caloriePlanningModeRaw ?? caloriePlanningModeRaw
         storedWeightGoalStateData = payload.weightGoalStateData ?? ""
         bmrSourceRaw = payload.bmrSourceRaw ?? bmrSourceRaw
@@ -765,6 +771,9 @@ extension ContentView {
                 ? nil
                 : effectivePrimaryHealthSourceDeviceID,
             primaryHealthSourceDeviceTypeRaw: effectivePrimaryHealthSourceDeviceTypeRaw,
+            chatGPTMirrorUserId: chatGPTMirrorUserId.isEmpty ? nil : chatGPTMirrorUserId,
+            chatGPTMirrorDeviceSecret: chatGPTMirrorDeviceSecret.isEmpty ? nil : chatGPTMirrorDeviceSecret,
+            chatGPTMirrorConnectionRevoked: chatGPTMirrorConnectionRevoked,
             caloriePlanningModeRaw: caloriePlanningModeRaw,
             weightGoalStateData: storedWeightGoalStateData,
             bmrSourceRaw: bmrSourceRaw,

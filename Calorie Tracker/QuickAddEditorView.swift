@@ -524,7 +524,7 @@ struct QuickAddEditorView: View {
             }
             .sheet(isPresented: $isBaseServingAdjustmentPresented) {
                 if let draft = currentQuickAddDraft {
-                    QuickAddBaseServingSheetView(
+                    QuickAddBaseServingSelectorSheetView(
                         item: draft,
                         trackedNutrientKeys: trackedNutrientKeys,
                         surfacePrimary: surfacePrimary,
@@ -1624,6 +1624,451 @@ struct QuickAddEditorView: View {
                 }
                 return lhs.name < rhs.name
             }
+    }
+}
+
+private struct QuickAddBaseServingSelectorSheetView: View {
+    let item: QuickAddFood
+    let trackedNutrientKeys: [String]
+    let surfacePrimary: Color
+    let surfaceSecondary: Color
+    let textPrimary: Color
+    let textSecondary: Color
+    let accent: Color
+    let onConfirm: (QuickAddFood) -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var selectedMultiplierValue = 1.0
+    @State private var selectedServingBaselineAmount = 1.0
+    @State private var selectedServingAmountText = ""
+    @State private var isUpdatingServingTextFromSlider = false
+    @State private var isServingKeyboardVisible = false
+    @FocusState private var isServingAmountFieldFocused: Bool
+
+    private let minMultiplier = 0.25
+    private let maxMultiplier = 1.75
+    private let multiplierStep = 0.25
+
+    private var backgroundTop: Color {
+        colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
+    }
+
+    private var backgroundBottom: Color {
+        colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
+    }
+
+    private var baseServingAmount: Double {
+        max(roundToServingSelectorIncrement(item.servingAmount), 0.01)
+    }
+
+    private var baseServingUnit: String {
+        let unit = item.servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return unit.isEmpty ? "serving" : unit
+    }
+
+    private var currentSelectedServingAmount: Double {
+        max(
+            roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue),
+            isCountBased ? 0.25 : 0.01
+        )
+    }
+
+    private var effectiveMultiplier: Double {
+        max(currentSelectedServingAmount / baseServingAmount, 0)
+    }
+
+    private var isCountBased: Bool {
+        let unit = baseServingUnit
+        let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+
+        if normalizedRecipeMeasurement(amount: item.servingAmount, unit: item.servingUnit) != nil {
+            return false
+        }
+
+        if unit.contains("cup") || unit.contains("oz")
+            || unit == "g" || unit == "gram" || unit == "grams" || unit == "grms"
+            || unit.contains("tbsp") || unit.contains("tablespoon")
+            || unit.contains("tsp") || unit.contains("teaspoon")
+            || unit == "ml" || unit == "l" || unit == "lb" || unit == "lbs" {
+            return false
+        }
+
+        if ["piece", "pieces", "slice", "slices", "nugget", "nuggets",
+            "sandwich", "sandwiches", "burger", "burgers", "taco", "tacos",
+            "burrito", "burritos", "wrap", "wraps",
+            "quesadilla", "quesadillas", "cookie", "cookies",
+            "chip", "chips", "gummy", "gummies"].contains(unit) { return true }
+
+        if name.contains("nugget") || name.contains("quesadilla") { return true }
+        if name.contains("cookie") || name.contains("chips") || name.hasSuffix(" chip") { return true }
+        if name.contains("sandwich") || name.contains("burger") || name.contains("burrito")
+            || name.contains("taco") || name.contains("wrap") { return true }
+
+        let ambiguous: Set<String> = ["", "serving", "servings", "each", "ea", "item", "items", "portion", "portions"]
+        if !ambiguous.contains(unit) {
+            let letters = CharacterSet.letters
+            let unitChars = CharacterSet(charactersIn: unit)
+            return !unit.contains(" ") && !unit.isEmpty && letters.isSuperset(of: unitChars)
+        }
+        return false
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                LinearGradient(
+                    colors: [backgroundTop, backgroundBottom],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Adjust Base Serving")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(accent)
+
+                            Text(item.name)
+                                .font(.system(size: 28, weight: .bold, design: .default))
+                                .foregroundStyle(textPrimary)
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Text("Current base: \(formattedDisplayServingWithUnit(baseServingAmount, unit: baseServingUnit))")
+                                .font(.subheadline)
+                                .foregroundStyle(textSecondary)
+                        }
+
+                        if isCountBased {
+                            countServingControl
+                        } else {
+                            sliderServingControl
+                        }
+
+                        ServingNutrientGridCard(
+                            title: "New Base Nutrition",
+                            calories: item.calories,
+                            nutrientValues: item.nutrientValues,
+                            multiplier: effectiveMultiplier,
+                            trackedNutrientKeys: trackedNutrientKeys,
+                            displayedNutrientKeys: nil,
+                            surface: surfacePrimary.opacity(0.95),
+                            stroke: textSecondary.opacity(0.18),
+                            titleColor: textPrimary,
+                            labelColor: textSecondary,
+                            valueColor: textPrimary
+                        )
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
+                    .padding(.bottom, 120)
+                }
+                .scrollBounceBehavior(.always)
+                .scrollDismissesKeyboard(.interactively)
+                .scrollIndicators(.hidden)
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    confirmSelection()
+                } label: {
+                    Text("Use as Base Serving")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(accent)
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+                .background(
+                    ZStack {
+                        Rectangle().fill(.ultraThinMaterial)
+                        LinearGradient(
+                            colors: [surfacePrimary.opacity(0.24), surfacePrimary.opacity(0.96)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                )
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { onDismiss() } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .foregroundStyle(textPrimary)
+                }
+            }
+            .onAppear {
+                isServingKeyboardVisible = false
+                isServingAmountFieldFocused = false
+                initializeState()
+            }
+            .onDisappear {
+                isServingKeyboardVisible = false
+            }
+            .onChange(of: selectedMultiplierValue) { _, _ in
+                if !isServingAmountFieldFocused {
+                    syncAmountText()
+                }
+            }
+            .onChange(of: selectedServingBaselineAmount) { _, _ in
+                if !isServingAmountFieldFocused {
+                    syncAmountText()
+                }
+            }
+            .onChange(of: selectedServingAmountText) { _, newValue in
+                if isCountBased {
+                    applyTypedCountServing(newValue)
+                } else {
+                    applyTypedServing(text: newValue)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
+                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
+                isServingKeyboardVisible = visibleHeight > 20
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                isServingKeyboardVisible = false
+            }
+            .interactiveDismissDisabled(isServingKeyboardVisible)
+        }
+    }
+
+    private var sliderServingControl: some View {
+        let minAmount = formatServingSelectorAmount(selectedServingBaselineAmount * minMultiplier)
+        let maxAmount = formatServingSelectorAmount(selectedServingBaselineAmount * maxMultiplier)
+        let displayUnit = isGramUnit(baseServingUnit) ? "g" : baseServingUnit
+        let minUnit = inflectServingUnitToken(displayUnit, quantity: selectedServingBaselineAmount * minMultiplier)
+        let maxUnit = inflectServingUnitToken(displayUnit, quantity: selectedServingBaselineAmount * maxMultiplier)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("\(minAmount) \(minUnit)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(textSecondary)
+                Spacer()
+                Text("\(maxAmount) \(maxUnit)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(textSecondary)
+            }
+
+            HorizontalServeSlider(
+                value: $selectedMultiplierValue,
+                range: minMultiplier...maxMultiplier,
+                step: multiplierStep
+            ) {
+                Haptics.selection()
+            }
+            .frame(height: 52)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Serve")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(textSecondary)
+
+                TextField("", text: $selectedServingAmountText)
+                    .keyboardType(.decimalPad)
+                    .focused($isServingAmountFieldFocused)
+                    .padding(.trailing, 52)
+                    .inputStyle(surface: surfaceSecondary, text: textPrimary, secondary: textSecondary)
+                    .overlay(alignment: .trailing) {
+                        Text(inflectedTextFieldUnit(for: baseServingUnit, amountText: selectedServingAmountText))
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(textSecondary)
+                            .padding(.trailing, 14)
+                            .allowsHitTesting(false)
+                    }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(surfacePrimary.opacity(0.94))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+            )
+        }
+    }
+
+    private var countServingControl: some View {
+        let quantity = max(roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue), 0.25)
+        let unit = inflectCountUnitToken(baseServingUnit, quantity: quantity)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Quantity")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(textSecondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .multilineTextAlignment(.center)
+
+            HStack(spacing: 18) {
+                Button {
+                    setCountQuantity(nextDecrementCount(from: quantity))
+                    Haptics.selection()
+                } label: {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.title2)
+                }
+                .foregroundStyle(quantity > 0.25 ? accent : textSecondary.opacity(0.5))
+                .disabled(quantity <= 0.25)
+
+                TextField("", text: $selectedServingAmountText)
+                    .font(.headline.weight(.semibold))
+                    .keyboardType(.decimalPad)
+                    .focused($isServingAmountFieldFocused)
+                    .multilineTextAlignment(.leading)
+                    .frame(width: 102)
+                    .padding(.leading, 10)
+                    .padding(.vertical, 8)
+                    .padding(.trailing, 56)
+                    .foregroundStyle(textPrimary)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(surfacePrimary.opacity(0.95))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(textSecondary.opacity(0.18), lineWidth: 1)
+                    )
+                    .overlay(alignment: .trailing) {
+                        Text(unit)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(textSecondary)
+                            .padding(.trailing, 10)
+                            .allowsHitTesting(false)
+                    }
+
+                Button {
+                    setCountQuantity(nextIncrementCount(from: quantity))
+                    Haptics.selection()
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.title2)
+                }
+                .foregroundStyle(accent)
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .leading)
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(surfacePrimary.opacity(0.94))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(textSecondary.opacity(0.12), lineWidth: 1)
+        )
+    }
+
+    private func initializeState() {
+        selectedServingBaselineAmount = baseServingAmount
+        selectedMultiplierValue = 1.0
+        syncAmountText()
+    }
+
+    private func confirmSelection() {
+        let adjustedItem = QuickAddFood(
+            id: item.id,
+            name: item.name,
+            calories: Int((Double(item.calories) * effectiveMultiplier).rounded()),
+            nutrientValues: item.nutrientValues.mapValues { Int((Double($0) * effectiveMultiplier).rounded()) },
+            servingAmount: currentSelectedServingAmount,
+            servingUnit: baseServingUnit,
+            createdAt: item.createdAt,
+            lastUsedAt: item.lastUsedAt
+        )
+        Haptics.notification(.success)
+        onConfirm(adjustedItem)
+    }
+
+    private func syncAmountText() {
+        let amount = formatServingSelectorAmount(currentSelectedServingAmount)
+        if selectedServingAmountText != amount {
+            isUpdatingServingTextFromSlider = true
+            selectedServingAmountText = amount
+        }
+    }
+
+    private func applyTypedServing(text: String) {
+        if isUpdatingServingTextFromSlider {
+            isUpdatingServingTextFromSlider = false
+            return
+        }
+        guard let typedAmount = parsedAmount(text), typedAmount >= 0 else { return }
+        let rounded = roundToServingSelectorIncrement(typedAmount)
+        let current = currentSelectedServingAmount
+        if abs(rounded - current) > 0.0005 {
+            selectedServingBaselineAmount = rounded
+            selectedMultiplierValue = 1.0
+        }
+    }
+
+    private func applyTypedCountServing(_ text: String) {
+        if isUpdatingServingTextFromSlider {
+            isUpdatingServingTextFromSlider = false
+            return
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let normalizedText = trimmed.replacingOccurrences(of: ",", with: ".")
+        guard let parsed = Double(normalizedText), parsed >= 0.25 else { return }
+        let rounded = roundToServingSelectorIncrement(parsed)
+        let current = currentSelectedServingAmount
+        if abs(rounded - current) > 0.0005 {
+            setCountQuantity(rounded)
+        }
+    }
+
+    private func setCountQuantity(_ quantity: Double) {
+        let clamped = min(max(roundToServingSelectorIncrement(quantity), 0.25), 99)
+        selectedServingBaselineAmount = clamped
+        selectedMultiplierValue = 1.0
+        let amount = formatServingSelectorAmount(clamped)
+        if selectedServingAmountText != amount {
+            isUpdatingServingTextFromSlider = true
+            selectedServingAmountText = amount
+        }
+    }
+
+    private func nextDecrementCount(from quantity: Double) -> Double {
+        let normalized = min(max(roundToServingSelectorIncrement(quantity), 0.25), 99)
+        return normalized > 1 ? max(1, normalized - 1) : max(0.25, normalized - 0.25)
+    }
+
+    private func nextIncrementCount(from quantity: Double) -> Double {
+        let normalized = min(max(roundToServingSelectorIncrement(quantity), 0.25), 99)
+        return normalized < 1 ? min(1, normalized + 0.25) : min(99, normalized + 1)
+    }
+
+    private func parsedAmount(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return Double(trimmed.replacingOccurrences(of: ",", with: "."))
+    }
+
+    private func formattedDisplayServingWithUnit(_ amount: Double, unit: String) -> String {
+        let displayUnit = isGramUnit(unit) ? "g" : unit
+        let unitText = inflectServingUnitToken(displayUnit, quantity: amount)
+        return "\(formatServingSelectorAmount(amount)) \(unitText)"
+    }
+
+    private func inflectedTextFieldUnit(for unit: String, amountText: String) -> String {
+        let displayUnit = isGramUnit(unit) ? "g" : unit
+        guard let amount = parsedAmount(amountText), amount >= 0.01 else { return displayUnit }
+        return inflectServingUnitToken(displayUnit, quantity: amount)
+    }
+
+    private func isGramUnit(_ unit: String) -> Bool {
+        let n = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return n == "g" || n == "gram" || n == "grams" || n == "grms"
     }
 }
 

@@ -13,6 +13,142 @@ struct OpenFoodFactsProduct {
     let imageURL: URL?
 }
 
+struct OpenFoodFactsServingParser {
+    private static let unitPattern = [
+        "fl\\s*oz",
+        "fluid\\s+ounces?",
+        "g",
+        "gram(?:s)?",
+        "grms",
+        "mg",
+        "kg",
+        "oz",
+        "ounce(?:s)?",
+        "ml",
+        "milliliter(?:s)?",
+        "l",
+        "liter(?:s)?",
+        "cup(?:s)?",
+        "tbsp",
+        "tablespoon(?:s)?",
+        "tsp",
+        "teaspoon(?:s)?",
+        "piece(?:s)?",
+        "slice(?:s)?",
+        "bar(?:s)?",
+        "container(?:s)?",
+        "packet(?:s)?",
+        "scoop(?:s)?",
+        "serving(?:s)?"
+    ].joined(separator: "|")
+
+    struct ParsedServing {
+        let amount: Double
+        let unit: String
+    }
+
+    static func normalizedServingAmount(quantity: Double?, servingSize: String?) -> Double {
+        if let quantity, quantity > 0 {
+            return quantity
+        }
+        return parsedServing(from: servingSize, matchingAmount: nil)?.amount ?? 1.0
+    }
+
+    static func normalizedServingUnit(quantityUnit: String?, servingSize: String?, amount: Double) -> String {
+        let trimmedUnit = quantityUnit?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedUnit.isEmpty {
+            return normalizedUnit(trimmedUnit)
+        }
+        return parsedServing(from: servingSize, matchingAmount: amount)?.unit ?? "serving"
+    }
+
+    static func parsedServing(from servingSize: String?, matchingAmount: Double?) -> ParsedServing? {
+        let text = servingSize?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !text.isEmpty else { return nil }
+
+        let matches = servingMatches(in: text)
+        guard !matches.isEmpty else { return nil }
+
+        if let matchingAmount,
+           let exactMatch = matches.first(where: { abs($0.amount - matchingAmount) < 0.001 && isExplicitMeasurementUnit($0.unit) }) {
+            return exactMatch
+        }
+
+        if let explicitMatch = matches.first(where: { isExplicitMeasurementUnit($0.unit) }) {
+            return explicitMatch
+        }
+
+        if let matchingAmount,
+           let exactMatch = matches.first(where: { abs($0.amount - matchingAmount) < 0.001 }) {
+            return exactMatch
+        }
+
+        return matches.first
+    }
+
+    private static func servingMatches(in text: String) -> [ParsedServing] {
+        let pattern = #"(?i)(\d+(?:[.,]\d+)?|\d+/\d+)\s*(\#(unitPattern))\b"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            guard let amountRange = Range(match.range(at: 1), in: text),
+                  let unitRange = Range(match.range(at: 2), in: text),
+                  let amount = parsedAmount(String(text[amountRange])) else {
+                return nil
+            }
+            return ParsedServing(amount: amount, unit: normalizedUnit(String(text[unitRange])))
+        }
+    }
+
+    private static func parsedAmount(_ raw: String) -> Double? {
+        let normalized = raw.replacingOccurrences(of: ",", with: ".")
+        if normalized.contains("/") {
+            let parts = normalized.split(separator: "/").compactMap { Double($0) }
+            guard parts.count == 2, parts[1] != 0 else { return nil }
+            return parts[0] / parts[1]
+        }
+        return Double(normalized)
+    }
+
+    private static func normalizedUnit(_ raw: String) -> String {
+        let normalized = raw
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: #"[\s]+"#, with: " ", options: .regularExpression)
+
+        switch normalized {
+        case "gram", "grams", "grms":
+            return "g"
+        case "ounce", "ounces":
+            return "oz"
+        case "floz":
+            return "fl oz"
+        case "fluid ounce", "fluid ounces":
+            return "fl oz"
+        case "milliliter", "milliliters":
+            return "ml"
+        case "liter", "liters":
+            return "l"
+        case "tablespoon", "tablespoons":
+            return "tbsp"
+        case "teaspoon", "teaspoons":
+            return "tsp"
+        default:
+            return normalized.replacingOccurrences(of: " ", with: "")
+        }
+    }
+
+    private static func isExplicitMeasurementUnit(_ unit: String) -> Bool {
+        [
+            "g", "mg", "kg",
+            "oz", "fl oz",
+            "ml", "l",
+            "cup", "cups",
+            "tbsp", "tsp"
+        ].contains(unit)
+    }
+}
+
 enum OpenFoodFactsError: LocalizedError {
     case invalidBarcode
     case invalidURL
@@ -251,10 +387,17 @@ actor OpenFoodFactsService {
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? "Food"
 
-        let servingQuantity = normalizedServingAmount(from: product.servingQuantity)
-        let servingUnit = normalizedServingUnit(from: product.servingQuantityUnit)
         let trimmedServingSize = product.servingSize?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let servingDescription = trimmedServingSize.isEmpty ? nil : trimmedServingSize
+        let servingQuantity = OpenFoodFactsServingParser.normalizedServingAmount(
+            quantity: product.servingQuantity,
+            servingSize: servingDescription
+        )
+        let servingUnit = OpenFoodFactsServingParser.normalizedServingUnit(
+            quantityUnit: product.servingQuantityUnit,
+            servingSize: servingDescription,
+            amount: servingQuantity
+        )
         let mappedNutrients = mapNutrients(
             from: product.nutriments?.values ?? [:],
             preferServingValues: servingDescription != nil || product.servingQuantity != nil
@@ -322,13 +465,4 @@ actor OpenFoodFactsService {
         return mapped
     }
 
-    private func normalizedServingAmount(from value: Double?) -> Double {
-        guard let value, value > 0 else { return 1.0 }
-        return value
-    }
-
-    private func normalizedServingUnit(from value: String?) -> String {
-        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? "serving" : trimmed
-    }
 }

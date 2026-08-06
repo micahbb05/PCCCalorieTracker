@@ -87,7 +87,7 @@ struct SmartLogChatSheet: View {
                 composer
             }
             .background(background.ignoresSafeArea())
-            .navigationTitle("Smart Log Chat")
+            .navigationTitle("Smart Log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -96,7 +96,7 @@ struct SmartLogChatSheet: View {
                     }
                 }
             }
-            .alert("Smart Log Chat failed", isPresented: Binding(
+            .alert("Smart Log failed", isPresented: Binding(
                 get: { requestStore.errorMessage != nil },
                 set: { if !$0 { requestStore.errorMessage = nil } }
             )) {
@@ -202,7 +202,7 @@ struct SmartLogChatSheet: View {
                 .buttonStyle(.plain)
                 .disabled(requestStore.isSending || attachedImages.count >= maxImageCount)
 
-                TextField("Add context or ask for a revision", text: $inputText, axis: .vertical)
+                TextField("Describe food or add context", text: $inputText, axis: .vertical)
                     .lineLimit(1...4)
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 14)

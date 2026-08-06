@@ -5,6 +5,10 @@ import Charts
 
 extension ContentView {
 
+    var isCalorieChatAvailable: Bool {
+        FoundationModelAvailability.current(for: .chat).isAvailable
+    }
+
     var historyCalendarCard: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {

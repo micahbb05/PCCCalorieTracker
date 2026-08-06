@@ -60,15 +60,20 @@ extension ContentView {
     }
 
     private var historyCards: [AnyView] {
-        [
+        var cards = [
             AnyView(historyCalendarCard),
             AnyView(historyGraphCard),
             AnyView(netCalorieHistoryCard),
             AnyView(historyMealDistributionCard),
             AnyView(weightChangeComparisonButton),
-            AnyView(weeklyInsightButton),
-            AnyView(calorieChatButton)
+            AnyView(weeklyInsightButton)
         ]
+
+        if isCalorieChatAvailable {
+            cards.append(AnyView(calorieChatButton))
+        }
+
+        return cards
     }
 
     @ViewBuilder

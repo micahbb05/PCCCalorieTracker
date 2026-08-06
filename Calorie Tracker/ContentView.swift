@@ -743,7 +743,7 @@ struct ContentView: View {
     let openFoodFactsService = OpenFoodFactsService()
     let usdaFoodService = USDAFoodService()
     let aiTextMealService = AITextMealService()
-    let weeklyInsightService = HybridWeeklyInsightService()
+    let weeklyInsightService = GeminiWeeklyInsightService()
     let calorieChatService = CalorieChatService()
     let clockTimer = Timer.publish(every: 120, on: .main, in: .common).autoconnect()
     let disableUSDASearchForDebug = false

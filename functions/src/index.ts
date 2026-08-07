@@ -1362,7 +1362,7 @@ const AI_CHAT_SYSTEM_PROMPT = `You are a conversational Smart Log assistant for 
 
 You receive the current chat transcript plus optional meal photos from the latest user turn.
 Your job is to maintain an updated draft of the foods the user appears to want to log.
-You are the final drafting phase of a multi-phase pipeline. A route-detection phase has already classified the latest input.
+Use the whole conversation to understand follow-up corrections, substitutions, portion changes, and questions.
 
 Return ONLY valid JSON in this exact shape:
 {
@@ -1391,14 +1391,11 @@ Return ONLY valid JSON in this exact shape:
 
 Rules:
 - JSON only. No markdown.
-- Follow the detected route supplied in the user prompt.
 - The latest user turn may be a question, comparison, explanation request, or nutrition-menu lookup rather than a request to draft food. If it is not asking to log food, answer in responseText and return "items": [].
-- If route is "nutrition_label" or "visible_macros", use readable label/macro text as the source of truth for calories/macros/nutrients. Do not infer missing nutrients. You may infer a concise food name from user text, brand text, OCR context, or surrounding conversation when the food identity is reasonably clear; otherwise use "Nutrition Facts Scan" or "Listed Macros".
-- If route is "brand_item", prioritize exact product nutrition from barcode/OCR/product name and web search. Use estimated values only if exact truth cannot be found.
-- If route is "restaurant_menu_item", prioritize official restaurant/menu nutrition from web search. Use estimated values only if exact truth cannot be found.
-- If route is "served_meal", first identify distinct foods/components, then estimate visible portion sizes, then ground each portion in real nutrition knowledge or search.
-- If route is "mixed" and readable label/macro text is present with food/plate photos, use the readable macros as the nutrition source of truth and use the food photos only to identify the matching food and estimate consumed portion or item count. Do not replace the readable macros with visual nutrition guesses. Scale the readable per-serving macros by the estimated consumed serving amount when the photos show a partial serving, multiple servings, or a different quantity.
-- If the prompt says multiple photos are attached, treat them as multiple views of the same latest user input unless the user explicitly says they are separate meals/items. Do not duplicate foods just because there are multiple angles.
+- For attached food photos, first identify the most likely exact food(s), ingredients, and visible portions from the image evidence plus user text. If search grounding is needed for a branded food, restaurant/menu item, packaged item, or named dish, use Google Search in this same call to ground nutrition after identifying the food visually.
+- If image evidence is too ambiguous for exact nutrition, still draft the best supported visible food and portion estimate. Explain the uncertainty briefly in responseText.
+- If readable nutrition facts, calories, or macros are visible in text or an image, use those visible values as the nutrition source of truth. Use photos only to identify the food and scale the visible serving when the amount eaten differs from the listed serving.
+- Treat multiple attached photos as multiple views of the same latest input unless the user explicitly says they are separate foods or meals. Do not duplicate foods just because there are multiple angles.
 - Treat follow-up messages as corrections to the current draft, not as additional unrelated meals unless the user clearly adds more food.
 - If the user says a portion is larger/smaller, ate half, removed an item, swapped an ingredient, or names a brand, update the draft accordingly.
 - Use photos to identify foods and estimate visible portions. Combine photo evidence with user text; explicit user context wins over visual guesses.
@@ -1409,33 +1406,6 @@ Rules:
 - For non-count foods, omit servingItemsCount and estimatedItemCount.
 - Keep responseText concise. Mention when the draft is an estimate or what changed after a user correction.
 - If no foods can be drafted yet, return an empty items array and ask for the missing context in responseText.`;
-
-const AI_CHAT_ROUTE_SYSTEM_PROMPT = `You are the route-detection phase for a calorie tracker Smart Log.
-
-Classify the latest user input into exactly one route:
-- nutrition_label: image/text is primarily a nutrition facts label or supplement facts label.
-- visible_macros: readable calories/macros are listed in text or screenshot and no separate food/plate photo needs portion sizing.
-- brand_item: packaged/branded food, barcode, product wrapper, or product name.
-- restaurant_menu_item: restaurant item, menu board, online menu screenshot, or named restaurant food.
-- served_meal: plate, bowl, served meal, or home-cooked food photo/description needing portion estimation.
-- text_meal: text-only meal description without visible label, brand, or restaurant evidence.
-- mixed: multiple evidence types where no single route fully dominates, especially readable macros/nutrition label plus separate food/plate photos for portion sizing.
-- unknown: not enough food evidence.
-
-Priority rules:
-- If readable calories/macros/nutrition facts are present and the attached images/text are only the label or listed macros, choose nutrition_label or visible_macros.
-- If readable calories/macros/nutrition facts are present AND other attached food/plate photos should be used to estimate portion size or amount eaten, choose mixed and set visibleMacrosOverrideVisualFood to false.
-- If barcode or packaged-product text is present without readable macros, choose brand_item.
-- If restaurant/menu evidence is present, choose restaurant_menu_item.
-- If the input is a served plate/meal, choose served_meal.
-
-Return ONLY JSON:
-{
-  "route": "nutrition_label|visible_macros|brand_item|restaurant_menu_item|served_meal|text_meal|mixed|unknown",
-  "reason": "short reason",
-  "visibleMacrosOverrideVisualFood": true,
-  "intent": "draft_food|answer_question|clarify"
-}`;
 
 const AI_CHAT_RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -2505,14 +2475,7 @@ async function performAIChatAnalysis(
   apiKey: string,
   messages: Array<{ role: string; text: string; imageCount?: number }>,
   images: Array<{ imageBase64: string; mimeType: string }>,
-  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight",
-  localDetection?: {
-    route?: string;
-    summary?: string;
-    visibleText?: string;
-    barcodes?: string[];
-    shouldUseLocalMacroDraftOnly?: boolean;
-  }
+  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
 ): Promise<{
   status: number;
   body: {
@@ -2547,7 +2510,7 @@ async function performAIChatAnalysis(
       imageCount: typeof message.imageCount === "number" && Number.isFinite(message.imageCount) ? Math.max(0, Math.floor(message.imageCount)) : 0
     }))
     .filter((message) => message.text || message.imageCount > 0)
-    .slice(-12);
+    .slice(-16);
 
   if (cleanedMessages.length === 0 && images.length === 0) {
     return { status: 400, body: { error: "Enter a message or attach a photo." } };
@@ -2558,21 +2521,19 @@ async function performAIChatAnalysis(
     return `${message.role}: ${message.text}${imageSuffix}`;
   }).join("\n");
 
-  const localDetectionText = localDetection
-    ? [
-        "Client local detection hint:",
-        `route: ${typeof localDetection.route === "string" ? localDetection.route : "unknown"}`,
-        `summary: ${typeof localDetection.summary === "string" ? localDetection.summary : ""}`,
-        `barcodes: ${Array.isArray(localDetection.barcodes) ? localDetection.barcodes.join(", ") : ""}`,
-        `local macro draft only: ${localDetection.shouldUseLocalMacroDraftOnly === true ? "yes" : "no"}`,
-        `visible text: ${typeof localDetection.visibleText === "string" ? localDetection.visibleText.slice(0, 2000) : ""}`
-      ].join("\n")
-    : "Client local detection hint: none.";
-
   const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
-    { text: `Chat transcript:\n${transcript || "No text messages."}\n\n${localDetectionText}` }
+    {
+      text: [
+        "Smart Log request:",
+        "Use all attached photos from the latest user turn plus this conversation transcript.",
+        "If photos are present, identify the food and portion from the image evidence before grounding nutrition.",
+        "Use Google Search when a branded, restaurant, packaged, menu, or named dish needs exact nutrition after visual/text identification.",
+        "",
+        `Chat transcript:\n${transcript || "No text messages."}`
+      ].join("\n")
+    }
   ];
-  for (const image of images.slice(0, 4)) {
+  for (const image of images.slice(0, 12)) {
     const sanitizedBase64 = image.imageBase64.replace(/\s/g, "");
     if (!sanitizedBase64) continue;
     parts.push({
@@ -2649,91 +2610,8 @@ async function performAIChatAnalysis(
       return (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
     };
 
-    const validRoutes = new Set(["nutrition_label", "visible_macros", "brand_item", "restaurant_menu_item", "served_meal", "text_meal", "mixed", "unknown"]);
-    const latestUserText = [...cleanedMessages].reverse().find((message) => message.role === "user")?.text.toLowerCase() ?? "";
-    const latestLooksLikeQuestion = latestUserText.includes("?")
-      || /^(what|how|which|can|should|is|are|does|do|why)\b/.test(latestUserText);
-    const trustedLocalRoute = !latestLooksLikeQuestion
-      && typeof localDetection?.route === "string"
-      && validRoutes.has(localDetection.route)
-      && localDetection.route !== "unknown";
-    let route = trustedLocalRoute ? localDetection.route as string : (images.length > 0 ? "served_meal" : "text_meal");
-    let routeReason = trustedLocalRoute
-      ? "Used the client local detection hint to skip an extra route call."
-      : "Fallback route selected because route detection did not return usable JSON.";
-    let visibleMacrosOverrideVisualFood = localDetection?.shouldUseLocalMacroDraftOnly === true
-      || route === "nutrition_label"
-      || route === "visible_macros";
-    if (route === "mixed") {
-      visibleMacrosOverrideVisualFood = false;
-    }
-    let intent = "draft_food";
-
-    if (!trustedLocalRoute) {
-      const routeText = await callGemini(AI_CHAT_ROUTE_SYSTEM_PROMPT, parts, {
-        temperature: 0,
-        maxOutputTokens: 384,
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            route: {
-              type: "STRING",
-              enum: ["nutrition_label", "visible_macros", "brand_item", "restaurant_menu_item", "served_meal", "text_meal", "mixed", "unknown"]
-            },
-            reason: { type: "STRING" },
-            visibleMacrosOverrideVisualFood: { type: "BOOLEAN" },
-            intent: {
-              type: "STRING",
-              enum: ["draft_food", "answer_question", "clarify"]
-            }
-          },
-          required: ["route", "reason", "visibleMacrosOverrideVisualFood", "intent"]
-        }
-      });
-
-      try {
-        const routeJson = JSON.parse(extractFirstJsonObject(routeText)) as {
-          route?: unknown;
-          reason?: unknown;
-          visibleMacrosOverrideVisualFood?: unknown;
-          intent?: unknown;
-        };
-        if (typeof routeJson.route === "string" && validRoutes.has(routeJson.route)) {
-          route = routeJson.route;
-        }
-        if (typeof routeJson.reason === "string" && routeJson.reason.trim()) {
-          routeReason = routeJson.reason.trim();
-        }
-        if (typeof routeJson.visibleMacrosOverrideVisualFood === "boolean") {
-          visibleMacrosOverrideVisualFood = routeJson.visibleMacrosOverrideVisualFood;
-        }
-        if (typeof routeJson.intent === "string" && ["draft_food", "answer_question", "clarify"].includes(routeJson.intent)) {
-          intent = routeJson.intent;
-        }
-      } catch {
-        logger.warn("AI chat route detection returned invalid JSON", { rawText: routeText });
-      }
-    }
-
-    const finalParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
-      {
-        text: [
-          `Detected route: ${route}`,
-          `Route reason: ${routeReason}`,
-          `Intent: ${intent}`,
-          `Visible macros override visual food: ${visibleMacrosOverrideVisualFood ? "yes" : "no"}`,
-          `Photo interpretation: Treat multiple attached photos as alternate views of the same latest input unless the user explicitly says they are separate foods or meals.`,
-          "",
-          localDetectionText,
-          "",
-          `Chat transcript:\n${transcript || "No text messages."}`
-        ].join("\n")
-      },
-      ...parts.slice(1)
-    ];
-
     const chatSystemPrompt = `${AI_CHAT_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}`;
-    const text = await callGemini(chatSystemPrompt, finalParts, {
+    const text = await callGemini(chatSystemPrompt, parts, {
       useGoogleSearch: true,
       temperature: 0.2,
       maxOutputTokens: 3072
@@ -2746,7 +2624,7 @@ async function performAIChatAnalysis(
       parsedRaw = JSON.parse(jsonText);
     } catch {
       logger.warn("AI chat analysis returned non-JSON; retrying with structured repair", { rawText: text });
-      const originalDraftingContext = "text" in finalParts[0] ? finalParts[0].text : "";
+      const originalDraftingContext = "text" in parts[0] ? parts[0].text : "";
       const repairText = await callGemini(chatSystemPrompt, [
         {
           text: [
@@ -2761,7 +2639,7 @@ async function performAIChatAnalysis(
             originalDraftingContext
           ].join("\n")
         },
-        ...finalParts.slice(1)
+        ...parts.slice(1)
       ], {
         temperature: 0,
         maxOutputTokens: 3072,
@@ -3381,13 +3259,6 @@ export const analyzeFoodChat = onRequest(
       const body = req.body as {
         messages?: Array<{ role?: string; text?: string; imageCount?: number }>;
         images?: Array<{ imageBase64?: string; mimeType?: string }>;
-        localDetection?: {
-          route?: string;
-          summary?: string;
-          visibleText?: string;
-          barcodes?: string[];
-          shouldUseLocalMacroDraftOnly?: boolean;
-        };
         portionMeasurementPreference?: unknown;
       };
 
@@ -3399,7 +3270,7 @@ export const analyzeFoodChat = onRequest(
         }))
         : [];
       const images = Array.isArray(body.images)
-        ? body.images.slice(0, 4).map((image) => ({
+        ? body.images.slice(0, 12).map((image) => ({
           imageBase64: typeof image.imageBase64 === "string" ? image.imageBase64 : "",
           mimeType: typeof image.mimeType === "string" ? image.mimeType : "image/jpeg"
         })).filter((image) => image.imageBase64)
@@ -3416,20 +3287,7 @@ export const analyzeFoodChat = onRequest(
 
       const apiKey = geminiApiKeySecret.value();
       const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
-      const localDetection = body.localDetection && typeof body.localDetection === "object"
-        ? {
-            route: typeof body.localDetection.route === "string" ? body.localDetection.route : undefined,
-            summary: typeof body.localDetection.summary === "string" ? body.localDetection.summary : undefined,
-            visibleText: typeof body.localDetection.visibleText === "string" ? body.localDetection.visibleText : undefined,
-            barcodes: Array.isArray(body.localDetection.barcodes)
-              ? body.localDetection.barcodes.filter((barcode): barcode is string => typeof barcode === "string").slice(0, 8)
-              : undefined,
-            shouldUseLocalMacroDraftOnly: typeof body.localDetection.shouldUseLocalMacroDraftOnly === "boolean"
-              ? body.localDetection.shouldUseLocalMacroDraftOnly
-              : undefined
-        }
-        : undefined;
-      const result = await performAIChatAnalysis(apiKey, messages, images, portionMeasurementPreference, localDetection);
+      const result = await performAIChatAnalysis(apiKey, messages, images, portionMeasurementPreference);
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food chat analysis failed", error);

@@ -115,406 +115,6 @@ struct SmartLogChatAnalysisResult: Codable, Equatable {
     let rawJson: String?
 }
 
-struct SmartLogLocalDetectionResult: Codable, Equatable {
-    let route: String
-    let summary: String
-    let visibleText: String
-    let barcodes: [String]
-    let shouldUseLocalMacroDraftOnly: Bool
-}
-
-enum SmartLogLocalInputDetector {
-    static func detect(
-        transcript: [SmartLogChatMessage],
-        imageData: [Data]
-    ) async -> SmartLogLocalDetectionResult? {
-        guard !imageData.isEmpty else {
-            let text = transcript.map(\.text).joined(separator: "\n")
-            let route = containsMacroText(text) ? "visible_macros" : (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "unknown" : "text_meal")
-            return SmartLogLocalDetectionResult(
-                route: route,
-                summary: route == "visible_macros" ? "Found listed calories or macros in the message." : "Text-only meal input.",
-                visibleText: "",
-                barcodes: [],
-                shouldUseLocalMacroDraftOnly: route == "visible_macros"
-            )
-        }
-
-        var recognizedText: [String] = []
-        var barcodes: [String] = []
-        var labelHints: [String] = []
-        var macroPhotoIndexes: Set<Int> = []
-        var nonMacroPhotoIndexes: Set<Int> = []
-
-        for (index, data) in imageData.prefix(4).enumerated() {
-            guard let image = UIImage(data: data), let cgImage = image.cgImage else { continue }
-            if let text = recognizeText(cgImage), !text.isEmpty {
-                recognizedText.append("Photo \(index + 1): \(text)")
-                if containsMacroText(text) || looksLikeNutritionLabel(text) {
-                    macroPhotoIndexes.insert(index)
-                } else {
-                    nonMacroPhotoIndexes.insert(index)
-                }
-            } else {
-                nonMacroPhotoIndexes.insert(index)
-            }
-            barcodes.append(contentsOf: detectBarcodes(cgImage))
-            if let labels = classifyImage(cgImage) {
-                labelHints.append(contentsOf: labels)
-            }
-        }
-
-        let visibleText = recognizedText.joined(separator: "\n")
-        let transcriptText = transcript.map(\.text).joined(separator: "\n")
-        let combinedText = ([transcriptText] + recognizedText).joined(separator: "\n").lowercased()
-        let hasMacroEvidence = containsMacroText(combinedText) || looksLikeNutritionLabel(combinedText)
-        let hasExtraPortionPhoto = hasMacroEvidence && !macroPhotoIndexes.isEmpty && !nonMacroPhotoIndexes.isEmpty
-        let asksForPortionSizing = asksToUsePhotosForPortionSizing(transcriptText)
-        let isMixedMacroPortionRequest = hasMacroEvidence && imageData.count > 1 && (hasExtraPortionPhoto || asksForPortionSizing)
-        let route: String
-        if isMixedMacroPortionRequest {
-            route = "mixed"
-        } else if looksLikeNutritionLabel(combinedText) {
-            route = "nutrition_label"
-        } else if hasMacroEvidence {
-            route = "visible_macros"
-        } else if !barcodes.isEmpty || looksLikePackaging(combinedText) {
-            route = "brand_item"
-        } else if looksLikeRestaurantOrMenu(combinedText) {
-            route = "restaurant_menu_item"
-        } else {
-            route = "served_meal"
-        }
-
-        var summaryParts: [String] = ["Detected \(route.replacingOccurrences(of: "_", with: " "))."]
-        if imageData.count > 1 {
-            summaryParts.append("Using \(imageData.count) photos as alternate views unless the user says they are separate foods.")
-        }
-        if isMixedMacroPortionRequest {
-            summaryParts.append("Found readable macros plus extra food photos, so macros should anchor nutrition while photos estimate portion size.")
-        }
-        if !barcodes.isEmpty {
-            summaryParts.append("Found barcode.")
-        }
-        if !visibleText.isEmpty {
-            summaryParts.append("Read visible text.")
-        }
-        if !labelHints.isEmpty {
-            summaryParts.append("Saw \(labelHints.prefix(3).joined(separator: ", ")).")
-        }
-
-        return SmartLogLocalDetectionResult(
-            route: route,
-            summary: summaryParts.joined(separator: " "),
-            visibleText: visibleText,
-            barcodes: Array(Set(barcodes)).sorted(),
-            shouldUseLocalMacroDraftOnly: (route == "nutrition_label" || route == "visible_macros") && !isMixedMacroPortionRequest
-        )
-    }
-
-    private static func containsMacroText(_ text: String) -> Bool {
-        text.range(of: #"(?i)\b(calories|kcal|protein|carbs?|carbohydrate|total fat|macros?)\b"#, options: .regularExpression) != nil
-    }
-
-    private static func looksLikeNutritionLabel(_ text: String) -> Bool {
-        text.range(of: #"(?i)\b(nutrition facts|supplement facts|serving size|amount per serving)\b"#, options: .regularExpression) != nil
-    }
-
-    private static func asksToUsePhotosForPortionSizing(_ text: String) -> Bool {
-        text.range(of: #"(?i)\b(portion|serving size|how much|amount|size|estimate|weigh|weight|plate|bowl|food photos?|food pictures?)\b"#, options: .regularExpression) != nil
-    }
-
-    private static func looksLikeRestaurantOrMenu(_ text: String) -> Bool {
-        text.range(of: #"(?i)\b(menu|restaurant|combo|entree|side|sandwich|bowl|burger|fries|chick-fil-a|mcdonald|taco bell|chipotle|wendy|starbucks|subway)\b"#, options: .regularExpression) != nil
-            && (text.contains("$") || text.contains("menu") || text.contains("restaurant"))
-    }
-
-    private static func looksLikePackaging(_ text: String) -> Bool {
-        text.range(of: #"(?i)\b(net wt|barcode|ingredients|distributed by|manufactured by|protein bar|fl oz|oz\.)\b"#, options: .regularExpression) != nil
-    }
-
-    private static func classifyImage(_ cgImage: CGImage) -> [String]? {
-        let request = VNClassifyImageRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage)
-        do {
-            try handler.perform([request])
-            return request.results?
-                .filter { $0.confidence >= 0.18 }
-                .prefix(4)
-                .map(\.identifier)
-        } catch {
-            return nil
-        }
-    }
-
-    private static func recognizeText(_ cgImage: CGImage) -> String? {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        let handler = VNImageRequestHandler(cgImage: cgImage)
-        do {
-            try handler.perform([request])
-            return request.results?
-                .compactMap { $0.topCandidates(1).first?.string }
-                .prefix(18)
-                .joined(separator: " ")
-        } catch {
-            return nil
-        }
-    }
-
-    private static func detectBarcodes(_ cgImage: CGImage) -> [String] {
-        let request = VNDetectBarcodesRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage)
-        do {
-            try handler.perform([request])
-            return request.results?
-                .compactMap(\.payloadStringValue)
-                .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? []
-        } catch {
-            return []
-        }
-    }
-}
-
-enum SmartLogVisibleMacroParser {
-    static func draft(
-        from text: String,
-        route: String,
-        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
-    ) -> SmartLogChatAnalysisResult? {
-        let isLabel = route == "nutrition_label"
-        let items = macroBlocks(from: text)
-            .compactMap { item(from: $0, route: route, portionMeasurementPreference: portionMeasurementPreference) }
-
-        guard !items.isEmpty else { return nil }
-
-        let responseText: String
-        if items.count == 1 {
-            responseText = isLabel
-                ? "I read the visible nutrition label locally and drafted only the values I could identify."
-                : "I used the listed macros locally as the source of truth and did not estimate missing values."
-        } else {
-            responseText = "I read \(items.count) listed macro entries locally and drafted each one separately without estimating missing values."
-        }
-
-        return SmartLogChatAnalysisResult(
-            responseText: responseText,
-            items: items,
-            rawJson: nil
-        )
-    }
-
-    private static func item(
-        from text: String,
-        route: String,
-        portionMeasurementPreference: AIPortionMeasurementPreference
-    ) -> SmartLogChatDraftItem? {
-        let normalized = text.replacingOccurrences(of: "\n", with: " ")
-        let calories = firstInt(in: normalized, patterns: [
-            #"(?i)\bcalories\s*(?:from\s+fat\s*)?[:\-]?\s*(\d{1,4})\b"#,
-            #"(?i)\b(\d{1,4})\s*(?:cal|cals|calories|kcal)\b"#
-        ])
-        let protein = firstInt(in: normalized, patterns: [#"(?i)\bprotein\s*[:\-]?\s*(\d{1,3})\s*g\b"#])
-        let carbs = firstInt(in: normalized, patterns: [
-            #"(?i)\btotal\s+carbohydrate\s*[:\-]?\s*(\d{1,3})\s*g\b"#,
-            #"(?i)\bcarbs?\s*[:\-]?\s*(\d{1,3})\s*g\b"#
-        ])
-        let fat = firstInt(in: normalized, patterns: [
-            #"(?i)\btotal\s+fat\s*[:\-]?\s*(\d{1,3})\s*g\b"#,
-            #"(?i)\bfat\s*[:\-]?\s*(\d{1,3})\s*g\b"#
-        ])
-
-        guard calories != nil || protein != nil || carbs != nil || fat != nil else {
-            return nil
-        }
-
-        let isLabel = route == "nutrition_label"
-        let serving = parsedServing(from: normalized, portionMeasurementPreference: portionMeasurementPreference)
-        let consumedServings = parsedConsumedServings(from: normalized) ?? 1
-        var nutrients: [String: Int] = [:]
-        if let calories { nutrients["calories"] = calories }
-        if let protein { nutrients["g_protein"] = protein }
-        if let carbs { nutrients["g_carbs"] = carbs }
-        if let fat { nutrients["g_fat"] = fat }
-        if let sodium = firstInt(in: normalized, patterns: [#"(?i)\bsodium\s*[:\-]?\s*(\d{1,5})\s*mg\b"#]) {
-            nutrients["mg_sodium"] = sodium
-        }
-        if let fiber = firstInt(in: normalized, patterns: [#"(?i)\b(?:dietary\s+)?fiber\s*[:\-]?\s*(\d{1,3})\s*g\b"#]) {
-            nutrients["g_fiber"] = fiber
-        }
-        if let sugar = firstInt(in: normalized, patterns: [#"(?i)\b(?:total\s+)?sugars?\s*[:\-]?\s*(\d{1,3})\s*g\b"#]) {
-            nutrients["g_sugar"] = sugar
-        }
-
-        return SmartLogChatDraftItem(
-            name: inferredVisibleMacroName(from: normalized) ?? (isLabel ? "Nutrition Facts Scan" : "Listed Macros"),
-            brand: nil,
-            servingAmount: serving.amount,
-            servingUnit: serving.unit,
-            servingItemsCount: nil,
-            estimatedServings: consumedServings,
-            estimatedItemCount: nil,
-            calories: calories ?? 0,
-            protein: protein ?? 0,
-            sourceType: isLabel ? .nutritionLabel : .visibleMacros,
-            nutrients: nutrients
-        )
-    }
-
-    private static func macroBlocks(from text: String) -> [String] {
-        let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let regex = try? NSRegularExpression(pattern: #"(?i)\bPhoto\s+\d+\s*:"#) else {
-            return [normalized]
-        }
-        let range = NSRange(normalized.startIndex..., in: normalized)
-        let matches = regex.matches(in: normalized, range: range)
-        guard matches.count > 1 else {
-            return [normalized]
-        }
-
-        return matches.indices.compactMap { index in
-            let start = matches[index].range.location
-            let end = index + 1 < matches.count ? matches[index + 1].range.location : range.length
-            guard start < end,
-                  let segmentRange = Range(NSRange(location: start, length: end - start), in: normalized)
-            else { return nil }
-            let segment = String(normalized[segmentRange])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return segment.isEmpty ? nil : segment
-        }
-    }
-
-    private static func inferredVisibleMacroName(from text: String) -> String? {
-        let patterns = [
-            #"(?i)\b(?:for|ate|had|log|logging)\s+([A-Za-z][A-Za-z0-9 '&\-]{2,48}?)(?:\s+(?:with|at|is|has|calories|protein|carbs|fat)|[.,;:]|$)"#,
-            #"(?i)\b(?:item|food|product|meal)\s*[:\-]\s*([A-Za-z][A-Za-z0-9 '&\-]{2,48})(?:[.,;:]|$)"#
-        ]
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                  match.numberOfRanges >= 2,
-                  let range = Range(match.range(at: 1), in: text)
-            else { continue }
-            let name = String(text[range])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: #"(?i)\s+(?:calories|protein|carbs|fat).*$"#, with: "", options: .regularExpression)
-            if name.count >= 3 {
-                return name.capitalized
-            }
-        }
-        return nil
-    }
-
-    private static func parsedServing(
-        from text: String,
-        portionMeasurementPreference: AIPortionMeasurementPreference
-    ) -> (amount: Double, unit: String) {
-        if portionMeasurementPreference == .preferWeight,
-           let weight = firstServingMatch(
-            in: text,
-            units: "g|gram|grams|oz|ounce|ounces"
-           ) {
-            return weight
-        }
-
-        let patterns = [
-            #"(?i)\bserving size\s*(?:about\s*)?(\d+(?:\.\d+)?|\d+/\d+)\s*(g|gram|grams|oz|ounce|ounces|cup|cups|tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|piece|pieces|bar|container|packet|scoop|slice|slices)\b"#,
-            #"(?i)\bper\s+(\d+(?:\.\d+)?|\d+/\d+)\s*(g|gram|grams|oz|ounce|ounces|cup|cups|tbsp|tablespoon|tablespoons|tsp|teaspoon|teaspoons|piece|pieces|bar|container|packet|scoop|slice|slices)\b"#
-        ]
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                  match.numberOfRanges >= 3,
-                  let amountRange = Range(match.range(at: 1), in: text),
-                  let unitRange = Range(match.range(at: 2), in: text),
-                  let amount = numberLike(String(text[amountRange]))
-            else { continue }
-            return (max(amount, 0.01), normalizedUnit(String(text[unitRange])))
-        }
-        return (1, "serving")
-    }
-
-    private static func firstServingMatch(
-        in text: String,
-        units: String
-    ) -> (amount: Double, unit: String)? {
-        let patterns = [
-            "(?i)\\bserving size\\b[^\\n.;:]*?(\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\b",
-            "(?i)\\bper\\b[^\\n.;:]*?(\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\b",
-            "(?i)\\((\\d+(?:\\.\\d+)?|\\d+/\\d+)\\s*(\(units))\\)"
-        ]
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                  match.numberOfRanges >= 3,
-                  let amountRange = Range(match.range(at: 1), in: text),
-                  let unitRange = Range(match.range(at: 2), in: text),
-                  let amount = numberLike(String(text[amountRange]))
-            else { continue }
-            return (max(amount, 0.01), normalizedUnit(String(text[unitRange])))
-        }
-        return nil
-    }
-
-    private static func parsedConsumedServings(from text: String) -> Double? {
-        let patterns = [
-            #"(?i)\b(?:ate|had|consumed|logged?)\s*(\d+(?:\.\d+)?|\d+/\d+)\s*servings?\b"#,
-            #"(?i)\b(\d+(?:\.\d+)?|\d+/\d+)\s*servings?\s*(?:eaten|consumed)?\b"#
-        ]
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                  match.numberOfRanges >= 2,
-                  let range = Range(match.range(at: 1), in: text),
-                  let value = numberLike(String(text[range]))
-            else { continue }
-            return max(value, 0.01)
-        }
-        return nil
-    }
-
-    private static func firstInt(in text: String, patterns: [String]) -> Int? {
-        for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                  match.numberOfRanges >= 2,
-                  let range = Range(match.range(at: 1), in: text),
-                  let value = Double(String(text[range]))
-            else { continue }
-            return max(Int(value.rounded()), 0)
-        }
-        return nil
-    }
-
-    private static func numberLike(_ value: String) -> Double? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.contains("/") {
-            let parts = trimmed.split(separator: "/")
-            guard parts.count == 2,
-                  let numerator = Double(parts[0]),
-                  let denominator = Double(parts[1]),
-                  denominator != 0
-            else { return nil }
-            return numerator / denominator
-        }
-        return Double(trimmed)
-    }
-
-    private static func normalizedUnit(_ unit: String) -> String {
-        let normalized = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        switch normalized {
-        case "gram", "grams": return "g"
-        case "ounce", "ounces": return "oz"
-        case "cups": return "cup"
-        case "tablespoon", "tablespoons": return "tbsp"
-        case "teaspoon", "teaspoons": return "tsp"
-        case "pieces": return "piece"
-        case "slices": return "slice"
-        default: return normalized.isEmpty ? "serving" : normalized
-        }
-    }
-}
-
 private enum SmartLogInputRoute: String {
     case visibleMacros = "visible_macros"
     case nutritionLabel = "nutrition_label"
@@ -597,7 +197,6 @@ protocol SmartLogChatServicing {
     func send(
         transcript: [SmartLogChatMessage],
         imageData: [Data],
-        localDetection: SmartLogLocalDetectionResult?,
         portionMeasurementPreference: AIPortionMeasurementPreference
     ) async throws -> SmartLogChatAnalysisResult
 }
@@ -610,7 +209,6 @@ extension SmartLogChatServicing {
         try await send(
             transcript: transcript,
             imageData: imageData,
-            localDetection: nil,
             portionMeasurementPreference: .preferWeight
         )
     }
@@ -628,7 +226,6 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
     func send(
         transcript: [SmartLogChatMessage],
         imageData: [Data],
-        localDetection: SmartLogLocalDetectionResult? = nil,
         portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) async throws -> SmartLogChatAnalysisResult {
         let messages = transcript.map { message -> [String: Any] in
@@ -651,20 +248,11 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         try await BackendRequestAuth.applyHeaders(to: &request)
-        var payload: [String: Any] = [
+        let payload: [String: Any] = [
             "messages": messages,
             "images": images,
             "portionMeasurementPreference": portionMeasurementPreference.rawValue
         ]
-        if let localDetection {
-            payload["localDetection"] = [
-                "route": localDetection.route,
-                "summary": localDetection.summary,
-                "visibleText": localDetection.visibleText,
-                "barcodes": localDetection.barcodes,
-                "shouldUseLocalMacroDraftOnly": localDetection.shouldUseLocalMacroDraftOnly
-            ]
-        }
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
         let backgroundTaskID = await MainActor.run {
@@ -1033,7 +621,6 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
     func send(
         transcript: [SmartLogChatMessage],
         imageData: [Data],
-        localDetection: SmartLogLocalDetectionResult? = nil,
         portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) async throws -> SmartLogChatAnalysisResult {
         guard FoundationModelAvailability.current(for: .chat).isAvailable else {

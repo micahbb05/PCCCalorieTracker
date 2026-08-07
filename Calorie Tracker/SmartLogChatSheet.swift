@@ -24,7 +24,7 @@ struct SmartLogChatSheet: View {
     @State private var attachedImages: [SmartLogChatAttachment] = []
     @State private var cameraSource: PlateImagePickerView.Source?
 
-    private let maxImageCount = 4
+    private let maxImageCount = 12
 
     private var accent: Color { AppTheme.accent }
     private var background: Color {
@@ -272,31 +272,14 @@ struct SmartLogChatSheet: View {
 
     private var progressBubble: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Building your food draft")
+            HStack(spacing: 10) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(accent)
+
+                Text("Smart Log is thinking")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(primaryText)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(requestStore.progressSteps) { step in
-                        HStack(spacing: 10) {
-                            progressIcon(for: step.status)
-                                .frame(width: 18, height: 18)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(step.title)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(step.status == .pending ? secondaryText : primaryText)
-                                if let detail = step.detail, !detail.isEmpty {
-                                    Text(detail)
-                                        .font(.caption2)
-                                        .foregroundStyle(secondaryText)
-                                        .lineLimit(2)
-                                }
-                            }
-                        }
-                    }
-                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -306,26 +289,6 @@ struct SmartLogChatSheet: View {
             )
 
             Spacer(minLength: 36)
-        }
-    }
-
-    @ViewBuilder
-    private func progressIcon(for status: SmartLogChatProgressStep.Status) -> some View {
-        switch status {
-        case .pending:
-            Circle()
-                .strokeBorder(secondaryText.opacity(0.35), lineWidth: 1.5)
-        case .active:
-            ProgressView()
-                .controlSize(.small)
-        case .complete:
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(accent)
-        case .failed:
-            Image(systemName: "exclamationmark.circle.fill")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.red)
         }
     }
 

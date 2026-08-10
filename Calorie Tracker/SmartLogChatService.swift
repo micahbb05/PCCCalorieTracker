@@ -196,9 +196,94 @@ private struct SmartLogEvidence {
 protocol SmartLogChatServicing {
     func send(
         transcript: [SmartLogChatMessage],
-        imageData: [Data],
+        attachments: [SmartLogChatUploadAttachment],
         portionMeasurementPreference: AIPortionMeasurementPreference
     ) async throws -> SmartLogChatAnalysisResult
+}
+
+struct SmartLogChatUploadAttachment: Equatable {
+    let data: Data
+    let mimeType: String
+
+    init(data: Data, mimeType: String) {
+        self.data = data
+        self.mimeType = mimeType
+    }
+}
+
+struct PreparedSmartLogAttachment: Sendable {
+    let data: Data
+    let mimeType: String
+    let previewData: Data?
+}
+
+enum SmartLogAttachmentLoader {
+    nonisolated static func preparedImageAttachment(from data: Data) async -> PreparedSmartLogAttachment? {
+        await Task.detached(priority: .userInitiated) {
+            preparedImageAttachmentSync(from: data)
+        }.value
+    }
+
+    nonisolated static func preparedFileAttachment(from url: URL) async throws -> PreparedSmartLogAttachment? {
+        try await Task.detached(priority: .userInitiated) {
+            let canAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if canAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            let data = try Data(contentsOf: url)
+            if isPDFFile(url) || GeminiSmartLogChatService.mimeType(for: data) == "application/pdf" {
+                return PreparedSmartLogAttachment(data: data, mimeType: "application/pdf", previewData: nil)
+            }
+            return preparedImageAttachmentSync(from: data)
+        }.value
+    }
+
+    nonisolated private static func preparedImageAttachmentSync(from data: Data) -> PreparedSmartLogAttachment? {
+        guard let image = UIImage(data: data) else { return nil }
+        let uploadImage = resizedImage(image, maxDimension: 1600)
+        let uploadData = compressedJPEGData(from: uploadImage) ?? data
+        let previewImage = resizedImage(image, maxDimension: 160)
+        return PreparedSmartLogAttachment(
+            data: uploadData,
+            mimeType: GeminiSmartLogChatService.mimeType(for: uploadData),
+            previewData: previewImage.jpegData(compressionQuality: 0.72)
+        )
+    }
+
+    nonisolated private static func isPDFFile(_ url: URL) -> Bool {
+        if let resourceValues = try? url.resourceValues(forKeys: [.contentTypeKey]),
+           resourceValues.contentType?.conforms(to: .pdf) == true {
+            return true
+        }
+        return url.pathExtension.localizedCaseInsensitiveCompare("pdf") == .orderedSame
+    }
+
+    nonisolated private static func resizedImage(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
+        let size = image.size
+        let longestSide = max(size.width, size.height)
+        guard longestSide > maxDimension else { return image }
+
+        let scale = maxDimension / longestSide
+        let targetSize = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+        return renderer.image { _ in
+            image.draw(in: CGRect(origin: .zero, size: targetSize))
+        }
+    }
+
+    nonisolated private static func compressedJPEGData(from image: UIImage) -> Data? {
+        for quality in [0.82, 0.72, 0.62, 0.52] {
+            if let data = image.jpegData(compressionQuality: quality), data.count <= 1_200_000 {
+                return data
+            }
+        }
+        return image.jpegData(compressionQuality: 0.48)
+    }
 }
 
 extension SmartLogChatServicing {
@@ -208,7 +293,7 @@ extension SmartLogChatServicing {
     ) async throws -> SmartLogChatAnalysisResult {
         try await send(
             transcript: transcript,
-            imageData: imageData,
+            attachments: imageData.map { SmartLogChatUploadAttachment(data: $0, mimeType: GeminiSmartLogChatService.mimeType(for: $0)) },
             portionMeasurementPreference: .preferWeight
         )
     }
@@ -225,7 +310,7 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
 
     func send(
         transcript: [SmartLogChatMessage],
-        imageData: [Data],
+        attachments: [SmartLogChatUploadAttachment],
         portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) async throws -> SmartLogChatAnalysisResult {
         let messages = transcript.map { message -> [String: Any] in
@@ -235,11 +320,11 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
                 "imageCount": message.imageCount
             ]
         }
-        let uploadImageData = imageData.map(Self.preparedUploadImageData)
-        let images = uploadImageData.map { data -> [String: Any] in
+        let uploadAttachments = attachments.map(Self.preparedUploadAttachment)
+        let images = uploadAttachments.map { attachment -> [String: Any] in
             [
-                "imageBase64": data.base64EncodedString(),
-                "mimeType": Self.mimeType(for: data)
+                "imageBase64": attachment.data.base64EncodedString(),
+                "mimeType": attachment.mimeType
             ]
         }
 
@@ -278,7 +363,7 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
         if http.statusCode == 404 {
             return try await fallbackAnalyzeCurrentTurn(
                 transcript: transcript,
-                imageData: imageData,
+                attachments: attachments,
                 portionMeasurementPreference: portionMeasurementPreference
             )
         }
@@ -294,10 +379,10 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
 
     private func fallbackAnalyzeCurrentTurn(
         transcript: [SmartLogChatMessage],
-        imageData: [Data],
+        attachments: [SmartLogChatUploadAttachment],
         portionMeasurementPreference: AIPortionMeasurementPreference
     ) async throws -> SmartLogChatAnalysisResult {
-        if let firstImage = imageData.first {
+        if let firstImage = attachments.first(where: { $0.mimeType.hasPrefix("image/") })?.data {
             let result = try await AIFoodPhotoService(backendBaseURL: backendBaseURL, session: session).analyze(
                 imageData: firstImage,
                 portionMeasurementPreference: portionMeasurementPreference
@@ -354,8 +439,32 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
         )
     }
 
-    private static func mimeType(for data: Data) -> String {
-        data.count >= 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E ? "image/png" : "image/jpeg"
+    nonisolated static func mimeType(for data: Data) -> String {
+        if data.count >= 4,
+           data[0] == 0x25,
+           data[1] == 0x50,
+           data[2] == 0x44,
+           data[3] == 0x46 {
+            return "application/pdf"
+        }
+        if data.count >= 8,
+           data[0] == 0x89,
+           data[1] == 0x50,
+           data[2] == 0x4E,
+           data[3] == 0x47 {
+            return "image/png"
+        }
+        return "image/jpeg"
+    }
+
+    private static func preparedUploadAttachment(_ attachment: SmartLogChatUploadAttachment) -> SmartLogChatUploadAttachment {
+        guard attachment.mimeType.hasPrefix("image/") else {
+            return attachment
+        }
+        return SmartLogChatUploadAttachment(
+            data: preparedUploadImageData(attachment.data),
+            mimeType: attachment.mimeType
+        )
     }
 
     private static func preparedUploadImageData(_ data: Data) -> Data {
@@ -620,7 +729,7 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
 
     func send(
         transcript: [SmartLogChatMessage],
-        imageData: [Data],
+        attachments: [SmartLogChatUploadAttachment],
         portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) async throws -> SmartLogChatAnalysisResult {
         guard FoundationModelAvailability.current(for: .chat).isAvailable else {
@@ -635,6 +744,9 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         let transcriptText = transcript.map { message in
             "\(message.role.rawValue): \(message.text)"
         }.joined(separator: "\n")
+        let imageData = attachments
+            .filter { $0.mimeType.hasPrefix("image/") }
+            .map(\.data)
         let observations = await Self.observeImagesLocally(imageData)
         let route = await Self.classifyRoute(transcriptText: transcriptText, observations: observations)
         let evidence = SmartLogEvidence(route: route, transcriptText: transcriptText, imageObservations: observations)

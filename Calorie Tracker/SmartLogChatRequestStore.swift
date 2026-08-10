@@ -31,30 +31,30 @@ final class SmartLogChatRequestStore: ObservableObject {
 
     func beginRequest(
         text: String,
-        images: [Data],
+        attachments: [SmartLogChatUploadAttachment],
         calorieChatContext: CalorieChatContext?,
         portionMeasurementPreference: AIPortionMeasurementPreference
     ) {
-        guard !isSending, !text.isEmpty || !images.isEmpty else { return }
+        guard !isSending, !text.isEmpty || !attachments.isEmpty else { return }
 
         let userMessage = SmartLogChatMessage(
             role: .user,
-            text: text.isEmpty ? "Please review these photos." : text,
-            imageCount: images.count
+            text: text.isEmpty ? "Please review these files." : text,
+            imageCount: attachments.count
         )
         messages.append(userMessage)
         isSending = true
         errorMessage = nil
         currentDraft = nil
         hasUnreadCompletedDraft = false
-        SmartLogLiveActivityController.shared.start(imageCount: images.count)
+        SmartLogLiveActivityController.shared.start(imageCount: attachments.count)
 
         let transcript = messages
         requestTask = Task { [weak self] in
             do {
                 let result = try await GeminiSmartLogChatService().send(
                     transcript: transcript,
-                    imageData: images,
+                    attachments: attachments,
                     portionMeasurementPreference: portionMeasurementPreference
                 )
 

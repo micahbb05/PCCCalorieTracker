@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SmartLogChatSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -23,6 +24,8 @@ struct SmartLogChatSheet: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var attachedImages: [SmartLogChatAttachment] = []
     @State private var cameraSource: PlateImagePickerView.Source?
+    @State private var isFileImporterPresented = false
+    @State private var isPreparingAttachments = false
 
     private let maxImageCount = 12
 
@@ -46,7 +49,7 @@ struct SmartLogChatSheet: View {
         inputText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     private var canSend: Bool {
-        !requestStore.isSending && (!trimmedInput.isEmpty || !attachedImages.isEmpty)
+        !requestStore.isSending && !isPreparingAttachments && (!trimmedInput.isEmpty || !attachedImages.isEmpty)
     }
 
     var body: some View {
@@ -117,6 +120,13 @@ struct SmartLogChatSheet: View {
             .onChange(of: selectedPhotoItems) { _, items in
                 loadPhotoItems(items)
             }
+            .fileImporter(
+                isPresented: $isFileImporterPresented,
+                allowedContentTypes: [.image, .pdf],
+                allowsMultipleSelection: true
+            ) { result in
+                loadFileImportResult(result)
+            }
             .onAppear {
                 requestStore.markOpened()
             }
@@ -155,11 +165,7 @@ struct SmartLogChatSheet: View {
                     HStack(spacing: 10) {
                         ForEach(attachedImages) { attachment in
                             ZStack(alignment: .topTrailing) {
-                                Image(uiImage: attachment.image)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 70, height: 70)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                attachmentPreview(attachment)
 
                                 Button {
                                     attachedImages.removeAll { $0.id == attachment.id }
@@ -187,7 +193,7 @@ struct SmartLogChatSheet: View {
                         .background(Circle().fill(inputSurface))
                 }
                 .buttonStyle(.plain)
-                .disabled(requestStore.isSending || attachedImages.count >= maxImageCount)
+                .disabled(requestStore.isSending || isPreparingAttachments || attachedImages.count >= maxImageCount)
 
                 PhotosPicker(
                     selection: $selectedPhotoItems,
@@ -200,7 +206,19 @@ struct SmartLogChatSheet: View {
                         .background(Circle().fill(inputSurface))
                 }
                 .buttonStyle(.plain)
-                .disabled(requestStore.isSending || attachedImages.count >= maxImageCount)
+                .disabled(requestStore.isSending || isPreparingAttachments || attachedImages.count >= maxImageCount)
+
+                Button {
+                    isFileImporterPresented = true
+                } label: {
+                    Image(systemName: "paperclip")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(inputSurface))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Attach file")
+                .disabled(requestStore.isSending || isPreparingAttachments || attachedImages.count >= maxImageCount)
 
                 TextField("Describe food or add context", text: $inputText, axis: .vertical)
                     .lineLimit(1...4)
@@ -231,7 +249,11 @@ struct SmartLogChatSheet: View {
             }
 
             if attachedImages.count >= maxImageCount {
-                Text("Maximum of \(maxImageCount) photos attached.")
+                Text("Maximum of \(maxImageCount) images or PDFs attached.")
+                    .font(.caption2)
+                    .foregroundStyle(secondaryText)
+            } else if isPreparingAttachments {
+                Label("Preparing attachments", systemImage: "paperclip")
                     .font(.caption2)
                     .foregroundStyle(secondaryText)
             }
@@ -349,45 +371,130 @@ struct SmartLogChatSheet: View {
 
     private func send() {
         let text = trimmedInput
-        let images = attachedImages.map(\.data)
-        guard !text.isEmpty || !images.isEmpty else { return }
+        let attachments = attachedImages.map(\.uploadAttachment)
+        guard !text.isEmpty || !attachments.isEmpty else { return }
 
         let userMessage = SmartLogChatMessage(
             role: .user,
-            text: text.isEmpty ? "Please draft foods from these photos." : text,
-            imageCount: images.count
+            text: text.isEmpty ? "Please draft foods from these files." : text,
+            imageCount: attachments.count
         )
         inputText = ""
         attachedImages = []
         selectedPhotoItems = []
         requestStore.beginRequest(
             text: userMessage.text,
-            images: images,
+            attachments: attachments,
             calorieChatContext: calorieChatContext,
             portionMeasurementPreference: portionMeasurementPreference
         )
     }
 
     private func addAttachment(_ data: Data) {
-        guard attachedImages.count < maxImageCount, let image = UIImage(data: data) else { return }
-        attachedImages.append(SmartLogChatAttachment(data: data, image: image))
+        guard attachedImages.count < maxImageCount else { return }
+        isPreparingAttachments = true
+        Task {
+            let prepared = await SmartLogAttachmentLoader.preparedImageAttachment(from: data)
+            await MainActor.run {
+                if let prepared, attachedImages.count < maxImageCount {
+                    attachedImages.append(SmartLogChatAttachment(prepared))
+                }
+                isPreparingAttachments = false
+            }
+        }
     }
 
     private func loadPhotoItems(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
+        isPreparingAttachments = true
         Task {
+            defer {
+                Task { @MainActor in
+                    isPreparingAttachments = false
+                    selectedPhotoItems = []
+                }
+            }
             for item in items {
                 if Task.isCancelled { return }
-                if attachedImages.count >= maxImageCount { break }
+                let hasCapacity = await MainActor.run {
+                    attachedImages.count < maxImageCount
+                }
+                if !hasCapacity { break }
                 if let data = try? await item.loadTransferable(type: Data.self) {
+                    let prepared = await SmartLogAttachmentLoader.preparedImageAttachment(from: data)
                     await MainActor.run {
-                        addAttachment(data)
+                        if let prepared, attachedImages.count < maxImageCount {
+                            attachedImages.append(SmartLogChatAttachment(prepared))
+                        }
                     }
                 }
             }
-            await MainActor.run {
-                selectedPhotoItems = []
+        }
+    }
+
+    private func loadFileImportResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            loadFileURLs(urls)
+        case .failure(let error):
+            requestStore.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadFileURLs(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        isPreparingAttachments = true
+        Task {
+            defer {
+                Task { @MainActor in
+                    isPreparingAttachments = false
+                }
             }
+            for url in urls {
+                if Task.isCancelled { return }
+                let hasCapacity = await MainActor.run {
+                    attachedImages.count < maxImageCount
+                }
+                if !hasCapacity { break }
+
+                do {
+                    if let prepared = try await SmartLogAttachmentLoader.preparedFileAttachment(from: url) {
+                        await MainActor.run {
+                            if attachedImages.count < maxImageCount {
+                                attachedImages.append(SmartLogChatAttachment(prepared))
+                            }
+                        }
+                    }
+                } catch {
+                    await MainActor.run {
+                        requestStore.errorMessage = error.localizedDescription
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func attachmentPreview(_ attachment: SmartLogChatAttachment) -> some View {
+        if let image = attachment.previewImage {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 70, height: 70)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "doc.richtext.fill")
+                    .font(.system(size: 24, weight: .semibold))
+                Text("PDF")
+                    .font(.caption2.weight(.bold))
+            }
+            .foregroundStyle(accent)
+            .frame(width: 70, height: 70)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(inputSurface)
+            )
         }
     }
 
@@ -409,5 +516,22 @@ struct SmartLogChatSheet: View {
 private struct SmartLogChatAttachment: Identifiable {
     let id = UUID()
     let data: Data
-    let image: UIImage
+    let mimeType: String
+    let previewImage: UIImage?
+
+    init(_ prepared: PreparedSmartLogAttachment) {
+        self.data = prepared.data
+        self.mimeType = prepared.mimeType
+        self.previewImage = prepared.previewData.flatMap(UIImage.init(data:))
+    }
+
+    init(data: Data, mimeType: String, previewImage: UIImage?) {
+        self.data = data
+        self.mimeType = mimeType
+        self.previewImage = previewImage
+    }
+
+    var uploadAttachment: SmartLogChatUploadAttachment {
+        SmartLogChatUploadAttachment(data: data, mimeType: mimeType)
+    }
 }

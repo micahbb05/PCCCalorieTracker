@@ -1429,7 +1429,26 @@ const AI_CHAT_RESPONSE_SCHEMA = {
           sourceType: { type: "STRING", enum: ["real", "estimated"] },
           nutrients: {
             type: "OBJECT",
-            additionalProperties: { type: "NUMBER" }
+            properties: {
+              calories: { type: "NUMBER" },
+              g_protein: { type: "NUMBER" },
+              g_carbs: { type: "NUMBER" },
+              g_fat: { type: "NUMBER" },
+              g_saturated_fat: { type: "NUMBER" },
+              g_trans_fat: { type: "NUMBER" },
+              g_fiber: { type: "NUMBER" },
+              g_sugar: { type: "NUMBER" },
+              g_added_sugar: { type: "NUMBER" },
+              mg_sodium: { type: "NUMBER" },
+              mg_cholesterol: { type: "NUMBER" },
+              mg_potassium: { type: "NUMBER" },
+              mg_calcium: { type: "NUMBER" },
+              mg_iron: { type: "NUMBER" },
+              mg_vitamin_c: { type: "NUMBER" },
+              iu_vitamin_a: { type: "NUMBER" },
+              mcg_vitamin_a: { type: "NUMBER" },
+              mcg_vitamin_d: { type: "NUMBER" }
+            }
           }
         },
         required: ["name", "servingAmount", "servingUnit", "estimatedServings", "calories", "protein", "sourceType", "nutrients"]
@@ -2474,7 +2493,7 @@ async function performAITextAnalysis(
 async function performAIChatAnalysis(
   apiKey: string,
   messages: Array<{ role: string; text: string; imageCount?: number }>,
-  images: Array<{ imageBase64: string; mimeType: string }>,
+  attachments: Array<{ imageBase64: string; mimeType: string }>,
   portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
 ): Promise<{
   status: number;
@@ -2512,12 +2531,12 @@ async function performAIChatAnalysis(
     .filter((message) => message.text || message.imageCount > 0)
     .slice(-16);
 
-  if (cleanedMessages.length === 0 && images.length === 0) {
-    return { status: 400, body: { error: "Enter a message or attach a photo." } };
+  if (cleanedMessages.length === 0 && attachments.length === 0) {
+    return { status: 400, body: { error: "Enter a message or attach a file." } };
   }
 
   const transcript = cleanedMessages.map((message) => {
-    const imageSuffix = message.imageCount > 0 ? ` [${message.imageCount} photo(s) attached]` : "";
+    const imageSuffix = message.imageCount > 0 ? ` [${message.imageCount} file(s) attached]` : "";
     return `${message.role}: ${message.text}${imageSuffix}`;
   }).join("\n");
 
@@ -2525,15 +2544,16 @@ async function performAIChatAnalysis(
     {
       text: [
         "Smart Log request:",
-        "Use all attached photos from the latest user turn plus this conversation transcript.",
-        "If photos are present, identify the food and portion from the image evidence before grounding nutrition.",
+        "Use all attached files from the latest user turn plus this conversation transcript.",
+        "Attachments may be food photos, nutrition label images, menu screenshots, or PDFs.",
+        "If visual food evidence is present, identify the food and portion from that evidence before grounding nutrition.",
         "Use Google Search when a branded, restaurant, packaged, menu, or named dish needs exact nutrition after visual/text identification.",
         "",
         `Chat transcript:\n${transcript || "No text messages."}`
       ].join("\n")
     }
   ];
-  for (const image of images.slice(0, 12)) {
+  for (const image of attachments.slice(0, 12)) {
     const sanitizedBase64 = image.imageBase64.replace(/\s/g, "");
     if (!sanitizedBase64) continue;
     parts.push({
@@ -3269,7 +3289,7 @@ export const analyzeFoodChat = onRequest(
           imageCount: typeof message.imageCount === "number" ? message.imageCount : 0
         }))
         : [];
-      const images = Array.isArray(body.images)
+      const attachments = Array.isArray(body.images)
         ? body.images.slice(0, 12).map((image) => ({
           imageBase64: typeof image.imageBase64 === "string" ? image.imageBase64 : "",
           mimeType: typeof image.mimeType === "string" ? image.mimeType : "image/jpeg"
@@ -3277,17 +3297,17 @@ export const analyzeFoodChat = onRequest(
         : [];
 
       const hasText = messages.some((message) => message.text.trim());
-      if (!hasText && images.length === 0) {
-        res.status(400).json({ error: "Enter a message or attach a photo." });
+      if (!hasText && attachments.length === 0) {
+        res.status(400).json({ error: "Enter a message or attach a file." });
         return;
       }
 
-      const authorized = await authorizeAIRequest(req, res, Math.max(1, images.length));
+      const authorized = await authorizeAIRequest(req, res, Math.max(1, attachments.length));
       if (!authorized) return;
 
       const apiKey = geminiApiKeySecret.value();
       const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
-      const result = await performAIChatAnalysis(apiKey, messages, images, portionMeasurementPreference);
+      const result = await performAIChatAnalysis(apiKey, messages, attachments, portionMeasurementPreference);
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food chat analysis failed", error);

@@ -241,6 +241,8 @@ struct RecipeEditorSheet: View {
                     set: { servingContext?.food.name = $0 }
                 ),
                 confirmButtonTitle: ctx.existingIngredientID == nil ? "Add to Recipe" : "Set Serving Size",
+                allowsZeroServing: ctx.existingIngredientID != nil,
+                zeroServingConfirmTitle: "Remove from Recipe",
                 isSavedToQuickAdd: true,
                 showsSaveToQuickAdd: false,
                 trackedNutrientKeys: trackedNutrientKeys,
@@ -251,6 +253,13 @@ struct RecipeEditorSheet: View {
                 accent: accent,
                 onConfirm: { effectiveMultiplier, _, _, baseServingAmount, servingUnit in
                     let finalName = servingContext?.food.name ?? ctx.food.name
+                    if let id = ctx.existingIngredientID, effectiveMultiplier <= 0 {
+                        // Dialing an ingredient down to 0 removes it from the recipe.
+                        withAnimation { ingredients.removeAll { $0.id == id } }
+                        servingContext = nil
+                        Haptics.impact(.medium)
+                        return
+                    }
                     if let id = ctx.existingIngredientID,
                        let idx = ingredients.firstIndex(where: { $0.id == id }) {
                         ingredients[idx] = RecipeIngredient(

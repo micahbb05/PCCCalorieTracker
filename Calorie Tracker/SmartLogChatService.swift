@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import UniformTypeIdentifiers
 import Vision
 #if canImport(FoundationModels)
 import FoundationModels

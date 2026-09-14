@@ -1062,6 +1062,33 @@ extension ContentView {
                 LoggedRecipeEntryEditSheet(
                     entry: entry,
                     recipe: recipe,
+                    quickAddFoods: quickAddFoods,
+                    loggedEntries: dailyEntryArchive.values.flatMap { $0 } + entries,
+                    onSearchFoods: { query in
+                        try await searchFoodsAcrossSources(query: query).map { result in
+                            QuickAddFood(
+                                id: UUID(),
+                                name: result.name,
+                                calories: result.calories,
+                                nutrientValues: result.nutrientValues,
+                                servingAmount: result.servingAmount,
+                                servingUnit: result.servingUnit,
+                                createdAt: Date()
+                            )
+                        }
+                    },
+                    onLookupBarcode: { barcode in
+                        let product = try await openFoodFactsService.fetchProduct(for: barcode)
+                        return QuickAddFood(
+                            id: UUID(),
+                            name: product.name,
+                            calories: product.calories,
+                            nutrientValues: product.nutrientValues,
+                            servingAmount: product.servingAmount,
+                            servingUnit: product.servingUnit,
+                            createdAt: Date()
+                        )
+                    },
                     trackedNutrientKeys: trackedNutrientKeys,
                     surfacePrimary: surfacePrimary,
                     surfaceSecondary: surfaceSecondary,

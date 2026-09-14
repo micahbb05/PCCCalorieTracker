@@ -1932,6 +1932,8 @@ struct QuickAddServingSheetView: View {
     let allowsEditing: Bool
     let renamedFoodName: Binding<String>?
     let confirmButtonTitle: String
+    let allowsZeroServing: Bool
+    let zeroServingConfirmTitle: String
     let isSavedToQuickAdd: Bool
     let showsSaveToQuickAdd: Bool
     let trackedNutrientKeys: [String]
@@ -1953,6 +1955,8 @@ struct QuickAddServingSheetView: View {
         allowsEditing: Bool,
         renamedFoodName: Binding<String>? = nil,
         confirmButtonTitle: String = "Set Serving Size",
+        allowsZeroServing: Bool = false,
+        zeroServingConfirmTitle: String = "Remove",
         isSavedToQuickAdd: Bool,
         showsSaveToQuickAdd: Bool = true,
         trackedNutrientKeys: [String],
@@ -1973,6 +1977,8 @@ struct QuickAddServingSheetView: View {
         self.allowsEditing = allowsEditing
         self.renamedFoodName = renamedFoodName
         self.confirmButtonTitle = confirmButtonTitle
+        self.allowsZeroServing = allowsZeroServing
+        self.zeroServingConfirmTitle = zeroServingConfirmTitle
         self.isSavedToQuickAdd = isSavedToQuickAdd
         self.showsSaveToQuickAdd = showsSaveToQuickAdd
         self.trackedNutrientKeys = trackedNutrientKeys
@@ -2021,8 +2027,22 @@ struct QuickAddServingSheetView: View {
     private var currentSelectedServingAmount: Double {
         max(
             roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue),
-            isCountBased(item: baseServingItem) ? 0.25 : 0.01
+            minSelectableServingAmount
         )
+    }
+
+    // Recipe surfaces allow an ingredient to be dialed down to 0, which removes it.
+    private var minSelectableServingAmount: Double {
+        if allowsZeroServing { return 0 }
+        return isCountBased(item: baseServingItem) ? 0.25 : 0.01
+    }
+
+    private var minSelectableCountQuantity: Double {
+        allowsZeroServing ? 0 : 0.25
+    }
+
+    private var isZeroServingSelected: Bool {
+        allowsZeroServing && currentSelectedServingAmount <= 0
     }
 
     private var baseServingItem: QuickAddFood {
@@ -2125,13 +2145,13 @@ struct QuickAddServingSheetView: View {
                 Button {
                     confirmServing()
                 } label: {
-                    Text(confirmButtonTitle)
+                    Text(isZeroServingSelected ? zeroServingConfirmTitle : confirmButtonTitle)
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(accent)
+                .tint(isZeroServingSelected ? Color.red : accent)
                 .disabled(isRenameInvalid)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
@@ -2342,7 +2362,10 @@ struct QuickAddServingSheetView: View {
     }
 
     private var countServingControl: some View {
-        let quantity = max(roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue), 0.25)
+        let quantity = max(
+            roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue),
+            minSelectableCountQuantity
+        )
         let unit = inflectCountUnitToken(baseServingUnit, quantity: quantity)
         return VStack(alignment: .leading, spacing: 10) {
             Text("Quantity")
@@ -2359,8 +2382,8 @@ struct QuickAddServingSheetView: View {
                     Image(systemName: "minus.circle.fill")
                         .font(.title2)
                 }
-                .foregroundStyle(quantity > 0.25 ? accent : textSecondary.opacity(0.5))
-                .disabled(quantity <= 0.25)
+                .foregroundStyle(quantity > minSelectableCountQuantity ? accent : textSecondary.opacity(0.5))
+                .disabled(quantity <= minSelectableCountQuantity)
 
                 TextField("", text: $selectedServingAmountText)
                     .font(.subheadline.weight(.semibold))
@@ -2482,14 +2505,14 @@ struct QuickAddServingSheetView: View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let normalized = trimmed.replacingOccurrences(of: ",", with: ".")
-        guard let parsed = Double(normalized), parsed >= 0.25 else { return }
+        guard let parsed = Double(normalized), parsed >= minSelectableCountQuantity else { return }
         let rounded = roundToServingSelectorIncrement(parsed)
         let current = roundToServingSelectorIncrement(selectedServingBaselineAmount * selectedMultiplierValue)
         if abs(rounded - current) > 0.0005 { setCountQuantity(rounded) }
     }
 
     private func setCountQuantity(_ quantity: Double) {
-        let clamped = min(max(roundToServingSelectorIncrement(quantity), 0.25), 99)
+        let clamped = min(max(roundToServingSelectorIncrement(quantity), minSelectableCountQuantity), 99)
         selectedServingBaselineAmount = clamped
         selectedMultiplierValue = 1.0
         let amount = formattedServingAmount(clamped)
@@ -2500,12 +2523,13 @@ struct QuickAddServingSheetView: View {
     }
 
     private func nextDecrementCount(from quantity: Double) -> Double {
-        let n = min(max(roundToServingSelectorIncrement(quantity), 0.25), 99)
-        return n > 1 ? max(1, n - 1) : max(0.25, n - 0.25)
+        let floorValue = minSelectableCountQuantity
+        let n = min(max(roundToServingSelectorIncrement(quantity), floorValue), 99)
+        return n > 1 ? max(1, n - 1) : max(floorValue, n - 0.25)
     }
 
     private func nextIncrementCount(from quantity: Double) -> Double {
-        let n = min(max(roundToServingSelectorIncrement(quantity), 0.25), 99)
+        let n = min(max(roundToServingSelectorIncrement(quantity), minSelectableCountQuantity), 99)
         return n < 1 ? min(1, n + 0.25) : min(99, n + 1)
     }
 

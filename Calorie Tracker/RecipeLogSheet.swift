@@ -36,6 +36,7 @@ struct RecipeLogSheet: View {
     @State private var ingredients: [RecipeIngredient]
     @State private var servingContext: LogServingContext?
     @State private var swappingIngredientID: UUID?
+    @State private var showingIngredientPicker = false
     @State private var isSharePresented = false
     @State private var shareImage: UIImage?
     @State private var isRenderingShare = false
@@ -235,6 +236,8 @@ struct RecipeLogSheet: View {
                     ingredients.first(where: { $0.id == ctx.ingredientID })?.logMultiplier ?? 1.0
                 }(),
                 allowsEditing: false,
+                allowsZeroServing: true,
+                zeroServingConfirmTitle: "Remove from Recipe",
                 isSavedToQuickAdd: true,
                 showsSaveToQuickAdd: false,
                 trackedNutrientKeys: trackedNutrientKeys,
@@ -245,6 +248,11 @@ struct RecipeLogSheet: View {
                 accent: accent,
                 onConfirm: { effectiveMultiplier, _, _, baseServingAmount, servingUnit in
                     let finalName = servingContext?.food.name ?? ctx.food.name
+                    if effectiveMultiplier <= 0 {
+                        removeIngredient(id: ctx.ingredientID)
+                        servingContext = nil
+                        return
+                    }
                     if let idx = ingredients.firstIndex(where: { $0.id == ctx.ingredientID }) {
                         ingredients[idx].logMultiplier = effectiveMultiplier
                         ingredients[idx].name = finalName
@@ -265,6 +273,25 @@ struct RecipeLogSheet: View {
                 onEdit: {},
                 onSaveToQuickAdd: { _ in },
                 onDismiss: { servingContext = nil }
+            )
+        }
+        // Add ingredient picker
+        .sheet(isPresented: $showingIngredientPicker) {
+            IngredientPickerSheet(
+                quickAddFoods: quickAddFoods,
+                loggedEntries: loggedEntries,
+                trackedNutrientKeys: trackedNutrientKeys,
+                surfacePrimary: surfacePrimary,
+                surfaceSecondary: surfaceSecondary,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+                accent: accent,
+                onSearchFoods: onSearchFoods,
+                onLookupBarcode: onLookupBarcode,
+                swappingIngredientID: nil,
+                onAdd: { ingredient in
+                    withAnimation { ingredients.append(ingredient) }
+                }
             )
         }
         // Swap ingredient picker
@@ -352,6 +379,7 @@ struct RecipeLogSheet: View {
             isTotalFocused ||
             servingContext != nil ||
             swappingIngredientID != nil ||
+            showingIngredientPicker ||
             isSharePresented
         )
     }
@@ -485,7 +513,7 @@ struct RecipeLogSheet: View {
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(textPrimary)
                 Spacer()
-                Text("Tap to adjust")
+                Text("Tap to adjust · swipe to delete")
                     .font(.caption)
                     .foregroundStyle(textSecondary)
             }
@@ -496,11 +524,52 @@ struct RecipeLogSheet: View {
                 .overlay(textSecondary.opacity(0.10))
                 .padding(.horizontal, 18)
 
-            ForEach(ingredients) { ing in
-                logIngredientRow(ing)
+            List {
+                ForEach(Array(ingredients.enumerated()), id: \.element.id) { index, ing in
+                    logIngredientRow(ing)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(index == ingredients.count - 1 ? .hidden : .visible, edges: .bottom)
+                        .listRowSeparatorTint(textSecondary.opacity(0.08))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                removeIngredient(id: ing.id)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            .tint(.red)
+                        }
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .frame(height: CGFloat(ingredients.count) * 79)
+
+            Button {
+                showingIngredientPicker = true
+                Haptics.selection()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(accent)
+                    Text("Add Ingredient")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accent)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .cardStyle(surface: surfacePrimary.opacity(0.95), stroke: textSecondary.opacity(0.15))
+    }
+
+    private func removeIngredient(id: UUID) {
+        withAnimation { ingredients.removeAll { $0.id == id } }
+        Haptics.impact(.light)
     }
 
     private func logIngredientRow(_ ing: RecipeIngredient) -> some View {
@@ -561,10 +630,6 @@ struct RecipeLogSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            Divider()
-                .overlay(textSecondary.opacity(0.08))
-                .padding(.horizontal, 16)
         }
     }
 
@@ -788,6 +853,10 @@ final class RecipeImageItemSource: NSObject, UIActivityItemSource {
 struct LoggedRecipeEntryEditSheet: View {
     let entry: MealEntry
     let recipe: Recipe
+    let quickAddFoods: [QuickAddFood]
+    let loggedEntries: [MealEntry]
+    let onSearchFoods: (String) async throws -> [QuickAddFood]
+    let onLookupBarcode: (String) async throws -> QuickAddFood
     let trackedNutrientKeys: [String]
     let surfacePrimary: Color
     let surfaceSecondary: Color
@@ -804,6 +873,7 @@ struct LoggedRecipeEntryEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var ingredients: [RecipeIngredient]
     @State private var servingContext: LogServingContext?
+    @State private var showingIngredientPicker = false
     @State private var mealGroup: MealGroup
     @State private var logTotalText = ""
     @State private var logTotalUnit: EditTotalUnit = .grams
@@ -817,6 +887,10 @@ struct LoggedRecipeEntryEditSheet: View {
     init(
         entry: MealEntry,
         recipe: Recipe,
+        quickAddFoods: [QuickAddFood] = [],
+        loggedEntries: [MealEntry] = [],
+        onSearchFoods: @escaping (String) async throws -> [QuickAddFood] = { _ in [] },
+        onLookupBarcode: @escaping (String) async throws -> QuickAddFood = { _ in throw URLError(.badURL) },
         trackedNutrientKeys: [String],
         surfacePrimary: Color,
         surfaceSecondary: Color,
@@ -827,6 +901,10 @@ struct LoggedRecipeEntryEditSheet: View {
     ) {
         self.entry = entry
         self.recipe = recipe
+        self.quickAddFoods = quickAddFoods
+        self.loggedEntries = loggedEntries
+        self.onSearchFoods = onSearchFoods
+        self.onLookupBarcode = onLookupBarcode
         self.trackedNutrientKeys = trackedNutrientKeys
         self.surfacePrimary = surfacePrimary
         self.surfaceSecondary = surfaceSecondary
@@ -962,6 +1040,8 @@ struct LoggedRecipeEntryEditSheet: View {
                 }(),
                 allowsEditing: false,
                 confirmButtonTitle: "Update Ingredient",
+                allowsZeroServing: true,
+                zeroServingConfirmTitle: "Remove Ingredient",
                 isSavedToQuickAdd: true,
                 showsSaveToQuickAdd: false,
                 trackedNutrientKeys: trackedNutrientKeys,
@@ -971,6 +1051,11 @@ struct LoggedRecipeEntryEditSheet: View {
                 textSecondary: textSecondary,
                 accent: accent,
                 onConfirm: { effectiveMultiplier, _, _, baseServingAmount, servingUnit in
+                    if effectiveMultiplier <= 0 {
+                        removeIngredient(id: ctx.ingredientID)
+                        servingContext = nil
+                        return
+                    }
                     if let idx = ingredients.firstIndex(where: { $0.id == ctx.ingredientID }) {
                         ingredients[idx] = RecipeIngredient(
                             id: ingredients[idx].id,
@@ -989,6 +1074,24 @@ struct LoggedRecipeEntryEditSheet: View {
                 onEdit: {},
                 onSaveToQuickAdd: { _ in },
                 onDismiss: { servingContext = nil }
+            )
+        }
+        .sheet(isPresented: $showingIngredientPicker) {
+            IngredientPickerSheet(
+                quickAddFoods: quickAddFoods,
+                loggedEntries: loggedEntries,
+                trackedNutrientKeys: trackedNutrientKeys,
+                surfacePrimary: surfacePrimary,
+                surfaceSecondary: surfaceSecondary,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+                accent: accent,
+                onSearchFoods: onSearchFoods,
+                onLookupBarcode: onLookupBarcode,
+                swappingIngredientID: nil,
+                onAdd: { ingredient in
+                    withAnimation { ingredients.append(ingredient) }
+                }
             )
         }
         .onChange(of: logTotalText) { _, _ in
@@ -1031,7 +1134,9 @@ struct LoggedRecipeEntryEditSheet: View {
                     }
                 }
         )
-        .interactiveDismissDisabled(keyboardDismissDragInProgress || isTotalFocused || servingContext != nil)
+        .interactiveDismissDisabled(
+            keyboardDismissDragInProgress || isTotalFocused || servingContext != nil || showingIngredientPicker
+        )
     }
 
     private var totalsCard: some View {
@@ -1090,7 +1195,7 @@ struct LoggedRecipeEntryEditSheet: View {
                     .font(.headline.weight(.semibold))
                     .foregroundStyle(textPrimary)
                 Spacer()
-                Text("Tap to adjust")
+                Text("Tap to adjust · swipe to delete")
                     .font(.caption)
                     .foregroundStyle(textSecondary)
             }
@@ -1101,11 +1206,52 @@ struct LoggedRecipeEntryEditSheet: View {
                 .overlay(textSecondary.opacity(0.10))
                 .padding(.horizontal, 18)
 
-            ForEach(ingredients) { ing in
-                ingredientRow(ing)
+            List {
+                ForEach(Array(ingredients.enumerated()), id: \.element.id) { index, ing in
+                    ingredientRow(ing)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(index == ingredients.count - 1 ? .hidden : .visible, edges: .bottom)
+                        .listRowSeparatorTint(textSecondary.opacity(0.08))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                removeIngredient(id: ing.id)
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                            .tint(.red)
+                        }
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollDisabled(true)
+            .frame(height: CGFloat(ingredients.count) * 64)
+
+            Button {
+                showingIngredientPicker = true
+                Haptics.selection()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(accent)
+                    Text("Add Ingredient")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(accent)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .cardStyle(surface: surfacePrimary.opacity(0.95), stroke: textSecondary.opacity(0.15))
+    }
+
+    private func removeIngredient(id: UUID) {
+        withAnimation { ingredients.removeAll { $0.id == id } }
+        Haptics.impact(.light)
     }
 
     private func ingredientRow(_ ing: RecipeIngredient) -> some View {
@@ -1152,10 +1298,6 @@ struct LoggedRecipeEntryEditSheet: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-
-            Divider()
-                .overlay(textSecondary.opacity(0.08))
-                .padding(.horizontal, 16)
         }
     }
 

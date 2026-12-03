@@ -337,6 +337,12 @@ extension ContentView {
     }
 
     func analyzeAIFoodPhoto(_ imageData: Data) {
+        analyzeAIFoodPhotos([imageData])
+    }
+
+    func analyzeAIFoodPhotos(_ imagesData: [Data]) {
+        guard !imagesData.isEmpty else { return }
+        aiFoodPhotoAnalyzingCount = min(imagesData.count, AIFoodPhotoService.maxImagesPerRequest)
         isAIFoodPhotoLoading = true
         aiFoodPhotoErrorMessage = nil
         let backgroundTaskID = beginAIBackgroundTask(named: "AI Food Photo Analysis")
@@ -350,7 +356,7 @@ extension ContentView {
             do {
                 let service = AIFoodPhotoService()
                 let result = try await service.analyze(
-                    imageData: imageData,
+                    imagesData: imagesData,
                     portionMeasurementPreference: aiPortionMeasurementPreference
                 )
                 await MainActor.run {

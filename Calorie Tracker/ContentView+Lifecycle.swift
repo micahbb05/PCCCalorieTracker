@@ -328,6 +328,12 @@ extension ContentView {
         Task {
             await preloadMenuForNutrientDiscovery()
         }
+        // Give a pending share-extension deep link a moment to arrive and claim its import first.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            processSmartLogImport(id: nil)
+            nutritionScreenshotDetector.scanIfNeeded(portionMeasurementPreference: aiPortionMeasurementPreference)
+        }
     }
 
     func handleClockTick() {

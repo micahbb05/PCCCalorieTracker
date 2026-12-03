@@ -41,7 +41,7 @@ extension ContentView {
 
                 aiPhotoActionButton(
                     title: "Choose From Library",
-                    subtitle: "Pick an existing photo",
+                    subtitle: "Pick up to 5 photos of one meal or label",
                     systemImage: "photo.on.rectangle.angled"
                 ) {
                     aiFoodPhotoRequestedPickerSource = .photoLibrary

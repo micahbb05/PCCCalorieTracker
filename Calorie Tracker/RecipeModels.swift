@@ -42,7 +42,7 @@ struct RecipeIngredient: Identifiable, Codable, Equatable {
         self.baseServingAmount = max(0.01, baseServingAmount)
         self.servingUnit = servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().isEmpty
             ? "serving" : servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        self.logMultiplier = max(0.1, logMultiplier)
+        self.logMultiplier = max(0, logMultiplier)
     }
 }
 

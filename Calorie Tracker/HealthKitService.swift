@@ -265,10 +265,7 @@ final class HealthKitService: ObservableObject {
         return await withCheckedContinuation { continuation in
             let query = HKSampleQuery(sampleType: workoutType, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, samples, _ in
                 let workouts = (samples as? [HKWorkout]) ?? []
-                let preferredWorkouts = Self.preferredIPhoneSamples(from: workouts)
-                let entries = preferredWorkouts.map { workout -> ExerciseEntry in
-                    HealthKitWorkoutMapper.makeExerciseEntry(from: workout, profile: profile)
-                }
+                let entries = HealthKitWorkoutMapper.makeExerciseEntries(from: workouts, profile: profile)
                 continuation.resume(returning: entries)
             }
             healthStore.execute(query)

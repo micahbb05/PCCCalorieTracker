@@ -8,6 +8,51 @@ struct HealthKitWorkoutMapper {
         let exerciseType: ExerciseType
     }
 
+    /// Maps today's Health workouts to exercise entries.
+    /// - Walking workouts (indoor + outdoor) are dropped entirely: their calories are already
+    ///   counted through step activity, so they neither show up nor add exercise calories.
+    /// - Workouts from every source app/device are kept (Strava, lifting apps, Watch, etc.).
+    ///   Only near-identical duplicates of the same activity (heavy time overlap, e.g. one
+    ///   workout synced by two apps) are collapsed into one.
+    static func makeExerciseEntries(from workouts: [HKWorkout], profile: BMRProfile?) -> [ExerciseEntry] {
+        let counted = workouts
+            .filter { $0.workoutActivityType != .walking }
+            .sorted { $0.startDate < $1.startDate }
+
+        var kept: [HKWorkout] = []
+        for workout in counted {
+            if let dupIndex = kept.firstIndex(where: { isLikelyDuplicate($0, workout) }) {
+                // Prefer the copy that carries Health energy data, then the longer one.
+                let existing = kept[dupIndex]
+                let existingHasEnergy = (existing.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0) > 0
+                let newHasEnergy = (workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0) > 0
+                if (newHasEnergy && !existingHasEnergy)
+                    || (newHasEnergy == existingHasEnergy && workout.duration > existing.duration) {
+                    kept[dupIndex] = workout
+                }
+                continue
+            }
+            kept.append(workout)
+        }
+
+        return kept.map { makeExerciseEntry(from: $0, profile: profile) }
+    }
+
+    private static func isLikelyDuplicate(_ a: HKWorkout, _ b: HKWorkout) -> Bool {
+        guard a.workoutActivityType == b.workoutActivityType else { return false }
+        if a.sourceRevision.source.bundleIdentifier == b.sourceRevision.source.bundleIdentifier,
+           a.uuid != b.uuid {
+            // Two distinct workouts saved by the same app are never duplicates of each other.
+            return false
+        }
+        let overlapStart = max(a.startDate, b.startDate)
+        let overlapEnd = min(a.endDate, b.endDate)
+        let overlap = overlapEnd.timeIntervalSince(overlapStart)
+        guard overlap > 0 else { return false }
+        let shorter = max(min(a.duration, b.duration), 1)
+        return overlap / shorter >= 0.8
+    }
+
     static func makeExerciseEntry(from workout: HKWorkout, profile: BMRProfile?) -> ExerciseEntry {
         let activityType = workout.workoutActivityType
         let presentation = presentation(for: workout.workoutActivityType)

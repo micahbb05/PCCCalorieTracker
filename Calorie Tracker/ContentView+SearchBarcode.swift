@@ -86,6 +86,9 @@ extension ContentView {
             openAddDestination(.barcode)
         case "ai":
             openAddDestination(.aiPhoto)
+        case "import":
+            let importID = components.queryItems?.first(where: { $0.name == "id" })?.value
+            processSmartLogImport(id: importID)
         default:
             selectedTab = .today
         }

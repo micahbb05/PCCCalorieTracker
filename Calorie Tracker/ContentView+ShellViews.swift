@@ -311,6 +311,9 @@ extension ContentView {
                     analyzeAIFoodPhoto(data)
                 }, onCancel: {
                     aiFoodPhotoRequestedPickerSource = nil
+                }, selectionLimit: AIFoodPhotoService.maxImagesPerRequest, onPickedMultiple: { images in
+                    aiFoodPhotoRequestedPickerSource = nil
+                    analyzeAIFoodPhotos(images)
                 })
             }
             .fullScreenCover(isPresented: Binding(

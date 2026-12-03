@@ -1934,6 +1934,8 @@ struct QuickAddServingSheetView: View {
     let confirmButtonTitle: String
     let allowsZeroServing: Bool
     let zeroServingConfirmTitle: String
+    /// When false, picking 0 is a normal amount (e.g. "0 g" in a recipe) rather than a remove action.
+    let zeroServingRemoves: Bool
     let isSavedToQuickAdd: Bool
     let showsSaveToQuickAdd: Bool
     let trackedNutrientKeys: [String]
@@ -1957,6 +1959,7 @@ struct QuickAddServingSheetView: View {
         confirmButtonTitle: String = "Set Serving Size",
         allowsZeroServing: Bool = false,
         zeroServingConfirmTitle: String = "Remove",
+        zeroServingRemoves: Bool = true,
         isSavedToQuickAdd: Bool,
         showsSaveToQuickAdd: Bool = true,
         trackedNutrientKeys: [String],
@@ -1979,6 +1982,7 @@ struct QuickAddServingSheetView: View {
         self.confirmButtonTitle = confirmButtonTitle
         self.allowsZeroServing = allowsZeroServing
         self.zeroServingConfirmTitle = zeroServingConfirmTitle
+        self.zeroServingRemoves = zeroServingRemoves
         self.isSavedToQuickAdd = isSavedToQuickAdd
         self.showsSaveToQuickAdd = showsSaveToQuickAdd
         self.trackedNutrientKeys = trackedNutrientKeys
@@ -2042,7 +2046,7 @@ struct QuickAddServingSheetView: View {
     }
 
     private var isZeroServingSelected: Bool {
-        allowsZeroServing && currentSelectedServingAmount <= 0
+        allowsZeroServing && zeroServingRemoves && currentSelectedServingAmount <= 0
     }
 
     private var baseServingItem: QuickAddFood {

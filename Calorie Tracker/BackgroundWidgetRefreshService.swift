@@ -298,10 +298,11 @@ final class BackgroundWidgetRefreshService {
         synced: [ExerciseEntry]
     ) -> [ExerciseEntry] {
         // Filter local as a safety net (even though fetchTodayWorkouts queries only today).
+        // Walking workouts are counted via steps only, so skip them (matches ContentView).
         let localFiltered = local.filter { entry in
-            centralDayIdentifier(for: entry.createdAt) == todayID
+            centralDayIdentifier(for: entry.createdAt) == todayID && entry.symbolName != "figure.walk"
         }
-        let syncedFiltered = synced
+        let syncedFiltered = synced.filter { $0.symbolName != "figure.walk" }
 
         if isCurrentDevicePrimaryHealthSource() {
             if localFiltered.isEmpty {
@@ -701,10 +702,7 @@ final class BackgroundWidgetRefreshService {
                 sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
             ) { _, samples, _ in
                 let workouts = (samples as? [HKWorkout]) ?? []
-                let preferredWorkouts = Self.preferredIPhoneSamples(from: workouts)
-                let entries = preferredWorkouts.map { workout -> ExerciseEntry in
-                    HealthKitWorkoutMapper.makeExerciseEntry(from: workout, profile: profile)
-                }
+                let entries = HealthKitWorkoutMapper.makeExerciseEntries(from: workouts, profile: profile)
                 continuation.resume(returning: entries)
             }
             healthStore.execute(query)

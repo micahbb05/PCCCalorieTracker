@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct AIFoodPhotoAnalysisResult: Decodable {
     enum SourceType: String, Decodable {
@@ -66,23 +67,54 @@ final class AIFoodPhotoService {
         self.session = session
     }
 
+    static let maxImagesPerRequest = 5
+
     func analyze(
         imageData: Data,
         portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
     ) async throws -> AIFoodPhotoAnalysisResult {
-        let base64 = imageData.base64EncodedString()
-        let mimeType = imageData.count >= 8 && imageData[0] == 0x89 && imageData[1] == 0x50 && imageData[2] == 0x4E ? "image/png" : "image/jpeg"
+        try await analyze(imagesData: [imageData], portionMeasurementPreference: portionMeasurementPreference)
+    }
+
+    /// Analyzes 1–5 images as a single meal / nutrition source.
+    func analyze(
+        imagesData: [Data],
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
+    ) async throws -> AIFoodPhotoAnalysisResult {
+        let limited = Array(imagesData.prefix(Self.maxImagesPerRequest))
+        guard !limited.isEmpty else {
+            throw AIFoodPhotoError.apiError("No photos to analyze.")
+        }
+
+        // Multiple images share one request body, so shrink each one to stay well under the upload limit.
+        let prepared: [Data]
+        if limited.count > 1 {
+            prepared = await Task.detached(priority: .userInitiated) {
+                limited.map { AIFoodPhotoUploadPreparer.preparedImageData($0) }
+            }.value
+        } else {
+            prepared = limited
+        }
 
         let url = backendBaseURL.appendingPathComponent("analyzeFoodPhoto")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         try await BackendRequestAuth.applyHeaders(to: &request)
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "imageBase64": base64,
-            "mimeType": mimeType,
+
+        var body: [String: Any] = [
             "portionMeasurementPreference": portionMeasurementPreference.rawValue
-        ])
+        ]
+        if prepared.count == 1 {
+            // Single-image shape stays compatible with older backend deployments.
+            body["imageBase64"] = prepared[0].base64EncodedString()
+            body["mimeType"] = AIFoodPhotoUploadPreparer.mimeType(for: prepared[0])
+        } else {
+            body["images"] = prepared.map {
+                ["imageBase64": $0.base64EncodedString(), "mimeType": AIFoodPhotoUploadPreparer.mimeType(for: $0)]
+            }
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
@@ -119,4 +151,35 @@ struct AIFoodPhotoError: LocalizedError {
     }
 
     var errorDescription: String? { message }
+}
+
+enum AIFoodPhotoUploadPreparer {
+    nonisolated static func mimeType(for data: Data) -> String {
+        data.count >= 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E ? "image/png" : "image/jpeg"
+    }
+
+    /// Downscales to at most 1800px on the long edge and compresses under ~900 KB.
+    nonisolated static func preparedImageData(_ data: Data) -> Data {
+        guard let image = UIImage(data: data) else { return data }
+        let maxDimension: CGFloat = 1800
+        let longest = max(image.size.width, image.size.height)
+        let resized: UIImage
+        if longest > maxDimension {
+            let scale = maxDimension / longest
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+        } else {
+            resized = image
+        }
+        for quality in [0.8, 0.7, 0.6, 0.5] as [CGFloat] {
+            if let jpeg = resized.jpegData(compressionQuality: quality), jpeg.count <= 900_000 {
+                return jpeg
+            }
+        }
+        return resized.jpegData(compressionQuality: 0.4) ?? data
+    }
 }

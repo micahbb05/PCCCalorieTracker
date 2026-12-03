@@ -237,7 +237,7 @@ struct RecipeLogSheet: View {
                 }(),
                 allowsEditing: false,
                 allowsZeroServing: true,
-                zeroServingConfirmTitle: "Remove from Recipe",
+                zeroServingRemoves: false,
                 isSavedToQuickAdd: true,
                 showsSaveToQuickAdd: false,
                 trackedNutrientKeys: trackedNutrientKeys,
@@ -248,11 +248,6 @@ struct RecipeLogSheet: View {
                 accent: accent,
                 onConfirm: { effectiveMultiplier, _, _, baseServingAmount, servingUnit in
                     let finalName = servingContext?.food.name ?? ctx.food.name
-                    if effectiveMultiplier <= 0 {
-                        removeIngredient(id: ctx.ingredientID)
-                        servingContext = nil
-                        return
-                    }
                     if let idx = ingredients.firstIndex(where: { $0.id == ctx.ingredientID }) {
                         ingredients[idx].logMultiplier = effectiveMultiplier
                         ingredients[idx].name = finalName
@@ -1041,7 +1036,7 @@ struct LoggedRecipeEntryEditSheet: View {
                 allowsEditing: false,
                 confirmButtonTitle: "Update Ingredient",
                 allowsZeroServing: true,
-                zeroServingConfirmTitle: "Remove Ingredient",
+                zeroServingRemoves: false,
                 isSavedToQuickAdd: true,
                 showsSaveToQuickAdd: false,
                 trackedNutrientKeys: trackedNutrientKeys,
@@ -1051,11 +1046,6 @@ struct LoggedRecipeEntryEditSheet: View {
                 textSecondary: textSecondary,
                 accent: accent,
                 onConfirm: { effectiveMultiplier, _, _, baseServingAmount, servingUnit in
-                    if effectiveMultiplier <= 0 {
-                        removeIngredient(id: ctx.ingredientID)
-                        servingContext = nil
-                        return
-                    }
                     if let idx = ingredients.firstIndex(where: { $0.id == ctx.ingredientID }) {
                         ingredients[idx] = RecipeIngredient(
                             id: ingredients[idx].id,

@@ -2283,10 +2283,16 @@ async function performBrandNutritionLookup(
   });
 }
 
+const AI_VISION_MAX_IMAGES = 5;
+
+const AI_VISION_MULTI_IMAGE_PROMPT = `MULTIPLE IMAGES: You were given more than one image. Treat them together as ONE meal or ONE nutrition source (for example a nutrition panel split across screenshots, or several angles of the same plate).
+- Choose a single mode that fits the images as a whole. If any image is a readable nutrition label, nutrition list, or calorie/macro breakdown, use "nutrition_label" and read the numbers from it.
+- Do NOT double count: if the same food or the same nutrition row appears in more than one image, include it only once.
+- Return one combined items array covering every distinct food across all images.`;
+
 async function performAIVisionAnalysis(
   apiKey: string,
-  imageBase64: string,
-  mimeType: string,
+  images: Array<{ imageBase64: string; mimeType: string }>,
   portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
 ): Promise<{
   status: number;
@@ -2304,12 +2310,17 @@ async function performAIVisionAnalysis(
   }
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
-  const sanitizedBase64 = imageBase64.replace(/\s/g, "");
+  const imageParts = images.slice(0, AI_VISION_MAX_IMAGES).map((image) => ({
+    inlineData: { mimeType: image.mimeType || "image/jpeg", data: image.imageBase64.replace(/\s/g, "") }
+  }));
+  const promptSections = [AI_VISION_SYSTEM_PROMPT];
+  if (imageParts.length > 1) promptSections.push(AI_VISION_MULTI_IMAGE_PROMPT);
+  promptSections.push(portionMeasurementPreferencePrompt(portionMeasurementPreference));
   const visionBody = {
     contents: [{
       parts: [
-        { inlineData: { mimeType, data: sanitizedBase64 } },
-        { text: `${AI_VISION_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}` }
+        ...imageParts,
+        { text: promptSections.join("\n\n") }
       ]
     }],
     generationConfig: {
@@ -3201,20 +3212,39 @@ export const analyzeFoodPhoto = onRequest(
       const body = req.body as {
         imageBase64?: string;
         mimeType?: string;
+        images?: Array<{ imageBase64?: unknown; mimeType?: unknown }>;
         portionMeasurementPreference?: unknown;
       };
 
-      const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64 : "";
-      const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
+      const images: Array<{ imageBase64: string; mimeType: string }> = [];
+      if (Array.isArray(body.images)) {
+        if (body.images.length > AI_VISION_MAX_IMAGES) {
+          res.status(400).json({ error: `Send at most ${AI_VISION_MAX_IMAGES} photos at once.` });
+          return;
+        }
+        for (const image of body.images) {
+          if (typeof image?.imageBase64 === "string" && image.imageBase64) {
+            images.push({
+              imageBase64: image.imageBase64,
+              mimeType: typeof image.mimeType === "string" ? image.mimeType : "image/jpeg"
+            });
+          }
+        }
+      } else if (typeof body.imageBase64 === "string" && body.imageBase64) {
+        images.push({
+          imageBase64: body.imageBase64,
+          mimeType: typeof body.mimeType === "string" ? body.mimeType : "image/jpeg"
+        });
+      }
       const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
 
-      if (!imageBase64) {
+      if (images.length === 0) {
         res.status(400).json({ error: "Missing imageBase64." });
         return;
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performAIVisionAnalysis(apiKey, imageBase64, mimeType, portionMeasurementPreference);
+      const result = await performAIVisionAnalysis(apiKey, images, portionMeasurementPreference);
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food photo analysis failed", error);

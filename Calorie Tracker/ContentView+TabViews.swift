@@ -12,6 +12,9 @@ extension ContentView {
                 .padding(.bottom, 6)
 
             List {
+                if nutritionScreenshotDetector.isActive {
+                    AnyView(nutritionScreenshotSection)
+                }
                 AnyView(calorieHeroSection)
                 if !activeNutrients.isEmpty {
                     AnyView(progressSection)
@@ -136,7 +139,7 @@ extension ContentView {
                             ProgressView()
                                 .scaleEffect(1.15)
                                 .tint(.white)
-                            Text(isAITextLoading ? "Analyzing text…" : "Analyzing photo…")
+                            Text(isAITextLoading ? "Analyzing text…" : (aiFoodPhotoAnalyzingCount > 1 ? "Analyzing \(aiFoodPhotoAnalyzingCount) photos…" : "Analyzing photo…"))
                                 .font(.headline.weight(.medium))
                                 .foregroundStyle(.white)
                         }

@@ -647,6 +647,7 @@ struct ContentView: View {
     @State var isFoodReviewKeyboardVisible = false
     @State var aiFoodPhotoRequestedPickerSource: PlateImagePickerView.Source?
     @State var isAIFoodPhotoLoading = false
+    @State var aiFoodPhotoAnalyzingCount = 0
     @State var aiFoodPhotoErrorMessage: String?
     @State var aiMealTextInput = ""
     @State var isAITextLoading = false
@@ -660,6 +661,7 @@ struct ContentView: View {
     @State var aiPhotoBaseOzByItemId: [String: Double] = [:]
     @State var isSmartLogChatPresented = false
     @StateObject var smartLogChatStore = SmartLogChatRequestStore()
+    @StateObject var nutritionScreenshotDetector = NutritionScreenshotDetector()
     @State var aiChatPlateItems: [MenuItem]?
     @State var aiChatOzByItemId: [String: Double] = [:]
     @State var aiChatBaseOzByItemId: [String: Double] = [:]

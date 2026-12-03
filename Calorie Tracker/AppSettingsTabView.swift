@@ -1,3 +1,4 @@
+import Photos
 import SwiftUI
 
 struct AppSettingsTabView: View {
@@ -26,6 +27,8 @@ struct AppSettingsTabView: View {
     let onSyncChatGPTMirror: () -> Void
     let onRevokeChatGPTMirror: () -> Void
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(NutritionScreenshotDetector.enabledDefaultsKey) private var screenshotDetectionEnabled = false
+    @State private var screenshotDetectionAccessMessage: String?
 
     private var isBlueprint: Bool { appThemeStyleRaw == AppThemeStyle.blueprint.rawValue }
 
@@ -125,6 +128,24 @@ struct AppSettingsTabView: View {
                     Text("Only affects AI plate estimates for items with unclear menu units like \"serving\" or \"each.\" When on, AI can infer the base serving. When off, the menu serving is used.")
                         .font(.caption)
                         .foregroundStyle(secondaryTextColor)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Divider()
+                        .overlay(secondaryTextColor.opacity(0.2))
+
+                    HStack(alignment: .top, spacing: 12) {
+                        Text("Detect nutrition screenshots")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(titleColor)
+
+                        Spacer(minLength: 0)
+
+                        settingsSwitchButton(isOn: screenshotDetectionBinding, label: "Detect nutrition screenshots")
+                    }
+
+                    Text(screenshotDetectionAccessMessage ?? "When you open the app, screenshots from the last 20 minutes are checked on your iPhone for nutrition labels or calorie and macro lists. Only matching screenshots are sent to Smart Log. Needs full photo library access.")
+                        .font(.caption)
+                        .foregroundStyle(screenshotDetectionAccessMessage == nil ? secondaryTextColor : Color.orange)
                         .fixedSize(horizontal: false, vertical: true)
 
                     Divider()
@@ -318,6 +339,31 @@ struct AppSettingsTabView: View {
         if AIPortionMeasurementPreference(rawValue: aiPortionMeasurementPreferenceRaw) == nil {
             aiPortionMeasurementPreferenceRaw = AIPortionMeasurementPreference.preferWeight.rawValue
         }
+    }
+
+    private var screenshotDetectionBinding: Binding<Bool> {
+        Binding(
+            get: { screenshotDetectionEnabled },
+            set: { newValue in
+                guard newValue else {
+                    screenshotDetectionEnabled = false
+                    screenshotDetectionAccessMessage = nil
+                    return
+                }
+                Task { @MainActor in
+                    let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+                    if status == .authorized {
+                        screenshotDetectionEnabled = true
+                        screenshotDetectionAccessMessage = nil
+                    } else {
+                        screenshotDetectionEnabled = false
+                        screenshotDetectionAccessMessage = status == .limited
+                            ? "Limited photo access can't see new screenshots. Allow Full Access for Calorie Tracker in Settings → Privacy & Security → Photos."
+                            : "Photo access is off. Allow Full Access for Calorie Tracker in Settings → Privacy & Security → Photos."
+                    }
+                }
+            }
+        )
     }
 
     private func settingsSwitchButton(isOn: Binding<Bool>, label: String) -> some View {

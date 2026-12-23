@@ -36,7 +36,7 @@ enum CalorieModelEngine {
         return dayIdentifier(for: next)
     }
 
-    fileprivate static var calendar: Calendar {
+    static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
         return calendar
@@ -210,10 +210,25 @@ extension CalorieBalanceState {
         ))
         lastObservedDayIdentifier = identifier
         lastObservedDifferenceCalories = contribution
-        remainingBalanceCalories = capped.balance
+        // Calories dropped from a balance that has since been paid off are old news.
+        if abs(remainingBalanceCalories) < Self.minimumDailyAdjustment { droppedBalanceCalories = 0 }
         droppedBalanceCalories += capped.dropped
+        remainingBalanceCalories = capped.balance
         if isEnabled { lastAppliedDayIdentifier = identifier }
         return true
+    }
+
+    /// Counts the last finished day again after its food changed. Days before it are already part of
+    /// a balance that has been paid down since, so they are left alone.
+    mutating func recountLastDay(_ identifier: String, consumed: Int, goal: Int, burned: Int, isCutting: Bool) {
+        guard lastObservedDayIdentifier == identifier else { return }
+        let contribution = Self.completedDayContribution(
+            consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+        )
+        guard contribution != lastObservedDifferenceCalories else { return }
+        let balance = remainingBalanceCalories - lastObservedDifferenceCalories + contribution
+        remainingBalanceCalories = Self.cappedBalance(isCutting ? max(balance, 0) : balance).balance
+        lastObservedDifferenceCalories = contribution
     }
 
     /// Of two synced copies, keeps the one that has counted the most recent day.

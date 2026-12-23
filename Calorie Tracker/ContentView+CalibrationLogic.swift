@@ -316,8 +316,7 @@ extension ContentView {
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 lastCalibrationEvaluationAt = Date()
-                healthWeighIns = reducedWeights
-                saveHealthWeighIns()
+                keepRecentWeighIns(reducedWeights)
                 evaluateWeeklyCalibrationIfNeeded(referenceDate: Date())
                 evaluateAdaptiveWeightGoal(referenceDate: Date())
             }

@@ -11,7 +11,12 @@ struct PlateEstimateResultView: View {
     let onDismiss: () -> Void
     var onAddToQuickAdd: ((QuickAddFood) -> Void)? = nil
     var quickAddFoodNames: Set<String> = []
+    var isUpdating = false
+    var updateError: String?
+    /// Sends a correction to AI with the foods as they now stand, by item id.
+    var onAddDetails: ((String, [String: AIJobDraft.Item]) -> Void)?
 
+    @State private var isAddingDetails = false
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var selectedAdjustItem: MenuItem?
@@ -26,7 +31,6 @@ struct PlateEstimateResultView: View {
     @State private var editedNameByItemId: [String: String] = [:]
     @State private var preparedAdjusterItemId: String?
     @State private var isUpdatingAdjusterTextFromSlider = false
-    @State private var isAdjusterKeyboardVisible = false
     @State private var isQuickAddSaveToastPresented = false
     @State private var quickAddSaveToastTask: Task<Void, Never>?
     @FocusState private var isAdjusterNameFieldFocused: Bool
@@ -171,6 +175,13 @@ struct PlateEstimateResultView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
 
+                    if isUpdating || onAddDetails != nil {
+                        addDetailsRow
+                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
+
                     if itemsOnPlate.isEmpty {
                         Text("No foods were detected on the plate.")
                             .font(.subheadline)
@@ -208,6 +219,8 @@ struct PlateEstimateResultView: View {
                             .listRowBackground(Color.clear)
                         }
                         .onDelete(perform: deleteItemsFromPlate)
+                        // The update replaces these foods, so changes made now would be lost.
+                        .disabled(isUpdating)
 
                         let totals = totalNutritionFacts
                         let availableTotalNutrientKeys = Set(totals.nutrientValues.keys.map { $0.lowercased() })
@@ -247,6 +260,47 @@ struct PlateEstimateResultView: View {
             }) { item in
                 servingAdjusterSheet(item: item)
             }
+            .sheet(isPresented: $isAddingDetails) {
+                AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, draftItems) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var addDetailsRow: some View {
+        if isUpdating {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Updating with your details…")
+                    .font(.subheadline)
+                    .foregroundStyle(textSecondary)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                Button("Tell AI more", systemImage: "sparkles") { isAddingDetails = true }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .tint(accent)
+                if let updateError {
+                    Text("Couldn't update your food. \(updateError)")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+    }
+
+    private var draftItems: [String: AIJobDraft.Item] {
+        itemsOnPlate.reduce(into: [:]) { drafts, item in
+            let nutrition = itemNutritionAtCurrentPortion(item)
+            let servings = item.isCountBased ? max(item.servingAmount, 1) : item.servingAmount
+            drafts[item.id] = AIJobDraft.Item(
+                name: editedName(for: item),
+                amount: servings * nutrition.multiplier,
+                unit: item.servingUnit,
+                calories: nutrition.calories,
+                nutrients: item.nutrientValues.mapValues { Int((Double($0) * nutrition.multiplier).rounded()) }
+            )
         }
     }
 
@@ -414,21 +468,9 @@ struct PlateEstimateResultView: View {
                 }
             }
             .onAppear {
-                isAdjusterKeyboardVisible = false
                 isAdjusterNameFieldFocused = false
                 isAdjusterAmountFieldFocused = false
                 prepareServingAdjuster(for: item)
-            }
-            .onDisappear {
-                isAdjusterKeyboardVisible = false
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-                isAdjusterKeyboardVisible = visibleHeight > 20
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isAdjusterKeyboardVisible = false
             }
             .onChange(of: adjusterMultiplier) { _, _ in
                 if !isAdjusterAmountFieldFocused {
@@ -443,7 +485,6 @@ struct PlateEstimateResultView: View {
             .onChange(of: adjusterAmountText) { _, newValue in
                 applyTypedAdjusterAmountIfPossible(newValue)
             }
-            .interactiveDismissDisabled(isAdjusterKeyboardVisible)
         }
     }
 

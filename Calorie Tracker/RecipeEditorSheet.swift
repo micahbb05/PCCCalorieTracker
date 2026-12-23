@@ -37,7 +37,6 @@ struct RecipeEditorSheet: View {
     @State private var customServingAmountText: String
     @State private var servingAmountWasEdited = false
     @State private var suppressServingAmountEdit = false
-    @State private var keyboardDismissDragInProgress = false
     @FocusState private var nameFocused: Bool
     @FocusState private var isTotalFocused: Bool
     @FocusState private var isServingUnitFocused: Bool
@@ -130,22 +129,6 @@ struct RecipeEditorSheet: View {
                 }
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard value.translation.height > 8 else { return }
-                    guard nameFocused || isTotalFocused || isServingUnitFocused else { return }
-                    keyboardDismissDragInProgress = true
-                    nameFocused = false
-                    isTotalFocused = false
-                    isServingUnitFocused = false
-                }
-                .onEnded { _ in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        keyboardDismissDragInProgress = false
-                    }
-                }
-        )
         .interactiveDismissDisabled(true)
         .onChange(of: customServingAmountText) { _, text in
             guard !suppressServingAmountEdit else { return }
@@ -336,7 +319,7 @@ struct RecipeEditorSheet: View {
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                                 Button(role: .destructive) {
                                     ingredients.removeAll { $0.id == ing.id }
-                                    Haptics.impact(.light)
+                                    Haptics.removal()
                                 } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
@@ -595,7 +578,6 @@ struct IngredientPickerSheet: View {
     @State private var aiCandidates: [AIIngredientCandidate] = []
     @State private var showingAISelection = false
     @State private var expandedSectionIDs: Set<String> = []
-    @State private var keyboardDismissDragInProgress = false
     @FocusState private var searchFocused: Bool
 
     private let aiFoodPhotoService = AIFoodPhotoService()
@@ -699,23 +681,7 @@ struct IngredientPickerSheet: View {
         .onChange(of: searchText) { _, newValue in
             scheduleUSDASearch(newValue)
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard value.translation.height > 8 else { return }
-                    guard searchFocused else { return }
-                    keyboardDismissDragInProgress = true
-                    searchFocused = false
-                }
-                .onEnded { _ in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        keyboardDismissDragInProgress = false
-                    }
-                }
-        )
         .interactiveDismissDisabled(
-            keyboardDismissDragInProgress ||
-            searchFocused ||
             configuringFood != nil ||
             showingBarcodeScanner ||
             showingManual ||
@@ -1798,7 +1764,6 @@ struct ManualIngredientSheet: View {
     @State private var fatText = ""
     @State private var servingAmountText = "1"
     @State private var servingUnit = "serving"
-    @State private var keyboardDismissDragInProgress = false
     @FocusState private var focusedField: ManualField?
 
     enum ManualField: Hashable {
@@ -1846,21 +1811,6 @@ struct ManualIngredientSheet: View {
                 }
             }
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard value.translation.height > 8 else { return }
-                    guard focusedField != nil else { return }
-                    keyboardDismissDragInProgress = true
-                    focusedField = nil
-                }
-                .onEnded { _ in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        keyboardDismissDragInProgress = false
-                    }
-                }
-        )
-        .interactiveDismissDisabled(keyboardDismissDragInProgress || focusedField != nil)
     }
 
     private var formCard: some View {

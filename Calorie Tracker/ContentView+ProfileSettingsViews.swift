@@ -127,30 +127,32 @@ extension ContentView {
 
             ScrollView {
                 VStack(spacing: 14) {
-                    AppSettingsTabView(
-                        trackedNutrientKeys: $trackedNutrientKeys,
-                        availableNutrients: availableNutrients,
-                        selectedAppIconChoiceRaw: $selectedAppIconChoiceRaw,
-                        useAIBaseServings: $useAIBaseServings,
-                        aiPortionMeasurementPreferenceRaw: $aiPortionMeasurementPreferenceRaw,
-                        smartMealRemindersEnabled: $smartMealRemindersEnabled,
-                        appThemeStyleRaw: $appThemeStyleRaw,
-                        cloudSyncStatusTitle: cloudSyncStatusTitle,
-                        cloudSyncStatusDetail: cloudSyncStatusDetail,
-                        cloudSyncStatusTint: cloudSyncStatusTint,
-                        cloudSyncLastSuccessText: cloudSyncLastSuccessText,
-                        isCloudSyncInFlight: isCloudSyncInFlight,
-                        onRetryCloudSync: {
-                            Task(priority: .utility) {
-                                await bootstrapCloudSync(trigger: .manual)
+                    Observing {
+                        AppSettingsTabView(
+                            trackedNutrientKeys: $trackedNutrientKeys,
+                            availableNutrients: availableNutrients,
+                            selectedAppIconChoiceRaw: $selectedAppIconChoiceRaw,
+                            useAIBaseServings: $useAIBaseServings,
+                            aiPortionMeasurementPreferenceRaw: $aiPortionMeasurementPreferenceRaw,
+                            smartMealRemindersEnabled: $smartMealRemindersEnabled,
+                            appThemeStyleRaw: $appThemeStyleRaw,
+                            cloudSyncStatusTitle: cloudSyncStatus.title,
+                            cloudSyncStatusDetail: cloudSyncStatus.detail,
+                            cloudSyncStatusTint: cloudSyncStatusTint,
+                            cloudSyncLastSuccessText: cloudSyncLastSuccessText,
+                            isCloudSyncInFlight: cloudSyncStatus.isInFlight,
+                            onRetryCloudSync: {
+                                Task(priority: .utility) {
+                                    await bootstrapCloudSync(trigger: .manual)
+                                }
+                            },
+                            primaryHealthSourceStatusText: primaryHealthSourceStatusText,
+                            isCurrentDevicePrimaryHealthSource: isCurrentDevicePrimaryHealthSource,
+                            onMakePrimaryHealthSource: {
+                                makeThisDevicePrimaryHealthSource()
                             }
-                        },
-                        primaryHealthSourceStatusText: primaryHealthSourceStatusText,
-                        isCurrentDevicePrimaryHealthSource: isCurrentDevicePrimaryHealthSource,
-                        onMakePrimaryHealthSource: {
-                            makeThisDevicePrimaryHealthSource()
-                        }
-                    )
+                        )
+                    }
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("App & Privacy")
@@ -159,7 +161,7 @@ extension ContentView {
 
                         VStack(spacing: 0) {
                             Button {
-                                hasCompletedOnboarding = false
+                                replaySetup()
                                 Haptics.impact(.light)
                             } label: {
                                 HStack(spacing: 12) {

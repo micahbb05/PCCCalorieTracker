@@ -20,14 +20,39 @@ extension ContentView {
 
     // MARK: - Starting work
 
-    func analyzeAIFoodPhotos(_ imagesData: [Data]) {
+    /// `details` is what the user wrote about the food. Pass `arePrepared` for photos already shrunk for upload.
+    func analyzeAIFoodPhotos(_ imagesData: [Data], details: String = "", arePrepared: Bool = false) {
         guard !imagesData.isEmpty else { return }
+        var fields = ["portionMeasurementPreference": aiPortionMeasurementPreference.rawValue]
+        if !details.isEmpty { fields["details"] = details }
         aiJobs.submit(
             .photo,
-            fields: ["portionMeasurementPreference": aiPortionMeasurementPreference.rawValue],
-            images: imagesData.map { AIJobImage(data: $0, mimeType: AIFoodPhotoUploadPreparer.mimeType(for: $0)) }
+            fields: fields,
+            images: imagesData.map { AIJobImage(data: $0, mimeType: AIFoodPhotoUploadPreparer.mimeType(for: $0)) },
+            needsPreparation: !arePrepared
         )
         Haptics.selection()
+    }
+
+    /// Takes or picks the photos to analyze.
+    func aiFoodPhotoCapture(_ source: PlateImagePickerView.Source) -> AnyView {
+        let close = { aiFoodPhotoRequestedPickerSource = nil }
+        if AppUI.isCanopy {
+            return AnyView(CanopyPhotoScreen(
+                onBarcode: { close(); openAddDestination(.barcode) },
+                onCancel: close
+            ) { photos, details in
+                close()
+                analyzeAIFoodPhotos(photos, details: details, arePrepared: true)
+            })
+        }
+        return AnyView(PlateImagePickerView(
+            source: source,
+            onPicked: { close(); analyzeAIFoodPhotos([$0]) },
+            onCancel: close,
+            selectionLimit: AIFoodPhotoService.maxImagesPerRequest,
+            onPickedMultiple: { close(); analyzeAIFoodPhotos($0) }
+        ))
     }
 
     func analyzeAITextMeal() {
@@ -94,6 +119,54 @@ extension ContentView {
         Haptics.selection()
     }
 
+    // MARK: - Adding details
+
+    /// True while the foods open for review are being corrected.
+    var isUpdatingAIReview: Bool {
+        reviewingAIJobIDs.contains { aiJobs.job($0)?.isInFlight == true }
+    }
+
+    var aiReviewError: String? {
+        reviewingAIJobIDs.lazy.compactMap { aiJobs.job($0)?.errorMessage }.first
+    }
+
+    var canAddDetailsToAIReview: Bool {
+        !reviewingAIJobIDs.isEmpty && reviewingAIJobIDs.allSatisfy(aiJobs.canAddDetails)
+    }
+
+    /// Sends the user's correction with the foods as they now stand, keyed by menu item id.
+    func addDetailsToAIReview(_ text: String, foods: [String: AIJobDraft.Item]) {
+        let ids = reviewingAIJobIDs
+        guard ids.count > 1 else {
+            guard let id = ids.first else { return }
+            let listed = (aiPhotoItems ?? aiTextPlateItems ?? []).map(\.id)
+            // A lone nutrition label is reviewed outside those lists.
+            let items = listed.isEmpty ? Array(foods.values) : listed.compactMap { foods[$0] }
+            aiJobs.addDetails(text, to: id, draft: AIJobDraft(items: items))
+            return
+        }
+        // Shares reviewed together are separate jobs, listed in order, so each gets back only its own foods.
+        var remaining = (aiPhotoItems ?? []).map(\.id)[...]
+        for (index, id) in ids.enumerated() {
+            let count = aiJobs.result(AIFoodPhotoAnalysisResult.self, for: id)?.items.count ?? 0
+            let own = remaining.prefix(count)
+            remaining = remaining.dropFirst(count)
+            aiJobs.addDetails(text, to: id, draft: AIJobDraft(items: own.compactMap { foods[$0] }, index: index, count: ids.count))
+        }
+    }
+
+    /// Shows the corrected foods in the review that is already open.
+    func refreshAIReview() {
+        guard aiPhotoItems != nil || aiTextPlateItems != nil else { return }
+        let jobs = reviewingAIJobIDs.compactMap { aiJobs.job($0) }
+        guard !jobs.isEmpty, jobs.allSatisfy({ $0.state == .ready }) else { return }
+        if jobs.allSatisfy({ $0.errorMessage != nil }) {
+            Haptics.notification(.error) // The review keeps its foods and says what went wrong.
+        } else {
+            reviewAIJobs(jobs)
+        }
+    }
+
     /// The reviewed foods were logged, so their results are no longer needed.
     func finishAIJobReview() {
         aiJobs.discard(reviewingAIJobIDs)
@@ -128,6 +201,7 @@ extension ContentView {
             || aiPlateReview != nil
             || foodReviewItem != nil
             || aiFoodPhotoRequestedPickerSource != nil
+            || aiDetailsRequest != nil
             || editingEntry != nil
             || foodLogEntryPickerContext != nil
             || presentedHistoryDaySummary != nil
@@ -269,26 +343,39 @@ extension ContentView {
             + chatRows
     }
 
+    private func discardAIJobs(_ ids: [String]) {
+        aiJobs.discard(ids)
+        Haptics.removal()
+    }
+
     private func workingRows(_ jobs: [AIJob]) -> [AIJobStatusRow] {
         guard let first = jobs.first else { return [] }
+        // Canopy lists extra rows on their own screen; the classic card would cover the page.
+        if jobs.count > 1, AppUI.isCanopy || jobs.count <= 3 { return jobs.flatMap { workingRows([$0]) } }
         let detail: String
         if aiJobs.isOffline {
             detail = "Waiting for a connection"
         } else if jobs.contains(where: { $0.state == .uploading }) {
             detail = "Uploading…"
+        } else if first.hasAddedDetails == true {
+            detail = "Using your details"
         } else {
             detail = "You can close the app"
         }
         return [AIJobStatusRow(
-            id: "working",
+            id: jobs.count == 1 ? first.id : "working",
             style: .working,
             title: jobs.count == 1 ? workingTitle(first) : "Analyzing \(jobs.count) requests…",
             detail: detail,
-            dismiss: jobs.count == 1 ? { aiJobs.discard([first.id]) } : nil
+            action: jobs.count == 1 && aiJobs.canAddDetails(to: first.id)
+                ? (title: "Add details", perform: { aiDetailsRequest = AIDetailsRequest(id: first.id) })
+                : nil,
+            dismiss: jobs.count == 1 ? { discardAIJobs([first.id]) } : nil
         )]
     }
 
     private func workingTitle(_ job: AIJob) -> String {
+        if job.foodNames != nil { return "Updating your food…" }
         switch job.kind {
         case .text: return "Analyzing description…"
         case .plate: return "Estimating portions…"
@@ -307,9 +394,11 @@ extension ContentView {
                 id: group[0].id,
                 style: .ready,
                 title: group[0].kind == .plate ? "Portions ready" : "\(names.count) food\(names.count == 1 ? "" : "s") ready",
-                detail: names.isEmpty ? nil : names.joined(separator: ", "),
+                detail: group.contains { $0.errorMessage != nil }
+                    ? "Couldn't update with your details"
+                    : names.isEmpty ? nil : names.joined(separator: ", "),
                 action: ("Review", { reviewAIJobs(group) }),
-                dismiss: { aiJobs.discard(group.map(\.id)) }
+                dismiss: { discardAIJobs(group.map(\.id)) }
             )
         }
     }
@@ -321,7 +410,7 @@ extension ContentView {
             title: "Analysis failed",
             detail: job.errorMessage,
             action: ("Retry", { aiJobs.retry(job.id) }),
-            dismiss: { aiJobs.discard([job.id]) }
+            dismiss: { discardAIJobs([job.id]) }
         )
     }
 

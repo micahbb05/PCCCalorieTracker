@@ -6,7 +6,7 @@ struct CanopySearchBar: View {
     var isTyping: FocusState<Bool>.Binding
     let onSubmit: () -> Void
     let onBarcode: () -> Void
-    let onPhoto: (PlateImagePickerView.Source) -> Void
+    let onPhoto: () -> Void
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
@@ -18,7 +18,7 @@ struct CanopySearchBar: View {
                     TextField(
                         "Search",
                         text: $text,
-                        prompt: Text("Search or describe a food").foregroundStyle(Canopy.headSecondary)
+                        prompt: Text("Search or describe").foregroundStyle(Canopy.headSecondary)
                     )
                     .foregroundStyle(.white)
                     .focused(isTyping)
@@ -27,11 +27,14 @@ struct CanopySearchBar: View {
                     .onSubmit(onSubmit)
                     if !text.isEmpty {
                         Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
+                            .canopyTap(.plain)
                             .labelStyle(.iconOnly)
                             .foregroundStyle(Canopy.headSecondary)
                     }
                 }
                 .buttonStyle(.plain)
+                // The bar keeps its height, beside buttons that do too.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.leading, 14)
                 .padding(.trailing, 14)
                 .frame(height: 46)
@@ -40,12 +43,8 @@ struct CanopySearchBar: View {
                 Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
                     .labelStyle(CanopyRoundGlass())
                     .accessibilityLabel("Scan a barcode")
-                Menu {
-                    Button("Take photo", systemImage: "camera") { Haptics.impact(.light); onPhoto(.camera) }
-                    Button("Choose from library", systemImage: "photo.on.rectangle") { Haptics.impact(.light); onPhoto(.photoLibrary) }
-                } label: {
-                    Label("Use a photo", systemImage: "camera").labelStyle(CanopyRoundGlass())
-                }
+                Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
+                    .labelStyle(CanopyRoundGlass())
                 .accessibilityLabel("Use a photo")
             }
             .buttonStyle(.plain)
@@ -70,73 +69,106 @@ private struct CanopyRoundGlass: LabelStyle {
     }
 }
 
-/// A food to pick, with its serving always one tap away.
+/// A food to pick on one line, with its serving always one tap away.
 struct CanopyPickRow: View {
     let food: CanopyFood
     @Binding var picked: [CanopyPortion]
-    var showsSource = true
+    var allowsZero = false
+    /// Search allows two, to tell similar foods apart.
+    var nameLines = 1
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
     var onOpenRecipe: ((Recipe) -> Void)?
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var index: Int? { picked.firstIndex { $0.id == food.id } }
 
     var body: some View {
         let portion = index.map { picked[$0] } ?? CanopyPortion(food)
-        HStack(spacing: 12) {
+        let isPicked = index != nil
+        CanopyStackingRow(spacing: 12, stackedSpacing: 0) {
             Button(action: tap) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(food.name)
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(index == nil ? Canopy.ink : Canopy.accent)
-                            .lineLimit(2)
-                        Text(["\(portion.calories.formatted()) cal", detail].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", "))
-                            .font(.subheadline)
-                            .monospacedDigit()
-                            .foregroundStyle(Canopy.secondary)
-                            .lineLimit(1)
-                            .contentTransition(.numericText())
-                    }
-                    Spacer(minLength: 0)
-                    if index != nil {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.title3)
+                HStack(spacing: 9) {
+                    if isPicked {
+                        Image(systemName: "checkmark")
+                            .font(.subheadline.weight(.bold))
                             .foregroundStyle(Canopy.accent)
                             .accessibilityHidden(true)
-                    } else if opensRecipe {
-                        Image(systemName: "chevron.forward")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(food.name)
+                            .font(.body.weight(isPicked ? .semibold : .medium))
+                            .foregroundStyle(isPicked ? Canopy.accent : Canopy.ink)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : nameLines)
+                        if isNew, let brand = food.source, !brand.isEmpty {
+                            Text(brand)
+                                .font(.subheadline)
+                                .foregroundStyle(Canopy.secondary)
+                                .canopyLineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if opensRecipe {
+                        if isPicked {
+                            Text(portion.calories.formatted())
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Canopy.servingText)
+                        } else {
+                            Image(systemName: "chevron.forward")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
                     }
                 }
+                .frame(minHeight: 44)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityAddTraits(index != nil ? .isSelected : [])
+            .accessibilityLabel(food.name)
+            .accessibilityValue("\(portion.calories.formatted()) calories")
+            .accessibilityAddTraits(isPicked ? .isSelected : [])
 
-            CanopyServingButton(
-                name: food.name,
-                amount: portion.amount,
-                unit: food.servingUnit,
-                caloriesPerUnit: food.calories / food.servingAmount,
-                recent: food.recentAmounts,
-                requiresConfirmation: true
-            ) { amount in
-                withAnimation(.snappy) {
-                    if let index { picked[index].amount = amount } else { picked.append(CanopyPortion(food, amount: amount)) }
+            // A recipe's amount is set on its own page.
+            if !opensRecipe {
+                CanopyServingButton(
+                    name: food.name,
+                    amount: portion.amount,
+                    unit: food.servingUnit,
+                    caloriesPerUnit: food.calories / food.servingAmount,
+                    allowsZero: allowsZero,
+                    recent: food.recentAmounts,
+                    requiresConfirmation: true,
+                    look: isPicked ? .capsule : .quiet,
+                    showsCalories: isPicked || isNew
+                ) { amount in
+                    withAnimation(.snappy) {
+                        if let index { picked[index].amount = amount } else { picked.append(CanopyPortion(food, amount: amount)) }
+                    }
                 }
+                .layoutPriority(1)
             }
-            .layoutPriority(1)
+        }
+        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+        .listRowSeparator(.hidden)
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isPicked ? Canopy.picked : Canopy.background)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 1)
+                .background(Canopy.background)
+        )
+    }
+
+    /// Not one of your own foods, so its brand and calories are news.
+    private var isNew: Bool {
+        switch food.origin {
+        case .packaged, .estimate: true
+        case .saved, .recipe, .logged: false
         }
     }
 
     private var opensRecipe: Bool { onOpenRecipe != nil && food.recipe != nil }
-
-    private var detail: String? {
-        if opensRecipe, let count = food.recipe?.ingredients.count { return "\(count) \(count == 1 ? "ingredient" : "ingredients")" }
-        return showsSource ? food.source : nil
-    }
 
     /// A recipe already picked is unpicked like any other food.
     private func tap() {
@@ -163,6 +195,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     let common: CanopyCommonSearch
     let ai: CanopyAISearch
     @Binding var picked: [CanopyPortion]
+    var allowsZero = false
     let onAskAI: () -> Void
     var onOpenRecipe: ((Recipe) -> Void)?
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
@@ -170,12 +203,12 @@ struct CanopySearchResults<RowMenu: View>: View {
     var body: some View {
         let mine = CanopyFoodLibrary.matches(library.foods, query: query)
         if !mine.isEmpty {
-            CanopyFoodHeading(title: "Your foods and recipes", symbol: "bookmark")
+            CanopyFoodHeading(title: "Your foods and recipes", symbol: "bookmark", bottomGap: 5)
             // Shorter once AI is asked, to keep its answer in view.
             ForEach(mine.prefix(ai.state == .idle ? 8 : 3)) { row($0) }
         }
         if !common.foods.isEmpty {
-            CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
+            CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass", bottomGap: 5)
             ForEach(common.foods.prefix(ai.state == .idle ? 5 : 3)) { row($0) }
         } else if common.state == .loading, mine.isEmpty, ai.state == .idle {
             waiting("Searching…")
@@ -188,18 +221,26 @@ struct CanopySearchResults<RowMenu: View>: View {
         switch ai.state {
         case .idle:
             Button(action: onAskAI) {
-                CanopyRow("Look up “\(query)” with AI", subtitle: "Or press search on the keyboard", symbol: "sparkles")
+                Label("Ask AI", systemImage: "sparkles")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Canopy.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(.rect)
             }
             .canopyTap(.plain)
+            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+            .listRowSeparator(.hidden)
         case .loading:
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
             waiting("Looking up the nutrition…")
         case let .failed(message):
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
             Text(message).font(.subheadline).foregroundStyle(Canopy.secondary).listRowSeparator(.hidden)
-            Button("Try again", action: onAskAI).foregroundStyle(Canopy.accent)
+            Button("Try again", action: onAskAI)
+                .canopyTap(.borderless)
+                .foregroundStyle(Canopy.accent)
         case .loaded:
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
             ForEach(ai.foods) { row($0) }
             let left = ai.foods.filter { food in !picked.contains { $0.id == food.id } }
             if ai.foods.count > 1, !left.isEmpty {
@@ -213,7 +254,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     private func row(_ food: CanopyFood) -> some View {
-        CanopyPickRow(food: food, picked: $picked, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
+        CanopyPickRow(food: food, picked: $picked, allowsZero: allowsZero, nameLines: 2, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
     }
 
     private func waiting(_ text: String) -> some View {
@@ -222,32 +263,6 @@ struct CanopySearchResults<RowMenu: View>: View {
             Text(text).foregroundStyle(Canopy.secondary)
         }
         .listRowSeparator(.hidden)
-    }
-}
-
-/// The camera, looking for a barcode.
-struct CanopyBarcodeScreen: View {
-    let isLookingUp: Bool
-    let didScan: Bool
-    var message: String?
-    let onScan: (String) -> Void
-
-    var body: some View {
-        BarcodeScannerView(onScan: onScan, didScan: didScan)
-            .ignoresSafeArea()
-            .overlay(alignment: .bottom) {
-                HStack(spacing: 10) {
-                    if isLookingUp { ProgressView() }
-                    Text(isLookingUp ? "Looking up nutrition…" : message ?? "Point the camera at a barcode")
-                        .font(.subheadline.weight(.medium))
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 12)
-                .glassEffect(.regular, in: .capsule)
-                .padding(.bottom, 24)
-            }
-            .navigationTitle("Barcode")
-            .navigationBarTitleDisplayMode(.inline)
     }
 }
 

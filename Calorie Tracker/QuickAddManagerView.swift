@@ -28,7 +28,6 @@ struct QuickAddManagerView: View {
     @State private var searchText = ""
     @State private var editorContext: EditorContext?
     @State private var isReordering = false
-    @State private var isSearchKeyboardVisible = false
     @State private var sectionOverridesByID: [UUID: QuickAddSectionClassifier.Section] = [:]
     @State private var effectiveSectionByID: [UUID: QuickAddSectionClassifier.Section] = [:]
 
@@ -227,12 +226,6 @@ struct QuickAddManagerView: View {
                 .onChange(of: sectionOverridesByID) { _, _ in
                     refreshEffectiveSections()
                 }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-                    isSearchKeyboardVisible = true
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                    isSearchKeyboardVisible = false
-                }
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
@@ -277,7 +270,6 @@ struct QuickAddManagerView: View {
                 }
             }
         }
-        .interactiveDismissDisabled(isSearchKeyboardVisible)
     }
 
     private func quickAddRow(_ item: QuickAddFood) -> some View {
@@ -321,6 +313,7 @@ struct QuickAddManagerView: View {
                     } label: {
                         Label("Delete", systemImage: "trash")
                     }
+                    .tint(.red)
                 }
             }
         }
@@ -369,7 +362,7 @@ struct QuickAddManagerView: View {
         quickAddFoods.removeAll { $0.id == item.id }
         sectionOverridesByID.removeValue(forKey: item.id)
         saveSectionOverrides()
-        Haptics.selection()
+        Haptics.removal()
     }
 
     private func saveQuickAddEditorItem(

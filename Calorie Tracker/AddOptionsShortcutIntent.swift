@@ -480,29 +480,6 @@ struct AskWeeklyInsightIntent: AppIntent {
     }
 }
 
-struct AskCalorieLogQuestionIntent: AppIntent {
-    static var title: LocalizedStringResource = "Ask My Log"
-    static var description = IntentDescription("Asks Calorie Tracker a private question about your food, calories, weight, or exercise history.")
-    static var openAppWhenRun = false
-
-    @Parameter(title: "Question")
-    var question: String
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let context = CalorieChatContextProvider().makeContext() else {
-            return .result(dialog: "I do not have enough Calorie Tracker history to answer yet.")
-        }
-
-        let response = try await CalorieChatService().respond(
-            to: question,
-            context: context,
-            weeklyFallback: nil
-        )
-        return .result(dialog: IntentDialog(stringLiteral: response.text.siriPlainText))
-    }
-}
-
 struct AskDinnerYesterdayIntent: AppIntent {
     static var title: LocalizedStringResource = "Dinner Yesterday"
     static var description = IntentDescription("Answers what you logged for dinner yesterday.")
@@ -623,16 +600,6 @@ struct CalorieTrackerShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Today",
             systemImageName: "flame"
-        )
-
-        AppShortcut(
-            intent: AskCalorieLogQuestionIntent(),
-            phrases: [
-                "Ask my log in \(.applicationName)",
-                "Ask \(.applicationName) about my log"
-            ],
-            shortTitle: "Ask My Log",
-            systemImageName: "bubble.left.and.text.bubble.right"
         )
 
         AppShortcut(
@@ -792,8 +759,8 @@ struct ExerciseIntentStore {
     }
 
     private func saveArchive(_ archive: [String: [ExerciseEntry]]) {
-        guard let data = try? JSONEncoder().encode(archive) else { return }
-        defaults.set(String(decoding: data, as: UTF8.self), forKey: "dailyExerciseArchiveData")
+        guard let json = StableJSON.string(archive) else { return }
+        defaults.set(json, forKey: "dailyExerciseArchiveData")
     }
 
     private func dayIdentifier(for date: Date) -> String {

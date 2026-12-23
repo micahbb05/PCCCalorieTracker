@@ -13,6 +13,10 @@ enum Haptics {
         generator.impactOccurred()
     }
 
+    static func removal() {
+        impact(.medium)
+    }
+
     static func notification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         let generator = UINotificationFeedbackGenerator()
         generator.prepare()

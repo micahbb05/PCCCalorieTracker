@@ -800,6 +800,7 @@ struct QuickAddPickerView: View {
             } label: {
                 Label("Delete Recipe", systemImage: "trash")
             }
+            .tint(.red)
         } preview: {
             recipeContextPreview(recipe)
         }
@@ -1194,6 +1195,7 @@ struct QuickAddPickerView: View {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
+                .tint(.red)
             }
         } preview: {
             quickAddContextPreview(item, compact: compact)
@@ -1971,7 +1973,6 @@ struct QuickAddServingSheetView: View {
     @State private var isQuickAddSaveToastPresented = false
     @State private var isBaseServingAdjustmentPresented = false
     @State private var quickAddSaveToastTask: Task<Void, Never>?
-    @State private var keyboardDismissDragInProgress = false
     @FocusState private var isNameFieldFocused: Bool
     @FocusState private var isServingAmountFieldFocused: Bool
 
@@ -2246,22 +2247,6 @@ struct QuickAddServingSheetView: View {
                     applyTypedServing(text: newValue)
                 }
             }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        guard value.translation.height > 8 else { return }
-                        guard isNameFieldFocused || isServingAmountFieldFocused else { return }
-                        keyboardDismissDragInProgress = true
-                        isNameFieldFocused = false
-                        isServingAmountFieldFocused = false
-                    }
-                    .onEnded { _ in
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                            keyboardDismissDragInProgress = false
-                        }
-                    }
-            )
-            .interactiveDismissDisabled(keyboardDismissDragInProgress || isNameFieldFocused || isServingAmountFieldFocused)
         }
     }
 

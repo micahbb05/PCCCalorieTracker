@@ -39,7 +39,7 @@ final class AIJobManagerTests: XCTestCase {
         XCTAssertEqual(manager.job(id)?.isInFlight, true, "The card should appear before the upload finishes.")
         try await wait { manager.job(id)?.state == .ready }
         XCTAssertEqual(manager.job(id)?.foodNames, ["Bagel"])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: store.requestURL(id).path))
+        XCTAssertTrue(store.hasRequest(id), "The photo is kept so details can still be added.")
         try await wait { JobServerStub.deleted == ["\(id)-0"] }
 
         manager.discard([id])
@@ -95,6 +95,36 @@ final class AIJobManagerTests: XCTestCase {
         try await wait { manager.job(id)?.state == .failed }
         XCTAssertEqual(manager.job(id)?.errorMessage, "AI could not find any foods from that text.")
         XCTAssertEqual(JobServerStub.submitted, ["\(id)-0", "\(id)-1"])
+    }
+
+    func testDetailsRerunAFinishedJobAndAFailureKeepsTheFirstResult() async throws {
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.foods)}"#) }
+        let manager = makeManager()
+        let id = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+        try await wait { manager.job(id)?.state == .ready }
+
+        JobServerStub.submitReply = { _ in (429, #"{"error":"Daily limit reached."}"#) }
+        manager.addDetails(" with butter ", to: id)
+        try await wait { manager.job(id)?.errorMessage != nil }
+
+        XCTAssertEqual(manager.job(id)?.state, .ready)
+        XCTAssertEqual(manager.result(AIFoodPhotoAnalysisResult.self, for: id)?.items.map(\.name), ["Bagel"])
+        XCTAssertEqual(JobServerStub.submitted, ["\(id)-0", "\(id)-1"])
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: store.requestURL(id))) as? [String: Any])
+        XCTAssertEqual(body["details"] as? String, "with butter")
+        XCTAssertEqual((body["previousItems"] as? [[String: Any]])?.first?["name"] as? String, "Bagel")
+        XCTAssertEqual((body["images"] as? [Any])?.count, 1)
+    }
+
+    func testDetailsAddedWhileRunningReplaceTheRun() async throws {
+        let manager = makeManager()
+        let id = manager.submit(.photo, fields: ["details": "turkey"], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+        manager.addDetails("half of it", to: id)
+
+        try await wait { JobServerStub.submitted.contains("\(id)-1") }
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: store.requestURL(id))) as? [String: Any])
+        XCTAssertEqual(body["details"] as? String, "turkey\nhalf of it")
+        manager.discard([id])
     }
 
     func testChatReplyLandsInTheConversationAfterRelaunch() async throws {

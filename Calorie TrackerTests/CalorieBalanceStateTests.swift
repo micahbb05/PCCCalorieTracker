@@ -72,4 +72,25 @@ final class CalorieBalanceStateTests: XCTestCase {
         XCTAssertEqual(state.remainingBalanceCalories, 700)
         XCTAssertEqual(state.dailyAdjustmentCalories, 100)
     }
+
+    func testPlannedAdjustmentsListEachDay() {
+        XCTAssertEqual(CalorieBalanceState.plannedAdjustments(for: 640), [91, 78, 67, 58, 50, 50, 50, 50, 50, 50])
+        XCTAssertEqual(CalorieBalanceState.plannedAdjustments(for: -120), [-50, -50])
+        XCTAssertEqual(CalorieBalanceState.plannedAdjustments(for: 49), [])
+        XCTAssertEqual(CalorieBalanceState.plannedAdjustments(for: 2_100).count, 25)
+    }
+
+    func testDroppedCaloriesClearOnceTheBalanceIsPaidOff() {
+        var state = CalorieBalanceState.default
+        state.isEnabled = true
+        state.applyCompletedDay("2026-12-01", consumed: 5_000, goal: 2_000, burned: 2_500, isCutting: true)
+        XCTAssertEqual(state.remainingBalanceCalories, 2_100)
+        XCTAssertEqual(state.droppedBalanceCalories, 400)
+        state.applyCompletedDay("2026-12-02", consumed: 2_000, goal: 2_000, burned: 2_500, isCutting: true)
+        XCTAssertEqual(state.droppedBalanceCalories, 400)
+        state.remainingBalanceCalories = 40
+        state.applyCompletedDay("2026-12-03", consumed: 2_800, goal: 2_000, burned: 2_500, isCutting: true)
+        XCTAssertEqual(state.droppedBalanceCalories, 0)
+        XCTAssertEqual(state.remainingBalanceCalories, 340)
+    }
 }

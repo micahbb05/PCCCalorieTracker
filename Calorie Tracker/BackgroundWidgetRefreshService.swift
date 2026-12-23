@@ -417,8 +417,8 @@ final class BackgroundWidgetRefreshService {
         guard archive[day] != value else { return }
         var updated = archive
         updated[day] = value
-        guard let data = try? JSONEncoder().encode(updated) else { return }
-        defaults.set(String(decoding: data, as: UTF8.self), forKey: key)
+        guard let json = StableJSON.string(updated) else { return }
+        defaults.set(json, forKey: key)
     }
 
     private func pushToWatch(

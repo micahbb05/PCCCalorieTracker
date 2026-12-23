@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Goals page redesign</title>
+<meta name="claude:search" content="A clickable phone mock-up of a calorie tracker's Goals page, shown beside the current version. Pick lose, maintain or gain, drag a ruler to set the pace, and tap a row to edit nutrients, weekends or balance. Navy header, white sheet, light blue ground.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--page:light-dark(#b9d1ff,#0c1120);--pageink:light-dark(#14224a,#eef3ff);--head:light-dark(#1a2b58,#1b2747);--head2:light-dark(#b9c6e6,#a9b7da);--bg:light-dark(#fff,#11141b);--fill:light-dark(#f1f4f9,#222835);--ink:light-dark(#131a2b,#f1f4fa);--sec:light-dark(#5c6578,#a0a9bb);--line:light-dark(#e6e9f0,#272d39);--acc:light-dark(#2a5bd0,#7da3ff);--btn:light-dark(#1a2b58,#3b66d6);--sel:light-dark(#fff,#3a4356)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--pageink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:32px 16px 56px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:700}
+.lede{margin:0 0 28px;max-width:60ch}
+.cols{display:flex;flex-wrap:wrap;gap:32px 28px;justify-content:center;align-items:flex-start}
+figure{margin:0;width:100%;max-width:375px;flex:0 1 375px}
+figcaption{font-weight:600;font-size:18px;margin:0 0 10px}
+@media(min-width:660px) and (max-width:850px){.cols{flex-wrap:nowrap;gap:16px}}
+.phone{position:relative;height:790px;border:9px solid #07090f;border-radius:50px;overflow:hidden;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;box-shadow:0 18px 40px #0a153040}
+.view{flex:1;overflow-y:auto;scrollbar-width:none;background:linear-gradient(var(--head) 300px,var(--bg) 300px)}
+.view::-webkit-scrollbar,.ruler::-webkit-scrollbar{display:none}
+.top{background:var(--head);color:#fff;text-align:center;padding:18px 16px 24px}
+.top{position:relative}.gear{position:absolute;right:20px;top:17px;width:25px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round}
+.top b{display:block;font-size:17px;font-weight:600;margin-bottom:12px}
+.num{font-size:60px;line-height:1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.top p{margin:4px 0 0;color:var(--head2)}
+.sum{display:flex;justify-content:center;gap:22px;margin-top:18px;font-variant-numeric:tabular-nums}
+.sum div{font-size:18px;font-weight:600}.sum span{display:block;font-size:13px;font-weight:400;color:var(--head2)}
+.sheet{background:var(--bg);border-radius:28px 28px 0 0;padding:20px 20px 28px}
+h2{font-size:17px;margin:26px 0 4px;display:flex;justify-content:space-between;align-items:center}
+h2 button{color:var(--acc);font-weight:500;padding:8px 0;min-height:44px}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;padding:0;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:flex;background:var(--fill);border-radius:22px;padding:3px}
+.seg button{flex:1;min-height:42px;border-radius:20px;font-weight:500;font-size:15px}
+.seg [aria-checked=true]{background:var(--sel);box-shadow:0 1px 4px #0002;font-weight:600}
+.row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border-bottom:1px solid var(--line);text-align:left;padding:8px 0}
+.row>span:first-child{flex:1}
+.row small,.note{color:var(--sec);font-size:14px}.row small{display:block}
+.val{color:var(--sec);text-align:right;font-variant-numeric:tabular-nums}.strong{color:var(--ink);font-weight:600}
+.go::after{content:"";width:8px;height:8px;border:solid var(--sec);border-width:2px 2px 0 0;transform:rotate(45deg);opacity:.6;margin-right:3px;flex:none}
+.note{margin:12px 0}
+.amt{padding:18px 0 8px}
+.amt .line{display:flex;align-items:center;justify-content:space-between}
+.pm{width:48px;height:48px;border-radius:50%;background:var(--fill);font-size:26px;line-height:1;color:var(--acc);flex:none}
+.mid{text-align:center;flex:1}
+.mid input{border:0;background:none;text-align:center;font-size:42px;font-weight:600;width:100%;padding:0;line-height:1.1;font-variant-numeric:tabular-nums;border-radius:10px}
+.mid span{color:var(--sec);font-size:15px}
+.rw{position:relative;margin-top:14px}
+.rw::after{content:"";position:absolute;left:50%;bottom:0;width:4px;height:42px;margin-left:-2px;border-radius:2px;background:var(--acc);pointer-events:none}
+.ruler{display:flex;align-items:flex-end;height:46px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x mandatory;padding:0 calc(50% - var(--g)/2);cursor:grab;-webkit-mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000);mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000)}
+.ruler.drag{scroll-snap-type:none;cursor:grabbing}
+.ruler i{flex:0 0 var(--g);height:15px;scroll-snap-align:center;background:linear-gradient(var(--sec),var(--sec)) center/2px 100% no-repeat;opacity:.45}
+.ruler i.m{height:26px;opacity:1}
+.sw{appearance:none;width:52px;height:31px;border-radius:16px;background:light-dark(#d5dae4,#3a4150);position:relative;flex:none;margin:0;cursor:pointer;transition:background .2s}
+.sw::after{content:"";position:absolute;inset:2px auto 2px 2px;width:27px;border-radius:50%;background:#fff;transition:translate .2s}
+.sw:checked{background:var(--acc)}.sw:checked::after{translate:21px}
+.tabs{display:flex;flex:none;background:var(--bg);border-top:1px solid var(--line);padding:8px 10px 18px;font-size:13px;color:var(--sec);text-align:center}
+.tabs span{flex:1}.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}.tabs .on{color:var(--acc);font-weight:600}
+.dim{position:absolute;inset:0;background:#0007;opacity:0;pointer-events:none;transition:opacity .25s}
+.pop{position:absolute;inset:auto 0 0;max-height:88%;overflow-y:auto;background:var(--bg);border-radius:28px 28px 0 0;padding:12px 20px 30px;transform:translateY(105%);visibility:hidden;transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility .3s}
+.open .dim{opacity:1;pointer-events:auto}.open .pop{transform:none;visibility:visible}
+.pop header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.pop h3{margin:0;font-size:20px}
+.done{flex:none;background:var(--btn);color:#fff;border-radius:22px;padding:0 18px;min-height:44px;font-weight:600}
+.pick{align-items:flex-start;padding:14px 0}.pick::after{content:"";width:22px;height:22px;border-radius:50%;border:2px solid var(--sec);flex:none;opacity:.6}
+.pick[aria-checked=true]::after{border:7px solid var(--acc);opacity:1}
+.red{color:light-dark(#b3261e,#ff9a90)}
+.row input.f{width:80px;text-align:right;background:var(--fill);border:0;border-radius:10px;min-height:40px;padding:0 10px}
+.row select{background:var(--fill);border:0;border-radius:10px;min-height:40px;padding:0 8px}
+.trio{display:flex;gap:10px;margin:8px 0 14px}.trio div{flex:1;font-size:20px;font-weight:600}.trio span{display:block;font-size:14px;font-weight:400;color:var(--sec)}
+.old .num{font-size:54px}.old .row{gap:7px;font-size:15px;min-height:50px}.old .st{display:flex;flex:none;background:var(--fill);border-radius:9px;font-size:20px;line-height:30px;text-align:center}.old .st i{width:36px;font-style:normal}.old .st i+i{border-left:1px solid var(--line)}
+.old .sw{pointer-events:none}
+.why{flex:1 1 270px;max-width:375px}.why h2{font-size:18px;margin:0 0 2px;display:block}.why p{margin:0 0 18px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>A simpler Goals page</h1>
+<p class="lede">Try the first phone: drag the ruler, tap a number to type, tap any row to change it. Numbers are samples.</p>
+<div class="cols">
+<figure><figcaption>New</figcaption>
+<div class="phone" id="new"><div class="view" id="view">
+<div class="top"><svg class="gear" viewBox="0 0 24 24" role="img" aria-label="Settings"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg><b>Goals</b><div class="num" id="total" aria-live="polite"></div><p>calories today</p><div class="sum" id="sum"></div></div>
+<div class="sheet"><div id="plan"></div><div id="rest"></div></div></div>
+<div class="tabs" id="tabs" aria-hidden="true"></div>
+<div class="dim" id="dim"></div><div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="poptitle"></div></div></figure>
+<figure><figcaption>Now</figcaption>
+<div class="phone old"><div class="view" tabindex="0" aria-label="Current Goals page, for comparison"><div class="top"><svg class="gear" viewBox="0 0 24 24" role="img" aria-label="Settings"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="7"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3L7 7M17 17l1.7 1.7M5.3 18.7L7 17M17 7l1.7-1.7"/></svg><b>Goals</b><div class="num">1,953</div><p>calories today</p><p style="font-size:13px">To lose 1 lb a week</p></div>
+<div class="sheet" id="old"></div></div><div class="tabs" id="tabs2" aria-hidden="true"></div></div></figure>
+<section class="why">
+<h2>Start with what you want</h2><p>Lose, maintain or gain comes first, then how fast. The calorie total moves as you drag.</p>
+<h2>See where the number comes from</h2><p>The header shows what you burn, minus your goal, minus anything being balanced.</p>
+<h2>One control at a time</h2><p>Rows just show the current setting. Tap one and its control slides up, instead of a − and + on every line.</p>
+<h2>Nothing removed</h2><p>Weigh-in, burned and fixed plans, weekends, balance, smart adjustment and body profile are all still here.</p>
+</section></div></main>
+<script>
+{
+const $=i=>document.getElementById(i),n=x=>Math.round(x).toLocaleString('en-US'),clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
+const N={protein:['Protein','g',10,400,5],carbs:['Carbs','g',10,700,5],fat:['Fat','g',10,250,5],fiber:['Fiber','g',0,120,1],sugar:['Sugar','g',0,250,1],sodium:['Sodium','mg',100,8000,50]};
+let S={mode:'weight',dir:'lose',lb:{lose:1,gain:.5},cal:{lose:500,gain:300},fixed:2000,wk:false,wkCal:300,nut:{protein:150,carbs:250,fat:70,fiber:30,sugar:50,sodium:2300},on:['protein','carbs','fat','fiber'],bal:true,owed:350,smart:true,src:'health',body:{age:30,sex:'Male',ft:5,inch:10,lb:170},bmr:1750};
+let cur=null,from=null;
+const ACT=713;
+const rest=()=>{if(S.src=='manual')return S.bmr;const b=S.src=='health'?{age:30,sex:'Male',ft:5,inch:10,lb:170}:S.body;return Math.round(10*b.lb*.45359237+6.25*(b.ft*12+b.inch)*2.54-5*b.age+(b.sex=='Male'?5:-161))};
+const burn=()=>S.mode=='weight'?2450:rest()+ACT;
+const perLb=()=>{const kg=170*.45359237,l=10.4/(10.4+kg*.3);return((1-l)*9500+l*1100)*.45359237};
+const change=()=>{if(S.dir=='maintain')return 0;const s=S.dir=='lose'?-1:1;
+  if(S.mode=='burn')return s*S.cal[S.dir];
+  const b=burn(),lo=Math.max(1200,rest()*.8);return Math.round(clamp(b+s*S.lb[S.dir]*perLb()/7,lo,b+1000)-b)};
+const daily=o=>o<50?0:clamp(Math.round(o/7),50,100);
+const days=o=>{let d=0,a;while(a=daily(o)){o-=a;d++}return d};
+const off=()=>S.bal&&S.mode!='fixed'?daily(S.owed):0;
+const sign=x=>(x<0?'− ':'+ ')+n(Math.abs(x));
+
+function sync(){
+  $('total').textContent=n(S.mode=='fixed'?S.fixed:Math.max(burn()+change()-off(),0));
+  $('sum').innerHTML=S.mode=='fixed'?'<span>The same every day</span>':[['You burn',n(burn())],S.dir!='maintain'&&['To '+S.dir,sign(change())],off()&&['Balancing',sign(-off())]].filter(Boolean).map(([a,b])=>`<div>${b}<span>${a}</span></div>`).join('');
+  const r=(k,t,v,s='')=>`<button class="row go" data-open="${k}" id="r-${k}"><span>${t}</span><span class="val ${s}">${v}</span></button>`;
+  $('rest').innerHTML=r('mode','Based on',{weight:'Your weigh-ins',burn:'Calories burned',fixed:'A fixed number'}[S.mode])
+  +`<h2>Nutrients <button data-open="list" id="r-list">Choose</button></h2>`+(S.on.map(k=>r('n-'+k,N[k][0],n(S.nut[k])+' '+N[k][1],'strong')).join('')||'<p class="note">None tracked. Tap Choose to add some.</p>')
+  +'<h2>Fine-tuning</h2>'
+  +(S.mode=='burn'&&S.dir!='maintain'?r('wk','Weekends',S.wk?n(S.wkCal)+(S.dir=='lose'?' below burned':' above burned'):'Same as weekdays'):'')
+  +(S.mode!='fixed'?r('bal','Balance out over days',!S.bal?'Off':off()?`${off()} less, ${days(S.owed)} days`:'On'):'')
+  +(S.mode=='burn'?r('smart','Smart adjustment',S.smart?'On':'Off'):'')
+  +r('burn','Calories you burn',n(burn()));
+}
+// Number you can type, step or drag.
+function amount(box,o){
+  const w=document.createElement('div');w.className='amt';const c=Math.round((o.max-o.min)/o.step),g=c<12?30:11;w.style.setProperty('--g',g+'px');
+  w.innerHTML=`<div class="line"><button class="pm" aria-label="Less">−</button><label class="mid"><input id="${o.id}" inputmode="decimal" autocomplete="off" aria-label="${o.label}"><span>${o.unit}</span></label><button class="pm" aria-label="More">+</button></div><div class="rw"><div class="ruler" tabindex="0" role="slider" aria-label="${o.label}" aria-valuemin="${o.min}" aria-valuemax="${o.max}">${Array.from({length:c+1},(_,i)=>`<i${i%(o.major||4)?'':' class="m"'}></i>`).join('')}</div></div>`;
+  box.append(w);
+  const inp=w.querySelector('input'),ru=w.querySelector('.ruler'),[less,more]=w.querySelectorAll('.pm');let live=false,drag=null;
+  const show=()=>{inp.value=o.get().toLocaleString('en-US',{maximumFractionDigits:2});ru.setAttribute('aria-valuenow',o.get())};
+  const place=()=>{live=false;ru.scrollLeft=Math.round((o.get()-o.min)/o.step)*g};
+  const put=v=>{o.set(clamp(v,o.min,o.hard||o.max));show();sync()};
+  const step=d=>{const q=(o.get()-o.min)/o.step;put(o.min+(d>0?Math.floor(q+1.0001):Math.ceil(q-1.0001))*o.step);place()};
+  less.onclick=()=>step(-1);more.onclick=()=>step(1);
+  inp.onfocus=()=>inp.select();
+  inp.onchange=()=>{const v=parseFloat(inp.value.replace(/,/g,''));if(isNaN(v))show();else put(o.dec?Math.round(v*100)/100:Math.round(v));place()};
+  inp.onkeydown=e=>{if(e.key=='Enter')inp.blur()};
+  ru.onkeydown=e=>{const d={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];if(d){e.preventDefault();step(d)}};
+  ru.addEventListener('wheel',()=>live=true,{passive:true});ru.addEventListener('touchstart',()=>live=true,{passive:true});
+  ru.onpointerdown=e=>{if(e.pointerType!='mouse')return;live=true;drag=[e.clientX,ru.scrollLeft];ru.setPointerCapture(e.pointerId);ru.classList.add('drag')};
+  ru.onpointermove=e=>{if(drag)ru.scrollLeft=drag[1]+drag[0]-e.clientX};
+  ru.onpointerup=ru.onpointercancel=()=>{if(drag){drag=null;ru.classList.remove('drag');place()}};
+  ru.onscroll=()=>{if(!live)return;const v=o.min+clamp(Math.round(ru.scrollLeft/g),0,c)*o.step;if(v!=o.get())put(v)};
+  show();place();
+}
+const seg=(id,opts,v)=>`<div class="seg" role="radiogroup" aria-label="${id}">${opts.map(([k,t])=>`<button role="radio" aria-checked="${k==v}" data-${id}="${k}">${t}</button>`).join('')}</div>`;
+function plan(){
+  const p=$('plan');p.innerHTML=S.mode=='fixed'?'':seg('dir',[['lose','Lose'],['maintain','Maintain'],['gain','Gain']],S.dir);
+  if(S.mode=='fixed')amount(p,{id:'fixed',label:'Calories each day',unit:'calories every day',min:0,max:6000,step:50,get:()=>S.fixed,set:v=>S.fixed=Math.max(v,1)});
+  else if(S.dir=='maintain')p.insertAdjacentHTML('beforeend','<p class="note" style="text-align:center;padding:14px 0">Eat about what you burn and hold your weight steady.</p>');
+  else if(S.mode=='weight')amount(p,{id:'pace',label:'Pounds a week',unit:'lb a week',min:.25,max:2,step:.25,dec:1,get:()=>S.lb[S.dir],set:v=>S.lb[S.dir]=v});
+  else amount(p,{id:'gap',label:'Calories compared with burned',unit:S.dir=='lose'?'calories below what you burn':'calories above what you burn',min:0,max:2500,step:50,get:()=>S.cal[S.dir],set:v=>S.cal[S.dir]=v});
+}
+const sw=(k,t,s)=>`<label class="row"><span>${t}<small>${s}</small></span><input class="sw" type="checkbox" role="switch" id="sw-${k}" data-sw="${k}" ${S[k]?'checked':''}></label>`;
+const P={
+ mode:['Based on',b=>b.innerHTML='<div role="radiogroup" aria-label="Based on">'+[['weight','Your weigh-ins','Choose pounds a week. The app learns what you burn from your food log and weight.'],['burn','Calories burned','Eat a set amount above or below what you burned that day. Active days give you more.'],['fixed','A fixed number','The same calories every day.']].map(([k,t,s])=>`<button class="row pick" role="radio" aria-checked="${S.mode==k}" data-mode="${k}"><span><b>${t}</b><small>${s}</small></span></button>`).join('')+'</div>'],
+ list:['Choose nutrients',b=>b.innerHTML=Object.keys(N).map(k=>`<label class="row"><span>${N[k][0]}</span><input class="sw" type="checkbox" role="switch" id="t-${k}" data-nut="${k}" ${S.on.includes(k)?'checked':''}></label>`).join('')],
+ wk:['Weekends',b=>{b.innerHTML=sw('wk','Different goal on weekends','Saturday and Sunday');if(S.wk)amount(b,{id:'wkcal',label:'Weekend calories',unit:S.dir=='lose'?'calories below what you burn':'calories above what you burn',min:0,max:2500,step:50,get:()=>S.wkCal,set:v=>S.wkCal=v})}],
+ bal:['Balance out over days',b=>{b.innerHTML=sw('bal','Balance out over days','Spreads extra calories over the next days, so one big day isn’t a setback.');
+  if(S.owed){amount(b,{id:'owed',label:'Calories left to balance',unit:'calories left to balance',min:0,max:350,step:10,major:5,get:()=>S.owed,set:v=>{S.owed=v;tell()}});b.insertAdjacentHTML('beforeend','<p class="note" id="tell" style="text-align:center"></p><button class="row red" id="reset">Reset balance</button>');tell()}else b.insertAdjacentHTML('beforeend','<p class="note">Nothing to balance.</p>')}],
+ smart:['Smart adjustment',b=>b.innerHTML=sw('smart','Smart adjustment','Corrects burned calories using your weekly weigh-ins.')+'<p class="note">No adjustment needed this week. “How it’s calculated” opens from here.</p>'],
+ burn:['Calories you burn',b=>{b.innerHTML=(S.mode=='weight'?'<p class="note">Your plan uses <b>2,450 a day</b>, learned from your food log and weigh-ins. Confidence is high.</p>':'')+`<div class="trio">${[['At rest',rest()],['Activity',ACT],['Today',rest()+ACT]].map(([a,v])=>`<div>${n(v)}<span>${a}</span></div>`).join('')}</div>`+seg('src',[['health','Apple Health'],['details','My details'],['manual','Enter BMR']],S.src);
+  if(S.src=='manual')amount(b,{id:'bmr',label:'Burned at rest',unit:'calories at rest',min:800,max:4000,step:50,get:()=>S.bmr,set:v=>{S.bmr=v;trio()}});
+  else if(S.src=='health')b.insertAdjacentHTML('beforeend',[['Age','30'],['Sex','Male'],['Height','5 ft 10 in'],['Weight','170 lb']].map(([a,v])=>`<div class="row"><span>${a}</span><span class="val">${v}</span></div>`).join(''));
+  else b.insertAdjacentHTML('beforeend',[['age','Age',13,100],['ft','Height, feet',3,8],['inch','Height, inches',0,11],['lb','Weight, lb',60,700]].map(([k,t,a,z])=>`<label class="row"><span>${t}</span><input class="f" id="b-${k}" type="number" inputmode="numeric" min="${a}" max="${z}" data-body="${k}" value="${S.body[k]}"></label>`).join('')+`<label class="row"><span>Sex</span><select id="b-sex" data-body="sex">${['Male','Female'].map(x=>`<option${x==S.body.sex?' selected':''}>${x}</option>`).join('')}</select></label>`)}]
+};
+const trio=()=>{const d=document.querySelectorAll('.trio div');d[0].firstChild.data=n(rest());d[2].firstChild.data=n(rest()+ACT)};
+function tell(){const e=$('tell');if(e)e.textContent=!S.bal?'Turn this on to spread them out.':daily(S.owed)?`Takes ${daily(S.owed)} off each day for about ${days(S.owed)} days.`:'Too small to change your goal.'}
+for(const k in N){const[t,u,a,z,s]=N[k];P['n-'+k]=[t,b=>amount(b,{id:'v-'+k,label:t,unit:u+' a day',min:a,max:z,step:s,major:5,get:()=>S.nut[k],set:v=>S.nut[k]=v})]}
+function open(k){
+  const first=!cur;cur=k;const p=$('pop');
+  p.innerHTML=`<header><h3 id="poptitle">${P[k][0]}</h3><button class="done" id="done">Done</button></header><div></div>`;
+  P[k][1](p.lastChild);
+  if(first){from=k;$('new').classList.add('open');for(const e of[$('view'),$('tabs')])e.inert=true;$('done').focus({preventScroll:true})}
+}
+function close(){if(!cur)return;document.activeElement?.blur?.();cur=null;$('new').classList.remove('open');for(const e of[$('view'),$('tabs')])e.inert=false;$('r-'+from)?.focus({preventScroll:true})}
+$('dim').onclick=close;
+addEventListener('keydown',e=>{if(e.key=='Escape')close()});
+$('new').addEventListener('click',e=>{
+  const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(t.id=='done')return close();
+  if(d.open)return open(d.open);
+  const again=q=>document.querySelector(q)?.focus({preventScroll:true});
+  if(d.dir){S.dir=d.dir;plan();sync();again(`[data-dir=${d.dir}]`)}
+  if(d.mode){S.mode=d.mode;plan();sync();open('mode');again(`[data-mode=${d.mode}]`)}
+  if(d.src){S.src=d.src;sync();open('burn');again(`[data-src=${d.src}]`)}
+  if(t.id=='reset'){if(t.dataset.sure){S.owed=0;sync();open('bal');$('done').focus()}else{t.dataset.sure=1;t.textContent='Tap again to clear your balance'}}
+});
+$('new').addEventListener('change',e=>{
+  const t=e.target,d=t.dataset;
+  if(d.sw){S[d.sw]=t.checked;sync();if(d.sw=='wk'){open('wk');$('sw-wk').focus()}tell()}
+  if(d.nut){S.on=Object.keys(N).filter(k=>k==d.nut?t.checked:S.on.includes(k));sync()}
+  if(d.body){if(d.body=='sex')S.body.sex=t.value;else{const v=clamp(Math.round(+t.value)||+t.min,+t.min,+t.max);t.value=v;S.body[d.body]=v}trio();sync()}
+});
+$('tabs').innerHTML=$('tabs2').innerHTML=[['Today','M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3v18M17 3c3 2 3 8 0 10'],['Progress','M5 20v-7M12 20V5M19 20v-11'],['Goals','M12 3a9 9 0 1 0 .01 0M12 8a4 4 0 1 0 .01 0'],['Add','M12 5v14M5 12h14']].map(([t,p])=>`<span${t=='Goals'?' class="on"':''}><svg viewBox="0 0 24 24"><path d="${p}"/></svg>${t}</span>`).join('');
+const st='<span class="st"><i>−</i><i>+</i></span>',o=(a,v,x='')=>`<div class="row"><span>${a}</span><span class="val">${v}</span>${x}</div>`,k='<div class="row go"><span>';
+$('old').innerHTML='<h2 style="margin-top:0">Plan</h2>'+o('Based on','Weight goal ⌄')+o('Weekly change','−1 lb',st)+o('Calories you burn','2,450 a day')+o('Daily target','2,003 cal')+o('Confidence','High')+'<p class="note">Log all your food and weigh in three or four times a week for the best estimate.</p><h2>Nutrients</h2>'+o('Protein','150 g',st)+o('Carbs','250 g',st)+o('Fat','70 g',st)+o('Fiber','30 g',st)+k+'Choose nutrients</span></div><h2>Calories you burn</h2><div class="trio"><div>1,737<span>At rest</span></div><div>713<span>Activity</span></div><div>2,450<span>Today</span></div></div>'+k+'Body profile</span><span class="val">Apple Health</span></div><h2>Balance</h2><div class="row"><span>Balance out over days<small>Subtracting 50 cal a day for about 7 days.</small></span><input class="sw" type="checkbox" checked tabindex="-1" aria-hidden="true"></div>'+o('Adjust balance','')+'<div class="row red"><span>Reset balance</span></div>';
+const start=d=>{if(d&&d.mode)S=d;plan();sync()};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>

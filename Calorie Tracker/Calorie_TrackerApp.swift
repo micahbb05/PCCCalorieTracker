@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         registerBackgroundTasks()
+        KeyboardSwipeDismissal.shared.start()
         FirebaseBootstrap.configureIfAvailable()
         UNUserNotificationCenter.current().delegate = self
         application.registerForRemoteNotifications()

@@ -161,19 +161,19 @@ enum OpenFoodFactsError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidBarcode:
-            return "That barcode is not valid."
+            return "That barcode isn't valid."
         case .invalidURL:
             return "Could not build the barcode lookup URL."
         case .networkFailure:
-            return "Could not reach Open Food Facts. Check your internet connection."
-        case let .fetchFailed(statusCode):
-            return "Open Food Facts lookup failed (HTTP \(statusCode))."
+            return "Couldn't connect. Check your internet."
+        case .fetchFailed:
+            return "The lookup didn't work. Try again."
         case .invalidPayload:
-            return "Open Food Facts returned malformed product data."
+            return "The lookup didn't work. Try again."
         case .productNotFound:
-            return "That barcode was not found in Open Food Facts."
+            return "That product wasn't found."
         case .productMissingNutrition:
-            return "That product does not include enough nutrition data to autofill."
+            return "No nutrition is listed for that product."
         }
     }
 }

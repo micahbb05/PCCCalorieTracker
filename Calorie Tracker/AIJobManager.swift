@@ -111,6 +111,66 @@ final class AIJobManager: ObservableObject {
         }
     }
 
+    /// Photos and descriptions can be corrected until their foods are logged or discarded.
+    func canAddDetails(to id: String) -> Bool {
+        guard let job = job(id), job.kind == .photo || job.kind == .text else { return false }
+        return job.isInFlight || store?.hasRequest(id) == true
+    }
+
+    /// Runs a job again with something the user added about the food. Works while the AI is still busy,
+    /// and on a finished result, which stays available if the new run fails.
+    func addDetails(_ text: String, to id: String, draft: AIJobDraft? = nil) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, let store, canAddDetails(to: id) else { return }
+        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "AI details")
+        Task {
+            defer { UIApplication.shared.endBackgroundTask(backgroundTask) }
+            // A photo that is still being prepared has no request to change yet.
+            while let job = self.job(id), job.isInFlight, !store.exists(id) {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard let job = self.job(id), store.exists(id) else { return }
+            let draft = draft ?? (job.state == .ready ? storedDraft(for: job) : nil)
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try store.addDetails(text, draft: draft, to: id)
+                }.value
+            } catch {
+                update(id) { $0.errorMessage = "Couldn't send your details. Try again." }
+                return
+            }
+            guard let previous = self.job(id) else { return }
+            update(id) {
+                $0.attempt += 1
+                $0.state = .uploading
+                $0.errorMessage = nil
+                $0.hasAddedDetails = true
+            }
+            if previous.isInFlight {
+                cancelUploads([previous.serverID])
+                deleteFromServer([previous.serverID])
+            }
+            await upload(id)
+            startPolling()
+        }
+    }
+
+    private func storedDraft(for job: AIJob) -> AIJobDraft? {
+        switch job.kind {
+        case .photo:
+            return result(AIFoodPhotoAnalysisResult.self, for: job.id).map { AIJobDraft(items: $0.items.map(\.draftItem)) }
+        case .text:
+            return result(AITextMealAnalysisResult.self, for: job.id).map { AIJobDraft(items: $0.items.map(\.draftItem)) }
+        case .chat, .plate:
+            return nil
+        }
+    }
+
+    func firstPhoto(for id: String) async -> Data? {
+        guard let store else { return nil }
+        return await Task.detached(priority: .userInitiated) { store.firstPhoto(id) }.value
+    }
+
     /// Forgets jobs whether they are finished, failed, or still running.
     func discard(_ ids: [String]) {
         let discarded = jobs.filter { ids.contains($0.id) }
@@ -119,14 +179,18 @@ final class AIJobManager: ObservableObject {
         let serverIDs = discarded.map(\.serverID)
         for job in discarded {
             store?.remove(job.id)
-            uploads.remove(job.serverID)
         }
+        cancelUploads(serverIDs)
+        deleteFromServer(discarded.filter { $0.state != .ready }.map(\.serverID))
+    }
+
+    private func cancelUploads(_ serverIDs: [String]) {
+        uploads.subtract(serverIDs)
         for session in uploadSessions.values {
             session.getAllTasks { tasks in
                 tasks.filter { serverIDs.contains($0.taskDescription ?? "") }.forEach { $0.cancel() }
             }
         }
-        deleteFromServer(discarded.filter { $0.state != .ready }.map(\.serverID))
     }
 
     // MARK: - Refreshing
@@ -199,6 +263,11 @@ final class AIJobManager: ObservableObject {
         }
     }
 
+    /// Publishing an equal value would still redraw the app, and polling sets this every few seconds.
+    private func setOffline(_ value: Bool) {
+        if isOffline != value { isOffline = value }
+    }
+
     func pollOnce() async {
         let waiting = jobs.filter { $0.isInFlight && store?.exists($0.id) == true }
         guard !waiting.isEmpty else { return }
@@ -207,7 +276,7 @@ final class AIJobManager: ObservableObject {
             var request = AIJobAPI.request("aiJobResults", pass: pass, baseURL: baseURL)
             request.httpBody = try JSONEncoder().encode(["jobIds": waiting.map(\.serverID)])
             let (data, response) = try await foregroundSession.data(for: request)
-            isOffline = false
+            setOffline(false)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if status == 401 { invalidatePass() }
             guard status == 200 else { return }
@@ -223,7 +292,7 @@ final class AIJobManager: ObservableObject {
                 }
             }
         } catch {
-            isOffline = Self.isConnectionProblem(error)
+            setOffline(Self.isConnectionProblem(error))
         }
     }
 
@@ -235,10 +304,10 @@ final class AIJobManager: ObservableObject {
             let pass = try await validPass()
             guard self.job(id)?.serverID == job.serverID else { return }
             uploads.insert(job.serverID)
-            isOffline = false
+            setOffline(false)
             AIJobAPI.startUpload(of: job, from: store, pass: pass, in: uploadSession(AIJobAPI.appSessionIdentifier), baseURL: baseURL)
         } catch where Self.isConnectionProblem(error) {
-            isOffline = true // Stays queued; polling tries again.
+            setOffline(true) // Stays queued; polling tries again.
         } catch {
             fail(job.serverID, message: error.localizedDescription)
         }
@@ -307,13 +376,16 @@ final class AIJobManager: ObservableObject {
         case .done:
             do {
                 guard let store, let result = outcome.result else { throw AIJobError(message: "The result was empty. Try again.") }
+                // Checked before saving, so a bad correction can't replace the result it was correcting.
+                let foodNames = try Self.foodNames(in: result, kind: job.kind)
                 try store.saveResult(result, for: job.id)
-                let foodNames = try Self.foodNames(in: job, store: store)
                 update(job.id) {
                     $0.state = .ready
                     $0.foodNames = foodNames
+                    $0.errorMessage = nil
                 }
-                store.removeRequest(job.id)
+                // Photos and descriptions stay until logged or discarded, in case the user adds details.
+                if job.kind == .chat || job.kind == .plate { store.removeRequest(job.id) }
                 announce(job, title: job.kind == .chat ? "Smart Log replied" : "Your food is ready to review", body: nil)
             } catch let error as AIJobError {
                 fail(job.serverID, message: error.message)
@@ -324,33 +396,36 @@ final class AIJobManager: ObservableObject {
         }
     }
 
-    /// Reads the saved result back, so one that can't be reviewed is reported now rather than on opening it.
-    private static func foodNames(in job: AIJob, store: AIJobStore) throws -> [String]? {
-        switch job.kind {
+    /// Reads the result, so one that can't be reviewed is reported now rather than on opening it.
+    private static func foodNames(in result: Data, kind: AIJob.Kind) throws -> [String]? {
+        let decoder = JSONDecoder()
+        switch kind {
         case .photo:
-            let items = try store.result(AIFoodPhotoAnalysisResult.self, for: job.id).items
+            let items = try decoder.decode(AIFoodPhotoAnalysisResult.self, from: result).items
             guard !items.isEmpty else { throw AIJobError(message: "AI did not find any foods.") }
             return items.map(\.name)
         case .text:
-            let items = try store.result(AITextMealAnalysisResult.self, for: job.id).items
+            let items = try decoder.decode(AITextMealAnalysisResult.self, from: result).items
             guard !items.isEmpty else { throw AIJobError(message: "AI could not find any foods from that text.") }
             return items.map(\.name)
         case .chat:
-            _ = try store.result(SmartLogChatAnalysisResult.self, for: job.id)
+            _ = try decoder.decode(SmartLogChatAnalysisResult.self, from: result)
             return nil
         case .plate:
-            _ = try store.result(PlateEstimateResponse.self, for: job.id)
+            _ = try decoder.decode(PlateEstimateResponse.self, from: result)
             return nil
         }
     }
 
     private func fail(_ serverID: String, message: String) {
         guard let job = jobs.first(where: { $0.serverID == serverID }), job.isInFlight else { return }
+        // A failed correction leaves the foods it was correcting ready to review.
+        let hasEarlierResult = job.foodNames != nil
         update(job.id) {
-            $0.state = .failed
+            $0.state = hasEarlierResult ? .ready : .failed
             $0.errorMessage = message
         }
-        announce(job, title: "AI analysis failed", body: message)
+        announce(job, title: hasEarlierResult ? "Couldn't update your food" : "AI analysis failed", body: message)
     }
 
     func result<T: Decodable>(_ type: T.Type, for id: String) -> T? {
@@ -374,11 +449,13 @@ final class AIJobManager: ObservableObject {
 
     private func deleteFromServer(_ serverIDs: [String]) {
         // Best effort: the server drops anything left behind after three days.
-        guard !serverIDs.isEmpty, let pass = currentPass(), pass.isValid else { return }
-        var request = AIJobAPI.request("aiJobDelete", pass: pass, baseURL: baseURL)
-        request.httpBody = try? JSONEncoder().encode(["jobIds": serverIDs])
-        let session = foregroundSession
-        Task { _ = try? await session.data(for: request) }
+        guard !serverIDs.isEmpty else { return }
+        Task {
+            guard let pass = try? await validPass() else { return }
+            var request = AIJobAPI.request("aiJobDelete", pass: pass, baseURL: baseURL)
+            request.httpBody = try? JSONEncoder().encode(["jobIds": serverIDs])
+            _ = try? await foregroundSession.data(for: request)
+        }
     }
 
     // MARK: - Upload pass

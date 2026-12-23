@@ -46,7 +46,6 @@ struct RecipeLogSheet: View {
     @State private var customServingAmount: Double
     @State private var suppressTotalTextScale = false
     @State private var suppressIngredientTotalSync = false
-    @State private var keyboardDismissDragInProgress = false
     @FocusState private var isTotalFocused: Bool
 
     init(
@@ -355,23 +354,7 @@ struct RecipeLogSheet: View {
             guard !suppressIngredientTotalSync else { return }
             syncTotalFromIngredients()
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard value.translation.height > 8 else { return }
-                    guard isTotalFocused else { return }
-                    keyboardDismissDragInProgress = true
-                    isTotalFocused = false
-                }
-                .onEnded { _ in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        keyboardDismissDragInProgress = false
-                    }
-                }
-        )
         .interactiveDismissDisabled(
-            keyboardDismissDragInProgress ||
-            isTotalFocused ||
             servingContext != nil ||
             swappingIngredientID != nil ||
             showingIngredientPicker ||
@@ -564,7 +547,7 @@ struct RecipeLogSheet: View {
 
     private func removeIngredient(id: UUID) {
         withAnimation { ingredients.removeAll { $0.id == id } }
-        Haptics.impact(.light)
+        Haptics.removal()
     }
 
     private func logIngredientRow(_ ing: RecipeIngredient) -> some View {
@@ -869,7 +852,6 @@ struct LoggedRecipeEntryEditSheet: View {
     @State private var customServingUnit: String
     @State private var suppressTotalTextScale = false
     @State private var suppressIngredientTotalSync = false
-    @State private var keyboardDismissDragInProgress = false
     @FocusState private var isTotalFocused: Bool
 
     init(
@@ -1103,22 +1085,8 @@ struct LoggedRecipeEntryEditSheet: View {
             guard !suppressIngredientTotalSync else { return }
             syncTotalFromIngredients()
         }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
-                .onChanged { value in
-                    guard value.translation.height > 8 else { return }
-                    guard isTotalFocused else { return }
-                    keyboardDismissDragInProgress = true
-                    isTotalFocused = false
-                }
-                .onEnded { _ in
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                        keyboardDismissDragInProgress = false
-                    }
-                }
-        )
         .interactiveDismissDisabled(
-            keyboardDismissDragInProgress || isTotalFocused || servingContext != nil || showingIngredientPicker
+            servingContext != nil || showingIngredientPicker
         )
     }
 
@@ -1234,7 +1202,7 @@ struct LoggedRecipeEntryEditSheet: View {
 
     private func removeIngredient(id: UUID) {
         withAnimation { ingredients.removeAll { $0.id == id } }
-        Haptics.impact(.light)
+        Haptics.removal()
     }
 
     private func ingredientRow(_ ing: RecipeIngredient) -> some View {
@@ -1439,7 +1407,8 @@ struct LoggedRecipeEntryEditSheet: View {
             servingUnit: recipeToSave.servingUnit,
             loggedRecipe: recipeToSave,
             createdAt: entry.createdAt,
-            mealGroup: mealGroup
+            mealGroup: mealGroup,
+            timeZoneOffset: entry.timeZoneOffset
         )
         Haptics.notification(.success)
         onSave(updatedEntry)

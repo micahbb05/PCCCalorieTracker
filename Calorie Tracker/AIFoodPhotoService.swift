@@ -76,6 +76,19 @@ extension AIFoodPhotoAnalysisResult {
     }
 }
 
+extension AIFoodPhotoAnalysisResult.Item {
+    /// Totals for everything eaten; the item's own numbers are for one serving.
+    var draftItem: AIJobDraft.Item {
+        AIJobDraft.Item(
+            name: name,
+            amount: estimatedItemCount ?? servingAmount * estimatedServings,
+            unit: servingUnit,
+            calories: Int((Double(calories) * estimatedServings).rounded()),
+            nutrients: nutrients.mapValues { Int((Double($0) * estimatedServings).rounded()) }
+        )
+    }
+}
+
 final class AIFoodPhotoService {
     private let backendBaseURL: URL
     private let session: URLSession

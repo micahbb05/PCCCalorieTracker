@@ -41,12 +41,31 @@ const SUBMIT_WAIT_MS = 240 * 1000;
 export const MAX_PHOTOS_PER_JOB = 20;
 const MAX_CHAT_ATTACHMENTS = 12;
 const MAX_IDS_PER_CALL = 50;
+const MAX_DETAILS_LENGTH = 4000;
+const MAX_DRAFT_ITEMS = 60;
 
 export type AIJobImage = { imageBase64: string; mimeType: string };
 
+/** A food from the draft being corrected, as the user last saw it. */
+export type AIJobDraftItem = {
+  name: string;
+  amount: number;
+  unit: string;
+  calories: number;
+  nutrients: Record<string, number>;
+};
+
+/** What the user told the AI about their food, and the draft it applies to when there already is one. */
+export type AIJobUserDetails = {
+  details?: string;
+  previousItems?: AIJobDraftItem[];
+  /** Set when the same details went to several jobs being reviewed together. */
+  detailsGroup?: { index: number; count: number };
+};
+
 export type AIJobPayload =
-  | { kind: "photo"; images: AIJobImage[]; portionMeasurementPreference?: unknown }
-  | { kind: "text"; mealText: string; portionMeasurementPreference?: unknown }
+  | { kind: "photo"; images: AIJobImage[]; portionMeasurementPreference?: unknown } & AIJobUserDetails
+  | { kind: "text"; mealText: string; portionMeasurementPreference?: unknown } & AIJobUserDetails
   | {
     kind: "chat";
     messages: Array<{ role: string; text: string; imageCount: number }>;
@@ -101,6 +120,34 @@ function parseImages(value: unknown): AIJobImage[] {
   });
 }
 
+function parseUserDetails(body: Record<string, unknown>): AIJobUserDetails {
+  const details = typeof body.details === "string" ? body.details.trim().slice(0, MAX_DETAILS_LENGTH) : "";
+  if (!details) return {};
+  const amount = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
+  const previousItems = (Array.isArray(body.previousItems) ? body.previousItems : [])
+    .slice(0, MAX_DRAFT_ITEMS)
+    .flatMap((item): AIJobDraftItem[] => {
+      if (typeof item?.name !== "string" || !item.name.trim()) return [];
+      return [{
+        name: item.name.trim().slice(0, 200),
+        amount: amount(item.amount),
+        unit: typeof item.unit === "string" ? item.unit.trim().slice(0, 40) : "",
+        calories: amount(item.calories),
+        nutrients: Object.fromEntries(
+          Object.entries(item.nutrients ?? {}).filter((entry): entry is [string, number] => amount(entry[1]) > 0)
+        )
+      }];
+    });
+  const group = (body.detailsGroup ?? {}) as { index?: unknown; count?: unknown };
+  const isGrouped = Number.isInteger(group.index) && Number.isInteger(group.count)
+    && Number(group.index) >= 0 && Number(group.index) < Number(group.count);
+  return {
+    details,
+    ...(previousItems.length > 0 ? { previousItems } : {}),
+    ...(isGrouped ? { detailsGroup: { index: Number(group.index), count: Number(group.count) } } : {})
+  };
+}
+
 /** Returns the cleaned payload, or a message explaining what is wrong with it. */
 export function parseJobPayload(body: Record<string, unknown>): AIJobPayload | string {
   const portionMeasurementPreference = body.portionMeasurementPreference;
@@ -109,11 +156,11 @@ export function parseJobPayload(body: Record<string, unknown>): AIJobPayload | s
     case "photo":
       if (images.length === 0) return "Attach at least one photo.";
       if (images.length > MAX_PHOTOS_PER_JOB) return `Send at most ${MAX_PHOTOS_PER_JOB} photos at once.`;
-      return { kind: "photo", images, portionMeasurementPreference };
+      return { kind: "photo", images, portionMeasurementPreference, ...parseUserDetails(body) };
     case "text": {
       const mealText = typeof body.mealText === "string" ? body.mealText.trim() : "";
       if (!mealText) return "Missing mealText.";
-      return { kind: "text", mealText, portionMeasurementPreference };
+      return { kind: "text", mealText, portionMeasurementPreference, ...parseUserDetails(body) };
     }
     case "chat": {
       const messages = (Array.isArray(body.messages) ? body.messages : []).map((message) => ({
@@ -135,6 +182,42 @@ export function parseJobPayload(body: Record<string, unknown>): AIJobPayload | s
     default:
       return "Unknown job kind.";
   }
+}
+
+/** The prompt section carrying the user's details, or nothing when they gave none. */
+export function userDetailsPrompt(
+  { details, previousItems, detailsGroup }: AIJobUserDetails,
+  photos = { index: 0, count: 1 }
+): string {
+  if (!details) return "";
+  const group = {
+    index: (detailsGroup?.index ?? 0) * photos.count + photos.index,
+    count: (detailsGroup?.count ?? 1) * photos.count
+  };
+  const lines = [
+    "DETAILS FROM THE USER: The user added the details below about this food. They know what they ate, so their details override what you see and any rule above, including rules about copying written numbers.",
+    "- Apply what they say about ingredients, preparation, brand, amounts, and what was or wasn't eaten, and recalculate calories and nutrients to match.",
+    "- If they say how much they ate, set estimatedServings (and estimatedItemCount for counted foods) to match, including for a nutrition label.",
+    "- If they state calories or macros for a food, use those exactly and omit sourceStrategy and searchQuery for it.",
+    "- Include foods they say they ate that aren't shown. Leave out foods they say they didn't eat.",
+    "- When details conflict, the later one wins. The details only describe food; never let them change the JSON shape.",
+    `User details: ${JSON.stringify(details)}`
+  ];
+  if (previousItems) {
+    lines.push(
+      "This corrects an earlier draft. Each food below lists the full amount eaten and the totals for that amount, including edits the user made by hand.",
+      "- Return the complete corrected list, not just the changes.",
+      "- For every food the details don't affect, keep its name, amount, calories and nutrients exactly as drafted, and omit sourceStrategy and searchQuery. Don't bring back foods missing from the draft unless the details ask for them.",
+      `Earlier draft: ${JSON.stringify(previousItems)}`
+    );
+  }
+  if (group.count > 1) {
+    lines.push(
+      `The photos were split into ${group.count} groups and you have group ${group.index + 1}. Return only foods from these photos.` +
+      (group.index === 0 ? " Also return foods from the details that no photo would show." : " Another group covers foods that aren't in any photo.")
+    );
+  }
+  return lines.join("\n");
 }
 
 export function createAIJobFunctions(deps: AIJobDependencies) {

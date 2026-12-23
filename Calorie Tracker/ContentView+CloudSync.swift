@@ -11,11 +11,11 @@ extension ContentView {
         detail: String,
         markSuccessAt: Date? = nil
     ) {
-        cloudSyncStatusLevel = level
-        cloudSyncStatusTitle = title
-        cloudSyncStatusDetail = detail
+        cloudSyncStatus.level = level
+        cloudSyncStatus.title = title
+        cloudSyncStatus.detail = detail
         if let markSuccessAt {
-            cloudSyncLastSuccessAt = markSuccessAt
+            cloudSyncStatus.lastSuccessAt = markSuccessAt
         }
     }
 
@@ -126,6 +126,9 @@ extension ContentView {
 
     func handleCloudSyncPayloadChange(oldPayload: CloudSyncPayload, newPayload: CloudSyncPayload) {
         guard hasBootstrappedCloudSync, !isApplyingCloudSync, oldPayload != newPayload else { return }
+        // This also runs after data arrives from iCloud, which must not be sent straight back. A waiting
+        // upload still has to be replaced, even when the newest change undid the one it carries.
+        guard cloudSyncUploadTask != nil || newPayload != cloudSyncStatus.lastSyncedPayload else { return }
         scheduleCloudSyncUpload(for: newPayload)
     }
 
@@ -133,7 +136,7 @@ extension ContentView {
         let timestamp = Date().timeIntervalSince1970
         cloudSyncLocalModifiedAt = timestamp
         cloudSyncUploadTask?.cancel()
-        isCloudSyncInFlight = true
+        cloudSyncStatus.isInFlight = true
         setCloudSyncStatus(
             level: .uploading,
             title: "Uploading to iCloud",
@@ -156,8 +159,11 @@ extension ContentView {
                         originDeviceID: currentHealthSourceDeviceID
                     )
                 )
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    isCloudSyncInFlight = false
+                    cloudSyncUploadTask = nil
+                    cloudSyncStatus.lastSyncedPayload = payload
+                    cloudSyncStatus.isInFlight = false
                     setCloudSyncStatus(
                         level: .synced,
                         title: "iCloud sync is working",
@@ -166,8 +172,11 @@ extension ContentView {
                     )
                 }
             } catch {
+                // Replaced by a newer upload, which reports its own result.
+                guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    isCloudSyncInFlight = false
+                    cloudSyncUploadTask = nil
+                    cloudSyncStatus.isInFlight = false
                     updateCloudSyncStatusAfterFailure(error)
                 }
             }
@@ -241,7 +250,7 @@ extension ContentView {
             secondaryDeviceID: secondaryDeviceID
         )
         return CloudSyncPayload(
-            hasCompletedOnboarding: primary.hasCompletedOnboarding,
+            hasCompletedOnboarding: primary.hasCompletedOnboarding || secondary.hasCompletedOnboarding,
             deficitCalories: primary.deficitCalories,
             useWeekendDeficit: primary.useWeekendDeficit,
             weekendDeficitCalories: primary.weekendDeficitCalories,
@@ -476,8 +485,7 @@ extension ContentView {
     }
 
     func encodedArchive<T: Encodable>(_ value: T, fallback: String) -> String {
-        guard let data = try? JSONEncoder().encode(value) else { return fallback }
-        return String(decoding: data, as: UTF8.self)
+        StableJSON.string(value) ?? fallback
     }
 
     func mergedMealEntries(primary: [MealEntry], secondary: [MealEntry]) -> [MealEntry] {
@@ -512,17 +520,18 @@ extension ContentView {
             }
         }
 
-        return mergedByKey.values.sorted(by: { $0.createdAt > $1.createdAt })
+        // The id settles ties, so the same workouts always come out in the same order.
+        return mergedByKey.values.sorted { ($0.createdAt, $0.id.uuidString) > ($1.createdAt, $1.id.uuidString) }
     }
 
     func bootstrapCloudSync(trigger: CloudSyncTrigger = .foreground) async {
-        guard !isCloudSyncInFlight else { return }
+        guard !cloudSyncStatus.isInFlight else { return }
         defer {
             hasBootstrappedCloudSync = true
-            isCloudSyncInFlight = false
+            cloudSyncStatus.isInFlight = false
         }
 
-        isCloudSyncInFlight = true
+        cloudSyncStatus.isInFlight = true
         setCloudSyncStatus(
             level: .checking,
             title: "Checking iCloud sync",
@@ -551,7 +560,8 @@ extension ContentView {
                 let localDeviceID = currentHealthSourceDeviceID
                 let primaryDeviceID = cloudIsNewer ? cloudEnvelope.originDeviceID : localDeviceID
                 let secondaryDeviceID = cloudIsNewer ? localDeviceID : cloudEnvelope.originDeviceID
-                let mergedPayload = mergedCloudSyncPayload(
+                // Merging decodes the whole history, so skip it when there is nothing to merge.
+                let mergedPayload = cloudEnvelope.payload == localPayload ? localPayload : mergedCloudSyncPayload(
                     primary: primaryPayload,
                     secondary: secondaryPayload,
                     primaryDeviceType: primaryDeviceType,
@@ -561,17 +571,19 @@ extension ContentView {
                 )
                 let mergedUpdatedAt = max(localUpdatedAt, cloudEnvelope.updatedAt)
 
-                if mergedPayload != localPayload || mergedUpdatedAt > localUpdatedAt {
+                if mergedPayload != localPayload {
+                    cloudSyncStatus.lastSyncedPayload = mergedPayload
                     await MainActor.run {
                         applyCloudSyncPayload(mergedPayload, updatedAt: mergedUpdatedAt)
                     }
+                } else if mergedUpdatedAt > localUpdatedAt {
+                    cloudSyncLocalModifiedAt = mergedUpdatedAt
                 }
 
+                // Which device uploaded last doesn't matter: uploading only to change that made two
+                // devices answer each other's uploads forever.
                 if cloudEnvelope.payload != mergedPayload
-                    || cloudEnvelope.storageVersion < Self.cloudSyncStorageVersion
-                    || cloudEnvelope.originDeviceType != localDeviceType
-                    || cloudEnvelope.originDeviceID != currentHealthSourceDeviceID
-                    || localUpdatedAt > cloudEnvelope.updatedAt {
+                    || cloudEnvelope.storageVersion < Self.cloudSyncStorageVersion {
                     let timestamp = max(localUpdatedAt, Date().timeIntervalSince1970)
                     cloudSyncLocalModifiedAt = timestamp
                     try await AppCloudSyncService.shared.saveEnvelope(
@@ -584,6 +596,7 @@ extension ContentView {
                         )
                     )
                 }
+                cloudSyncStatus.lastSyncedPayload = mergedPayload
                 setCloudSyncStatus(
                     level: .synced,
                     title: "iCloud sync is working",
@@ -607,6 +620,7 @@ extension ContentView {
                         originDeviceID: currentHealthSourceDeviceID
                     )
                 )
+                cloudSyncStatus.lastSyncedPayload = localPayload
                 setCloudSyncStatus(
                     level: .synced,
                     title: "iCloud sync is working",
@@ -626,7 +640,8 @@ extension ContentView {
     func applyCloudSyncPayload(_ payload: CloudSyncPayload, updatedAt: Double) {
         isApplyingCloudSync = true
 
-        hasCompletedOnboarding = payload.hasCompletedOnboarding
+        // Going through setup again on one device neither opens it on the others nor gets cut short by them.
+        if payload.hasCompletedOnboarding, !canopy.setup.isReplay { hasCompletedOnboarding = true }
         storedDeficitCalories = payload.deficitCalories
         useWeekendDeficit = payload.useWeekendDeficit
         storedWeekendDeficitCalories = payload.weekendDeficitCalories
@@ -723,8 +738,7 @@ extension ContentView {
             guard isCurrentDevicePrimaryHealthSource, let profile = healthKitService.profile else {
                 return storedSyncedHealthProfileData.isEmpty ? nil : storedSyncedHealthProfileData
             }
-            guard let data = try? JSONEncoder().encode(profile) else { return nil }
-            return String(decoding: data, as: UTF8.self)
+            return StableJSON.string(profile)
         }()
 
         let liveWorkoutData: String? = {
@@ -732,14 +746,13 @@ extension ContentView {
             guard isCurrentDevicePrimaryHealthSource, healthKitService.hasFreshDataToday else {
                 return storedSyncedTodayWorkoutsData.isEmpty ? nil : storedSyncedTodayWorkoutsData
             }
-            guard let data = try? JSONEncoder().encode(healthKitService.todayWorkouts) else { return nil }
-            return String(decoding: data, as: UTF8.self)
+            return StableJSON.string(healthKitService.todayWorkouts)
         }()
         let effectivePrimaryHealthSourceDeviceID = primaryHealthSourceDeviceIDForSync
         let effectivePrimaryHealthSourceDeviceTypeRaw = primaryHealthSourceDeviceTypeForSync.rawValue
 
         return CloudSyncPayload(
-            hasCompletedOnboarding: hasCompletedOnboarding,
+            hasCompletedOnboarding: hasCompletedOnboarding || canopy.setup.isReplay,
             deficitCalories: storedDeficitCalories,
             useWeekendDeficit: useWeekendDeficit,
             weekendDeficitCalories: storedWeekendDeficitCalories,
@@ -872,13 +885,13 @@ extension ContentView {
         storedSyncedHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
 
         if let profile = healthKitService.profile,
-           let data = try? JSONEncoder().encode(profile) {
-            storedSyncedHealthProfileData = String(decoding: data, as: UTF8.self)
+           let json = StableJSON.string(profile) {
+            storedSyncedHealthProfileData = json
             cloudSyncedHealthProfile = profile
         }
 
-        if let data = try? JSONEncoder().encode(healthKitService.todayWorkouts) {
-            storedSyncedTodayWorkoutsData = String(decoding: data, as: UTF8.self)
+        if let json = StableJSON.string(healthKitService.todayWorkouts) {
+            storedSyncedTodayWorkoutsData = json
             cloudSyncedTodayWorkouts = healthKitService.todayWorkouts
         }
 
@@ -896,7 +909,7 @@ extension ContentView {
     }
 
     var cloudSyncStatusTint: Color {
-        switch cloudSyncStatusLevel {
+        switch cloudSyncStatus.level {
         case .checking, .uploading:
             return AppTheme.info
         case .synced:
@@ -909,8 +922,8 @@ extension ContentView {
     }
 
     var cloudSyncLastSuccessText: String {
-        guard let cloudSyncLastSuccessAt else { return "No successful iCloud sync yet." }
-        return "Last successful sync: \(cloudSyncLastSuccessAt.formatted(date: .abbreviated, time: .shortened))"
+        guard let lastSuccessAt = cloudSyncStatus.lastSuccessAt else { return "No successful iCloud sync yet." }
+        return "Last successful sync: \(lastSuccessAt.formatted(date: .abbreviated, time: .shortened))"
     }
 
 

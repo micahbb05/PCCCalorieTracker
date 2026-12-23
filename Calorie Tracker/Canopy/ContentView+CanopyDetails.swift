@@ -20,12 +20,13 @@ extension ContentView {
             VStack(spacing: 20) {
                 CanopyGauge(
                     progress: Double(summary.totalCalories) / Double(max(goal, 1)),
+                    split: CanopyArcSplit(eaten: summary.totalCalories, goal: goal, burned: burned, goalType: goalTypeForDay(day)),
                     value: summary.totalCalories,
                     caption: "calories eaten",
                     detail: summary.totalCalories == 0 ? nil : "\(abs(left).formatted()) \(left < 0 ? "over" : "under") goal"
                 )
                 if !activeNutrients.isEmpty {
-                    HStack(alignment: .top, spacing: 20) {
+                    CanopyStackingRow(alignment: .top, spacing: 20, stackedSpacing: 14) {
                         ForEach(activeNutrients.prefix(3)) { nutrient in
                             CanopyNutrientBar(
                                 name: nutrient.name,
@@ -39,7 +40,7 @@ extension ContentView {
                 }
             }
         } rows: {
-            HStack(alignment: .top) {
+            CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
                 canopyFigure("Goal", goal.formatted())
                 canopyFigure("Burned", burned.formatted())
                 canopyFigure("Eaten less burned", (summary.totalCalories - burned).formatted(.number.sign(strategy: .always(includingZero: false))))
@@ -70,6 +71,16 @@ extension ContentView {
                     value: food.calories.formatted()
                 )
             }
+            Button("Edit this day") {
+                presentedHistoryDaySummary = nil
+                canopy.shownDay = day >= todayDayIdentifier ? nil : day
+                selectedTab = .today
+            }
+            .canopyTap(.plain)
+            .fontWeight(.medium)
+            .foregroundStyle(Canopy.accent)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .listRowSeparator(.hidden)
         }
     }
 
@@ -93,15 +104,16 @@ extension ContentView {
                 style: .line,
                 historyRange: expandedHistoryChartRange
             )
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .frame(height: 300)
             .listRowSeparator(.hidden)
-            HStack(spacing: 16) {
+            CanopyStackingRow(spacing: 16) {
                 calorieTrendLegendChip(title: "Eaten", color: accent)
                 calorieTrendLegendChip(title: "Burned", color: AppTheme.info)
                 calorieTrendLegendChip(title: "Average", color: Canopy.secondary, isDashed: true)
             }
             .listRowSeparator(.hidden)
-            HStack(alignment: .top) {
+            CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
                 canopyFigure("Eaten a day", eaten?.formatted() ?? "--")
                 canopyFigure("Burned a day", burned?.formatted() ?? "--")
                 canopyFigure("Days logged", points.count.formatted())
@@ -125,14 +137,15 @@ extension ContentView {
             }
             .listRowSeparator(.hidden)
             weightChangeChart(points: weightChangeComparisonPoints(for: range), range: range)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .frame(height: 300)
                 .listRowSeparator(.hidden)
-            HStack(spacing: 16) {
+            CanopyStackingRow(spacing: 16) {
                 weightChangeLegendChip(title: "Expected", color: color(for: .expected))
                 weightChangeLegendChip(title: "Actual", color: color(for: .actual))
             }
             .listRowSeparator(.hidden)
-            HStack(alignment: .top) {
+            CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
                 canopyFigure("Expected", formattedWeightChange(expectedWeightChangeSummary(for: range)))
                 canopyFigure("Actual", actual.map(formattedWeightChange) ?? "--")
             }
@@ -150,12 +163,12 @@ extension ContentView {
     private func canopyChartHeader(value: String, caption: String) -> some View {
         VStack(spacing: 2) {
             Text(value)
-                .font(.system(size: 46, weight: .semibold))
+                .canopyBigNumber(46)
                 .monospacedDigit()
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(caption).foregroundStyle(Canopy.headSecondary)
+            Text(caption).foregroundStyle(Canopy.headSecondary).canopyCentered()
         }
         .accessibilityElement(children: .combine)
     }
@@ -184,45 +197,6 @@ extension ContentView {
                     .foregroundStyle(weeklyInsightErrorMessage == nil ? Canopy.secondary : .red)
                     .listRowSeparator(.hidden)
             }
-        }
-    }
-
-    var canopyAskLog: some View {
-        CanopyScreen(title: "Ask about your log", showsHeader: false) {
-            EmptyView()
-        } rows: {
-            Group {
-                ForEach(calorieChatMessages) { message in
-                    HStack {
-                        if message.role == .user { Spacer(minLength: 40) }
-                        calorieChatMessageBubble(message)
-                        if message.role == .assistant { Spacer(minLength: 40) }
-                    }
-                }
-                if isCalorieChatLoading { calorieChatLoadingBubble }
-            }
-            .listRowSeparator(.hidden)
-        }
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
-        .safeAreaBar(edge: .bottom) {
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Ask a question", text: $calorieChatInput, axis: .vertical)
-                    .focused($calorieChatFocused)
-                    .lineLimit(1...4)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 23))
-                Button("Send", systemImage: "arrow.up") { sendCalorieChatMessage() }
-                    .labelStyle(.iconOnly)
-                    .fontWeight(.semibold)
-                    .frame(height: 32)
-                    .canopyTap(.glassProminent)
-                    .buttonBorderShape(.circle)
-                    .tint(Canopy.button)
-                    .disabled(calorieChatInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isCalorieChatLoading)
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
         }
     }
 }

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canopy · Serving size options</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9eef6;color:#172548;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;
+--head:#1a2b58;--bg:#fff;--ink:#131a2b;--mut:#5c6578;--line:#e6e9f0;--fill:#f1f4f9;--blue:#2a5bd0;--soft:#4a6bab;--serve:#103a80;--btn:#1a2b58;--sky:#2355a9;--dinner:#344b8c;--dtint:#2f4c9626;--pick:#eaf1fe;--page:#52627b;--glass:#fffffff2;--under:#5c6578}
+body.dark{background:#080b12;color:#eef3ff;--head:#1b2747;--bg:#11141b;--ink:#f1f4fa;--mut:#a0a9bb;--line:#272d39;--fill:#222835;--blue:#6190fa;--soft:#93a9d6;--serve:#9cc0ff;--btn:#3b66d6;--sky:#9cc0ff;--dinner:#b6c9ff;--dtint:#4469c440;--pick:#1b2740;--page:#adbad7;--glass:#2a3140f2;--under:#a0a9bb;color-scheme:dark}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;letter-spacing:inherit;cursor:pointer}
+button:active{opacity:.6}
+:focus-visible{outline:2px solid #699bf7;outline-offset:2px;border-radius:8px}
+svg{display:block;flex:none}
+main{max-width:1200px;margin:auto;padding:28px 20px 60px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+h1{font-size:25px;letter-spacing:-.6px;margin:0}
+header p{margin:4px 0 0;color:var(--page);max-width:60ch}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button{min-height:40px;padding:0 16px;border-radius:20px;background:var(--bg);color:var(--ink);font-weight:600;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:40px 28px;margin-top:28px}
+figure{margin:0 auto;width:100%;max-width:372px;display:flex;flex-direction:column}
+figcaption{padding:0 8px 14px;min-height:84px}
+figcaption b{font-size:18px}
+figcaption i{font-style:normal;font-size:13px;font-weight:600;color:#fff;background:#2a5bd0;border-radius:10px;padding:2px 9px;margin-left:8px}
+figcaption span{display:block;font-size:14.5px;color:var(--page);margin-top:2px}
+
+.phone{height:716px;position:relative;display:flex;flex-direction:column;border-radius:46px;overflow:hidden;background:var(--head);color:var(--ink);box-shadow:0 0 0 5px #131a2b,0 0 0 7px #9fa7b4;font-size:17px;line-height:1.25;letter-spacing:-.4px;isolation:isolate}
+.top{flex:none;padding:18px 18px 0;color:#fff}
+.nav{text-align:center;font-weight:600}
+.lens{height:44px;margin-top:14px;border-radius:24px;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff2b;display:flex;align-items:center;padding:0 16px;color:#b9c6e6;font-size:16px}
+.lens.typed{color:#fff}
+.left{color:#b9c6e6;padding:12px 2px 16px}
+.left strong{font-size:32px;font-weight:600;letter-spacing:-1px;color:#fff;margin-right:7px;font-variant-numeric:tabular-nums}
+.paper{flex:1;background:var(--bg);border-radius:28px 28px 0 0;padding:12px 20px 0;overflow:hidden}
+.gap{height:16px}
+.seg{display:flex;background:var(--fill);border-radius:20px;padding:3px;font-size:14px;font-weight:500;text-align:center;line-height:30px}
+.seg span{flex:1}.seg .on{background:var(--bg);font-weight:600;border-radius:20px;box-shadow:0 1px 4px #09173123}
+.dark .seg .on{background:#3a4356}
+.head{display:flex;align-items:center;gap:7px;font-weight:600;color:var(--sky);background:#6c9bf226;border-radius:11px;padding:8px 11px;margin:14px -6px 4px}
+.head.dinner{color:var(--dinner);background:var(--dtint)}
+.row{display:flex;align-items:center;gap:12px;min-height:50px;margin:0 -10px 2px;padding:0 10px;border-radius:14px}
+.row.on{background:var(--pick)}
+.name{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:9px;text-align:left;font-weight:500}
+.name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.on .name{color:var(--blue);font-weight:600}
+.go{opacity:.35}
+.amt{flex:none;min-height:44px;min-width:44px;display:flex;align-items:center;justify-content:flex-end;font-size:15px;white-space:nowrap;color:var(--mut);font-variant-numeric:tabular-nums}
+.amt em{font-style:normal;display:flex;align-items:center;gap:4px}
+.amt u{text-decoration:none;color:var(--mut);white-space:pre}
+.on .amt em{color:var(--serve);background:var(--glass);box-shadow:0 1px 5px #0917312e;border-radius:20px;padding:7px 12px}
+.on .amt u{color:inherit}
+.on .amt b{font-weight:600}
+.amt b{font-weight:400}
+/* the options, on foods not picked yet */
+.blue .row:not(.on) .val{color:var(--blue)}
+.soft .row:not(.on) .val{color:var(--soft)}
+.pill .row:not(.on) .val{background:var(--fill);color:var(--ink);border-radius:20px;padding:6px 11px}
+.dots .row:not(.on) .val{text-decoration:underline dotted 1.5px var(--under);text-underline-offset:4px}
+.arr{display:none}
+.arrows .row:not(.on) .arr{display:block}
+
+.tray{position:absolute;left:14px;right:14px;bottom:16px;display:flex;gap:8px;padding:8px;border-radius:34px;background:var(--glass);box-shadow:0 4px 18px #0917313d;font-weight:600}
+.tray span{height:46px;display:flex;align-items:center;gap:5px;padding:0 14px;border-radius:24px;background:var(--fill);color:var(--blue)}
+.tray .d{color:var(--dinner);font-weight:500}
+.tray .log{flex:1;justify-content:center;background:var(--btn);color:#fff}
+.shade{position:absolute;inset:0;background:#0006;z-index:2;width:100%;cursor:default}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:3;background:var(--bg);border-radius:32px 32px 0 0;padding:24px 20px 26px;text-align:center}
+.sheet p{margin:0;font-size:15px;color:var(--mut)}
+.step{display:flex;align-items:center;justify-content:space-between;margin:18px 0}
+.step button{width:46px;height:46px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
+.step strong{font-size:34px;font-weight:600}
+.done{width:100%;height:50px;border-radius:26px;background:var(--btn);color:#fff;font-weight:600}
+</style>
+<main>
+<header>
+ <div><h1>Serving sizes on the Add screen</h1><p>Tap a food's name to pick it, or its serving to change the amount. Picks show on every phone so you can compare.</p></div>
+ <div class="tools"><button id="view"></button><button id="dark"></button></div>
+</header>
+<div class="grid" id="grid"></div>
+</main>
+<script>
+const P={check:'M5 13l4.5 4.5L19 7',right:'M9 5l7 7-7 7',moon:'M20 15A9 9 0 0 1 9 4a8 8 0 1 0 11 11',clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',plus:'M12 5v14M5 12h14',minus:'M5 12h14',updown:'M7 9l5-5 5 5M7 15l5 5 5-5'}
+const ic=(n,s=19,w=2)=>`<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`
+// name, amount, unit, calories, step, recipe
+const F=[['Grilled Chicken Breast',6,'oz',280,.5],['Jasmine Rice, Cooked',150,'g',195,10],['Roasted Broccoli',100,'g',78,10],['Turkey Chili',1,'bowl',410,1,1],['Banana',1,'medium',105,1],['Greek Yogurt, Plain',170,'g',100,10],['Protein Bar',1,'bar',210,1],
+ ['Chicken Thigh, Roasted',4,'oz',235,.5],['Chicken Noodle Soup',1,'cup',75,.5],['Chicken Salad',.5,'cup',210,.5],['Chicken Burrito Bowl',1,'bowl',640,1]]
+const O=[['now','Now','Grey text, the same as a caption.'],
+['blue','Blue','Only the amount turns blue. Nothing else moves.','My pick'],
+['soft','Soft blue','Calmer down the column, but a weaker hint.'],
+['arrows','Small arrows','Says “change this value” without color. Adds a mark to every row.'],
+['pill','Light pill','The clearest button. Busier, and picked foods stand out less.'],
+['dots','Dotted underline','Reads as editable, though a little like a web link.']]
+let picks={1:150},search=false,dark=false,open=null
+const cal=(i,a)=>Math.round(F[i][3]*a/F[i][1])
+const row=i=>{
+ const [n,a0,u,,,recipe]=F[i],on=i in picks,a=picks[i]??a0,isNew=i>6
+ const name=`<button class="name" data-pick="${i}" aria-pressed="${on}">${on?`<i style="display:flex">${ic('check',18,3)}</i>`:''}<span>${n}</span></button>`
+ if(recipe)return `<div class="row ${on?'on':''}">${name}${on?`<span class="amt">${cal(i,a)}</span>`:`<span class="go">${ic('right',15,2.4)}</span>`}</div>`
+ return `<div class="row ${on?'on':''}">${name}<button class="amt" data-serve="${i}" aria-label="Serving of ${n}, ${a} ${u}"><em><span class="val"><b>${a}</b> ${u}</span>${on||isNew?`<u>· ${cal(i,a)}</u>`:''}<span class="arr">${ic('updown',12,2.6)}</span></em></button></div>`
+}
+const rows=l=>l.map(row).join('')
+function phone([k,t,d,tag],p){
+ const total=Object.entries(picks).reduce((s,[i,a])=>s+cal(i,a),0),n=Object.keys(picks).length
+ let sheet=''
+ if(open&&open.p===p){const [name,,u,,st]=F[open.i]
+  sheet=`<button class="shade" data-close aria-label="Close"></button><div class="sheet"><p>${name}</p><b>${cal(open.i,open.a)} cal</b><div class="step"><button data-by="${-st}" aria-label="Less">${ic('minus')}</button><span><strong>${open.a}</strong> ${u}</span><button data-by="${st}" aria-label="More">${ic('plus')}</button></div><button class="done" data-done>Done</button></div>`}
+ return `<figure data-p="${p}"><figcaption><b>${t}</b>${tag?`<i>${tag}</i>`:''}<span>${d}</span></figcaption><div class="phone ${k}">
+ <div class="top"><div class="nav">Add</div><div class="lens ${search?'typed':''}">${search?'chicken':'Search foods'}</div>${search?'<div class="gap"></div>':`<div class="left"><strong>${(1034-total).toLocaleString('en-US')}</strong>left</div>`}</div>
+ <div class="paper">${search?rows([0,7,8,9,10]):`<div class="seg"><span class="on">Recent</span><span>Saved</span><span>Recipes</span></div><div class="head dinner">${ic('moon')}Dinner suggestions</div>${rows([0,1,2,3])}<div class="head">${ic('clock')}Recently logged</div>${rows([4,5,6])}`}</div>
+ ${n?`<div class="tray"><span>${ic('check',16,3)}${n}</span><span class="d">Dinner</span><span class="log">Log ${total.toLocaleString('en-US')}</span></div>`:''}${sheet}</div></figure>`
+}
+function draw(){
+ document.body.classList.toggle('dark',dark)
+ document.getElementById('grid').innerHTML=O.map(phone).join('')
+ document.getElementById('view').textContent=search?'Show recent foods':'Show search results'
+ document.getElementById('dark').textContent=dark?'Light mode':'Dark mode'
+}
+document.getElementById('view').onclick=()=>{search=!search;open=null;draw()}
+document.getElementById('dark').onclick=()=>{dark=!dark;draw()}
+document.getElementById('grid').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return
+ const d=b.dataset,p=+b.closest('figure').dataset.p
+ if(d.pick!=null){d.pick in picks?delete picks[d.pick]:picks[d.pick]=F[d.pick][1]}
+ else if(d.serve!=null)open={p,i:+d.serve,a:picks[d.serve]??F[d.serve][1]}
+ else if(d.by)open.a=Math.max(Math.abs(+d.by),open.a+ +d.by)
+ else if('done' in d){picks[open.i]=open.a;open=null}
+ else open=null
+ const sel=['pick','serve','by'].filter(k=>d[k]!=null).map(k=>`[data-${k}="${d[k]}"]`)[0]
+ draw()
+ if(sel)document.querySelector(`figure[data-p="${p}"] ${sel}`)?.focus({preventScroll:true})
+}
+draw()
+</script>
+</html>

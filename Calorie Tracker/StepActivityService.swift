@@ -161,13 +161,21 @@ final class StepActivityService: ObservableObject {
         }
     }
 
+    /// Steps and distance arrive together, so they are published as one change.
+    struct Reading: Equatable {
+        var steps = 0
+        var distanceMeters: Double = 0
+        /// Day the live step count was last read for. Until it is today, the UI uses saved totals.
+        var freshDayIdentifier: String?
+    }
+
     @Published private(set) var authorizationState: AuthorizationState
-    @Published private(set) var todayStepCount: Int = 0
-    @Published private(set) var todayDistanceMeters: Double = 0
-    /// Day the live step count was last read for. Until it is today, the UI uses saved totals.
-    @Published private(set) var freshDataDayIdentifier: String?
+    @Published private(set) var reading = Reading()
+    var todayStepCount: Int { reading.steps }
+    var todayDistanceMeters: Double { reading.distanceMeters }
+    var freshDataDayIdentifier: String? { reading.freshDayIdentifier }
     var hasFreshDataToday: Bool { freshDataDayIdentifier == CalorieModelEngine.dayIdentifier() }
-    @Published private(set) var lastErrorMessage: String?
+    private(set) var lastErrorMessage: String?
 
     private let healthStore = HKHealthStore()
     private let calendar: Calendar
@@ -185,12 +193,24 @@ final class StepActivityService: ObservableObject {
     private func adoptCachedMetrics() {
         let cached = CachedStepMetrics.loadToday()
         if !hasFreshDataToday {
-            todayStepCount = cached?.steps ?? 0
-            todayDistanceMeters = cached?.distanceMeters ?? 0
+            update(steps: cached?.steps ?? 0, distanceMeters: cached?.distanceMeters ?? 0)
         } else if let cached, cached.steps > todayStepCount {
-            todayStepCount = cached.steps
-            todayDistanceMeters = cached.distanceMeters
+            update(steps: cached.steps, distanceMeters: cached.distanceMeters)
         }
+    }
+
+    /// Publishing an equal value would still redraw the app.
+    private func update(steps: Int, distanceMeters: Double, isFresh: Bool = false) {
+        let new = Reading(
+            steps: steps,
+            distanceMeters: distanceMeters,
+            freshDayIdentifier: isFresh ? CalorieModelEngine.dayIdentifier() : reading.freshDayIdentifier
+        )
+        if reading != new { reading = new }
+    }
+
+    private func update(_ state: AuthorizationState) {
+        if authorizationState != state { authorizationState = state }
     }
 
     func estimatedCaloriesToday(profile: BMRProfile?) -> Int {
@@ -201,11 +221,9 @@ final class StepActivityService: ObservableObject {
 
     func refreshIfAuthorized() {
         guard HKHealthStore.isHealthDataAvailable() else {
-            authorizationState = .unavailable
-            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
+            update(.unavailable)
             stopLiveUpdatesIfNeeded()
-            todayStepCount = 0
-            todayDistanceMeters = 0
+            update(steps: 0, distanceMeters: 0, isFresh: true)
             return
         }
 
@@ -266,27 +284,22 @@ final class StepActivityService: ObservableObject {
         if let error {
             lastErrorMessage = error.localizedDescription
             if let hkError = error as? HKError, hkError.code == .errorAuthorizationDenied {
-                authorizationState = .denied
+                update(.denied)
             } else if HKHealthStore.isHealthDataAvailable() {
-                authorizationState = .notDetermined
+                update(.notDetermined)
             } else {
-                authorizationState = .unavailable
+                update(.unavailable)
             }
             stopLiveUpdatesIfNeeded()
-            todayStepCount = 0
-            todayDistanceMeters = 0
-            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
+            update(steps: 0, distanceMeters: 0, isFresh: true)
             return
         }
 
         lastErrorMessage = nil
-        todayStepCount = max(stepCount, 0)
-        todayDistanceMeters = max(distanceMeters, 0)
-        authorizationState = .authorized
-        let dayIdentifier = CalorieModelEngine.dayIdentifier()
-        freshDataDayIdentifier = dayIdentifier
+        update(.authorized)
+        update(steps: max(stepCount, 0), distanceMeters: max(distanceMeters, 0), isFresh: true)
         CachedStepMetrics(
-            dayIdentifier: dayIdentifier, steps: todayStepCount, distanceMeters: todayDistanceMeters
+            dayIdentifier: CalorieModelEngine.dayIdentifier(), steps: todayStepCount, distanceMeters: todayDistanceMeters
         ).save()
     }
 

@@ -104,6 +104,8 @@ struct MealEntry: Identifiable, Codable, Equatable {
     let loggedRecipe: Recipe?
     let createdAt: Date
     let mealGroup: MealGroup
+    /// Seconds from GMT where this was logged. Nil for entries logged before this was saved.
+    let timeZoneOffset: Int?
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -117,6 +119,7 @@ struct MealEntry: Identifiable, Codable, Equatable {
         case loggedRecipe
         case createdAt
         case mealGroup
+        case timeZoneOffset
     }
 
     init(
@@ -129,7 +132,8 @@ struct MealEntry: Identifiable, Codable, Equatable {
         servingUnit: String? = nil,
         loggedRecipe: Recipe? = nil,
         createdAt: Date,
-        mealGroup: MealGroup
+        mealGroup: MealGroup,
+        timeZoneOffset: Int?
     ) {
         self.id = id
         self.name = MealEntry.normalizedName(name)
@@ -153,6 +157,29 @@ struct MealEntry: Identifiable, Codable, Equatable {
         self.loggedRecipe = loggedRecipe
         self.createdAt = createdAt
         self.mealGroup = mealGroup
+        self.timeZoneOffset = timeZoneOffset
+    }
+
+    /// A new entry, stamped with the phone's time zone. To rebuild an existing entry, pass its own
+    /// `timeZoneOffset` instead.
+    init(
+        id: UUID,
+        name: String,
+        calories: Int,
+        nutrientValues: [String: Int],
+        loggedCount: Int? = nil,
+        servingAmount: Double? = nil,
+        servingUnit: String? = nil,
+        loggedRecipe: Recipe? = nil,
+        createdAt: Date,
+        mealGroup: MealGroup
+    ) {
+        self.init(
+            id: id, name: name, calories: calories, nutrientValues: nutrientValues, loggedCount: loggedCount,
+            servingAmount: servingAmount, servingUnit: servingUnit, loggedRecipe: loggedRecipe,
+            createdAt: createdAt, mealGroup: mealGroup,
+            timeZoneOffset: TimeZone.autoupdatingCurrent.secondsFromGMT(for: createdAt)
+        )
     }
 
     init(from decoder: Decoder) throws {
@@ -193,6 +220,14 @@ struct MealEntry: Identifiable, Codable, Equatable {
         loggedRecipe = try container.decodeIfPresent(Recipe.self, forKey: .loggedRecipe)
         mealGroup = try container.decodeIfPresent(MealGroup.self, forKey: .mealGroup)
             ?? MealEntry.inferredMealGroup(for: createdAt)
+        timeZoneOffset = try? container.decodeIfPresent(Int.self, forKey: .timeZoneOffset)
+    }
+
+    /// The time of day where this was logged, in minutes, or nil when its time zone wasn't saved.
+    var localMinuteOfDay: Int? {
+        guard let timeZoneOffset else { return nil }
+        let seconds = Int(createdAt.timeIntervalSince1970.rounded(.down)) + timeZoneOffset
+        return ((seconds % 86_400 + 86_400) % 86_400) / 60
     }
 
     static func normalizedName(_ raw: String) -> String {
@@ -761,13 +796,18 @@ struct CalorieBalanceState: Codable, Equatable {
 
     /// Days of adjustment left if every goal is hit exactly.
     static func estimatedDays(for balance: Int) -> Int {
+        plannedAdjustments(for: balance).count
+    }
+
+    /// Each day's adjustment, today first, if every goal is hit exactly.
+    static func plannedAdjustments(for balance: Int) -> [Int] {
         var remaining = balance
-        var days = 0
+        var adjustments: [Int] = []
         while true {
             let adjustment = dailyAdjustment(for: remaining)
-            guard adjustment != 0 else { return days }
+            guard adjustment != 0 else { return adjustments }
             remaining -= adjustment
-            days += 1
+            adjustments.append(adjustment)
         }
     }
 
@@ -846,6 +886,8 @@ extension MealGroup {
 
         // One vote per day, using the closest log within 45 minutes.
         // Limit to ten matching days so recent changes can replace old habits.
+        // Times are compared as they were where the food was logged, so travel doesn't shift them.
+        // Entries without a saved time zone are skipped, since their local time isn't known.
         for offset in 1...28 {
             guard let day = calendar.date(byAdding: .day, value: -offset, to: date) else { continue }
             let parts = calendar.dateComponents([.year, .month, .day], from: day)
@@ -854,7 +896,8 @@ extension MealGroup {
             var nearest: MealGroup?
             var bestDistance = 46
             for entry in entries {
-                let delta = abs(minuteOfDay(entry.createdAt, calendar: calendar) - target)
+                guard let minute = entry.localMinuteOfDay else { continue }
+                let delta = abs(minute - target)
                 let distance = min(delta, 1440 - delta)
                 if distance < bestDistance {
                     bestDistance = distance

@@ -17,6 +17,12 @@ extension ContentView {
             VStack(spacing: 24) {
                 CanopyGauge(
                     progress: summary.progress,
+                    split: CanopyArcSplit(
+                        eaten: summary.eaten,
+                        goal: summary.goal,
+                        burned: burnedCaloriesForDay(canopyDay),
+                        goalType: goalTypeForDay(canopyDay)
+                    ),
                     value: summary.value,
                     caption: summary.caption,
                     detail: summary.goal.map { "\(summary.eaten.formatted()) of \($0.formatted()) eaten" }
@@ -31,17 +37,18 @@ extension ContentView {
             canopyOtherNutrients
             canopyActivity
             canopyDaySplit
-            if isCanopyDayToday, !(entries.isEmpty && exercises.isEmpty) {
-                Button("Reset today", role: .destructive) { canopy.isConfirmingReset = true }
-                    .font(.body)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .listRowSeparator(.hidden)
-                    .confirmationDialog("Reset today?", isPresented: $canopy.isConfirmingReset, titleVisibility: .visible) {
-                        Button("Reset today", role: .destructive) { resetTodayLog() }
-                    } message: {
-                        Text("This removes all food and exercise logged today.")
-                    }
+            if !isCanopyDayToday {
+                Button { canopy.sheet = .addToDay(canopyDay) } label: {
+                    Label("Add food", systemImage: "plus")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .canopyTap(.glassProminent)
+                .tint(Canopy.button)
+                .accessibilityLabel("Add food to \(canopyDayPhrase(canopyDay))")
+                .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))
+                .listRowSeparator(.hidden)
             }
         }
         .toolbar {
@@ -95,7 +102,7 @@ extension ContentView {
     private var canopyHeaderNutrients: some View {
         let shown = activeNutrients.prefix(3)
         if !shown.isEmpty {
-            HStack(alignment: .top, spacing: 20) {
+            CanopyStackingRow(alignment: .top, spacing: 20, stackedSpacing: 14) {
                 ForEach(shown) { nutrient in
                     CanopyNutrientBar(
                         name: nutrient.name,
@@ -142,28 +149,22 @@ extension ContentView {
         }
     }
 
-    @ViewBuilder
     private func canopyFoodRow(_ food: FoodLogDisplayEntry) -> some View {
-        let row = CanopyRow(
-            title: food.name,
-            subtitle: canopyFoodDetail(food),
-            value: food.calories.formatted()
-        )
-        if isCanopyDayToday {
-            Button { editCanopyFood(food) } label: { row }
-                .canopyTap(.plain)
-                .accessibilityHint("Edits this food")
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button("Delete", systemImage: "trash", role: .destructive) { deleteEntries(food.entries) }
-                }
-                .contextMenu {
-                    Button("Edit", systemImage: "pencil") { editCanopyFood(food) }
-                    Button(food.servingCount > 1 ? "Delete all" : "Delete", systemImage: "trash", role: .destructive) {
-                        deleteEntries(food.entries)
-                    }
-                }
-        } else {
-            row
+        Button { editCanopyFood(food) } label: {
+            CanopyLoggedFoodRow(name: food.name, amount: canopyFoodAmount(food), calories: food.calories)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Edits this food")
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyEntries(food.entries) }
+                .tint(.red)
+        }
+        .contextMenu {
+            Button("Edit", systemImage: "pencil") { editCanopyFood(food) }
+            Button(food.servingCount > 1 ? "Delete all" : "Delete", systemImage: "trash", role: .destructive) {
+                deleteCanopyEntries(food.entries)
+            }
+            .tint(.red)
         }
     }
 
@@ -176,19 +177,17 @@ extension ContentView {
         Haptics.selection()
     }
 
-    private func canopyFoodDetail(_ food: FoodLogDisplayEntry) -> String {
-        var parts: [String] = []
+    private func canopyFoodAmount(_ food: FoodLogDisplayEntry) -> String? {
         if food.servingCount > 1 {
-            parts.append("\(food.displayCount) servings")
-        } else if let amount = food.primaryEntry?.servingAmount, let unit = food.primaryEntry?.servingUnit {
-            parts.append(formattedDisplayServingWithUnit(amount, unit: unit))
-        } else if let recipe = food.primaryEntry?.loggedRecipe {
-            parts.append(CanopyUnit(recipe.servingUnit).text(recipe.servingAmount))
+            return "\(food.displayCount) servings"
         }
-        if let nutrient = activeNutrients.first {
-            parts.append("\(entryValue(for: nutrient.key, in: food)) \(nutrient.unit) \(nutrient.name.lowercased())")
+        if let amount = food.primaryEntry?.servingAmount, let unit = food.primaryEntry?.servingUnit {
+            return formattedDisplayServingWithUnit(amount, unit: unit)
         }
-        return parts.joined(separator: ", ")
+        if let recipe = food.primaryEntry?.loggedRecipe {
+            return CanopyUnit(recipe.servingUnit).text(recipe.servingAmount)
+        }
+        return nil
     }
 
     // MARK: - Nutrients
@@ -232,7 +231,8 @@ extension ContentView {
                 .accessibilityElement(children: .combine)
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     if canDelete {
-                        Button("Delete", systemImage: "trash", role: .destructive) { deleteExercise(exercise) }
+                        Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyExercise(exercise) }
+                            .tint(.red)
                     }
                 }
             }
@@ -267,9 +267,73 @@ extension ContentView {
     }
 }
 
+/// A logged food: its name with the amount beside it, then calories.
+struct CanopyLoggedFoodRow: View {
+    let name: String
+    let amount: String?
+    let calories: Int
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize { stacked } else { line }
+        }
+        .frame(minHeight: 24)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Canopy.ink)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(amount ?? "")
+                    .font(.subheadline)
+                    .foregroundStyle(Canopy.secondary)
+                Spacer(minLength: 0)
+                Text(calories.formatted())
+                    .font(.body)
+                    .foregroundStyle(Canopy.ink)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            .monospacedDigit()
+        }
+    }
+
+    private var line: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(name)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Canopy.ink)
+                .lineLimit(2)
+            if let amount, !amount.isEmpty {
+                Text(amount)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(Canopy.secondary)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            Spacer(minLength: 8)
+            Text(calories.formatted())
+                .font(.body)
+                .monospacedDigit()
+                .foregroundStyle(Canopy.ink)
+                .lineLimit(1)
+                .layoutPriority(2)
+        }
+    }
+}
+
 /// One bar divided by meal, with a legend.
 struct CanopyMealSplit: View {
     let split: [(group: MealGroup, calories: Int)]
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let total = max(split.reduce(0) { $0 + $1.calories }, 1)
@@ -291,11 +355,19 @@ struct CanopyMealSplit: View {
                 ForEach(split, id: \.group.id) { part in
                     HStack(spacing: 10) {
                         Circle().fill(Canopy.meal(part.group)).frame(width: 9, height: 9)
-                        Text(part.group.title)
-                        Spacer()
-                        Text("\(part.calories.formatted()) cal").foregroundStyle(Canopy.secondary)
-                        Text(Double(part.calories) / Double(total), format: .percent.precision(.fractionLength(0)))
-                            .frame(minWidth: 44, alignment: .trailing)
+                        let calories = Text("\(part.calories.formatted()) cal").foregroundStyle(Canopy.secondary)
+                        let share = Text(Double(part.calories) / Double(total), format: .percent.precision(.fractionLength(0)))
+                        if typeSize.isAccessibilitySize {
+                            VStack(alignment: .leading, spacing: 0) {
+                                CanopyFittingRow { Text(part.group.title) } trailing: { share }
+                                calories
+                            }
+                        } else {
+                            Text(part.group.title)
+                            Spacer()
+                            calories
+                            share.frame(minWidth: 44, alignment: .trailing)
+                        }
                     }
                     .font(.subheadline)
                     .monospacedDigit()

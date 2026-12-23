@@ -58,10 +58,7 @@ extension ContentView {
             }
             guard !Task.isCancelled else { return }
             await MainActor.run {
-                if !weights.isEmpty {
-                    healthWeighIns = weights
-                    saveHealthWeighIns()
-                }
+                keepRecentWeighIns(weights)
                 evaluateAdaptiveWeightGoal(referenceDate: Date())
             }
         }

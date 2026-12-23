@@ -60,8 +60,7 @@ final class HealthKitService: ObservableObject {
 
     @Published private(set) var authorizationState: AuthorizationState = .notConnected
     @Published private(set) var profile: SyncedProfile?
-    @Published private(set) var lastErrorMessage: String?
-    @Published private(set) var isRefreshingHealthData: Bool = false
+    private(set) var lastErrorMessage: String?
     /// Day that `todayWorkouts` was last read for. Older readings must not be used as today's.
     @Published private(set) var freshDataDayIdentifier: String?
     var hasFreshDataToday: Bool { freshDataDayIdentifier == CalorieModelEngine.dayIdentifier() }
@@ -89,46 +88,50 @@ final class HealthKitService: ObservableObject {
         }
     }
 
-    func refreshIfPossible() async {
-        isRefreshingHealthData = true
-        defer { isRefreshingHealthData = false }
+    /// Publishing an equal value would still redraw the app, and this refreshes every two minutes.
+    private func update<Value: Equatable>(
+        _ keyPath: ReferenceWritableKeyPath<HealthKitService, Value>, _ value: Value
+    ) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
 
+    func refreshIfPossible() async {
         guard HKHealthStore.isHealthDataAvailable() else {
-            authorizationState = .unavailable
-            profile = nil
-            todayWorkouts = []
-            reducedBodyMassHistory = []
-            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
+            update(\.authorizationState, .unavailable)
+            update(\.profile, nil)
+            update(\.todayWorkouts, [])
+            update(\.reducedBodyMassHistory, [])
+            update(\.freshDataDayIdentifier, CalorieModelEngine.dayIdentifier())
             return
         }
 
         do {
             let status = try await authorizationRequestStatus()
-            authorizationState = (status == .unnecessary || hasAnyReadAuthorization) ? .connected : .notConnected
+            update(\.authorizationState, (status == .unnecessary || hasAnyReadAuthorization) ? .connected : .notConnected)
             guard authorizationState == .connected else {
-                profile = nil
+                update(\.profile, nil)
                 HealthKitReader.cacheProfile(nil)
-                todayWorkouts = []
-                freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
+                update(\.todayWorkouts, [])
+                update(\.freshDataDayIdentifier, CalorieModelEngine.dayIdentifier())
                 return
             }
             let dayIdentifier = CalorieModelEngine.dayIdentifier()
             try await loadHealthData()
             // A read that spans midnight describes the old day; the next refresh covers the new one.
             guard dayIdentifier == CalorieModelEngine.dayIdentifier() else { return }
-            freshDataDayIdentifier = dayIdentifier
+            update(\.freshDataDayIdentifier, dayIdentifier)
         } catch where HealthKitReader.isTemporarilyUnavailable(error) {
             // Phone is locked: keep the last known values.
         } catch {
             lastErrorMessage = error.localizedDescription
-            authorizationState = .notConnected
-            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
+            update(\.authorizationState, .notConnected)
+            update(\.freshDataDayIdentifier, CalorieModelEngine.dayIdentifier())
         }
     }
 
     func requestAccessAndRefresh() async {
         guard HKHealthStore.isHealthDataAvailable() else {
-            authorizationState = .unavailable
+            update(\.authorizationState, .unavailable)
             return
         }
 
@@ -137,7 +140,7 @@ final class HealthKitService: ObservableObject {
             await refreshIfPossible()
         } catch {
             lastErrorMessage = error.localizedDescription
-            authorizationState = .notConnected
+            update(\.authorizationState, .notConnected)
         }
     }
 
@@ -179,17 +182,17 @@ final class HealthKitService: ObservableObject {
         let workouts = try await fetchedWorkouts
         let history = await fetchedReducedBodyMassHistory
 
-        if profile != fetchedProfile { profile = fetchedProfile }
+        update(\.profile, fetchedProfile)
         HealthKitReader.cacheProfile(fetchedProfile)
-        if todayWorkouts != workouts { todayWorkouts = workouts }
-        reducedBodyMassHistory = history
+        update(\.todayWorkouts, workouts)
+        update(\.reducedBodyMassHistory, history)
         lastErrorMessage = nil
     }
 
     func refreshWorkouts() async {
         guard authorizationState == .connected else { return }
         if let workouts = try? await HealthKitReader.todayWorkouts(profile: profile?.bmrProfile, store: healthStore) {
-            todayWorkouts = workouts
+            update(\.todayWorkouts, workouts)
         }
     }
 

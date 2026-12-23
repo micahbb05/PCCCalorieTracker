@@ -23,6 +23,10 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
 
     let onScan: (String) -> Void
     var didScan: Bool
+    var isTorchOn = false
+    /// Ignores QR codes and other codes that never identify a food.
+    var readsOnlyProductCodes = false
+    var showsHint = true
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -31,17 +35,22 @@ struct BarcodeScannerView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> ScannerViewController {
         let controller = ScannerViewController()
         controller.delegate = context.coordinator
+        controller.readsOnlyProductCodes = readsOnlyProductCodes
+        controller.showsHint = showsHint
         return controller
     }
 
     func updateUIViewController(_ uiViewController: ScannerViewController, context: Context) {
         context.coordinator.parent = self
         uiViewController.setScanningEnabled(!didScan)
+        uiViewController.setTorch(isTorchOn && !didScan)
     }
 }
 
 final class ScannerViewController: UIViewController {
     weak var delegate: AVCaptureMetadataOutputObjectsDelegate?
+    var readsOnlyProductCodes = false
+    var showsHint = true
 
     private let session = AVCaptureSession()
     private let previewLayer = AVCaptureVideoPreviewLayer()
@@ -96,7 +105,16 @@ final class ScannerViewController: UIViewController {
         }
     }
 
+    func setTorch(_ isOn: Bool) {
+        guard let device = AVCaptureDevice.default(for: .video), device.hasTorch,
+              (device.torchMode == .on) != isOn,
+              (try? device.lockForConfiguration()) != nil else { return }
+        device.torchMode = isOn ? .on : .off
+        device.unlockForConfiguration()
+    }
+
     private func configureStatusLabel() {
+        statusLabel.isHidden = !showsHint
         statusLabel.text = "Center the barcode in the frame"
         statusLabel.textAlignment = .center
         statusLabel.font = .systemFont(ofSize: 15, weight: .semibold)
@@ -131,7 +149,7 @@ final class ScannerViewController: UIViewController {
             }
             session.addOutput(output)
             output.setMetadataObjectsDelegate(delegate, queue: .main)
-            output.metadataObjectTypes = [
+            output.metadataObjectTypes = readsOnlyProductCodes ? [.ean8, .ean13, .upce, .itf14] : [
                 .ean8, .ean13, .upce, .code128, .code39, .code93,
                 .pdf417, .qr, .aztec, .dataMatrix, .itf14
             ]

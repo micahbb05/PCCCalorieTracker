@@ -8,6 +8,8 @@ struct CanopyState {
         case savedFood(QuickAddFood?)
         case recipe(Recipe?)
         case logRecipe(Recipe)
+        /// Logging food to a past day.
+        case addToDay(String)
 
         var id: String {
             switch self {
@@ -16,8 +18,22 @@ struct CanopyState {
             case let .savedFood(food): "saved-\(food?.id.uuidString ?? "new")"
             case let .recipe(recipe): "recipe-\(recipe?.id.uuidString ?? "new")"
             case let .logRecipe(recipe): "log-\(recipe.id)"
+            case let .addToDay(day): "add-\(day)"
             }
         }
+    }
+
+    /// One setting opened from a row on Goals.
+    enum GoalSheet: Hashable, Identifiable {
+        case basis
+        case nutrientList
+        case nutrient(String)
+        case weekends
+        case balance
+        case adjustment
+        case burned
+
+        var id: Self { self }
     }
 
     var sheet: Sheet?
@@ -26,13 +42,20 @@ struct CanopyState {
     var addPath: [ContentView.AddDestination] = []
     /// The day shown on Today. Nil means today, so it follows midnight.
     var shownDay: String?
-    /// The bar picked on Progress. Nil means the latest day.
-    var pickedDay: String?
+    /// The time covered by everything on Progress.
+    var progressRange = ContentView.NetHistoryRange.sevenDays
+    /// The full weight history is read from Health once per launch.
+    var hasLoadedWeights = false
+    var undo: CanopyUndo?
+    /// Goes up when a past day's food changes, so the foods offered are worked out again.
+    var pastEdits = 0
+    /// The past day food was just added to. Nil means today.
+    var addedDay: String?
     var isShowingAllJobs = false
-    var isConfirmingReset = false
-    var isConfirmingBalanceReset = false
-    var isAdjustingBalance = false
     var isShowingAdjustmentInfo = false
+    var goalSheet: GoalSheet?
+    /// The pace being dragged or typed on Goals, before it is saved.
+    var goalPreview: Double?
     var setup = CanopySetup()
 }
 
@@ -44,17 +67,18 @@ extension ContentView {
         let jobs = aiJobStatusRows
         return TabView(selection: $selectedTab) {
             Tab("Today", systemImage: "fork.knife", value: AppTab.today) {
-                NavigationStack { AnyView(canopyToday) }
+                NavigationStack { PausedWhenHidden(isShown: selectedTab == .today) { AnyView(canopyToday) }.equatable() }
             }
             Tab("Progress", systemImage: "chart.bar", value: AppTab.history) {
-                NavigationStack { AnyView(canopyProgress) }
+                NavigationStack { PausedWhenHidden(isShown: selectedTab == .history) { AnyView(canopyProgress) }.equatable() }
             }
             Tab("Goals", systemImage: "target", value: AppTab.profile) {
-                NavigationStack { AnyView(canopyGoals) }
+                NavigationStack { PausedWhenHidden(isShown: selectedTab == .profile) { AnyView(canopyGoals) }.equatable() }
             }
             Tab("Add", systemImage: "plus", value: AppTab.add, role: canopyPlusRole) {
                 NavigationStack(path: $canopy.addPath) {
-                    canopyAdd
+                    PausedWhenHidden(isShown: selectedTab == .add) { canopyAdd }
+                        .equatable()
                         .navigationDestination(for: AddDestination.self) { AnyView(canopyAddScreen($0)) }
                 }
             }
@@ -70,9 +94,6 @@ extension ContentView {
         }
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
-        .sheet(isPresented: $isCalorieChatPresented) {
-            AnyView(CanopySheet(closesWithDone: true) { canopyAskLog }).interactiveDismissDisabled()
-        }
         .sheet(item: $canopy.sheet) { AnyView(canopySheet($0)) }
     }
 
@@ -112,6 +133,8 @@ extension ContentView {
                     .foregroundStyle(.secondary)
             }
         }
+        // The system keeps this bar one line tall.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, 16)
     }
 
@@ -151,25 +174,44 @@ extension ContentView {
     // MARK: - Confirmation
 
     @ViewBuilder
-    private var canopyToast: some View {
+    var canopyToast: some View {
         let message: (text: String, isError: Bool)? = if let barcodeErrorToastMessage {
             (barcodeErrorToastMessage, true)
         } else if isQuickAddSaveConfirmationPresented {
             ("Saved to your foods", false)
         } else if isAddConfirmationPresented {
-            ("Added to today", false)
+            ("Added to \(canopy.addedDay.map(canopyDayPhrase) ?? "today")", false)
         } else {
             nil
         }
         if let message {
             Label(message.text, systemImage: message.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.subheadline.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
                 .glassEffect(.regular, in: .capsule)
                 .padding(.horizontal, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .allowsHitTesting(false)
+        } else if let undo = canopy.undo {
+            HStack(spacing: 14) {
+                Text(undo.text)
+                    .foregroundStyle(Canopy.ink)
+                    .canopyLineLimit(1)
+                Button("Undo") { performCanopyUndo(undo) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Canopy.accent)
+                    .padding(.vertical, 12)
+                    .contentShape(.rect)
+            }
+            .font(.subheadline.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .padding(.horizontal, 18)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.horizontal, 20)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .id(undo.id)
         }
     }
 }

@@ -198,6 +198,8 @@ final class PersistentAppStateStore {
 
     private let container: ModelContainer?
     private let context: ModelContext?
+    private var lastSaved: PersistentAppStateSnapshot?
+    private var pendingSnapshot: (() -> PersistentAppStateSnapshot)?
 
     private init() {
         let storeURL = Self.makeStoreURL()
@@ -242,8 +244,20 @@ final class PersistentAppStateStore {
         return fallback
     }
 
+    /// Combines every save asked for during one update into a single write of the final state.
+    func scheduleSave(_ makeSnapshot: @escaping () -> PersistentAppStateSnapshot) {
+        let isScheduled = pendingSnapshot != nil
+        pendingSnapshot = makeSnapshot
+        guard !isScheduled else { return }
+        Task { @MainActor in
+            guard let makeSnapshot = pendingSnapshot else { return }
+            pendingSnapshot = nil
+            saveSnapshot(makeSnapshot())
+        }
+    }
+
     func saveSnapshot(_ snapshot: PersistentAppStateSnapshot) {
-        guard context != nil else { return }
+        guard context != nil, snapshot != lastSaved else { return }
         if let record = fetchRecord() {
             record.apply(snapshot)
         } else {
@@ -253,6 +267,7 @@ final class PersistentAppStateStore {
 
         do {
             try context?.save()
+            lastSaved = snapshot
         } catch {
             // Keep local app flow resilient; UserDefaults remains as compatibility fallback.
         }
@@ -515,8 +530,7 @@ final class PersistentAppStateStore {
     }
 
     private func encodedArchive<T: Encodable>(_ value: T, fallback: String) -> String {
-        guard let encoded = try? JSONEncoder().encode(value) else { return fallback }
-        return String(decoding: encoded, as: UTF8.self)
+        StableJSON.string(value) ?? fallback
     }
 
     private func writeSnapshotToUserDefaults(_ snapshot: PersistentAppStateSnapshot, defaults: UserDefaults) {

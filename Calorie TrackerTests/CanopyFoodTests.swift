@@ -8,12 +8,63 @@ final class CanopyFoodTests: XCTestCase {
         RecipeIngredient(name: name, baseCalories: calories, baseNutrients: ["g_protein": 26], baseServingAmount: amount, servingUnit: "oz")
     }
 
+    func testIngredientAmountCanReachZeroAndIncreaseAgain() {
+        for unit in ["serving", "g", "oz", "cup", "kg"] {
+            let ingredient = CanopyUnit(unit, allowsZero: true)
+            XCTAssertTrue(ingredient.accepts(0))
+            XCTAssertFalse(ingredient.accepts(-1))
+            XCTAssertEqual(ingredient.lowestMark, 0)
+            for amount in [0, ingredient.mark / 2, ingredient.mark] {
+                XCTAssertEqual(ingredient.previousAmount(before: amount), 0, unit)
+            }
+            XCTAssertGreaterThan(ingredient.nextAmount(after: 0), 0)
+
+            let regular = CanopyUnit(unit)
+            XCTAssertFalse(regular.accepts(0))
+            XCTAssertEqual(regular.lowestMark, 1)
+            XCTAssertEqual(regular.previousAmount(before: regular.mark), regular.mark)
+        }
+    }
+
+    func testZeroIngredientSurvivesSavingWithoutAddingNutritionOrWeight() throws {
+        var omitted = ingredient("Cheese", 110, 1)
+        omitted.logMultiplier = 0
+        let recipe = Recipe(name: "Lunch", ingredients: [ingredient("Chicken", 187, 4), omitted])
+        let saved = try JSONDecoder().decode(Recipe.self, from: JSONEncoder().encode(recipe))
+        XCTAssertEqual(saved.ingredients.last?.loggedServingAmount, 0)
+        XCTAssertEqual(saved.totalCalories, 187)
+        XCTAssertEqual(saved.totalNutrients["g_protein"], 26)
+        XCTAssertEqual(saved.ingredientWeight, 4 * 28.3495)
+        XCTAssertEqual(saved.scaled(by: 2).ingredients.last?.loggedServingAmount, 0)
+    }
+
     func testPortionScalesFromServing() {
         let chicken = CanopyFood(name: "Chicken", calories: 187, nutrients: ["g_protein": 35], servingAmount: 4, servingUnit: "oz", origin: .packaged)
         let portion = CanopyPortion(chicken, amount: 6)
         XCTAssertEqual(portion.calories, 281)
         XCTAssertEqual(portion.nutrients["g_protein"], 53)
         XCTAssertEqual(CanopyPortion(chicken).calories, 187)
+    }
+
+    func testCorrectingServingSizeKeepsItsNutrition() {
+        let bar = CanopyFood(name: "Bar", calories: 120, nutrients: ["g_protein": 10], servingAmount: 30, servingUnit: "g", origin: .packaged)
+
+        var oneServing = CanopyPortion(bar)
+        XCTAssertTrue(oneServing.isOneServing)
+        oneServing.setServingSize(40, keepingOneServing: true)
+        XCTAssertEqual(oneServing.amount, 40)
+        XCTAssertEqual(oneServing.calories, 120)
+        XCTAssertEqual(oneServing.nutrients["g_protein"], 10)
+
+        // An amount already chosen stays, even while the new size passes through it.
+        var chosen = CanopyPortion(bar, amount: 60)
+        XCTAssertFalse(chosen.isOneServing)
+        XCTAssertEqual(chosen.calories, 240)
+        for size in [4.0, 60, 40] { chosen.setServingSize(size, keepingOneServing: false) }
+        XCTAssertEqual(chosen.amount, 60)
+        XCTAssertEqual(chosen.food.calories, 120)
+        XCTAssertEqual(chosen.calories, 180)
+        XCTAssertEqual(chosen.nutrients["g_protein"], 15)
     }
 
     func testScaledRecipeKeepsIngredientsAndDecodes() throws {
@@ -39,6 +90,50 @@ final class CanopyFoodTests: XCTestCase {
         XCTAssertEqual(recipe.ingredients.map(\.id), ids)
         XCTAssertEqual(recipe.totalCalories, 280)
         XCTAssertEqual(recipe.totalNutrients["g_protein"], 65)
+    }
+
+    private func weighed(_ amount: Double, _ unit: String) -> RecipeIngredient {
+        RecipeIngredient(name: "Food", baseCalories: 100, baseNutrients: [:], baseServingAmount: amount, servingUnit: unit)
+    }
+
+    func testRecipeMakesTheTotalWeightOfItsIngredients() {
+        var recipe = Recipe(name: "Bowl")
+        XCTAssertTrue(recipe.hasAutomaticServing)
+
+        recipe.ingredients = [weighed(100, "g"), weighed(4, "oz"), weighed(1, "lb")]
+        XCTAssertFalse(recipe.hasAutomaticServing)
+        recipe.useAutomaticServing()
+        XCTAssertEqual(recipe.servingAmount, 667)
+        XCTAssertEqual(recipe.servingUnit, "g")
+        XCTAssertTrue(recipe.hasAutomaticServing)
+        XCTAssertTrue(recipe.scaled(by: 0.37).hasAutomaticServing)
+
+        // One ingredient without a weight means the total isn't known.
+        recipe.ingredients.append(weighed(1, "cup"))
+        XCTAssertNil(recipe.ingredientWeight)
+        recipe.useAutomaticServing()
+        XCTAssertEqual(recipe.servingAmount, 1)
+        XCTAssertEqual(recipe.servingUnit, "serving")
+    }
+
+    func testServingsSetByHandAreNotAutomatic() {
+        let ingredients = [weighed(500, "g")]
+        XCTAssertFalse(Recipe(name: "Bowl", ingredients: ingredients, servingAmount: 4).hasAutomaticServing)
+        XCTAssertFalse(Recipe(name: "Bowl", ingredients: ingredients, servingAmount: 420, servingUnit: "g").hasAutomaticServing)
+        XCTAssertFalse(Recipe(name: "Bowl", ingredients: [weighed(1, "cup")], servingAmount: 4).hasAutomaticServing)
+    }
+
+    func testChangingRecipeUnitKeepsTheAmountTrue() {
+        var recipe = Recipe(name: "Bowl", ingredients: [weighed(20, "oz")], servingAmount: 567, servingUnit: "g")
+        recipe.changeServingUnit(to: "oz")
+        XCTAssertEqual(recipe.servingAmount, 20, accuracy: 0.001)
+        recipe.changeServingUnit(to: "serving")
+        XCTAssertEqual(recipe.servingAmount, 1)
+        recipe.servingAmount = 4
+        recipe.changeServingUnit(to: "piece")
+        XCTAssertEqual(recipe.servingAmount, 4)
+        recipe.changeServingUnit(to: "g")
+        XCTAssertEqual(recipe.servingAmount, 566.99, accuracy: 0.001)
     }
 
     func testKeyboardOpensOnlyForExactUnits() {

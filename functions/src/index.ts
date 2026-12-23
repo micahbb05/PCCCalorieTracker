@@ -5,7 +5,8 @@ import { defineSecret } from "firebase-functions/params";
 import admin from "firebase-admin";
 import { createHash } from "node:crypto";
 import type { Response } from "express";
-import { createAIJobFunctions, type AIJobOutcome, type AIJobPayload } from "./aiJobs.js";
+import { createAIJobFunctions, userDetailsPrompt, type AIJobOutcome, type AIJobPayload } from "./aiJobs.js";
+import { checkVisionGroups } from "./visionGroups.js";
 
 admin.initializeApp();
 
@@ -991,6 +992,7 @@ type AIVisionFoodItem = {
 
 type AIVisionResponse = {
   mode?: unknown;
+  images?: unknown;
   items?: unknown;
 };
 
@@ -1285,7 +1287,7 @@ CRITICAL RULES FOR ALL FOOD PHOTOS:
 
 Rules for nutrition_label mode:
 - Read the visible nutrition facts from the label as accurately as possible.
-- Return exactly one item.
+- Return exactly one item per label. If the image shows labels for two different products, return two items. One label with several columns (per serving, per container, as prepared) is still one item: use the per-serving column.
 - Use the product name if visible, otherwise use "Nutrition Facts Scan".
 - Set estimatedServings to 1.
 - Put calories in the top-level "calories" field.
@@ -1937,9 +1939,10 @@ function lockStatedMacrosPortion(item: AIVisionFoodItem): AIVisionFoodItem {
 }
 
 function parseAIVisionJsonResponse(text: string): {
-  mode: AIVisionMode; items: Array<{
+  mode: AIVisionMode; imageRecords: unknown; items: Array<{
     name: string;
     evidence: AIVisionMode;
+    images?: number[];
     sourceStrategy?: "brand_exact" | "generic_stable_density" | "generic_variable_composite";
     searchQuery?: string;
     servingAmount: number;
@@ -1970,6 +1973,7 @@ function parseAIVisionJsonResponse(text: string): {
     .map((raw): {
       name: string;
       evidence: AIVisionMode;
+      images?: number[];
       sourceStrategy?: "brand_exact" | "generic_stable_density" | "generic_variable_composite";
       searchQuery?: string;
       servingAmount: number;
@@ -1985,6 +1989,11 @@ function parseAIVisionJsonResponse(text: string): {
       if (!raw || typeof raw !== "object") return null;
       const rawEvidence = (raw as { evidence?: unknown }).evidence;
       const evidence: AIVisionMode = isAIVisionMode(rawEvidence) ? rawEvidence : mode;
+      const rawImages = (raw as { images?: unknown }).images;
+      const images = Array.isArray(rawImages)
+        && (rawImages.length === 0 || rawImages.some((image) => typeof image === "number"))
+        ? rawImages.filter((image): image is number => typeof image === "number")
+        : undefined;
       const item = evidence === "stated_macros"
         ? lockStatedMacrosPortion(raw as AIVisionFoodItem)
         : raw as AIVisionFoodItem;
@@ -2048,6 +2057,7 @@ function parseAIVisionJsonResponse(text: string): {
       return {
         name,
         evidence,
+        ...(images ? { images } : {}),
         ...(sourceStrategy ? { sourceStrategy } : {}),
         ...(searchQuery ? { searchQuery } : {}),
         servingAmount,
@@ -2064,6 +2074,7 @@ function parseAIVisionJsonResponse(text: string): {
     .filter((item): item is {
       name: string;
       evidence: AIVisionMode;
+      images?: number[];
       sourceStrategy?: "brand_exact" | "generic_stable_density" | "generic_variable_composite";
       searchQuery?: string;
       servingAmount: number;
@@ -2077,8 +2088,7 @@ function parseAIVisionJsonResponse(text: string): {
       nutrients: Record<string, number>;
     } => item !== null);
 
-  if (items.length === 0) return null;
-  return { mode, items };
+  return { mode, imageRecords: response.images, items };
 }
 
 const BRAND_OR_RESTAURANT_KEYWORDS = [
@@ -2328,17 +2338,40 @@ async function performBrandNutritionLookup(
 
 const AI_VISION_MAX_IMAGES = 5;
 
-const AI_VISION_MULTI_IMAGE_PROMPT = `MULTIPLE IMAGES: You were given more than one image. These rules override any rule above about one image, one mode, or returning exactly one item.
-- Go through the images one at a time, in order. Every image that shows a food, label, or stated calories must be represented in "items". Never stop after the first image.
-- Different foods, products, or labels are SEPARATE items, even when they come from different kinds of images. Two different nutrition labels means two items. A label plus a plate of food means the label's item plus the plate's items.
-- Merge images only when they clearly show the same thing: several angles of the same plate, one nutrition panel split across images, the front of a package plus its own nutrition label, or a food photo plus text stating the calories for that same food. Return that food once, using the written numbers when there are any.
+const AI_VISION_MULTI_IMAGE_PROMPT = `MULTIPLE IMAGES: You were given several numbered images. These rules override any rule above about one image, one mode, the JSON shape, or returning exactly one item.
+
+First decide what each image shows. Write an "images" array as the FIRST key of the JSON, with one entry per image, in order:
+{ "image": 1, "shows": "short description, with product name, flavor, or distinguishing details", "kind": "food_photo" | "nutrition_label" | "stated_macros" | "none", "labelCalories": 230, "sameFoodAs": 1 }
+- "labelCalories": the calories per serving printed on the label. Include it only for nutrition_label images where that number is visible.
+- "sameFoodAs": the number of the earliest image showing the same physical food or product. Use the image's own number when it is the first to show it.
+- "none": the image has no food, label, or stated calories.
+
+Deciding whether images show the same food:
+- SAME: several angles or distances of one plate, bowl, or item (matching dish, table, food arrangement, toppings); one nutrition panel split across images; a package and its own nutrition label; a food photo plus text stating the calories for that same food.
+- DIFFERENT: nutrition labels with different calories, serving sizes, or ingredients; different products or flavors; different plates or meals. Two labels looking alike in layout does not make them the same product.
+
+Then write "mode" and "items":
+- Every image that is not "none" must be covered by "items". Never stop after the first image.
+- Different foods, products, or labels are SEPARATE items. Two different nutrition labels means two items. A label plus a plate of food means the label's item plus the plate's items.
+- Images of the same food are counted ONCE, not once per image. Use all of them together: judge height and depth from side views, area from top views, and hidden fillings or toppings from whichever view shows them. Reconcile them into one portion estimate. When there are written numbers for that food, use those.
+- Add an "images" key to every item: the numbers of all images showing that food, e.g. [1, 3]. Never list images of different foods on one item.
 - Add an "evidence" key to every item: "stated_macros", "nutrition_label", or "food_photo", according to where that item's numbers come from. Follow that mode's rules for that item.
-- Set the top-level "mode" to the evidence shared by all items, or "food_photo" when they differ.`;
+- Set the top-level "mode" to the evidence shared by all items, or "food_photo" when they differ.
+- If details from the user are included below: use "kind": "none" for an image whose food they say they didn't eat or removed from the draft, and "images": [] for a food that is in no image.`;
+
+const AI_VISION_SAME_FOOD_PROMPT = `SEVERAL IMAGES OF THE SAME FOOD: All of these images show the same food, plate, or product, from different angles or in parts. Treat them as one source.
+- Count each food once, not once per image. A plate holding several foods still gets one item per food.
+- Use every view together: judge height and depth from side views, area from top views, and hidden fillings or toppings from whichever view shows them. Reconcile them into one portion estimate.
+- If any image has a nutrition label or stated calories for the food, use those written numbers and that mode.`;
+
+const AI_VISION_RECHECK_DETAILS_PROMPT = `The user has more photos than the ones you were given, and the rest are already handled. Return only foods shown in these images, even if the details or the draft above list others.`;
 
 async function performAIVisionAnalysis(
   apiKey: string,
   images: Array<{ imageBase64: string; mimeType: string }>,
-  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
+  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight",
+  userDetails = "",
+  showsSameFood = false
 ): Promise<{
   status: number;
   body: {
@@ -2359,20 +2392,25 @@ async function performAIVisionAnalysis(
   const imageParts = images.slice(0, AI_VISION_MAX_IMAGES).map((image) => ({
     inlineData: { mimeType: image.mimeType || "image/jpeg", data: image.imageBase64.replace(/\s/g, "") }
   }));
+  const hasSeveralImages = imageParts.length > 1;
   const promptSections = [AI_VISION_SYSTEM_PROMPT];
-  if (imageParts.length > 1) promptSections.push(AI_VISION_MULTI_IMAGE_PROMPT);
+  if (hasSeveralImages) promptSections.push(showsSameFood ? AI_VISION_SAME_FOOD_PROMPT : AI_VISION_MULTI_IMAGE_PROMPT);
   promptSections.push(portionMeasurementPreferencePrompt(portionMeasurementPreference));
+  if (userDetails) promptSections.push(userDetails);
   const visionBody = {
     contents: [{
       parts: [
-        ...imageParts,
+        ...(hasSeveralImages
+          ? imageParts.flatMap((part, index) => [{ text: `Image ${index + 1}:` }, part])
+          : imageParts),
         { text: promptSections.join("\n\n") }
       ]
     }],
     generationConfig: {
       temperature: 0.2,
-      thinkingConfig: { thinkingBudget: 0 },
-      maxOutputTokens: 8192
+      // Comparing photos needs some reasoning, which also counts toward the output limit.
+      thinkingConfig: { thinkingBudget: hasSeveralImages ? 2048 : 0 },
+      maxOutputTokens: hasSeveralImages ? 16384 : 8192
     }
   };
 
@@ -2402,9 +2440,26 @@ async function performAIVisionAnalysis(
     const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
     const jsonText = extractFirstJsonObject(text);
     const parsed = parseAIVisionJsonResponse(jsonText);
-    if (!parsed) {
+    // Analyzing part of the photos again may rightly find nothing to log there.
+    if (!parsed || (parsed.items.length === 0 && !showsSameFood)) {
       logger.error("AI vision returned invalid JSON", { rawText: text });
       return { status: 502, body: { error: "AI returned an invalid response.", rawJson: text } };
+    }
+
+    // The model sometimes skips a photo or merges two products, so analyze those foods again on their own.
+    let retries: ReturnType<typeof performAIVisionAnalysis>[] = [];
+    if (hasSeveralImages && !showsSameFood) {
+      const check = checkVisionGroups(parsed.imageRecords, parsed.items.map((item) =>
+        // Only the user's details can add a food that is in no photo.
+        item.images?.length || userDetails ? item.images : undefined
+      ), imageParts.length);
+      if (check.retry.length > 0) {
+        logger.warn("AI vision missed or merged foods across photos, analyzing them again", { groups: check.retry.length });
+        parsed.items = parsed.items.filter((_, index) => check.keep[index]);
+        const details = userDetails && `${userDetails}\n${AI_VISION_RECHECK_DETAILS_PROMPT}`;
+        retries = check.retry.map((group) => performAIVisionAnalysis(
+          trimmedKey, group.map((image) => images[image - 1]), portionMeasurementPreference, details, true));
+      }
     }
 
     // Step 2: for food_photo mode, look up brand/restaurant items via web search
@@ -2433,7 +2488,7 @@ async function performAIVisionAnalysis(
       }
     }
 
-    const normalizedItems = mergedItems.map(({ evidence, ...item }): VisionItemFinal => {
+    const normalizedItems = mergedItems.map(({ evidence, images: _images, ...item }): VisionItemFinal => {
       if (evidence === "food_photo") return applyFoodPhotoSourceRules([item])[0];
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { sourceStrategy: _ss, searchQuery: _sq, ...rest } = item;
@@ -2441,6 +2496,26 @@ async function performAIVisionAnalysis(
     });
     // Installed app versions show only the first item of a nutrition_label result.
     const isSingleLabel = mergedItems.length === 1 && mergedItems[0].evidence === "nutrition_label";
+
+    if (retries.length > 0) {
+      const results = await Promise.all(retries);
+      // Leaving a food out silently would log too little, so let the person retry instead.
+      const failure = results.find((result) => result.status !== 200);
+      if (failure) return failure;
+      const items = [...normalizedItems, ...results.flatMap((result) => result.body.items ?? [])];
+      const hasLabel = isSingleLabel || results.some((result) => result.body.mode === "nutrition_label");
+      return {
+        status: 200,
+        body: {
+          mode: items.length === 1 && hasLabel ? "nutrition_label" : "food_photo",
+          macrosStated: items.length > 0
+            && mergedItems.every((item) => item.evidence === "stated_macros")
+            && results.every((result) => !result.body.items?.length || result.body.macrosStated === true),
+          items,
+          rawJson: jsonText
+        }
+      };
+    }
 
     return {
       status: 200,
@@ -2462,7 +2537,8 @@ async function performAIVisionAnalysis(
 async function performAITextAnalysis(
   apiKey: string,
   mealText: string,
-  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
+  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight",
+  userDetails = ""
 ): Promise<{
   status: number;
   body: {
@@ -2500,7 +2576,7 @@ async function performAITextAnalysis(
       parts: [{ text: `${AI_TEXT_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}` }]
     },
     contents: [{
-      parts: [{ text: `User meal text: ${trimmedMealText}` }]
+      parts: [{ text: [`User meal text: ${trimmedMealText}`, userDetails].filter(Boolean).join("\n\n") }]
     }],
     tools: [{ googleSearch: {} }],
     generationConfig: {
@@ -3485,7 +3561,9 @@ async function performAIPhotoJob(
   for (let start = 0; start < payload.images.length; start += AI_VISION_MAX_IMAGES) {
     groups.push(payload.images.slice(start, start + AI_VISION_MAX_IMAGES));
   }
-  const results = await Promise.all(groups.map((images) => performAIVisionAnalysis(apiKey, images, preference)));
+  const results = await Promise.all(groups.map((images, index) =>
+    performAIVisionAnalysis(apiKey, images, preference, userDetailsPrompt(payload, { index, count: groups.length }))
+  ));
   const failure = results.find((result) => result.status !== 200);
   if (failure) return failure;
   if (results.length === 1) return results[0];
@@ -3526,7 +3604,8 @@ export const {
         return performAIPhotoJob(apiKey, payload);
       case "text":
         return performAITextAnalysis(
-          apiKey, payload.mealText, parsePortionMeasurementPreference(payload.portionMeasurementPreference));
+          apiKey, payload.mealText, parsePortionMeasurementPreference(payload.portionMeasurementPreference),
+          userDetailsPrompt(payload));
       case "chat":
         return performAIChatAnalysis(
           apiKey, payload.messages, payload.images,

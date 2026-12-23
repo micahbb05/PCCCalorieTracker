@@ -75,12 +75,12 @@ actor AppMenuPreloadService {
     }
 
     private func saveVenueMenus(_ venueMenus: StoredVenueMenuCache) {
-        guard let data = try? JSONEncoder().encode(venueMenus) else { return }
-        defaults.set(String(decoding: data, as: UTF8.self), forKey: venueMenusKey)
+        guard let json = StableJSON.string(venueMenus) else { return }
+        defaults.set(json, forKey: venueMenusKey)
     }
 
     private func saveVenueMenuSignatures(_ signatures: StoredVenueMenuSignatureCache) {
-        guard let data = try? JSONEncoder().encode(signatures) else { return }
-        defaults.set(String(decoding: data, as: UTF8.self), forKey: venueMenuSignaturesKey)
+        guard let json = StableJSON.string(signatures) else { return }
+        defaults.set(json, forKey: venueMenuSignaturesKey)
     }
 }

@@ -6,7 +6,7 @@ import admin from "firebase-admin";
 import express from "express";
 
 admin.initializeApp({ projectId: "demo-ai-jobs" });
-const { createAIJobFunctions } = await import("../lib/aiJobs.js");
+const { createAIJobFunctions, parseJobPayload, userDetailsPrompt } = await import("../lib/aiJobs.js");
 const db = admin.firestore();
 
 let runs = [];
@@ -226,4 +226,33 @@ test("cleanup removes only expired data", async () => {
   assert.equal((await onlyJob()).id, "new");
   assert.equal(await count("aiJobChunks"), 0);
   assert.equal(await count("aiJobDevices"), 1);
+});
+
+test("user details and the draft they correct reach the AI", () => {
+  const images = [{ imageBase64: "AAAA", mimeType: "image/jpeg" }];
+  const plain = parseJobPayload({ kind: "photo", images, details: "  " });
+  assert.equal("details" in plain, false);
+  assert.equal(userDetailsPrompt(plain), "");
+
+  const payload = parseJobPayload({
+    kind: "photo", images, details: " It's turkey ",
+    previousItems: [
+      { name: "Chicken", amount: 6, unit: "oz", calories: 280, nutrients: { g_protein: 50, bad: "x" } },
+      { name: " " }, null
+    ]
+  });
+  assert.equal(payload.details, "It's turkey");
+  assert.deepEqual(payload.previousItems, [
+    { name: "Chicken", amount: 6, unit: "oz", calories: 280, nutrients: { g_protein: 50 } }
+  ]);
+  const prompt = userDetailsPrompt(payload);
+  assert.match(prompt, /It's turkey/);
+  assert.match(prompt, /Earlier draft: .*Chicken/);
+  assert.doesNotMatch(prompt, /groups/);
+  assert.match(userDetailsPrompt(payload, { index: 1, count: 2 }), /group 2/);
+  const shared = parseJobPayload({ kind: "photo", images, details: "x", detailsGroup: { index: 1, count: 3 } });
+  assert.match(userDetailsPrompt(shared, { index: 1, count: 2 }), /split into 6 groups and you have group 4/);
+  assert.equal("detailsGroup" in parseJobPayload({ kind: "photo", images, details: "x", detailsGroup: { index: 3, count: 3 } }), false);
+
+  assert.equal(parseJobPayload({ kind: "text", mealText: "toast", details: "with butter" }).details, "with butter");
 });

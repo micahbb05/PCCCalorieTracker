@@ -9,53 +9,99 @@ final class CanopyFoodSuggestionTests: XCTestCase {
         return calendar
     }
 
-    private var now: Date {
-        // Monday at midnight
-        calendar.date(from: DateComponents(year: 2026, month: 12, day: 21))!
+    /// Monday.
+    private var today: Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 21))! }
+
+    private func day(_ age: Int) -> Date { calendar.date(byAdding: .day, value: -age, to: today)! }
+
+    private func food(_ name: String, _ hour: Double, _ meal: MealGroup, age: Int, calories: Int = 300) -> MealEntry {
+        MealEntry(id: UUID(), name: name, calories: calories, nutrientValues: [:],
+                  createdAt: day(age).addingTimeInterval(hour * 3600), mealGroup: meal)
     }
 
-    private func day(_ age: Int) -> Date {
-        calendar.date(byAdding: .day, value: -age, to: now)!
+    private func rank(
+        _ days: [Int: [MealEntry]], at hour: Double, meal: MealGroup = .lunch, shown: MealGroup? = nil,
+        less: CanopyLessSuggested = CanopyLessSuggested()
+    ) -> [String] {
+        CanopyFoodSuggestions.rankedNames(
+            now: today.addingTimeInterval(hour * 3600),
+            calendar: calendar,
+            currentMeal: meal,
+            entriesByDay: Dictionary(uniqueKeysWithValues: days.map { (day($0.key), $0.value) }),
+            less: less,
+            kind: { ["ice cream", "brownie"].contains($0.name.lowercased()) ? .dessert : .meal }
+        )[shown ?? meal] ?? []
     }
 
-    private func food(_ name: String, hour: Int = 0, meal: MealGroup = .snack) -> MealEntry {
-        MealEntry(id: UUID(), name: name, calories: 100, nutrientValues: [:],
-                  createdAt: now.addingTimeInterval(Double(hour * 3600)), mealGroup: meal)
+    /// Lunch at 12:15, ice cream saved as a snack half an hour later, and dinner.
+    private var routine: [Int: [MealEntry]] {
+        Dictionary(uniqueKeysWithValues: (1...14).map { age in
+            (age, [
+                food("Oatmeal", 8, .breakfast, age: age),
+                food(age.isMultiple(of: 2) ? "Burrito" : "Sandwich", 12.25, .lunch, age: age, calories: 600),
+                food("Ice cream", 12.75, .snack, age: age, calories: 200),
+                food("Pasta", 19, .dinner, age: age, calories: 700),
+            ])
+        })
     }
 
-    private func rank(_ days: [Int: [MealEntry]]) -> [String] {
-        let history = Dictionary(uniqueKeysWithValues: days.map { (day($0.key), $0.value) })
-        let ranked = CanopyFoodSuggestions.rankedNames(now: now, calendar: calendar) { history[$0] ?? [] }
-        return ranked[.snack] ?? []
+    func testTimeOfDayDecidesWhatComesFirst() {
+        XCTAssertEqual(rank(routine, at: 8, meal: .breakfast).first, "oatmeal")
+        XCTAssertEqual(rank(routine, at: 19, meal: .dinner).first, "pasta")
+        XCTAssertEqual(Set(rank(routine, at: 12.2).prefix(2)), ["burrito", "sandwich"])
     }
 
-    func testCurrentRoutineOutranksMoreFrequentPastRoutine() {
-        var days: [Int: [MealEntry]] = [:]
-        for age in 18...23 { days[age] = [food("Older")] }
-        for age in 30...100 { days[age] = [food("Retired")] }
-        for age in 1...3 { days[age] = [food("New")] }
-        XCTAssertEqual(rank(days), ["new", "older"])
+    func testDessertComesAfterLunchEvenWhenSavedAsSnack() {
+        var days = routine
+        days[0] = [food("Oatmeal", 8, .breakfast, age: 0), food("Burrito", 12.25, .lunch, age: 0, calories: 600)]
+        let after = rank(days, at: 12.6)
+        XCTAssertEqual(after.first, "ice cream")
+        XCTAssertFalse(after.contains("burrito"), "Just eaten")
     }
 
-    func testFrequencyAndStableTies() {
-        let foods = [food("Apple"), food("Banana"), food("Yogurt")]
-        XCTAssertEqual(rank([1: foods, 2: foods, 3: [food("Yogurt")]]), ["yogurt", "apple", "banana"])
+    func testDessertFollowsLunchNeverHadBefore() {
+        var days = routine
+        days[0] = [food("Oatmeal", 8, .breakfast, age: 0), food("Ramen", 12.25, .lunch, age: 0, calories: 620)]
+        XCTAssertEqual(rank(days, at: 12.6).first, "ice cream")
     }
 
-    func testOnlyDistinctRecentDaysWithinMealCount() {
-        let foods = [food("Tea"), food("TEA"), food("Manual entry")]
-        XCTAssertEqual(rank([0: foods, 1: [food("Tea", meal: .lunch), food("Manual entry")],
-                             42: [food("Tea")], -1: [food("Tea")]]), [])
+    func testOnlyHabitualRepeatsComeBackTheSameDay() {
+        var days = Dictionary(uniqueKeysWithValues: (1...10).map { age in
+            (age, [food("Gummies", 10, .snack, age: age), food("Gummies", 16, .snack, age: age), food("Toast", 9, .breakfast, age: age)])
+        })
+        days[0] = [food("Toast", 9, .breakfast, age: 0), food("Gummies", 10, .snack, age: 0)]
+        XCTAssertEqual(rank(days, at: 16, meal: .snack), ["gummies"])
     }
 
-    func testTimeProximityWrapsAtMidnight() {
-        let foods = [food("Afternoon", hour: 15), food("Late", hour: 23)]
-        XCTAssertEqual(rank([1: foods, 2: foods]), ["late", "afternoon"])
+    func testSkipsOneOffsAndPhotoPlaceholders() {
+        var days: [Int: [MealEntry]] = [2: [food("Once", 12, .lunch, age: 2), food("Once", 12.1, .lunch, age: 2)]]
+        for age in 1...5 { days[age, default: []] += [food("Dinner", 12, .lunch, age: age), food("Manual entry", 12, .lunch, age: age)] }
+        XCTAssertEqual(rank(days, at: 12), [])
     }
 
-    func testWeeklyRoutineCanBeatSlightlyNewerLogs() {
-        let monday = [food("Monday")]
-        let tuesday = [food("Tuesday")]
-        XCTAssertEqual(rank([7: monday, 14: monday, 6: tuesday, 13: tuesday]), ["monday", "tuesday"])
+    func testOtherMealsOfferOnlyTheirOwnFoods() {
+        XCTAssertEqual(rank(routine, at: 12.2, shown: .breakfast), ["oatmeal"])
+    }
+
+    func testSuggestLessHidesUntilEatenOftenAgain() {
+        var less = CanopyLessSuggested()
+        less.add("Burrito", at: .lunch, date: day(5).addingTimeInterval(13 * 3600))
+        func burritos(_ ages: [Int]) -> [Int: [MealEntry]] {
+            Dictionary(uniqueKeysWithValues: ages.map { ($0, [food("Burrito", 12, .lunch, age: $0)]) })
+        }
+        XCTAssertEqual(rank(burritos([2, 3, 4, 5, 6, 7]), at: 12, less: less), [])
+        XCTAssertEqual(rank(burritos([1, 2, 3, 4, 5, 6]), at: 12, less: less), ["burrito"])
+        less.remove("burrito", at: .lunch)
+        XCTAssertEqual(rank(burritos([5, 6]), at: 12, less: less), ["burrito"])
+    }
+
+    func testSuggestLessIsRemembered() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "CanopyLessSuggestedTests"))
+        defer { defaults.removePersistentDomain(forName: "CanopyLessSuggestedTests") }
+        var less = CanopyLessSuggested()
+        less.add("Tea", at: .lunch)
+        less.add("tea", at: .lunch)
+        less.save(to: defaults)
+        XCTAssertEqual(CanopyLessSuggested.load(from: defaults).request(for: "TEA", at: .lunch)?.times, 2)
     }
 }

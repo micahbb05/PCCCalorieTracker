@@ -9,7 +9,11 @@ struct CanopyUnit {
     private let nudge: Double?
     let top: Double
 
-    init(_ unit: String) {
+    let allowsZero: Bool
+    var lowestMark: Int { allowsZero ? 0 : 1 }
+
+    init(_ unit: String, allowsZero: Bool = false) {
+        self.allowsZero = allowsZero
         name = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         switch name {
         case "oz", "ounce", "ounces", "fl oz": (mark, nudge, top) = (0.25, 0.5, 40)
@@ -41,10 +45,15 @@ struct CanopyUnit {
     }
 
     func previousAmount(before amount: Double) -> Double {
-        if let nudge { return max(amount - nudge, mark) }
+        if let nudge { return max(amount - nudge, allowsZero ? 0 : mark) }
+        if allowsZero && amount <= mark { return 0 }
         if amount <= 0.5 { return 0.25 }
         if amount <= 1 { return 0.5 }
         return amount.rounded(.up) - 1
+    }
+
+    func accepts(_ amount: Double) -> Bool {
+        amount > 0 || (allowsZero && amount == 0)
     }
 
     func label(for amount: Double) -> String {
@@ -60,18 +69,31 @@ struct CanopyUnit {
 
 /// Shows how much of a food, and opens a quick way to change it.
 struct CanopyServingButton: View {
+    enum Look {
+        case capsule
+        /// Blue text, for rows where a capsule would be too much.
+        case quiet
+    }
+
     let name: String
     let amount: Double
     let unit: String
     /// Calories in one unit.
     let caloriesPerUnit: Double
+    var allowsZero = false
     var recent: [Double] = []
     var requiresConfirmation = false
+    var look = Look.capsule
+    /// Puts the calories after the amount.
+    var showsCalories = false
     let onChange: (Double) -> Void
 
     @State private var isOpen = false
     @State private var draft: Double = 1
     @State private var sheetHeight: CGFloat = 290
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var calories: Int { Int((caloriesPerUnit * amount).rounded()) }
 
     var body: some View {
         let unitInfo = CanopyUnit(unit)
@@ -79,59 +101,93 @@ struct CanopyServingButton: View {
             draft = amount
             isOpen = true
         } label: {
-            Text("\(Text(CanopyUnit.number(amount)).fontWeight(.semibold)) \(unitInfo.label(for: amount))")
+            let number = Text(CanopyUnit.number(amount)).fontWeight(look == .quiet ? .regular : .semibold)
+            let serving = Text("\(number) \(unitInfo.label(for: amount))")
+                .foregroundStyle(look == .quiet ? Canopy.accent : Canopy.servingText)
+            // Only the part that can be changed is blue.
+            let total = Text(showsCalories ? " · \(calories.formatted())" : "")
+                .foregroundStyle(look == .quiet ? Canopy.secondary : Canopy.servingText)
+            Text("\(serving)\(total)")
                 .font(.subheadline)
                 .monospacedDigit()
-                .lineLimit(1)
+                .canopyLineLimit(1)
                 .contentTransition(.numericText())
-                .foregroundStyle(Canopy.servingText)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, look == .quiet ? 0 : 12)
                 .padding(.vertical, 7)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .frame(minWidth: 44, minHeight: 44)
+                .glassEffect(look == .quiet ? .identity : .regular.interactive(), in: .capsule)
+                .frame(minWidth: 44, minHeight: 44, alignment: look != .quiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
                 .contentShape(.rect)
         }
         .canopyTap(.plain)
         .accessibilityLabel("Serving of \(name)")
-        .accessibilityValue(unitInfo.text(amount))
+        .accessibilityValue(showsCalories ? "\(unitInfo.text(amount)), \(calories.formatted()) calories" : unitInfo.text(amount))
         // A sheet rather than a popover: it rides above the keyboard instead of being re-anchored by it.
         .sheet(isPresented: $isOpen) {
-            VStack(spacing: 18) {
-                VStack(spacing: 2) {
-                    Text(name)
-                        .font(.subheadline)
-                        .foregroundStyle(Canopy.secondary)
-                        .lineLimit(1)
-                    Text("\(Int((caloriesPerUnit * draft).rounded()).formatted()) cal")
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(Canopy.ink)
-                        .contentTransition(.numericText())
+            Group {
+                if typeSize.isAccessibilitySize {
+                    // Too tall to sit above the keyboard whole, so it scrolls with Done always in reach.
+                    ScrollView { sheetControls.padding(.top, 26) }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .safeAreaInset(edge: .bottom) {
+                            doneButton
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                                .padding(.vertical, 12)
+                        }
+                        .presentationDetents([.large])
+                } else {
+                    VStack(spacing: 18) {
+                        sheetControls
+                        doneButton
+                    }
+                    .padding(.top, 26)
+                    .padding(.bottom, 12)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { sheetHeight = $0 }
+                    .presentationDetents([.height(sheetHeight)])
                 }
-                CanopyAmountControl(amount: $draft, unit: unit, recent: recent, startsTyping: unitInfo.opensKeyboard)
-                    .padding(.horizontal, 20)
-                Button {
-                    onChange(draft)
-                    isOpen = false
-                } label: {
-                    Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity)
-                }
-                .canopyTap(.glassProminent)
-                .tint(Canopy.button)
-                .controlSize(.large)
-                .padding(.horizontal, 20)
             }
-            .padding(.top, 26)
-            .padding(.bottom, 12)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { sheetHeight = $0 }
-            .presentationDetents([.height(sheetHeight)])
             .presentationDragIndicator(.visible)
+            .closesFromTopWhileTyping()
         }
         .onChange(of: isOpen) { _, open in
             // Existing ingredient and review editors still save edits on swipe.
             if !requiresConfirmation, !open, draft != amount { onChange(draft) }
         }
+    }
+
+    private var sheetControls: some View {
+        VStack(spacing: 18) {
+            VStack(spacing: 2) {
+                Text(name)
+                    .font(.subheadline)
+                    .foregroundStyle(Canopy.secondary)
+                    .canopyCentered()
+                    .canopyLineLimit(1)
+                Text("\(Int((caloriesPerUnit * draft).rounded()).formatted()) cal")
+                    .font(.headline)
+                    .monospacedDigit()
+                    .foregroundStyle(Canopy.ink)
+                    .contentTransition(.numericText())
+            }
+            CanopyAmountControl(
+                amount: $draft, unit: unit, allowsZero: allowsZero, recent: recent,
+                startsTyping: CanopyUnit(unit).opensKeyboard
+            )
+            .padding(.horizontal, 20)
+        }
+    }
+
+    private var doneButton: some View {
+        Button {
+            onChange(draft)
+            isOpen = false
+        } label: {
+            Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity)
+        }
+        .canopyTap(.glassProminent)
+        .tint(Canopy.button)
+        .controlSize(.large)
+        .padding(.horizontal, 20)
     }
 }
 
@@ -139,7 +195,10 @@ struct CanopyServingButton: View {
 struct CanopyAmountControl: View {
     @Binding var amount: Double
     let unit: String
+    var allowsZero = false
     var recent: [Double] = []
+    /// Amounts always offered, instead of recent ones.
+    var common: [Double] = []
     /// Opens the keyboard as soon as the control appears.
     var startsTyping = false
 
@@ -147,14 +206,16 @@ struct CanopyAmountControl: View {
     /// Fixed while the control is up, so nothing moves or resizes as the amount changes.
     @State private var choices: [Double] = []
     @State private var top: Double = 0
+    @State private var selecting: Task<Void, Never>?
     @FocusState private var isTyping: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let info = CanopyUnit(unit)
+        let info = CanopyUnit(unit, allowsZero: allowsZero)
         VStack(spacing: 12) {
             HStack(spacing: 12) {
                 nudgeButton("Less", "minus") { info.previousAmount(before: amount) }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                CanopyStackingRow(alignment: .firstTextBaseline, spacing: 6, stackedAlignment: .center, stackedSpacing: 0) {
                     TextField(plain(amount), text: $text)
                         .font(.system(.largeTitle, weight: .semibold))
                         .monospacedDigit()
@@ -166,6 +227,7 @@ struct CanopyAmountControl: View {
                     Text(info.label(for: amount))
                         .foregroundStyle(Canopy.secondary)
                         .lineLimit(1)
+                        .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.6 : 1)
                 }
                 .foregroundStyle(Canopy.ink)
                 .frame(maxWidth: .infinity)
@@ -173,10 +235,10 @@ struct CanopyAmountControl: View {
                 .onTapGesture { isTyping = true }
                 nudgeButton("More", "plus") { info.nextAmount(after: amount) }
             }
-            CanopyRuler(value: $amount, mark: info.mark, top: max(info.top, top))
+            CanopyRuler(value: $amount, mark: info.mark, top: max(info.top, top), lowest: info.lowestMark)
                 .id("\(info.name) \(top)")
             if !choices.isEmpty {
-                HStack(spacing: 8) {
+                CanopyStackingRow(spacing: 8, stackedAlignment: .center, stackedSpacing: 10) {
                     ForEach(choices, id: \.self) { value in
                         Button(info.text(value)) {
                             isTyping = false
@@ -195,27 +257,35 @@ struct CanopyAmountControl: View {
         .onAppear {
             text = plain(amount)
             top = amount * 1.5
-            choices = Array(recent.filter { abs($0 - amount) > 0.001 }.prefix(3))
+            choices = common.isEmpty ? Array(recent.filter { abs($0 - amount) > 0.001 }.prefix(3)) : common
             if startsTyping { isTyping = true }
         }
         .onChange(of: amount) { _, new in
-            // Never rewrite the number under someone's typing.
-            if !isTyping, parsed(text) != new { text = plain(new) }
+            // Typing sets the amount itself, so a different number came from the ruler or a button.
+            guard parsed(text) != new else { return }
+            text = plain(new)
+            if isTyping { selectNumber() }
         }
         .onChange(of: text) { _, new in
-            if let value = parsed(new), value > 0, value != amount { amount = min(value, 100_000) }
+            if let value = parsed(new), info.accepts(value), value != amount { amount = min(value, 100_000) }
         }
         .onChange(of: isTyping) { _, typing in
             if typing {
-                // Selected, so typing replaces it. A tap places the cursor after focus arrives, so wait for that.
-                Task {
-                    try? await Task.sleep(for: .milliseconds(50))
-                    guard isTyping else { return }
-                    UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
-                }
+                selectNumber()
             } else {
                 text = plain(amount)
             }
+        }
+    }
+
+    /// Selected, so typing replaces the number.
+    private func selectNumber() {
+        selecting?.cancel()
+        selecting = Task {
+            // A tap places the cursor after focus arrives, and the ruler changes the number many times a second.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, isTyping else { return }
+            UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
         }
     }
 
@@ -227,6 +297,7 @@ struct CanopyAmountControl: View {
         } label: {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: 26, height: 26)
         }
         .buttonStyle(.glass)
@@ -245,53 +316,73 @@ struct CanopyAmountControl: View {
 }
 
 /// A strip of marks dragged under a fixed pointer.
-private struct CanopyRuler: View {
+struct CanopyRuler: View {
     @Binding var value: Double
     let mark: Double
+    /// Marks are multiples of `mark`, from `first` to `count`.
+    let first: Int
     let count: Int
+    /// The lowest mark that can be picked.
+    let lowest: Int
+    let spacing: CGFloat
+    /// Called when the strip stops moving.
+    let onRest: () -> Void
 
-    fileprivate static let spacing: CGFloat = 11
     @State private var scroll: ScrollPosition
     @State private var index: Int
     @State private var isDragging = false
 
-    init(value: Binding<Double>, mark: Double, top: Double) {
+    init(
+        value: Binding<Double>,
+        mark: Double,
+        top: Double,
+        first: Int = 0,
+        lowest: Int = 1,
+        spacing: CGFloat = 11,
+        onRest: @escaping () -> Void = {}
+    ) {
         _value = value
         self.mark = mark
+        self.first = first
+        self.lowest = max(lowest, first)
+        self.spacing = spacing
+        self.onRest = onRest
         count = Int((top / mark).rounded())
         let start = Int((value.wrappedValue / mark).rounded())
         _index = State(initialValue: start)
-        _scroll = State(initialValue: ScrollPosition(x: CGFloat(start) * Self.spacing))
+        _scroll = State(initialValue: ScrollPosition(x: CGFloat(start - first) * spacing))
     }
 
-    private var nearest: Int { min(max(Int((value / mark).rounded()), 0), count) }
+    private var nearest: Int { min(max(Int((value / mark).rounded()), first), count) }
+    private func offset(_ index: Int) -> CGFloat { CGFloat(index - first) * spacing }
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView(.horizontal) {
                 HStack(alignment: .bottom, spacing: 0) {
-                    ForEach(0...count, id: \.self) { index in
+                    ForEach(first...count, id: \.self) { index in
                         Capsule()
                             .fill(index.isMultiple(of: 4) ? Canopy.secondary : Canopy.secondary.opacity(0.4))
                             .frame(width: 2, height: index.isMultiple(of: 4) ? 22 : 13)
-                            .frame(width: Self.spacing, height: 34, alignment: .bottom)
+                            .frame(width: spacing, height: 34, alignment: .bottom)
                     }
                 }
                 // Puts the first and last marks under the pointer, so mark n sits at exactly n spacings.
-                .padding(.horizontal, max((proxy.size.width - Self.spacing) / 2, 0))
+                .padding(.horizontal, max((proxy.size.width - spacing) / 2, 0))
             }
             .scrollIndicators(.hidden)
             .scrollPosition($scroll)
-            .scrollTargetBehavior(Snap())
-            .onScrollGeometryChange(for: Int.self) { Int(($0.contentOffset.x / Self.spacing).rounded()) } action: { _, new in
+            .scrollTargetBehavior(Snap(spacing: spacing))
+            .onScrollGeometryChange(for: Int.self) { Int(($0.contentOffset.x / spacing).rounded()) } action: { _, new in
                 guard isDragging else { return }
-                index = min(max(new, 1), count)
+                index = min(max(new + first, lowest), count)
                 value = (Double(index) * mark * 100).rounded() / 100
             }
             .onScrollPhaseChange { _, phase in
                 isDragging = phase == .interacting || phase == .decelerating
+                if phase == .idle { onRest() }
             }
-            .onAppear { scroll.scrollTo(x: CGFloat(nearest) * Self.spacing) }
+            .onAppear { scroll.scrollTo(x: offset(nearest)) }
         }
         .frame(height: 34)
         .overlay(alignment: .bottom) {
@@ -304,15 +395,17 @@ private struct CanopyRuler: View {
             guard !isDragging else { return }
             let isNear = abs(nearest - index) <= 12
             index = nearest
-            withAnimation(isNear ? .snappy : nil) { scroll.scrollTo(x: CGFloat(nearest) * Self.spacing) }
+            withAnimation(isNear ? .snappy : nil) { scroll.scrollTo(x: offset(nearest)) }
         }
         .sensoryFeedback(.selection, trigger: index)
         .accessibilityHidden(true)
     }
 
     private struct Snap: ScrollTargetBehavior {
+        let spacing: CGFloat
+
         func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-            target.rect.origin.x = (target.rect.minX / CanopyRuler.spacing).rounded() * CanopyRuler.spacing
+            target.rect.origin.x = (target.rect.minX / spacing).rounded() * spacing
         }
     }
 }

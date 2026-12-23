@@ -158,7 +158,7 @@ struct RecipesSheetView: View {
                         recipes.removeAll { $0.id == recipe.id }
                     }
                     pendingDeleteRecipe = nil
-                    Haptics.impact(.medium)
+                    Haptics.removal()
                 }
             }
             Button("Cancel", role: .cancel) { pendingDeleteRecipe = nil }
@@ -283,6 +283,7 @@ struct RecipesSheetView: View {
             } label: {
                 Label("Delete Recipe", systemImage: "trash")
             }
+            .tint(.red)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
@@ -290,6 +291,7 @@ struct RecipesSheetView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+            .tint(.red)
             Button {
                 editorContext = EditorContext(recipe: recipe)
             } label: {

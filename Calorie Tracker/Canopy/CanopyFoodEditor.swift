@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Everything about one food on one screen: its amount, meal and nutrition.
+/// One food on one screen. Calories and the tracked nutrients come first and are typed right in the header;
+/// the meal and serving follow.
 struct CanopyFoodEditor: View {
     enum Action {
         case saveEntry, log, saveFood, update
@@ -14,8 +15,13 @@ struct CanopyFoodEditor: View {
         }
     }
 
+    private enum Field: Hashable {
+        case name, calories, nutrient(String)
+    }
+
     let title: String
     let action: Action
+    /// The nutrients being tracked, the only ones asked for.
     let nutrients: [NutrientDefinition]
     /// False when the amount only describes the numbers typed below it, as for a new food.
     let amountScales: Bool
@@ -23,11 +29,15 @@ struct CanopyFoodEditor: View {
     let onDone: (CanopyPortion, MealGroup?) -> Void
     var onSaveFood: ((CanopyPortion) -> Void)?
     var onDelete: (() -> Void)?
+    /// Sends a correction to AI, for a food it read from a photo.
+    var onAddDetails: ((String, CanopyPortion) -> Void)?
 
     @State private var portion: CanopyPortion
     @State private var meal: MealGroup?
     @State private var hasSaved = false
-    @FocusState private var isNaming: Bool
+    @State private var showsServing = false
+    @State private var isAddingDetails = false
+    @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -39,6 +49,7 @@ struct CanopyFoodEditor: View {
         amountScales: Bool = true,
         onSaveFood: ((CanopyPortion) -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
+        onAddDetails: ((String, CanopyPortion) -> Void)? = nil,
         onDone: @escaping (CanopyPortion, MealGroup?) -> Void
     ) {
         self.title = title
@@ -47,6 +58,7 @@ struct CanopyFoodEditor: View {
         self.amountScales = amountScales
         self.onSaveFood = onSaveFood
         self.onDelete = onDelete
+        self.onAddDetails = onAddDetails
         self.onDone = onDone
         _portion = State(initialValue: portion)
         _meal = State(initialValue: meal)
@@ -54,39 +66,79 @@ struct CanopyFoodEditor: View {
 
     private var hasNutrition: Bool { portion.calories > 0 || portion.nutrients.values.contains { $0 > 0 } }
 
+    /// The number after the one being typed, in the order they are shown.
+    private var nextField: Field? {
+        let order = [.calories] + nutrients.map { Field.nutrient($0.key) }
+        guard let focus, let index = order.firstIndex(of: focus), index + 1 < order.count else { return nil }
+        return order[index + 1]
+    }
+
+    private var servingUnit: String {
+        let unit = portion.food.servingUnit.trimmingCharacters(in: .whitespaces)
+        return unit.isEmpty ? "serving" : unit
+    }
+
     var body: some View {
         CanopyScreen(title: title, collapsedSubtitle: "\(portion.calories.formatted()) cal") {
-            CanopyFoodHeader(calories: portion.calories, values: portion.nutrients, nutrients: nutrients)
+            nutritionHeader
         } rows: {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    TextField("Food name", text: $portion.food.name)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(Canopy.ink)
-                        .focused($isNaming)
-                        .submitLabel(.done)
-                    if let source = portion.food.source, !source.isEmpty {
-                        Text(source).font(.subheadline).foregroundStyle(Canopy.secondary)
-                    }
+            VStack(alignment: .leading, spacing: 2) {
+                TextField(
+                    action == .log && !amountScales ? "Name (optional)" : "Food name",
+                    text: $portion.food.name,
+                    axis: .vertical
+                )
+                .lineLimit(1...3)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Canopy.ink)
+                .focused($focus, equals: .name)
+                .submitLabel(.done)
+                // A field that wraps takes Return as a new line, so treat it as Done.
+                .onChange(of: portion.food.name) { old, new in
+                    guard new.contains(where: \.isNewline) else { return }
+                    let isReturn = new.count == old.count + 1
+                    portion.food.name = isReturn
+                        ? new.filter { !$0.isNewline }
+                        : new.split(whereSeparator: \.isNewline).joined(separator: " ")
+                    if isReturn { focus = nil }
+                }
+                if let source = portion.food.source, !source.isEmpty {
+                    Text(source).font(.subheadline).foregroundStyle(Canopy.secondary)
                 }
             }
 
-            CanopySectionTitle(title: action == .saveFood ? "Serving" : "How much")
-            CanopyAmountControl(amount: amount, unit: portion.food.servingUnit, recent: portion.food.recentAmounts)
-                .listRowSeparator(.hidden)
-            LabeledContent("Unit") {
-                HStack(spacing: 4) {
-                    TextField("serving", text: $portion.food.servingUnit)
-                        .multilineTextAlignment(.trailing)
-                        .textInputAutocapitalization(.never)
-                        .submitLabel(.done)
-                    Menu("Units", systemImage: "chevron.up.chevron.down") {
-                        ForEach(["oz", "g", "serving", "piece", "cup", "tbsp", "tsp", "ml"], id: \.self) { unit in
-                            Button(unit) { portion.food.servingUnit = unit }
-                        }
+            if amountScales {
+                CanopyStackingRow(spacing: 12) {
+                    Text("Serving")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Canopy.ink)
+                        .accessibilityHidden(true)
+                    CanopyRowSpacer(minLength: 0)
+                    CanopyServingButton(
+                        name: portion.food.name,
+                        amount: portion.amount,
+                        unit: servingUnit,
+                        caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
+                        recent: portion.food.recentAmounts
+                    ) { new in
+                        withAnimation(.snappy) { portion.amount = new }
                     }
-                    .labelStyle(.iconOnly)
-                    .font(.footnote)
+                }
+                // The button is already 44 points tall.
+                .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+            }
+
+            if nutrients.count > 3 {
+                CanopySectionTitle(title: "Other nutrients")
+                ForEach(nutrients.dropFirst(3)) { nutrient in
+                    LabeledContent(nutrient.name) {
+                        CanopyNumberField(
+                            title: nutrient.name, unit: nutrient.unit, value: value(for: nutrient),
+                            focus: $focus, field: .nutrient(nutrient.key)
+                        )
+                    }
+                    .contentShape(.rect)
+                    .onTapGesture { focus = .nutrient(nutrient.key) }
                 }
             }
 
@@ -96,23 +148,24 @@ struct CanopyFoodEditor: View {
                     .listRowSeparator(.hidden)
             }
 
-            CanopySectionTitle(title: "Nutrition", detail: "for \(CanopyUnit(portion.food.servingUnit).text(portion.amount))")
-            CanopyNumberRow(title: "Calories", unit: "cal", value: value($portion.food.calories))
-            ForEach(nutrients) { nutrient in
-                CanopyNumberRow(title: nutrient.name, unit: nutrient.unit, value: value(Binding(
-                    get: { portion.food.nutrients[nutrient.key] ?? 0 },
-                    set: { portion.food.nutrients[nutrient.key] = $0 }
-                )))
+            if !amountScales {
+                servingRows
             }
 
+            if onAddDetails != nil {
+                Button("Tell AI more", systemImage: "sparkles") { isAddingDetails = true }
+                    .labelStyle(CanopyWrappingLabel())
+                    .canopyTap(.borderless)
+                    .padding(.top, 8)
+            }
             if let onSaveFood {
                 Button {
                     onSaveFood(portion)
                     hasSaved = true
-                    Haptics.notification(.success)
                 } label: {
                     Label(hasSaved ? "Saved to your foods" : "Save to my foods", systemImage: hasSaved ? "checkmark" : "bookmark")
                 }
+                .labelStyle(CanopyWrappingLabel())
                 .buttonStyle(.borderless)
                 .disabled(hasSaved || !hasNutrition)
                 .padding(.top, 8)
@@ -122,29 +175,138 @@ struct CanopyFoodEditor: View {
                     onDelete()
                     dismiss()
                 }
-                .canopyTap(.borderless)
+                .buttonStyle(.borderless)
+                .tint(.red)
                 .foregroundStyle(.red)
             }
         }
         .safeAreaBar(edge: .bottom) {
-            CanopyMainButton(title: action.title(calories: portion.calories, meal: meal)) {
+            CanopyMainButton(
+                title: action.title(calories: portion.calories, meal: meal),
+                onNext: nextField.map { next in { focus = next } }
+            ) {
                 onDone(portion, meal)
                 dismiss()
             }
             .disabled(!hasNutrition)
         }
-        .onAppear { if portion.food.name.isEmpty { isNaming = true } }
-        .canopyKeyboardDone()
+        .sheet(isPresented: $isAddingDetails) {
+            AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, portion) }
+        }
+        .onAppear { if !hasNutrition { focus = .calories } }
     }
 
-    private var amount: Binding<Double> {
-        Binding(
-            get: { portion.amount },
-            set: { new in
-                portion.amount = new
-                if !amountScales { portion.food.servingAmount = new }
+    // MARK: - Nutrition
+
+    private var nutritionHeader: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 0) {
+                CanopyNumberTextField(title: "Calories", value: value($portion.food.calories), focus: $focus, field: .calories)
+                    .canopyBigNumber(56)
+                    .multilineTextAlignment(.center)
+                Text("calories").foregroundStyle(Canopy.headSecondary)
             }
-        )
+            .padding(.top, 6)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .modifier(CanopyHeaderField(isFocused: focus == .calories) { focus = .calories })
+
+            if !nutrients.isEmpty {
+                CanopyStackingRow(spacing: 10, stackedAlignment: .center, stackedSpacing: 10) {
+                    ForEach(nutrients.prefix(3)) { nutrient in
+                        VStack(spacing: 3) {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                CanopyNumberTextField(
+                                    title: nutrient.name, value: value(for: nutrient),
+                                    focus: $focus, field: .nutrient(nutrient.key)
+                                )
+                                .font(.title3.weight(.semibold))
+                                .fixedSize()
+                                Text(nutrient.unit).font(.subheadline).foregroundStyle(Canopy.headSecondary)
+                            }
+                            HStack(spacing: 5) {
+                                Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 7, height: 7)
+                                Text(nutrient.name).font(.footnote).foregroundStyle(Canopy.headSecondary)
+                            }
+                            .accessibilityHidden(true)
+                        }
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, 6)
+                        .frame(maxWidth: .infinity)
+                        .modifier(CanopyHeaderField(isFocused: focus == .nutrient(nutrient.key)) { focus = .nutrient(nutrient.key) })
+                    }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func value(for nutrient: NutrientDefinition) -> Binding<Int> {
+        value(Binding(
+            get: { portion.food.nutrients[nutrient.key] ?? 0 },
+            set: { portion.food.nutrients[nutrient.key] = $0 }
+        ))
+    }
+
+    // MARK: - Serving
+
+    /// Manual logs tuck the serving definition under Optional. Saved foods and ingredients show it directly.
+    @ViewBuilder
+    private var servingRows: some View {
+        Button {
+            focus = nil
+            withAnimation(.snappy) { showsServing.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                if action == .log {
+                    CanopyRow(title: "Optional")
+                } else {
+                    CanopyRow(title: "Serving size", value: CanopyUnit(servingUnit).text(portion.food.servingAmount))
+                }
+                Image(systemName: "chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(showsServing ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+        }
+        .canopyTap(.plain)
+        .accessibilityHint(showsServing ? "Hides the serving size" : "Changes the serving size")
+        .padding(.top, 8)
+        if showsServing {
+            if action == .log {
+                CanopySectionTitle(title: "Serving size")
+            }
+            CanopyAmountControl(
+                amount: Binding(
+                    get: { portion.food.servingAmount },
+                    set: { portion.setServingSize($0, keepingOneServing: true) }
+                ),
+                unit: servingUnit
+            )
+            .listRowSeparator(.hidden)
+            unitRow
+        }
+    }
+
+    private var unitRow: some View {
+        LabeledContent("Unit") {
+            HStack(spacing: 4) {
+                TextField("serving", text: $portion.food.servingUnit)
+                    .multilineTextAlignment(.trailing)
+                    .textInputAutocapitalization(.never)
+                    .submitLabel(.done)
+                Menu("Units", systemImage: "chevron.up.chevron.down") {
+                    ForEach(["oz", "g", "serving", "piece", "cup", "tbsp", "tsp", "ml"], id: \.self) { unit in
+                        Button(unit) { portion.food.servingUnit = unit }
+                    }
+                }
+                .labelStyle(.iconOnly)
+                .font(.footnote)
+            }
+        }
     }
 
     /// Shows a stored value at the chosen amount, and stores what is typed the same way.
@@ -153,6 +315,25 @@ struct CanopyFoodEditor: View {
             get: { Int((stored.wrappedValue * portion.scale).rounded()) },
             set: { stored.wrappedValue = Double($0) / max(portion.scale, 0.0001) }
         )
+    }
+}
+
+/// Marks a number in the navy header as one to type in.
+private struct CanopyHeaderField: ViewModifier {
+    let isFocused: Bool
+    let onTap: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .background(Color.white.opacity(isFocused ? 0.16 : 0.09), in: .rect(cornerRadius: 18, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Canopy.arc, lineWidth: 2)
+                    .opacity(isFocused ? 1 : 0)
+            }
+            .contentShape(.rect)
+            .onTapGesture(perform: onTap)
+            .animation(.snappy(duration: 0.2), value: isFocused)
     }
 }
 
@@ -169,7 +350,7 @@ struct CanopyFoodHeader: View {
         VStack(spacing: 18) {
             VStack(spacing: 0) {
                 Text(calories.formatted())
-                    .font(.system(size: 52, weight: .semibold))
+                    .canopyBigNumber(52)
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .contentTransition(.numericText(value: Double(calories)))
@@ -178,7 +359,7 @@ struct CanopyFoodHeader: View {
                 Text(caption).foregroundStyle(Canopy.headSecondary)
             }
             if !nutrients.isEmpty {
-                HStack(spacing: 12) {
+                CanopyStackingRow(spacing: 12, stackedAlignment: .center, stackedSpacing: 10) {
                     ForEach(nutrients.prefix(3)) { nutrient in
                         VStack(spacing: 4) {
                             HStack(spacing: 6) {
@@ -210,7 +391,7 @@ struct CanopyMealPicker: View {
         Picker("Meal", selection: $meal) {
             ForEach(MealGroup.logDisplayOrder) { Text($0.title).tag($0) }
         }
-        .pickerStyle(.segmented)
+        .canopySegmented()
         .sensoryFeedback(.selection, trigger: meal)
         .labelsHidden()
     }
@@ -225,7 +406,7 @@ struct CanopyNumberRow: View {
 
     var body: some View {
         LabeledContent(title) {
-            CanopyNumberField(title: title, unit: unit, value: $value, isTyping: $isTyping)
+            CanopyNumberField(title: title, unit: unit, value: $value, focus: $isTyping, field: true)
         }
         .contentShape(.rect)
         .onTapGesture { isTyping = true }
@@ -233,59 +414,162 @@ struct CanopyNumberRow: View {
 }
 
 /// A whole number typed in place, followed by its unit.
-struct CanopyNumberField: View {
+struct CanopyNumberField<Field: Hashable>: View {
     let title: String
     let unit: String
     @Binding var value: Int
-    var isTyping: FocusState<Bool>.Binding
-    @State private var text = ""
+    let focus: FocusState<Field>.Binding
+    let field: Field
 
     var body: some View {
         HStack(spacing: 6) {
-            TextField("0", text: $text)
-                .keyboardType(.numberPad)
+            CanopyNumberTextField(title: title, value: $value, focus: focus, field: field)
                 .multilineTextAlignment(.trailing)
-                .monospacedDigit()
                 .foregroundStyle(Canopy.ink)
-                .focused(isTyping)
-                .accessibilityLabel(title)
             Text(unit)
                 .foregroundStyle(Canopy.secondary)
                 .frame(minWidth: 26, alignment: .leading)
         }
-        .onAppear { text = value == 0 ? "" : "\(value)" }
-        .onChange(of: value) { _, new in
-            if !isTyping.wrappedValue { text = new == 0 ? "" : "\(new)" }
-        }
-        .onChange(of: text) { _, new in
-            if isTyping.wrappedValue { value = min(Int(new.filter(\.isNumber)) ?? 0, 99_999) }
-        }
-        .onChange(of: isTyping.wrappedValue) { _, typing in
-            if !typing { text = value == 0 ? "" : "\(value)" }
+    }
+}
+
+/// The number itself, in whatever font and colour surrounds it. Zero shows as a placeholder.
+struct CanopyNumberTextField<Field: Hashable>: View {
+    let title: String
+    @Binding var value: Int
+    let focus: FocusState<Field>.Binding
+    let field: Field
+    @State private var text = ""
+
+    private var isTyping: Bool { focus.wrappedValue == field }
+
+    var body: some View {
+        TextField("0", text: $text)
+            .keyboardType(.numberPad)
+            .monospacedDigit()
+            .focused(focus, equals: field)
+            .accessibilityLabel(title)
+            .onAppear { text = shown(value) }
+            .onChange(of: value) { _, new in
+                if !isTyping { text = shown(new) }
+            }
+            .onChange(of: text) { _, new in
+                guard isTyping else { return }
+                let number = min(Int(new.filter(\.isNumber)) ?? 0, 99_999)
+                // Selecting or retyping the same number must not round what is stored.
+                if number != value { value = number }
+            }
+            .onChange(of: isTyping) { _, typing in
+                if typing { selectNumber() } else { text = shown(value) }
+            }
+    }
+
+    private func shown(_ value: Int) -> String { value == 0 ? "" : "\(value)" }
+
+    /// Selected, so typing replaces the number.
+    private func selectNumber() {
+        guard !text.isEmpty else { return }
+        Task {
+            // A tap places the cursor after focus arrives.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard isTyping else { return }
+            UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
         }
     }
 }
 
-/// The one main action, floating at the bottom.
+/// The one main action, floating at the bottom. It rides above the keyboard, so while typing it also holds the
+/// way on to the next number or out of the keyboard, rather than a second bar with its own Done button.
 struct CanopyMainButton: View {
     let title: String
+    /// Moves to the next number. Nil when there is none, which offers to hide the keyboard instead.
+    var onNext: (() -> Void)?
     let action: () -> Void
 
+    @State private var isKeyboardUp = false
+
     var body: some View {
-        Button(action: action) {
+        HStack(spacing: 10) {
+            if isKeyboardUp {
+                Button {
+                    if let onNext { onNext() } else { hideKeyboard() }
+                } label: {
+                    Group {
+                        if onNext != nil {
+                            Text("Next")
+                        } else {
+                            Image(systemName: "keyboard.chevron.compact.down").accessibilityLabel("Hide keyboard")
+                        }
+                    }
+                    .font(.headline)
+                    .foregroundStyle(Canopy.ink)
+                    .frame(minWidth: 40)
+                    .padding(.vertical, 6)
+                }
+                .canopyTap(.glass)
+                // Works even while the main action is waiting for something to be typed.
+                .environment(\.isEnabled, true)
+                .transition(.opacity)
+            }
+            Button(action: action) {
+                CanopyActionText(title: title)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+            }
+            .canopyTap(.glassProminent)
+            .tint(Canopy.button)
+        }
+        // It floats over the page, so it stays small enough to see past.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 8)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            withAnimation(.snappy) { isKeyboardUp = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            withAnimation(.snappy) { isKeyboardUp = false }
+        }
+    }
+
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
+/// A button title whose number rolls while the words around it stay still.
+struct CanopyActionText: View {
+    let title: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
             Text(title)
                 .font(.headline)
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .contentTransition(.numericText())
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+        } else {
+            line
         }
-        .canopyTap(.glassProminent)
-        .tint(Canopy.button)
-        .padding(.horizontal, 20)
-        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder
+    private var line: some View {
+        let start = title.firstIndex(where: \.isNumber) ?? title.endIndex
+        let end = title.lastIndex(where: \.isNumber).map { title.index(after: $0) } ?? title.endIndex
+        HStack(spacing: 0) {
+            // Left out when empty, so titles without a number are a single text.
+            if start > title.startIndex { Text(title[..<start]).contentTransition(.identity) }
+            if start < end { Text(title[start..<end]).contentTransition(.numericText()) }
+            if end < title.endIndex { Text(title[end...]).contentTransition(.identity) }
+        }
+        .font(.headline)
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
     }
 }
 
@@ -308,19 +592,5 @@ struct CanopySheet<Content: View>: View {
             }
         }
         .tint(Canopy.accent)
-    }
-}
-
-extension View {
-    /// Number pads have no return key, so give the keyboard a way out.
-    func canopyKeyboardDone() -> some View {
-        toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
-            }
-        }
     }
 }

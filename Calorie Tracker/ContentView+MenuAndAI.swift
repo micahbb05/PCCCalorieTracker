@@ -609,7 +609,11 @@ extension ContentView {
         }
 
         // The label review sheet holds one food, so several labels go to the multi-item review instead.
-        let reviewMode: AIFoodPhotoAnalysisResult.Mode = result.items.count > 1 ? .foodPhoto : result.mode
+        // So does a label with an amount eaten, and any correction to foods already open there.
+        let isPlainLabel = result.items.count == 1
+            && abs(result.items[0].estimatedServings - 1) < 0.001
+            && aiPhotoItems == nil
+        let reviewMode: AIFoodPhotoAnalysisResult.Mode = isPlainLabel ? result.mode : .foodPhoto
         switch reviewMode {
         case .foodPhoto:
             guard let firstItem = result.items.first else { return }

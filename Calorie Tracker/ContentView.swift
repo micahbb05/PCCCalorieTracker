@@ -599,7 +599,11 @@ struct ContentView: View {
     @AppStorage("primaryHealthSourceDeviceID") var storedPrimaryHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceTypeRaw") var storedPrimaryHealthSourceDeviceTypeRaw: String = ""
     @AppStorage(AppDeviceIdentity.deviceIDKey) var localHealthSourceDeviceID: String = ""
-    @AppStorage("cloudSyncLocalModifiedAt") var cloudSyncLocalModifiedAt: Double = 0
+    /// Not `@AppStorage`: nothing on screen shows it, and that would redraw the app on every upload.
+    var cloudSyncLocalModifiedAt: Double {
+        get { UserDefaults.standard.double(forKey: "cloudSyncLocalModifiedAt") }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: "cloudSyncLocalModifiedAt") }
+    }
     /// When true, Gemini can override ambiguous base servings (e.g. \"1 each\" entrees) with its inferred base oz.
     /// When false, base servings always come from the menu's serving size.
     @AppStorage("useAIBaseServings") var useAIBaseServings: Bool = true
@@ -653,11 +657,12 @@ struct ContentView: View {
     @State var foodReviewSliderValueBySignature: [String: Double] = [:]
     @State var selectedFoodReviewAmountText = ""
     @State var isUpdatingFoodReviewTextFromSlider = false
-    @State var isFoodReviewKeyboardVisible = false
     @State var aiFoodPhotoRequestedPickerSource: PlateImagePickerView.Source?
     @ObservedObject var aiJobs = AIJobManager.shared
     /// Finished AI jobs whose foods are open for review; discarded once those foods are logged.
     @State var reviewingAIJobIDs: [String] = []
+    /// The job the user is adding details to while it runs.
+    @State var aiDetailsRequest: AIDetailsRequest?
     @State var aiPlateReview: PlateEstimateReview?
     @State var aiJobStatusCardHeight: CGFloat = 0
     @State var aiMealTextInput = ""
@@ -694,11 +699,6 @@ struct ContentView: View {
     @State var isWeeklyInsightLoading = false
     @State var weeklyInsightText: String?
     @State var weeklyInsightErrorMessage: String?
-    @State var isCalorieChatPresented = false
-    @State var calorieChatInput = ""
-    @State var calorieChatMessages: [CalorieChatMessage] = []
-    @State var isCalorieChatLoading = false
-    @State var calorieChatLiveLog: [String] = []
     @AppStorage("weeklyInsightCachedDayIdentifier") var weeklyInsightCachedDayIdentifier = ""
     @AppStorage("weeklyInsightCachedText") var weeklyInsightCachedText = ""
     @State var editingEntry: MealEntry?
@@ -727,11 +727,7 @@ struct ContentView: View {
     @State var isCorrectingCompletedDay = false
     @State var isApplyingCloudSync = false
     @State var cloudSyncUploadTask: Task<Void, Never>?
-    @State var cloudSyncStatusLevel: CloudSyncStatusLevel = .checking
-    @State var cloudSyncStatusTitle = "Checking iCloud sync"
-    @State var cloudSyncStatusDetail = "The app will keep working locally until iCloud sync is ready."
-    @State var cloudSyncLastSuccessAt: Date?
-    @State var isCloudSyncInFlight = false
+    @State var cloudSyncStatus = CloudSyncStatus()
     @State var calibrationEvaluationTask: Task<Void, Never>?
     @State var adaptiveWeightGoalEvaluationTask: Task<Void, Never>?
     @State var lastCalibrationEvaluationAt: Date?
@@ -745,7 +741,6 @@ struct ContentView: View {
     @FocusState var focusedField: Field?
     @FocusState var foodReviewFocusedField: FoodReviewField?
     @FocusState var aiMealTextFocused: Bool
-    @FocusState var calorieChatFocused: Bool
     @StateObject var stepActivityService = StepActivityService()
     @StateObject var healthKitService = HealthKitService()
 
@@ -753,7 +748,6 @@ struct ContentView: View {
     let openFoodFactsService = OpenFoodFactsService()
     let usdaFoodService = USDAFoodService()
     let weeklyInsightService = GeminiWeeklyInsightService()
-    let calorieChatService = CalorieChatService()
     let clockTimer = Timer.publish(every: 120, on: .main, in: .common).autoconnect()
     let disableUSDASearchForDebug = false
 
@@ -785,24 +779,6 @@ struct ContentView: View {
         case nutrients
     }
 
-}
-
-struct CalorieChatMessage: Identifiable, Equatable {
-    enum Role {
-        case user
-        case assistant
-    }
-
-    let id = UUID()
-    let role: Role
-    let text: String
-    let reasoningSummary: String?
-
-    init(role: Role, text: String, reasoningSummary: String? = nil) {
-        self.role = role
-        self.text = text
-        self.reasoningSummary = reasoningSummary
-    }
 }
 
 #Preview {

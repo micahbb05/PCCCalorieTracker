@@ -133,9 +133,12 @@ extension ContentView {
             Haptics.notification(.success)
         } catch {
             isBarcodeLookupInFlight = false
-            hasScannedBarcodeInCurrentSheet = false
             barcodeLookupError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            showBarcodeErrorToast(barcodeLookupError ?? "Barcode lookup failed.")
+            // Canopy's scanner stays paused and shows the error until the user scans again.
+            if !AppUI.isCanopy {
+                hasScannedBarcodeInCurrentSheet = false
+                showBarcodeErrorToast(barcodeLookupError ?? "Barcode lookup failed.")
+            }
             Haptics.notification(.warning)
         }
     }

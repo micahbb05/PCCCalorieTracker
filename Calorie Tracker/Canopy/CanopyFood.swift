@@ -78,6 +78,19 @@ struct CanopyPortion: Identifiable {
     var calories: Int { Int((food.calories * scale).rounded()) }
     var nutrients: [String: Int] { food.nutrients.mapValues { Int(($0 * scale).rounded()) } }
 
+    var isOneServing: Bool { abs(amount - food.servingAmount) < 0.001 }
+
+    var draftItem: AIJobDraft.Item {
+        AIJobDraft.Item(name: food.name, amount: amount, unit: food.servingUnit, calories: calories, nutrients: nutrients)
+    }
+
+    /// Corrects the serving the calories and nutrients are for, leaving those numbers alone.
+    /// The amount eaten moves with it only when it is meant to stay one serving.
+    mutating func setServingSize(_ size: Double, keepingOneServing: Bool) {
+        food.servingAmount = max(size, 0.01)
+        if keepingOneServing { amount = food.servingAmount }
+    }
+
     /// The recipe with every ingredient scaled to this amount, so it can still be edited after logging.
     var recipe: Recipe? { food.recipe?.scaled(by: scale) }
 }
@@ -98,6 +111,49 @@ extension Recipe {
     mutating func swapIngredient(_ id: UUID, for portion: CanopyPortion) {
         guard let index = ingredients.firstIndex(where: { $0.id == id }) else { return }
         ingredients[index] = RecipeIngredient(portion, id: id)
+    }
+
+    /// Grams in the whole recipe, when every ingredient is weighed.
+    var ingredientWeight: Double? {
+        guard !ingredients.isEmpty else { return nil }
+        var total = 0.0
+        for ingredient in ingredients where ingredient.loggedServingAmount > 0 {
+            guard let measured = normalizedRecipeMeasurement(amount: ingredient.loggedServingAmount, unit: ingredient.servingUnit),
+                  measured.isWeight else { return nil }
+            total += measured.value
+        }
+        return total
+    }
+
+    /// Whether what it makes is what would be worked out for it: its weight in grams, or one serving without one.
+    var hasAutomaticServing: Bool {
+        guard let weight = ingredientWeight else { return servingAmount == 1 && servingUnit.lowercased() == "serving" }
+        guard let unit = normalizedRecipeMeasurement(amount: 1, unit: servingUnit), unit.isWeight, unit.value == 1 else { return false }
+        // Amounts are rounded to whole grams, and to 1 g at the least.
+        return abs(servingAmount - weight) <= 0.51 || (weight < 1 && servingAmount == 1)
+    }
+
+    mutating func useAutomaticServing() {
+        guard !hasAutomaticServing else { return }
+        if let weight = ingredientWeight {
+            (servingAmount, servingUnit) = (max(weight.rounded(), 1), "g")
+        } else {
+            (servingAmount, servingUnit) = (1, "serving")
+        }
+    }
+
+    /// Changes the unit it's measured in, keeping the amount true: 567 g becomes 20 oz, not 567 oz or 567 servings.
+    mutating func changeServingUnit(to unit: String) {
+        let old = normalizedRecipeMeasurement(amount: servingAmount, unit: servingUnit)
+        let new = normalizedRecipeMeasurement(amount: 1, unit: unit)
+        if let old, let new, old.isWeight == new.isWeight {
+            if old.value / servingAmount != new.value { servingAmount = max((old.value / new.value * 100).rounded() / 100, 0.01) }
+        } else if let new, new.isWeight, let weight = ingredientWeight {
+            servingAmount = max((weight / new.value * 100).rounded() / 100, 0.01)
+        } else if old?.isWeight == true {
+            servingAmount = 1
+        }
+        servingUnit = unit
     }
 }
 

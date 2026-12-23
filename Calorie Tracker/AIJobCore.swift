@@ -35,6 +35,8 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
     var errorMessage: String?
     /// What was found, for the status card.
     var foodNames: [String]?
+    /// The user added details after sending this. The text itself is in the request.
+    var hasAddedDetails: Bool?
     /// Set on shares until the app has noted them, so screenshot detection doesn't offer the same picture.
     var sharedFingerprints: [SharedImageFingerprint]?
 
@@ -50,6 +52,23 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
         self.imageCount = imageCount
         self.createdAt = createdAt
     }
+}
+
+/// The foods a correction applies to, as the user last saw them.
+nonisolated struct AIJobDraft: Sendable {
+    struct Item: Sendable, Equatable {
+        let name: String
+        /// Everything eaten, not one serving. So are the calories and nutrients.
+        let amount: Double
+        let unit: String
+        let calories: Int
+        let nutrients: [String: Int]
+    }
+
+    let items: [Item]
+    /// This job's place among several reviewed together, so only one of them adds a food no photo shows.
+    var index = 0
+    var count = 1
 }
 
 nonisolated struct AIJobImage: Sendable {
@@ -117,6 +136,46 @@ nonisolated struct AIJobStore: Sendable {
         try handle.write(contentsOf: Data("]}".utf8))
     }
 
+    func hasRequest(_ id: String) -> Bool {
+        FileManager.default.fileExists(atPath: requestURL(id).path)
+    }
+
+    private static let requestLock = NSLock()
+
+    /// Adds to the details in the request, which may include some written when the photo was taken.
+    /// Without a draft, one already in the request stays.
+    func addDetails(_ text: String, draft: AIJobDraft?, to id: String) throws {
+        Self.requestLock.lock()
+        defer { Self.requestLock.unlock() }
+        let url = requestURL(id)
+        guard var body = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        body["details"] = [body["details"] as? String, text].compactMap(\.self).joined(separator: "\n")
+        if let draft {
+            body["previousItems"] = draft.items.map { item -> [String: Any] in
+                [
+                    "name": item.name,
+                    "amount": item.amount,
+                    "unit": item.unit,
+                    "calories": item.calories,
+                    "nutrients": item.nutrients,
+                ]
+            }
+            body["detailsGroup"] = ["index": draft.index, "count": draft.count]
+        }
+        try JSONSerialization.data(withJSONObject: body, options: .withoutEscapingSlashes).write(to: url, options: .atomic)
+    }
+
+    /// The first photo in the request, to show which one a job is about.
+    func firstPhoto(_ id: String) -> Data? {
+        guard let data = try? Data(contentsOf: requestURL(id)),
+              let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let images = body["images"] as? [[String: Any]],
+              let base64 = images.first?["imageBase64"] as? String else { return nil }
+        return Data(base64Encoded: base64)
+    }
+
     func save(_ job: AIJob) throws {
         try JSONEncoder().encode(job).write(to: file("job.json", job.id), options: .atomic)
     }
@@ -148,7 +207,7 @@ nonisolated struct AIJobStore: Sendable {
         try JSONDecoder().decode(type, from: Data(contentsOf: file("context.json", id)))
     }
 
-    /// Drops the photos once a result has made them unnecessary.
+    /// Drops the photos once nothing can need them again.
     func removeRequest(_ id: String) {
         try? FileManager.default.removeItem(at: requestURL(id))
     }

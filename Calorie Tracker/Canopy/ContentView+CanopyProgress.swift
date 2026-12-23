@@ -1,70 +1,57 @@
+import Charts
 import SwiftUI
 
 extension ContentView {
 
     // MARK: - Progress
 
+    /// One range at the top covers everything below it, except the calendar.
     var canopyProgress: some View {
-        let points = calorieGraphPoints
+        let range = canopy.progressRange
+        let points = graphPoints(dayCount: range.dayCount)
         let logged = points.filter { $0.calories > 0 }
         let average = logged.isEmpty ? nil : logged.reduce(0) { $0 + $1.calories } / logged.count
-        let picked = points.first { $0.dayIdentifier == canopy.pickedDay } ?? points.last
+        let burned = logged.isEmpty ? nil : logged.reduce(0) { $0 + $1.burned } / logged.count
         return CanopyScreen(
             title: "Progress",
-            subtitle: "Last 7 days",
+            subtitle: "Last \(range.title.lowercased())",
             collapsedSubtitle: average.map { "\($0.formatted()) a day" }
         ) {
-            VStack(spacing: 22) {
+            VStack(spacing: 20) {
+                Picker("Range", selection: $canopy.progressRange) {
+                    ForEach(NetHistoryRange.onProgress) { Text($0.shortTitle).tag($0) }
+                }
+                .canopySegmented()
+                .labelsHidden()
                 VStack(spacing: 2) {
                     Text(average?.formatted() ?? "--")
-                        .font(.system(size: 46, weight: .semibold))
+                        .canopyBigNumber(46)
                         .monospacedDigit()
                         .foregroundStyle(.white)
                     Text("calories a day on average")
+                        .canopyCentered()
                         .foregroundStyle(Canopy.headSecondary)
                 }
                 .accessibilityElement(children: .combine)
-                CanopyWeekBars(
-                    points: points,
-                    picked: Binding(
-                        get: { picked?.dayIdentifier },
-                        set: { canopy.pickedDay = $0 }
-                    )
+                CanopyProgressChart(
+                    bars: CanopyProgressBar.bars(points, by: range.barSpan, calendar: centralCalendar, goalType: goalTypeForDay),
+                    range: range,
+                    onOpenDay: { presentedHistoryDaySummary = historySummary(for: $0) }
                 )
             }
         } rows: {
-            if let picked { canopyPickedDay(picked) }
-            canopyTrends
-            canopyWeight
-            canopyAverageSplit
+            if let average, let burned { canopyNet(average - burned, burned: burned, range: range) }
+            canopyWeight(range)
+            canopyAverageSplit(range)
             canopyCalendar
-            canopyQuestions
+            canopyInsights
         }
-        .sensoryFeedback(.selection, trigger: canopy.pickedDay)
-    }
-
-    private func canopyPickedDay(_ point: CalorieGraphPoint) -> some View {
-        Button { presentedHistoryDaySummary = historySummary(for: point.dayIdentifier) } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(point.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                        .font(.headline)
-                    Spacer()
-                    Image(systemName: "chevron.forward")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                HStack(alignment: .top) {
-                    canopyFigure("Eaten", point.calories.formatted())
-                    canopyFigure("Goal", point.goal.formatted())
-                    canopyFigure("Burned", point.burned.formatted())
-                }
-            }
-            .foregroundStyle(Canopy.ink)
-            .contentShape(.rect)
+        .sensoryFeedback(.selection, trigger: range)
+        .task(id: healthKitService.authorizationState) {
+            guard !canopy.hasLoadedWeights, healthKitService.authorizationState == .connected else { return }
+            canopy.hasLoadedWeights = true
+            await refreshWeightChangeComparisonIfNeeded()
         }
-        .canopyTap(.plain)
-        .accessibilityHint("Opens the day summary")
     }
 
     func canopyFigure(_ title: String, _ value: String, color: Color = Canopy.ink) -> some View {
@@ -83,72 +70,72 @@ extension ContentView {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: - Trends
+    // MARK: - Over the range
 
-    private func canopyRangePicker(_ title: String, _ range: Binding<NetHistoryRange>) -> some View {
-        Picker(title, selection: range) {
-            ForEach(NetHistoryRange.allCases) { Text($0.title).tag($0) }
-        }
-        .pickerStyle(.menu)
-        .labelsHidden()
-        .fixedSize()
-        .accessibilityLabel(title)
-    }
-
-    @ViewBuilder
-    private var canopyTrends: some View {
-        let net = netCalorieSummary
-        CanopySectionTitle(title: "Calories")
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(net.hasData ? "\(netSign(net.net))\(abs(net.net).formatted()) cal a day" : "No logged days")
-                    .font(.title3.weight(.semibold))
-                    .monospacedDigit()
-                Text("Eaten compared with burned")
-                    .font(.subheadline)
-                    .foregroundStyle(Canopy.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer()
-            canopyRangePicker("Net intake range", $netHistoryRange)
-        }
+    private func canopyNet(_ net: Int, burned: Int, range: NetHistoryRange) -> some View {
         Button {
-            expandedHistoryChartRange = .thirtyDays
+            expandedHistoryChartRange = HistoryChartRange(rawValue: range.rawValue) ?? .thirtyDays
             isExpandedHistoryChartPresented = true
         } label: {
-            CanopyRow("Calorie trends", subtitle: "Eaten and burned, up to two years", symbol: "chart.xyaxis.line", showsChevron: true)
-        }
-        .canopyTap(.plain)
-    }
-
-    @ViewBuilder
-    private var canopyWeight: some View {
-        let latest = healthWeighIns.max { $0.dayIdentifier < $1.dayIdentifier }
-        let change = actualWeightChangeSummary(for: .thirtyDays)
-        CanopySectionTitle(title: "Weight")
-        Button {
-            weightChangeComparisonRange = .thirtyDays
-            isWeightChangeComparisonPresented = true
-        } label: {
             CanopyRow(
-                latest.map { "\($0.representativePounds.formatted(.number.precision(.fractionLength(1)))) lb" } ?? "Weight change",
-                subtitle: change.map { "\(formattedWeightChange($0)) in 30 days" } ?? "Expected compared with actual",
-                symbol: "scalemass",
+                title: net == 0 ? "Right at what you burned" : net < 0 ? "Below what you burned" : "Above what you burned",
+                subtitle: "\(burned.formatted()) burned a day",
+                value: "\(abs(net).formatted()) a day",
                 showsChevron: true
             )
         }
         .canopyTap(.plain)
+        .accessibilityHint("Opens calorie trends")
     }
 
     @ViewBuilder
-    private var canopyAverageSplit: some View {
-        let split = historyAverageMealDistribution
-        HStack {
-            Text("Where calories come from").font(.headline)
-            Spacer()
-            canopyRangePicker("Meal split range", $historyDistributionRange)
+    private func canopyWeight(_ range: NetHistoryRange) -> some View {
+        let latest = healthWeighIns.max { $0.dayIdentifier < $1.dayIdentifier }
+        let points = actualWeightChangePoints(for: range, aggregation: weightChangeAggregation(for: range))
+        CanopySectionTitle(title: "Weight")
+        Button {
+            weightChangeComparisonRange = range
+            isWeightChangeComparisonPresented = true
+        } label: {
+            VStack(spacing: 12) {
+                CanopyRow(
+                    title: latest.map { "\($0.representativePounds.formatted(.number.precision(.fractionLength(1)))) lb" } ?? "Weight change",
+                    subtitle: actualWeightChangeSummary(for: range).map { "\(formattedWeightChange($0)) \(range.phrase)" }
+                        ?? "Expected compared with actual",
+                    showsChevron: true
+                )
+                if points.count > 1 { canopyWeightGraph(points) }
+            }
         }
-        .listRowSeparator(.hidden)
+        .canopyTap(.plain)
+        .accessibilityHint("Opens weight change")
+    }
+
+    private func canopyWeightGraph(_ points: [WeightChangePoint]) -> some View {
+        let low = points.map(\.change).min() ?? 0
+        let high = points.map(\.change).max() ?? 0
+        // At least a pound tall, so ordinary daily wobble doesn't look dramatic.
+        let margin = max((1 - (high - low)) / 2, (high - low) * 0.1)
+        return Chart(points) { point in
+            AreaMark(x: .value("Day", point.date), yStart: .value("Base", low - margin), yEnd: .value("Weight", point.change))
+                .foregroundStyle(Canopy.accent.opacity(0.12))
+            LineMark(x: .value("Day", point.date), y: .value("Weight", point.change))
+                .foregroundStyle(Canopy.accent)
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+        }
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .chartXScale(domain: points[0].date...points[points.count - 1].date)
+        .chartYScale(domain: (low - margin)...(high + margin))
+        .frame(height: 92)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func canopyAverageSplit(_ range: NetHistoryRange) -> some View {
+        let split = averageMealDistribution(for: range)
+        CanopySectionTitle(title: "Where calories come from")
         if split.isEmpty {
             Text("Log food to see how your day splits by meal.")
                 .font(.subheadline)
@@ -169,14 +156,16 @@ extension ContentView {
             Spacer()
             Button("Previous month", systemImage: "chevron.backward") { moveCanopyMonth(by: -1) }
             Button("Next month", systemImage: "chevron.forward") { moveCanopyMonth(by: 1) }
+                .disabled(displayedHistoryMonth >= monthStart(for: Date()))
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .fontWeight(.semibold)
         .padding(.top, 10)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .listRowSeparator(.hidden)
 
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 7), spacing: 5) {
             ForEach(Array(centralCalendar.veryShortStandaloneWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                 Text(symbol)
                     .font(.footnote)
@@ -184,9 +173,40 @@ extension ContentView {
             }
             ForEach(Array(historyMonthDays.enumerated()), id: \.offset) { _, date in
                 // The month's day list can end with the first of the next month.
-                historyCalendarDay(date.flatMap { centralCalendar.isDate($0, equalTo: displayedHistoryMonth, toGranularity: .month) ? $0 : nil })
+                if let date, centralCalendar.isDate(date, equalTo: displayedHistoryMonth, toGranularity: .month) {
+                    canopyCalendarDay(date)
+                } else {
+                    Color.clear.frame(height: 1)
+                }
             }
         }
+        // Seven columns leave no room for more.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+
+    private func canopyCalendarDay(_ date: Date) -> some View {
+        let day = centralDayIdentifier(for: date)
+        let today = todayDayIdentifier
+        let eaten = dailyCalories(for: day)
+        let level = eaten == 0 ? nil : CanopyLevel(
+            eaten: eaten, goal: calorieGoalForDay(day), burned: burnedCaloriesForDay(day), goalType: goalTypeForDay(day)
+        )
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        return Button { presentedHistoryDaySummary = historySummary(for: day) } label: {
+            Text(centralCalendar.component(.day, from: date).formatted())
+                .font(.subheadline.weight(day == today ? .bold : .medium))
+                .monospacedDigit()
+                .foregroundStyle(day > today ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Canopy.ink))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(level?.color.opacity(0.42) ?? .clear, in: shape)
+                .overlay { if day == today { shape.strokeBorder(Canopy.accent, lineWidth: 2) } }
+                .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .disabled(day > today)
+        .accessibilityLabel("\(date.formatted(.dateTime.month(.wide).day()))\(day == today ? ", today" : "")")
+        .accessibilityValue(level.map { "\(eaten.formatted()) calories, \($0.title.lowercased())" } ?? "Nothing logged")
+        .accessibilityHint("Opens the day summary")
     }
 
     private func moveCanopyMonth(by months: Int) {
@@ -195,96 +215,17 @@ extension ContentView {
         Haptics.selection()
     }
 
-    // MARK: - Questions
+    // MARK: - Insights
 
-    @ViewBuilder
-    private var canopyQuestions: some View {
-        CanopySectionTitle(title: "Insights")
+    private var canopyInsights: some View {
         Button {
             Task { await generateWeeklyInsight() }
         } label: {
-            CanopyRow(
-                "This week in review",
-                subtitle: isWeeklyInsightLoading ? "Reading your week…" : "A short summary of your calendar week",
-                symbol: "sparkles",
-                showsChevron: !isWeeklyInsightLoading
-            )
-            .overlay(alignment: .trailing) { if isWeeklyInsightLoading { ProgressView() } }
+            CanopyRow("This week in review", symbol: "sparkles", showsChevron: !isWeeklyInsightLoading)
+                .overlay(alignment: .trailing) { if isWeeklyInsightLoading { ProgressView() } }
         }
         .canopyTap(.plain)
         .disabled(isWeeklyInsightLoading)
-        if isCalorieChatAvailable {
-            Button {
-                if calorieChatMessages.isEmpty {
-                    calorieChatMessages = [CalorieChatMessage(
-                        role: .assistant,
-                        text: "Ask about protein, over-goal days, weight, exercise, or your weekly pattern."
-                    )]
-                }
-                isCalorieChatPresented = true
-            } label: {
-                CanopyRow("Ask about your log", subtitle: "Answered privately on this iPhone", symbol: "text.bubble", showsChevron: true)
-            }
-            .canopyTap(.plain)
-        }
-    }
-}
-
-/// Seven days of calories with a dashed line at the goal.
-struct CanopyWeekBars: View {
-    let points: [ContentView.CalorieGraphPoint]
-    @Binding var picked: String?
-
-    private let height: CGFloat = 116
-
-    var body: some View {
-        let top = Double(max(points.map { max($0.calories, $0.goal) }.max() ?? 1, 1)) * 1.05
-        let goal = points.last?.goal ?? 0
-        VStack(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 12) {
-                ForEach(points) { point in
-                    Button { picked = point.dayIdentifier } label: {
-                        UnevenRoundedRectangle(topLeadingRadius: 7, bottomLeadingRadius: 3, bottomTrailingRadius: 3, topTrailingRadius: 7)
-                            .fill(point.dayIdentifier == picked ? .white : Canopy.arc.opacity(0.55))
-                            .frame(height: max(height * Double(point.calories) / top, 4))
-                            .frame(maxWidth: .infinity, minHeight: height, alignment: .bottom)
-                            .contentShape(.rect)
-                    }
-                    .canopyTap(.plain)
-                    .accessibilityLabel(point.date.formatted(.dateTime.weekday(.wide)))
-                    .accessibilityValue("\(point.calories) calories, goal \(point.goal)")
-                    .accessibilityAddTraits(point.dayIdentifier == picked ? .isSelected : [])
-                }
-            }
-            .overlay(alignment: .bottom) {
-                Line()
-                    .stroke(.white.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                    .frame(height: 1)
-                    .padding(.bottom, height * Double(goal) / top)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            HStack(spacing: 12) {
-                ForEach(points) { point in
-                    Text(point.date.formatted(.dateTime.weekday(.abbreviated)))
-                        .font(.footnote)
-                        .fontWeight(point.dayIdentifier == picked ? .semibold : .regular)
-                        .foregroundStyle(point.dayIdentifier == picked ? .white : Canopy.headSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .accessibilityHidden(true)
-        }
-    }
-
-    private struct Line: Shape {
-        func path(in rect: CGRect) -> Path {
-            Path { path in
-                path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-                path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-            }
-        }
+        .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))
     }
 }

@@ -71,7 +71,7 @@ extension ContentView {
         withAnimation(.easeInOut(duration: 0.2)) {
             _ = entries.remove(at: index)
         }
-        Haptics.selection()
+        Haptics.removal()
     }
 
     func deleteEntries(_ entriesToDelete: [MealEntry]) {
@@ -81,7 +81,7 @@ extension ContentView {
         withAnimation(.easeInOut(duration: 0.2)) {
             entries.removeAll { idsToDelete.contains($0.id) }
         }
-        Haptics.selection()
+        Haptics.removal()
     }
 
     func deleteExercise(_ entry: ExerciseEntry) {
@@ -92,7 +92,7 @@ extension ContentView {
         withAnimation(.easeInOut(duration: 0.2)) {
             _ = exercises.remove(at: index)
         }
-        Haptics.selection()
+        Haptics.removal()
     }
 
     func updateEntry(_ updatedEntry: MealEntry) {
@@ -253,13 +253,8 @@ extension ContentView {
     }
 
     func saveTrackingPreferences() {
-        if let trackedData = try? JSONEncoder().encode(trackedNutrientKeys) {
-            storedTrackedNutrientsData = String(decoding: trackedData, as: UTF8.self)
-        }
-        if let goalsData = try? JSONEncoder().encode(nutrientGoals) {
-            storedNutrientGoalsData = String(decoding: goalsData, as: UTF8.self)
-        }
-        persistStateSnapshot()
+        storeJSON(trackedNutrientKeys, in: \.storedTrackedNutrientsData)
+        storeJSON(nutrientGoals, in: \.storedNutrientGoalsData)
     }
 
     func syncInputFieldsToTrackedNutrients() {
@@ -692,11 +687,7 @@ extension ContentView {
     }
 
     func saveQuickAddFoods() {
-        guard let data = try? JSONEncoder().encode(quickAddFoods) else {
-            return
-        }
-        storedQuickAddFoodsData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(quickAddFoods, in: \.storedQuickAddFoodsData)
         CalorieTrackerShortcuts.updateAppShortcutParameters()
     }
 
@@ -713,8 +704,7 @@ extension ContentView {
     }
 
     func saveRecipes() {
-        guard let data = try? JSONEncoder().encode(recipes) else { return }
-        storedRecipesData = String(decoding: data, as: UTF8.self)
+        storeJSON(recipes, in: \.storedRecipesData)
     }
 
     func logRecipe(_ recipe: Recipe) {
@@ -896,7 +886,10 @@ extension ContentView {
         addConfirmationTask?.cancel()
         barcodeErrorToastTask?.cancel()
         barcodeErrorToastMessage = nil
-        if AppUI.isCanopy { canopy.addPath = [] }
+        if AppUI.isCanopy {
+            canopy.addPath = []
+            canopy.addedDay = nil
+        }
         Haptics.notification(.success)
 
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {

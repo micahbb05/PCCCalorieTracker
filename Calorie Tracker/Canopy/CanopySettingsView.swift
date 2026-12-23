@@ -6,72 +6,13 @@ extension ContentView {
     // MARK: - Settings
 
     var canopySettings: some View {
-        Form {
-            Section {
-                NavigationLink("Nutrients") { canopyNutrientPicker }
-                Picker("App icon", selection: Binding(
-                    get: { selectedAppIconChoice.rawValue },
-                    set: { selectedAppIconChoiceRaw = $0 }
-                )) {
-                    ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-            }
-
-            Section {
-                Toggle("Meal reminders", isOn: $smartMealRemindersEnabled)
-            } footer: {
-                Text("Learns when you usually log each meal and reminds you only if you miss one.")
-            }
-
-            CanopyScreenshotSetting()
-
-            Section {
-                Picker("Portion units", selection: Binding(
-                    get: { aiPortionMeasurementPreference.rawValue },
-                    set: { aiPortionMeasurementPreferenceRaw = $0 }
-                )) {
-                    ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                Toggle("Adjust unclear servings", isOn: $useAIBaseServings)
-            } header: {
-                Text("AI estimates")
-            } footer: {
-                Text("Adjusting lets AI work out a serving when a food only says “serving” or “each”.")
-            }
-
-            Section {
-                LabeledContent("Health data", value: isCurrentDevicePrimaryHealthSource ? "This iPhone" : "Another device")
-                if !isCurrentDevicePrimaryHealthSource {
-                    Button("Use this iPhone") { Haptics.impact(.light); makeThisDevicePrimaryHealthSource() }
-                }
-                LabeledContent("iCloud", value: isCloudSyncInFlight ? "Syncing…" : cloudSyncStatusTitle)
-                Button("Sync now") { Haptics.impact(.light); Task(priority: .utility) { await bootstrapCloudSync(trigger: .manual) } }
-                    .disabled(isCloudSyncInFlight)
-            } header: {
-                Text("Sync")
-            } footer: {
-                Text(primaryHealthSourceStatusText)
-            }
-
-            Section("App and privacy") {
-                Button("Replay onboarding") { Haptics.impact(.light); hasCompletedOnboarding = false }
-                Button("Export data") {
-                    do {
-                        exportShareURL = try Self.makeUserDataExportFileURL()
-                        exportErrorMessage = nil
-                        isShowingExportShareSheet = true
-                    } catch {
-                        exportErrorMessage = "The export couldn't be created. Try again."
-                    }
-                }
-                if let exportErrorMessage {
-                    Text(exportErrorMessage).foregroundStyle(.red)
-                }
-                Link("Privacy policy", destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!)
-            }
+        CanopyScreen(title: "Settings", showsHeader: false) {
+            EmptyView()
+        } rows: {
+            AnyView(canopyTrackingSettings)
+            AnyView(canopySyncSettings)
+            AnyView(canopyAppSettings)
         }
-        .navigationTitle("Settings")
-        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $isShowingExportShareSheet, onDismiss: { exportShareURL = nil }) {
             if let exportShareURL {
                 ShareSheet(
@@ -82,6 +23,140 @@ extension ContentView {
             }
         }
     }
+
+    @ViewBuilder
+    private var canopyTrackingSettings: some View {
+        CanopySectionTitle(title: "Tracking")
+        NavigationLink { canopyNutrientPicker } label: {
+            LabeledContent("Nutrients", value: activeNutrients.count.formatted())
+        }
+        CanopySettingToggle(title: "Meal reminders", detail: "Only when you miss a usual meal", isOn: $smartMealRemindersEnabled)
+
+        CanopySectionTitle(title: "AI estimates")
+        Picker("Portion units", selection: Binding(
+            get: { aiPortionMeasurementPreference.rawValue },
+            set: { aiPortionMeasurementPreferenceRaw = $0 }
+        )) {
+            ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
+        }
+        CanopySettingToggle(title: "Work out vague servings", detail: "When a label just says “serving”", isOn: $useAIBaseServings)
+        CanopyScreenshotSetting()
+    }
+
+    @ViewBuilder
+    private var canopySyncSettings: some View {
+        CanopySectionTitle(title: "Sync")
+        if isCurrentDevicePrimaryHealthSource {
+            LabeledContent("Health data", value: "This iPhone")
+        } else {
+            CanopySettingRow(title: "Health data", detail: primaryHealthSourceStatusText) {
+                Button("Use this iPhone") { makeThisDevicePrimaryHealthSource() }
+                    .canopyTap(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(Canopy.accent)
+            }
+        }
+        Observing {
+            CanopySettingRow(title: "iCloud", detail: cloudSyncStatus.isInFlight ? "Syncing…" : cloudSyncStatus.title) {
+                Button("Sync now") { Task(priority: .utility) { await bootstrapCloudSync(trigger: .manual) } }
+                    .canopyTap(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(Canopy.accent)
+                    .disabled(cloudSyncStatus.isInFlight)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var canopyAppSettings: some View {
+        CanopySectionTitle(title: "App")
+        Picker("App icon", selection: Binding(
+            get: { selectedAppIconChoice.rawValue },
+            set: { selectedAppIconChoiceRaw = $0 }
+        )) {
+            ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                do {
+                    exportShareURL = try Self.makeUserDataExportFileURL()
+                    exportErrorMessage = nil
+                    isShowingExportShareSheet = true
+                } catch {
+                    exportErrorMessage = "The export couldn't be created. Try again."
+                }
+            } label: {
+                CanopySettingLink(title: "Export data", symbol: "square.and.arrow.up")
+            }
+            .canopyTap(.plain)
+            if let exportErrorMessage {
+                Text(exportErrorMessage).font(.subheadline).foregroundStyle(.red)
+            }
+        }
+        Link(destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!) {
+            CanopySettingLink(title: "Privacy policy", symbol: "arrow.up.forward")
+        }
+        Button { replaySetup() } label: {
+            CanopySettingLink(title: "Go through setup again", symbol: "arrow.counterclockwise")
+        }
+        .canopyTap(.plain)
+    }
+}
+
+/// A setting's name with a few words under it, and its control at the end.
+private struct CanopySettingRow<Control: View>: View {
+    let title: String
+    let detail: String
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        CanopyStackingRow(spacing: 12, stackedSpacing: 10) {
+            CanopySettingLabel(title: title, detail: detail)
+            CanopyRowSpacer(minLength: 8)
+            control
+        }
+    }
+}
+
+private struct CanopySettingLabel: View {
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).foregroundStyle(Canopy.ink)
+            Text(detail)
+                .font(.subheadline)
+                .foregroundStyle(Canopy.secondary)
+        }
+    }
+}
+
+private struct CanopySettingToggle: View {
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle(isOn: $isOn) { CanopySettingLabel(title: title, detail: detail) }
+    }
+}
+
+/// A row that does something when tapped, with a symbol hinting at what.
+private struct CanopySettingLink: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack {
+            Text(title).foregroundStyle(Canopy.ink)
+            Spacer()
+            Image(systemName: symbol)
+                .foregroundStyle(Canopy.accent)
+                .accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+    }
 }
 
 private struct CanopyScreenshotSetting: View {
@@ -89,31 +164,35 @@ private struct CanopyScreenshotSetting: View {
     @State private var problem: String?
 
     var body: some View {
-        Section {
-            Toggle("Find nutrition screenshots", isOn: Binding(
-                get: { isEnabled },
-                set: { newValue in
-                    guard newValue else {
-                        isEnabled = false
-                        problem = nil
-                        return
-                    }
-                    Task {
-                        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
-                        isEnabled = status == .authorized
-                        problem = switch status {
-                        case .authorized: nil
-                        case .limited: "Limited photo access can't see new screenshots."
-                        default: "Photo access is off."
+        VStack(alignment: .leading, spacing: 6) {
+            CanopySettingToggle(
+                title: "Find nutrition screenshots",
+                detail: problem ?? "Checks recent ones when you open the app. Only those with nutrition facts are sent to AI.",
+                isOn: Binding(
+                    get: { isEnabled },
+                    set: { newValue in
+                        guard newValue else {
+                            isEnabled = false
+                            problem = nil
+                            return
+                        }
+                        Task {
+                            let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+                            isEnabled = status == .authorized
+                            problem = switch status {
+                            case .authorized: nil
+                            case .limited: "Limited photo access can't see new screenshots."
+                            default: "Photo access is off."
+                            }
                         }
                     }
-                }
-            ))
+                )
+            )
             if problem != nil {
                 Link("Allow full photo access", destination: URL(string: UIApplication.openSettingsURLString)!)
+                    .font(.subheadline.weight(.medium))
+                    .tint(Canopy.accent)
             }
-        } footer: {
-            Text(problem ?? "Checks screenshots from the last 20 minutes when you open the app. Only ones with nutrition facts are sent to Smart Log.")
         }
     }
 }

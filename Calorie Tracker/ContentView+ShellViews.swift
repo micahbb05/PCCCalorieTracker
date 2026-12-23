@@ -83,6 +83,9 @@ extension ContentView {
             .onChange(of: aiJobs.requestedReviewID) { _, _ in
                 handleAIJobReviewRequest()
             }
+            .onChange(of: isUpdatingAIReview) { wasUpdating, isUpdating in
+                if wasUpdating, !isUpdating { refreshAIReview() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
                 guard scenePhase == .active else { return }
                 handleClockTick()
@@ -169,15 +172,7 @@ extension ContentView {
                 persistStateSnapshot()
                 pushWatchSnapshot()
             }
-            .onChange(of: stepActivityService.todayStepCount) { _, _ in
-                syncCurrentDayGoalArchive()
-                pushWatchSnapshot()
-            }
-            .onChange(of: stepActivityService.todayDistanceMeters) { _, _ in
-                syncCurrentDayGoalArchive()
-                pushWatchSnapshot()
-            }
-            .onChange(of: stepActivityService.freshDataDayIdentifier) { _, _ in
+            .onChange(of: stepActivityService.reading) { _, _ in
                 syncCurrentDayGoalArchive()
                 pushWatchSnapshot()
             }
@@ -355,17 +350,13 @@ extension ContentView {
                     )
                 }
             }
-            .fullScreenCover(item: $aiFoodPhotoRequestedPickerSource) { source in
-                PlateImagePickerView(source: source, onPicked: { data in
-                    aiFoodPhotoRequestedPickerSource = nil
-                    analyzeAIFoodPhotos([data])
-                }, onCancel: {
-                    aiFoodPhotoRequestedPickerSource = nil
-                }, selectionLimit: AIFoodPhotoService.maxImagesPerRequest, onPickedMultiple: { images in
-                    aiFoodPhotoRequestedPickerSource = nil
-                    analyzeAIFoodPhotos(images)
-                })
+            .sheet(item: $aiDetailsRequest) { request in
+                AIDetailsSheet(
+                    title: "Add details",
+                    loadPhoto: { await aiJobs.firstPhoto(for: request.id) }
+                ) { aiJobs.addDetails($0, to: request.id) }
             }
+            .fullScreenCover(item: $aiFoodPhotoRequestedPickerSource) { aiFoodPhotoCapture($0) }
             .fullScreenCover(isPresented: Binding(
                 get: { aiPhotoItems != nil },
                 set: { if !$0 { clearAIPhotoMultiItemState() } }
@@ -394,7 +385,10 @@ extension ContentView {
                         onAddToQuickAdd: { food in
                             addMenuItemToQuickAdd(food)
                         },
-                        quickAddFoodNames: Set(quickAddFoods.map(\.name))
+                        quickAddFoodNames: Set(quickAddFoods.map(\.name)),
+                        isUpdating: isUpdatingAIReview,
+                        updateError: aiReviewError,
+                        onAddDetails: canAddDetailsToAIReview ? { addDetailsToAIReview($0, foods: $1) } : nil
                     )
                 }
             }
@@ -426,7 +420,10 @@ extension ContentView {
                         onAddToQuickAdd: { food in
                             addMenuItemToQuickAdd(food)
                         },
-                        quickAddFoodNames: Set(quickAddFoods.map(\.name))
+                        quickAddFoodNames: Set(quickAddFoods.map(\.name)),
+                        isUpdating: isUpdatingAIReview,
+                        updateError: aiReviewError,
+                        onAddDetails: canAddDetailsToAIReview ? { addDetailsToAIReview($0, foods: $1) } : nil
                     )
                 }
             }
@@ -499,7 +496,11 @@ extension ContentView {
             .sheet(isPresented: $isAddExerciseSheetPresented) {
                 if AppUI.isCanopy {
                     CanopySheet {
-                        CanopyExerciseView(weightPounds: resolvedBMRProfile?.weightPounds ?? 170, onAdd: addExercise)
+                        CanopyExerciseView(
+                            weightPounds: resolvedBMRProfile?.weightPounds ?? 170,
+                            last: canopyLastExercise,
+                            onAdd: addExercise
+                        )
                     }
                 } else {
                     AddExerciseSheet(

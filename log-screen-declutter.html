@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canopy · Quieter log screen</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9eef6;color:#172548;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.2px;
+--head:#1a2b58;--bg:#fff;--ink:#131a2b;--mut:#5c6578;--line:#e6e9f0;--fill:#f1f4f9;--blue:#2a5bd0;--serve:#103a80;--btn:#1a2b58;--glass:#ffffffe6;--sky:#2355a9;--dinner:#344b8c;--dtint:#2f4c9626;--pick:#eaf1fe;--page:#52627b}
+body.dark{background:#080b12;color:#eef3ff;--head:#1b2747;--bg:#11141b;--ink:#f1f4fa;--mut:#a0a9bb;--line:#272d39;--fill:#222835;--blue:#82a8ff;--serve:#9cc0ff;--btn:#3b66d6;--glass:#222835f0;--sky:#9cc0ff;--dinner:#b6c9ff;--dtint:#4469c440;--pick:#1b2740;--page:#adbad7;color-scheme:dark}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0;letter-spacing:inherit}
+button{cursor:pointer}button:active{opacity:.6}
+:focus-visible{outline:2px solid #699bf7;outline-offset:2px}
+svg{display:block;flex:none}
+main{max-width:900px;margin:auto;padding:26px 20px 60px}
+.bar-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:25px;letter-spacing:-.8px;margin:0}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools button,.switch button{padding:8px 14px;border-radius:20px;background:var(--bg);color:var(--ink);font-weight:600;font-size:14px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,402px));justify-content:space-between;gap:20px;margin-top:20px}
+.cap{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px 12px;font-weight:650;font-size:18px}
+.cap span{font-size:14px;font-weight:400;color:var(--page);font-variant-numeric:tabular-nums}
+.switch{display:none}
+
+.phone{height:874px;position:relative;display:flex;flex-direction:column;border-radius:51px;overflow:hidden;background:var(--head);color:var(--ink);box-shadow:0 0 0 5px #131a2b,0 0 0 7px #9fa7b4,0 18px 38px #17254828;font-size:17px;line-height:1.25;letter-spacing:-.4px;isolation:isolate}
+.status{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px 0 40px;color:#fff;font-weight:600;font-size:16px;position:relative}
+.island{position:absolute;top:12px;left:50%;margin-left:-60px;width:120px;height:36px;border-radius:24px;background:#020308}
+.nav{flex:none;height:50px;position:relative;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;color:#fff}
+.nav b{position:absolute;left:0;right:0;text-align:center;font-weight:600;pointer-events:none}
+.g{display:flex;align-items:center;justify-content:center;gap:16px;height:46px;min-width:46px;padding:0 11px;border-radius:26px;color:#fff;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff2b}
+.nav .g{height:42px}
+.search{flex:none;display:flex;gap:8px;padding:4px 16px 10px}
+.lens{flex:1;min-width:0;justify-content:flex-start;gap:8px;color:#b9c6e6;padding:0 14px}
+.lens input{width:100%;min-width:0;color:#fff;outline:0;font-size:16.5px}.lens input::placeholder{color:#b9c6e6;opacity:1}
+.scroll{flex:1;overflow:auto;scrollbar-width:none;background:var(--bg)}
+.scroll::-webkit-scrollbar{display:none}
+.hero{color:#b9c6e6;background:var(--head);padding:4px 20px 52px;margin-bottom:-28px}
+.hero strong{font-size:34px;font-weight:600;letter-spacing:-1px;color:#fff;margin-right:8px;font-variant-numeric:tabular-nums}
+.track{height:8px;margin-top:14px;border-radius:8px;background:#ffffff29;display:flex;overflow:hidden}
+.track i{background:#9cc0ff;transition:width .3s}.track i+i{opacity:.45}
+.paper{position:relative;background:var(--bg);border-radius:28px 28px 0 0;min-height:100%;padding:10px 20px 120px;display:flow-root}
+.tray-up .paper{padding-bottom:230px}
+.seg{display:flex;background:var(--fill);border-radius:20px;padding:3px}
+.seg button{flex:1;height:30px;border-radius:20px;font-size:14px;font-weight:500}
+.seg .on{background:var(--bg);font-weight:600;box-shadow:0 1px 5px #09173123}
+.dark .seg .on{background:#3a4356}
+.head{display:flex;align-items:center;gap:7px;font-weight:600;color:var(--sky);background:#6c9bf226;border-radius:11px;padding:8px 11px;margin:17px -6px 1px}
+.head.dinner{color:var(--dinner);background:var(--dtint)}
+.none{color:var(--mut);font-size:15px;padding:18px 0}
+
+/* before */
+.old .row{display:flex;align-items:center;gap:12px;min-height:64px;border-bottom:.5px solid var(--line)}
+.old .pick{flex:1;min-width:0;text-align:left;padding:10px 0;display:flex;align-items:center;gap:10px}
+.old .pick>span:first-child{flex:1;min-width:0}
+.old .name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:500}
+.old small{display:block;font-size:15px;color:var(--mut);margin-top:2px;font-variant-numeric:tabular-nums}
+.old .on .name,.old .tick{color:var(--blue)}
+.chip{font-size:15px;color:var(--serve);white-space:nowrap;padding:7px 12px;border-radius:20px;background:var(--glass);box-shadow:0 2px 8px #0b163014,inset 0 0 0 1px #91a0bc36}
+.chip b{font-weight:600}
+
+/* after */
+.new .row{display:flex;align-items:center;height:56px;margin:0 -10px;padding-left:10px;border-radius:14px;transition:background .2s}
+.new .row.on{background:var(--pick);margin-block:2px}
+.new .pick{flex:1;min-width:0;height:100%;text-align:left;display:flex;align-items:center;gap:9px}
+.new .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.new.finding .name{white-space:normal;max-height:2.5em}
+.new .on .name{color:var(--blue);font-weight:600}
+.new .tick{color:var(--blue)}
+.new .amt{height:100%;padding:0 10px 0 14px;font-size:15px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.new .on .amt{height:34px;padding:0 13px;margin-right:9px;border-radius:20px;color:var(--serve);font-weight:600;background:var(--bg);box-shadow:0 1px 4px #0b163018}
+.new .go{color:var(--mut);opacity:.6;margin-right:10px}
+.new .head{margin-bottom:4px}
+.new .soft{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mut);padding:20px 0 4px}
+.new .soft button,.more{color:var(--blue);display:grid;place-items:center}
+.new .soft button{width:44px;height:30px;margin-right:-10px}
+.more{width:100%;height:52px;margin-top:6px;font-size:15px;font-weight:500}
+
+.foot{position:absolute;left:16px;right:16px;bottom:20px;display:flex;gap:13px}
+.tabs,.plus,.tray{background:var(--glass);backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);box-shadow:0 3px 20px #0a1c4121,inset 0 0 0 1px #98a3b538}
+.tabs{flex:1;height:64px;border-radius:40px;display:flex}
+.tabs span{flex:1;display:grid;place-content:center;justify-items:center;gap:3px;font-size:11px;font-weight:550}
+.plus{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:#2a5bd0;color:#fff}
+.tray{position:absolute;left:14px;right:14px;bottom:94px;border-radius:30px;padding:13px}
+.tray .seg{margin-bottom:11px}
+.cta{width:100%;background:var(--btn);color:#fff;border-radius:26px;font-weight:600;height:48px;font-variant-numeric:tabular-nums}
+.new .tray{display:flex;gap:8px;padding:8px;border-radius:34px}
+.new .tray .cta{flex:1}
+.mealbtn{position:relative;height:48px;padding:0 14px;display:flex;align-items:center;gap:7px;color:var(--dinner);font-weight:550;border-radius:26px;background:var(--fill)}
+.menu{position:absolute;left:14px;bottom:164px;width:190px;padding:6px;border-radius:22px;background:var(--bg);box-shadow:0 8px 34px #0a1c4140,inset 0 0 0 1px #98a3b538}
+.menu button{width:100%;height:44px;display:flex;align-items:center;gap:11px;padding:0 12px;border-radius:16px}
+.menu .on{background:var(--fill);font-weight:600}
+
+.veil{position:absolute;inset:0;background:#06133255;display:flex;align-items:end;z-index:3}
+.sheet{width:100%;background:var(--bg);border-radius:30px 30px 0 0;padding:26px 20px 34px;text-align:center}
+.sheet div{display:flex;justify-content:space-evenly;align-items:center;margin:20px 0}
+.sheet div button{width:46px;height:46px;border-radius:50%;background:var(--fill);font-size:25px}
+.sheet input{width:130px;text-align:center;font-size:36px;font-weight:600}
+.sheet p{margin:0 0 20px;color:var(--mut)}
+
+.notes{margin:44px 0 0;display:grid;grid-template-columns:repeat(2,1fr);gap:22px 40px;max-width:860px}
+.notes h2{font-size:17px;margin:0 0 3px;letter-spacing:-.3px}
+.notes p{margin:0;color:var(--page);font-size:15px}
+.fine{margin-top:34px;font-size:14px;color:var(--page)}
+@media(max-width:800px){main{max-width:442px;padding:16px 14px 40px}.pair{display:block}.switch{display:flex;gap:6px;margin-top:14px}.switch .on{background:#2a5bd0;color:#fff}article:not(.show){display:none}.phone{height:min(874px,calc(100svh - 40px));min-height:620px;border-radius:40px}.notes{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<body>
+<main>
+<div class="bar-top"><h1>A quieter log screen</h1>
+<div class="tools"><button id="show"></button><button id="dark">Dark</button><button id="reset">Reset</button></div></div>
+<div class="switch"><button data-side="0">Now</button><button data-side="1">Quieter</button></div>
+<div class="pair">
+<article><div class="cap">Now<span></span></div><div class="phone old"></div></article>
+<article class="show"><div class="cap">Quieter<span></span></div><div class="phone new"></div></article>
+</div>
+<section class="notes">
+<div><h2>One line per food</h2><p>The name, and the amount you usually have. Tap the amount to change it, as now. Calories appear once you pick the food.</p></div>
+<div><h2>Five foods, not twenty-five</h2><p>It opens on what you usually have at this meal. “Earlier foods” brings back the recent list, and search finds everything.</p></div>
+<div><h2>One coloured heading</h2><p>Only the current meal keeps its tint. Other groups get a small grey label.</p></div>
+<div><h2>A one-line log bar</h2><p>The meal is already chosen for you, so it becomes a small menu beside the Log button.</p></div>
+</section>
+<p class="fine">Both phones work: pick foods, change amounts, search, switch tabs. The foods are samples. Word counts cover what is visible in each phone.</p>
+</main>
+<script>
+const P={sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',rise:'M2 19h20M6 16a6 6 0 0 1 12 0M4 7l2 2M20 7l-2 2M12 3v4',moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',snack:'M5 10h14l-2 11H7L5 10ZM10 10l.7 11M14 10l-.7 11M5 10C2 8 4 4 7 5q2-4 5-1 3-3 5 1c3-1 5 3 2 5',clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',search:'M16 16l6 6M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',scan:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M7 8v8m3-8v8m4-8v8m3-8v8',camera:'M2 8q0-2 2-2h3l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',edit:'M12 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-7M9 15l1-4L19 2l3 3-9 9z',run:'M17 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0M4 10l5-4 5 2 3 4h4M14 8l-4 6 5 2-2 6M10 14l-4 4H2',fork:'M3 2v6q3 5 6 0V2M6 2v20M19 22V2q-6 4-5 12h5',chart:'M4 21v-8M12 21V3M20 21V8',target:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',plus:'M12 4v16M4 12h16',book:'M6 3h12v18l-6-5-6 5Z',right:'M9 5l7 7-7 7',down:'M6 9l6 6 6-6',check:'M5 13l4.5 4.5L19 7',spark:'M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z'}
+const ic=(n,s=20,w=1.9)=>`<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`
+// name, amount, unit, calories, shelf (0 main, 1 snack), saved, ingredients
+const F=[['Grilled Chicken Breast',6,'oz',280,0,1],['Jasmine Rice, Cooked',150,'g',195,0,1],['Roasted Broccoli with Olive Oil',100,'g',78,0,0],['Lean Ground Beef 93/7',5,'oz',215,0,1],['Turkey Chili',1,'bowl',410,0,0,8],
+['Scrambled Eggs',3,'eggs',210,0,1],['Sourdough Toast with Butter',2,'slices',235,0,0],['Banana',1,'medium',105,1,1],['Greek Yogurt, Plain Nonfat',170,'g',100,1,1],['Chocolate Peanut Butter Protein Bar',1,'bar',210,1,1],['Turkey and Swiss Sandwich on Wheat',1,'sandwich',420,0,0],['Cottage Cheese, 2% Milkfat',113,'g',90,1,1],['Blueberry Overnight Oats',1,'jar',325,0,0,5],['Iced Latte with Oat Milk',16,'fl oz',130,1,0],['Baked Salmon Fillet',5,'oz',290,0,0],['Sweet Potato, Baked with Skin',180,'g',162,0,0],['Almonds, Dry Roasted',28,'g',170,1,1],['Caesar Salad with Dressing',1,'bowl',360,0,0],['Whey Protein Shake',1,'scoop',120,1,1],['Apple',1,'medium',95,1,0]]
+const M=['Breakfast','Lunch','Dinner','Snacks'],MI=['rise','sun','moon','snack'],S=['Recent','Saved','Recipes'],GOAL=2100
+const $=(s,r=document)=>[...r.querySelectorAll(s)],fmt=n=>Math.abs(n).toLocaleString('en-US')
+let st,showCal=false,side=1
+const fresh=()=>({picks:{},shelf:0,meal:2,q:'',more:false,menu:false,eaten:1066})
+const state=()=>[fresh(),fresh()]
+st=state()
+const cal=(i,a)=>Math.round(F[i][3]*a/F[i][1]),total=s=>Object.entries(s.picks).reduce((n,[i,a])=>n+cal(i,a),0)
+const amt=(s,i)=>s.picks[i]??F[i][1]
+const status=`<div class="status">9:41<i class="island"></i><svg width="26" height="13" viewBox="0 0 26 13"><rect x=".5" y=".5" width="22" height="12" rx="3.5" fill="none" stroke="#fff" opacity=".6"/><rect x="2" y="2" width="16" height="9" rx="2" fill="#fff"/><path d="M24 4.5v4" stroke="#fff" stroke-width="1.6" opacity=".6"/></svg></div>`
+const esc=t=>t.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt()+';')
+const seg=(names,key,on)=>`<div class="seg">${names.map((n,i)=>`<button data-${key}="${i}" aria-pressed="${on===i}" class="${on===i?'on':''}">${n}</button>`).join('')}</div>`
+function row(s,i,v){
+ const [name,,unit,,,,ing]=F[i],on=i in s.picks,a=amt(s,i),c=cal(i,a)
+ const tick=on?`<span class="tick">${ic('check',19,2.6)}</span>`:''
+ if(!v)return `<div class="row ${on?'on':''}"><button class="pick" data-pick="${i}" aria-pressed="${on}"><span><span class="name">${name}</span><small>${fmt(c)} cal${ing?', '+ing+' ingredients':''}</small></span>${tick||(ing?`<span style="opacity:.35">${ic('right',15,2.4)}</span>`:'')}</button>${ing?'':`<button class="chip" data-serve="${i}" aria-label="Serving of ${name}"><b>${a}</b> ${unit}</button>`}</div>`
+ const side=on?`${fmt(c)} cal`:showCal?fmt(c):`${a} ${unit}`
+ return `<div class="row ${on?'on':''}"><button class="pick" data-pick="${i}" aria-pressed="${on}">${tick}<span class="name">${name}</span></button>${on&&!ing?`<button class="amt" data-serve="${i}" aria-label="Serving of ${name}">${a} ${unit} · ${fmt(c)}</button>`:ing?(on?`<span class="amt" style="display:grid;place-items:center">${fmt(c)}</span>`:`<span class="go">${ic('right',15,2.4)}</span>`):`<button class="amt" data-serve="${i}" aria-label="Serving of ${name}">${side}</button>`}</div>`
+}
+const ids=f=>F.map((_,i)=>i).filter(f),rows=(s,l,v)=>l.map(i=>row(s,i,v)).join('')
+const head=(t,i,c='')=>`<div class="head ${c}">${ic(i,19)}${t}</div>`
+const soft=(t,add)=>`<div class="soft">${t}${add?`<button aria-label="${add}">${ic('plus',19,2.2)}</button>`:''}</div>`
+const plain=(t,i)=>`<div class="row" style="border-bottom:.5px solid var(--line)"><span class="chip" style="padding:9px;color:var(--blue)">${ic(i,18)}</span><span style="flex:1">${t}</span><span style="opacity:.35">${ic('right',15,2.4)}</span></div>`
+function list(s,v){
+ const q=s.q.trim()
+ if(q){
+  const w=q.toLowerCase().split(/\s+/),m=ids(i=>w.every(x=>F[i][0].toLowerCase().split(/[\s,]+/).some(y=>y.startsWith(x)))).slice(0,8)
+  return v?rows(s,m,v)+`<div class="row"><span class="pick" style="color:var(--blue)">${ic('spark',19)}<span class="name">Ask AI</span></span></div>`
+   :(m.length?head('Your foods and recipes','book')+rows(s,m,v):'')+`<div class="row"><span class="chip" style="padding:9px;color:var(--blue)">${ic('spark',18)}</span><span style="flex:1">Look up “${esc(q)}” with AI<small>Or press search on the keyboard</small></span></div>`
+ }
+ const top=seg(S,'shelf',s.shelf),main=ids(i=>F[i][5]&&!F[i][4]),sn=ids(i=>F[i][5]&&F[i][4]),rec=ids(i=>F[i][6])
+ if(s.shelf===0){const r=ids(i=>i>4);return v
+  ?top+head('Dinner','moon','dinner')+rows(s,ids(i=>i<5),v)+(s.more?soft('Earlier')+rows(s,r,v):'<button class="more" data-more>Earlier foods</button>')
+  :top+head('Dinner suggestions','moon','dinner')+rows(s,ids(i=>i<5),v)+head('Recently logged','clock')+rows(s,r,v)}
+ if(s.shelf===1)return v?top+soft('Meals','New saved food')+rows(s,main,v)+soft('Snacks')+rows(s,sn,v):top+plain('New saved food','book')+head('Meals','book')+rows(s,main,v)+head('Snacks','book')+rows(s,sn,v)
+ return v?top+soft('Recipes','New recipe').replace('>Recipes<','><span></span><')+rows(s,rec,v):top+plain('New recipe','book')+head('Your recipes','book')+rows(s,rec,v)
+}
+const hero=(s,v)=>{const p=total(s),l=GOAL-s.eaten-p;return `<div class="hero"><strong>${fmt(l)}</strong>${l<0?'over'+(v?'':' goal'):v?'left':'calories left'}<div class="track"><i style="width:${Math.min(100,s.eaten/GOAL*100)}%"></i><i style="width:${Math.min(100,p/GOAL*100)}%"></i></div></div>`}
+function tray(s,v){
+ if(!Object.keys(s.picks).length)return ''
+ const p=fmt(total(s)),m=M[s.meal]
+ return v?`${s.menu?`<div class="menu">${M.map((n,i)=>`<button data-meal="${i}" class="${i===s.meal?'on':''}">${ic(MI[i],19)}${n}</button>`).join('')}</div>`:''}<div class="tray"><button class="mealbtn" data-menu aria-expanded="${s.menu}" aria-label="Meal: ${m}">${ic(MI[s.meal],19)}${m}${ic('down',13,2.6)}</button><button class="cta" data-log>Log ${p}</button></div>`
+  :`<div class="tray">${seg(M,'meal',s.meal)}<button class="cta" data-log>Log ${p} cal to ${m.toLowerCase()}</button></div>`
+}
+const foot=`<div class="foot"><div class="tabs"><span>${ic('fork',23)}Today</span><span>${ic('chart',23)}Progress</span><span>${ic('target',23)}Goals</span></div><div class="plus">${ic('plus',28,2.2)}</div></div>`
+function build(v){
+ $('.phone')[v].innerHTML=`${status}<div class="nav"><b>Add</b><span class="g">${ic('edit')}${ic('run')}</span></div><div class="search"><label class="g lens">${ic('search',18)}<input type="search" aria-label="Search foods" placeholder="${v?'Search or describe':'Search or describe a food'}"></label><span class="g">${ic('scan',22)}</span><span class="g">${ic('camera',22)}</span></div><div class="scroll"><div class="h"></div><div class="paper"></div></div><div class="t"></div>${foot}`
+ $('.scroll')[v].onscroll=()=>count(v)
+}
+function draw(v,top){
+ const s=st[v],p=$('.phone')[v],q=x=>p.querySelector(x),sc=q('.scroll')
+ q('.h').innerHTML=s.q.trim()?'':hero(s,v);q('.paper').innerHTML=list(s,v);q('.t').innerHTML=tray(s,v)
+ p.classList.toggle('tray-up',!!total(s));p.classList.toggle('finding',!!s.q.trim())
+ if(top)sc.scrollTop=0
+ count(v)
+}
+// Counts words really visible inside the phone, skipping what is scrolled away or under the bars.
+function count(v){
+ const p=$('.phone')[v];if(!p.offsetParent)return
+ const clip=p.querySelector('.scroll').getBoundingClientRect(),cover=(p.querySelector('.tray')||p.querySelector('.foot')).getBoundingClientRect().top
+ const w=document.createTreeWalker(p,4);let n=0,t
+ while(t=w.nextNode()){
+  const words=t.data.trim().split(/\s+/).filter(x=>/[\w]/.test(x)).length;if(!words)continue
+  const r=t.parentElement.getBoundingClientRect(),y=(r.top+r.bottom)/2
+  if(t.parentElement.closest('.scroll')&&(y<clip.top||y>cover))continue
+  n+=words
+ }
+ const box=p.querySelector('input');n+=(box.value||box.placeholder).trim().split(/\s+/).length
+ $('.cap span')[v].textContent=n+' words on screen'
+}
+function sheet(v,i){
+ const s=st[v],d=document.createElement('div'),w=['g','oz','fl oz'].includes(F[i][2]);d.className='veil'
+ d.innerHTML=`<div class="sheet" role="dialog" aria-label="Serving">${F[i][0]}<div style="display:flex"><button aria-label="Less">−</button><input type="number" min=".25" step="any" value="${amt(s,i)}" aria-label="Amount"><button aria-label="More">+</button></div><p></p><button class="cta">Done</button></div>`
+ $('.phone')[v].append(d)
+ const inp=d.querySelector('input'),[a,b,ok]=$('button',d),step=F[i][2]==='g'?10:w?.5:1
+ const up=()=>{const n=+inp.value;ok.disabled=!(n>0);d.querySelector('p').textContent=n>0?`${F[i][2]} · ${fmt(cal(i,n))} cal`:'Enter an amount'}
+ a.onclick=()=>{inp.value=Math.max(step/2,+inp.value-step);up()};b.onclick=()=>{inp.value=+inp.value+step;up()};inp.oninput=up;up()
+ inp.onkeydown=e=>{if(e.key==='Enter'&&!ok.disabled)ok.click()}
+ if(w){inp.focus({preventScroll:true});inp.select()}
+ ok.onclick=()=>{s.picks[i]=+inp.value;draw(v)};ok.addEventListener('click',()=>d.remove());d.onclick=e=>{if(e.target===d)d.remove()}
+}
+function label(){$('#show')[0].textContent=showCal?'Rows show: calories':'Rows show: amount'}
+document.addEventListener('input',e=>{const v=$('.phone').findIndex(p=>p.contains(e.target));if(v<0||!e.target.closest('.lens'))return;st[v].q=e.target.value;draw(v,true)})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('.veil').forEach(x=>x.remove())})
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button'),v=$('.phone').findIndex(p=>p.contains(e.target))
+ if(!b){if(v===1&&st[1].menu){st[1].menu=false;draw(1)}return}
+ if(b.id==='show'){showCal=!showCal;label();return draw(1)}
+ if(b.id==='dark'){b.textContent=document.body.classList.toggle('dark')?'Light':'Dark';return}
+ if(b.id==='reset'){st=state();return [0,1].forEach(i=>{build(i);draw(i,true)})}
+ if(b.dataset.side){side=+b.dataset.side;return sides()}
+ if(v<0||b.closest('.sheet'))return
+ const s=st[v],d=b.dataset
+ if('menu' in d){s.menu=!s.menu;return draw(v)}
+ s.menu=false
+ if(d.serve)return sheet(v,+d.serve)
+ if(d.pick){if(d.pick in s.picks)delete s.picks[d.pick];else s.picks[d.pick]=F[d.pick][1]}
+ if(d.shelf){s.shelf=+d.shelf;return draw(v,true)}
+ if(d.meal)s.meal=+d.meal
+ if('more' in d)s.more=true
+ if('log' in d){s.eaten+=total(s);s.picks={};s.q='';$('.lens input')[v].value='';s.meal=2;return draw(v,true)}
+ draw(v)
+})
+function sides(){$('article').forEach((a,i)=>a.classList.toggle('show',i===side));$('.switch button').forEach((b,i)=>b.classList.toggle('on',i===side));count(side)}
+label();[0,1].forEach(i=>{build(i);draw(i,true)});sides()
+addEventListener('resize',()=>[0,1].forEach(count))
+</script>
+</body></html>

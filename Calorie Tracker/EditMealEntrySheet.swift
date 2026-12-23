@@ -20,7 +20,6 @@ struct EditMealEntrySheet: View {
     @State private var mealGroup: MealGroup
     @State private var servingAmountOverride: Double?
     @State private var loggedCountOverride: Int?
-    @State private var isKeyboardVisible = false
     @State private var isServingAdjustmentPresented = false
     @FocusState private var focusedField: EditField?
 
@@ -222,18 +221,6 @@ struct EditMealEntrySheet: View {
                 .ignoresSafeArea(edges: .bottom)
             )
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-            let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-            isKeyboardVisible = visibleHeight > 20
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isKeyboardVisible = false
-        }
-        .onDisappear {
-            isKeyboardVisible = false
-        }
-        .interactiveDismissDisabled(isKeyboardVisible)
         .sheet(isPresented: $isServingAdjustmentPresented) {
             if let draft = currentEntryDraft, canAdjustServing {
                 MealEntryServingAdjustmentSheet(
@@ -296,7 +283,8 @@ struct EditMealEntrySheet: View {
             servingUnit: resolvedServingUnit,
             loggedRecipe: entry.loggedRecipe,
             createdAt: entry.createdAt,
-            mealGroup: mealGroup
+            mealGroup: mealGroup,
+            timeZoneOffset: entry.timeZoneOffset
         )
     }
 
@@ -395,7 +383,8 @@ struct EditMealEntrySheet: View {
             servingUnit: resolvedServingUnit,
             loggedRecipe: entry.loggedRecipe,
             createdAt: entry.createdAt,
-            mealGroup: mealGroup
+            mealGroup: mealGroup,
+            timeZoneOffset: entry.timeZoneOffset
         )
 
         focusedField = nil
@@ -437,7 +426,6 @@ private struct MealEntryServingAdjustmentSheet: View {
     @State private var selectedServingBaselineAmount = 1.0
     @State private var selectedServingAmountText = ""
     @State private var isUpdatingServingTextFromSlider = false
-    @State private var isServingKeyboardVisible = false
     @FocusState private var isServingAmountFieldFocused: Bool
 
     private let minMultiplier = 0.25
@@ -577,12 +565,8 @@ private struct MealEntryServingAdjustmentSheet: View {
                 }
             }
             .onAppear {
-                isServingKeyboardVisible = false
                 isServingAmountFieldFocused = false
                 initializeState()
-            }
-            .onDisappear {
-                isServingKeyboardVisible = false
             }
             .onChange(of: selectedMultiplierValue) { _, _ in
                 if !isServingAmountFieldFocused {
@@ -594,14 +578,6 @@ private struct MealEntryServingAdjustmentSheet: View {
                     syncAmountText()
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-                isServingKeyboardVisible = visibleHeight > 20
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isServingKeyboardVisible = false
-            }
             .onChange(of: selectedServingAmountText) { _, newValue in
                 if isCountBased {
                     applyTypedCountServing(newValue)
@@ -609,7 +585,6 @@ private struct MealEntryServingAdjustmentSheet: View {
                     applyTypedServing(text: newValue)
                 }
             }
-            .interactiveDismissDisabled(isServingKeyboardVisible)
         }
     }
 
@@ -751,7 +726,8 @@ private struct MealEntryServingAdjustmentSheet: View {
             servingUnit: entry.servingUnit,
             loggedRecipe: entry.loggedRecipe,
             createdAt: entry.createdAt,
-            mealGroup: entry.mealGroup
+            mealGroup: entry.mealGroup,
+            timeZoneOffset: entry.timeZoneOffset
         )
         Haptics.notification(.success)
         onConfirm(scaledEntry)

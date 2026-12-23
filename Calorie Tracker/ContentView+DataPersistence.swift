@@ -21,9 +21,7 @@ extension ContentView {
     }
 
     func saveWeightGoalState() {
-        guard let data = try? JSONEncoder().encode(weightGoalState) else { return }
-        storedWeightGoalStateData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(weightGoalState, in: \.storedWeightGoalStateData)
     }
 
     func seedWeightGoalFromCurrentProfileIfNeeded() {
@@ -55,9 +53,7 @@ extension ContentView {
     }
 
     func saveCalibrationState() {
-        guard let data = try? JSONEncoder().encode(calibrationState) else { return }
-        storedCalibrationStateData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(calibrationState, in: \.storedCalibrationStateData)
     }
 
     func loadCalorieBalanceState() {
@@ -73,9 +69,7 @@ extension ContentView {
     }
 
     func saveCalorieBalanceState() {
-        guard let data = try? JSONEncoder().encode(calorieBalanceState) else { return }
-        storedCalorieBalanceStateData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(calorieBalanceState, in: \.storedCalorieBalanceStateData)
     }
 
     func resetCalorieBalance() {
@@ -119,6 +113,35 @@ extension ContentView {
                 dayIdentifier: identifier, balanceBefore: balanceBefore, balanceAfter: calorieBalanceState
             ).save()
         }
+    }
+
+    /// Food added to or removed from a finished day changes what it left to balance.
+    func recountCalorieBalance(afterChanging identifier: String) {
+        guard calorieBalanceState.lastObservedDayIdentifier == identifier else { return }
+        let dayGoalType = goalTypeForDay(caloriePlanningMode == .weightGoal ? todayDayIdentifier : identifier)
+        let consumed = dailyCalories(for: identifier)
+        let goal = calorieGoalForDay(identifier)
+        let burned = burnedCaloriesForDay(identifier)
+        let isCutting = dayGoalType == .deficit
+        let balance = calorieBalanceState
+
+        if let pending = CompletedDayCorrection.load(), pending.dayIdentifier == identifier, pending.balanceAfter == balance {
+            // Still waiting on Health's final burn, so keep the correction matching the new balance.
+            calorieBalanceState = pending.correctedBalance(
+                current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+            )
+            CompletedDayCorrection(
+                dayIdentifier: identifier, balanceBefore: pending.balanceBefore, balanceAfter: calorieBalanceState
+            ).save()
+        } else {
+            calorieBalanceState.recountLastDay(
+                identifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+            )
+        }
+        guard calorieBalanceState != balance else { return }
+        saveCalorieBalanceState()
+        refreshTodayCalorieArchiveAfterBalanceChange()
+        pushWatchSnapshot()
     }
 
     /// Re-reads the last finished day from Health and fixes its burn, goal, and calorie balance.
@@ -192,9 +215,21 @@ extension ContentView {
     }
 
     func saveHealthWeighIns() {
-        guard let data = try? JSONEncoder().encode(healthWeighIns) else { return }
-        storedHealthWeighInsData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(healthWeighIns, in: \.storedHealthWeighInsData)
+    }
+
+    /// Replaces the days a short Health read covers and keeps older weigh-ins, which the longer
+    /// ranges on Progress need. An empty read may have failed, so it changes nothing.
+    static func mergedWeighIns(saved: [HealthWeighInDay], recent: [HealthWeighInDay]) -> [HealthWeighInDay] {
+        guard let first = recent.map(\.dayIdentifier).min() else { return saved }
+        return saved.filter { $0.dayIdentifier < first } + recent
+    }
+
+    func keepRecentWeighIns(_ recent: [HealthWeighInDay]) {
+        let merged = Self.mergedWeighIns(saved: healthWeighIns, recent: recent)
+        guard merged != healthWeighIns else { return }
+        healthWeighIns = merged
+        saveHealthWeighIns()
     }
 
     func refreshWeightChangeComparisonIfNeeded() async {
@@ -220,7 +255,6 @@ extension ContentView {
             dailyEntryArchive = migrateLegacyEntriesIfNeeded()
         }
 
-        displayedHistoryMonth = monthStart(for: Date())
         loadDailyExerciseArchive()
         entries = entries(forDayIdentifier: todayDayIdentifier)
         exercises = exercises(forDayIdentifier: todayDayIdentifier)
@@ -229,25 +263,17 @@ extension ContentView {
         loadDailyCalibrationOffsetArchive()
         loadDailyGoalTypeArchive()
         syncCurrentDayGoalArchive()
-        syncHistorySelection(preferToday: true)
+        // Sync reloads this too, and must not move the day being looked at.
+        syncHistorySelection(preferToday: selectedHistoryDayIdentifier.isEmpty)
         saveDailyEntryArchive()
     }
 
     func saveEntries() {
-        guard let data = try? JSONEncoder().encode(entries) else {
-            return
-        }
-
-        storedEntriesData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(entries, in: \.storedEntriesData)
     }
 
     func saveDailyEntryArchive() {
-        guard let data = try? JSONEncoder().encode(dailyEntryArchive) else {
-            return
-        }
-        storedDailyEntryArchiveData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(dailyEntryArchive, in: \.storedDailyEntryArchiveData)
     }
 
     func loadDailyCalorieGoalArchive() {
@@ -264,11 +290,7 @@ extension ContentView {
     }
 
     func saveDailyCalorieGoalArchive() {
-        guard let data = try? JSONEncoder().encode(dailyCalorieGoalArchive) else {
-            return
-        }
-        storedDailyCalorieGoalArchiveData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(dailyCalorieGoalArchive, in: \.storedDailyCalorieGoalArchiveData)
     }
 
     func loadDailyBurnedCalorieArchive() {
@@ -296,11 +318,7 @@ extension ContentView {
     }
 
     func saveDailyBurnedCalorieArchive() {
-        guard let data = try? JSONEncoder().encode(dailyBurnedCalorieArchive) else {
-            return
-        }
-        storedDailyBurnedCalorieArchiveData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(dailyBurnedCalorieArchive, in: \.storedDailyBurnedCalorieArchiveData)
     }
 
     func loadDailyCalibrationOffsetArchive() {
@@ -316,8 +334,7 @@ extension ContentView {
     }
 
     func saveDailyCalibrationOffsetArchive() {
-        guard let data = try? JSONEncoder().encode(dailyCalibrationOffsetArchive) else { return }
-        storedDailyCalibrationOffsetArchiveData = String(decoding: data, as: UTF8.self)
+        storeJSON(dailyCalibrationOffsetArchive, in: \.storedDailyCalibrationOffsetArchiveData)
     }
 
     func loadDailyExerciseArchive() {
@@ -333,11 +350,7 @@ extension ContentView {
     }
 
     func saveDailyExerciseArchive() {
-        guard let data = try? JSONEncoder().encode(dailyExerciseArchive) else {
-            return
-        }
-        storedDailyExerciseArchiveData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(dailyExerciseArchive, in: \.storedDailyExerciseArchiveData)
     }
 
     func loadDailyGoalTypeArchive() {
@@ -353,11 +366,7 @@ extension ContentView {
     }
 
     func saveDailyGoalTypeArchive() {
-        guard let data = try? JSONEncoder().encode(dailyGoalTypeArchive) else {
-            return
-        }
-        storedDailyGoalTypeArchiveData = String(decoding: data, as: UTF8.self)
-        persistStateSnapshot()
+        storeJSON(dailyGoalTypeArchive, in: \.storedDailyGoalTypeArchiveData)
     }
 
     func syncCurrentEntriesToArchive() {
@@ -404,7 +413,8 @@ extension ContentView {
                 servingUnit: $0.servingUnit,
                 loggedRecipe: $0.loggedRecipe,
                 createdAt: $0.createdAt,
-                mealGroup: $0.mealGroup
+                mealGroup: $0.mealGroup,
+                timeZoneOffset: $0.timeZoneOffset
             )
         }
     }
@@ -452,6 +462,7 @@ extension ContentView {
 
     func syncHistorySelection(preferToday: Bool = false) {
         let today = todayDayIdentifier
+        let previousSelection = selectedHistoryDayIdentifier
         if preferToday {
             selectedHistoryDayIdentifier = today
         } else if selectedHistoryDayIdentifier.isEmpty {
@@ -460,7 +471,9 @@ extension ContentView {
             selectedHistoryDayIdentifier = defaultHistorySelectionIdentifier()
         }
 
-        if let selectedDate = date(fromCentralDayIdentifier: selectedHistoryDayIdentifier) {
+        // Leave the calendar on the month being viewed unless the selected day moved.
+        if selectedHistoryDayIdentifier != previousSelection,
+           let selectedDate = date(fromCentralDayIdentifier: selectedHistoryDayIdentifier) {
             displayedHistoryMonth = monthStart(for: selectedDate)
         }
     }
@@ -679,13 +692,13 @@ extension ContentView {
     }
 
     func saveVenueMenus() {
-        if let data = try? JSONEncoder().encode(venueMenus) {
-            storedVenueMenusData = String(decoding: data, as: UTF8.self)
+        // Enum-keyed dictionaries are saved as lists in no fixed order, so compare the values, not the text.
+        if decodedArchive(storedVenueMenusData, as: VenueMenuCache.self) != venueMenus {
+            storeJSON(venueMenus, in: \.storedVenueMenusData)
         }
-        if let data = try? JSONEncoder().encode(lastLoadedMenuSignatureByVenue) {
-            storedVenueMenuSignaturesData = String(decoding: data, as: UTF8.self)
+        if decodedArchive(storedVenueMenuSignaturesData, as: VenueMenuSignatureCache.self) != lastLoadedMenuSignatureByVenue {
+            storeJSON(lastLoadedMenuSignatureByVenue, in: \.storedVenueMenuSignaturesData)
         }
-        persistStateSnapshot()
     }
 
     var persistentStateSnapshot: PersistentAppStateSnapshot {
@@ -759,7 +772,14 @@ extension ContentView {
     }
 
     func persistStateSnapshot() {
-        PersistentAppStateStore.shared.saveSnapshot(persistentStateSnapshot)
+        PersistentAppStateStore.shared.scheduleSave { persistentStateSnapshot }
+    }
+
+    /// Saves a value only when it changed, since every write redraws the app and is checked by sync.
+    func storeJSON<T: Encodable>(_ value: T, in stored: ReferenceWritableKeyPath<ContentView, String>) {
+        guard let json = StableJSON.string(value), self[keyPath: stored] != json else { return }
+        self[keyPath: stored] = json
+        persistStateSnapshot()
     }
 
     var currentMenu: NutrisliceMenu {

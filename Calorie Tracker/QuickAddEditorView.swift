@@ -57,7 +57,6 @@ struct QuickAddEditorView: View {
     @State private var selectedSection: QuickAddSectionClassifier.Section
     @State private var nutrientTexts: [String: String]
     @State private var preservedHiddenNutrients: [String: Int]
-    @State private var isKeyboardVisible = false
     @State private var selectedMenuVenue: DiningVenue = .fourWinds
     @State private var importedMenu: NutrisliceMenu = .empty
     @State private var isMenuLoading = false
@@ -76,10 +75,8 @@ struct QuickAddEditorView: View {
     @State private var latestFoodSearchRequestID = 0
     @State private var usdaSearchDebounceTask: Task<Void, Never>?
     @State private var usdaSearchTask: Task<Void, Never>?
-    @State private var isUSDASearchKeyboardVisible = false
     @State private var aiImportRequestedPickerSource: PlateImagePickerView.Source?
     @State private var isAITextImportPresented = false
-    @State private var isAITextImportKeyboardVisible = false
     @State private var aiImportTextInput = ""
     @State private var isAIImportLoading = false
     @State private var aiImportError: String?
@@ -471,15 +468,6 @@ struct QuickAddEditorView: View {
                     }
                     .ignoresSafeArea(edges: .bottom)
                 )
-            }
-            .interactiveDismissDisabled(isKeyboardVisible)
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let keyboardHeight = max(0, UIScreen.main.bounds.height - endFrame.origin.y)
-                isKeyboardVisible = keyboardHeight > 0
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isKeyboardVisible = false
             }
             .sheet(isPresented: $isMenuImportPresented) {
                 QuickAddMenuImportView(
@@ -1392,20 +1380,10 @@ struct QuickAddEditorView: View {
                 .scrollDismissesKeyboard(.interactively)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-            let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-            isUSDASearchKeyboardVisible = visibleHeight > 20
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isUSDASearchKeyboardVisible = false
-        }
         .onDisappear {
-            isUSDASearchKeyboardVisible = false
             usdaSearchDebounceTask?.cancel()
             usdaSearchTask?.cancel()
         }
-        .interactiveDismissDisabled(isUSDASearchKeyboardVisible)
         .onChange(of: usdaSearchText) { _, newValue in
             usdaSearchDebounceTask?.cancel()
             let query = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1512,16 +1490,6 @@ struct QuickAddEditorView: View {
                 .scrollDismissesKeyboard(.interactively)
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
-            isAITextImportKeyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isAITextImportKeyboardVisible = false
-        }
-        .onDisappear {
-            isAITextImportKeyboardVisible = false
-        }
-        .interactiveDismissDisabled(isAITextImportKeyboardVisible)
     }
 
     private var quickAddAIImportSelectionSheet: some View {
@@ -1652,7 +1620,6 @@ private struct QuickAddBaseServingSelectorSheetView: View {
     @State private var selectedServingBaselineAmount = 1.0
     @State private var selectedServingAmountText = ""
     @State private var isUpdatingServingTextFromSlider = false
-    @State private var isServingKeyboardVisible = false
     @FocusState private var isServingAmountFieldFocused: Bool
 
     private let minMultiplier = 0.25
@@ -1816,12 +1783,8 @@ private struct QuickAddBaseServingSelectorSheetView: View {
                 }
             }
             .onAppear {
-                isServingKeyboardVisible = false
                 isServingAmountFieldFocused = false
                 initializeState()
-            }
-            .onDisappear {
-                isServingKeyboardVisible = false
             }
             .onChange(of: selectedMultiplierValue) { _, _ in
                 if !isServingAmountFieldFocused {
@@ -1840,15 +1803,6 @@ private struct QuickAddBaseServingSelectorSheetView: View {
                     applyTypedServing(text: newValue)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-                isServingKeyboardVisible = visibleHeight > 20
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isServingKeyboardVisible = false
-            }
-            .interactiveDismissDisabled(isServingKeyboardVisible)
         }
     }
 
@@ -2100,7 +2054,6 @@ struct QuickAddBaseServingSheetView: View {
     @State private var selectedServingUnitText = ""
     @State private var caloriesText = ""
     @State private var nutrientTexts: [String: String] = [:]
-    @State private var isServingKeyboardVisible = false
     @FocusState private var isServingAmountFieldFocused: Bool
     @FocusState private var isServingUnitFieldFocused: Bool
 
@@ -2256,24 +2209,11 @@ struct QuickAddBaseServingSheetView: View {
                     .foregroundStyle(textPrimary)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-                isServingKeyboardVisible = visibleHeight > 20
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isServingKeyboardVisible = false
-            }
             .onAppear {
-                isServingKeyboardVisible = false
                 isServingAmountFieldFocused = false
                 isServingUnitFieldFocused = false
                 initializeState()
             }
-            .onDisappear {
-                isServingKeyboardVisible = false
-            }
-            .interactiveDismissDisabled(isServingKeyboardVisible)
         }
     }
 

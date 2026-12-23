@@ -20,7 +20,6 @@ struct QuickAddMenuImportView: View {
     @State private var searchText = ""
     @State private var isRetrying = false
     @State private var expandedLineIDs: Set<String> = []
-    @State private var isKeyboardVisible = false
     @FocusState private var isSearchFieldFocused: Bool
 
     private var filteredLines: [MenuLine] {
@@ -197,18 +196,6 @@ struct QuickAddMenuImportView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-            let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-            let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-            isKeyboardVisible = visibleHeight > 20
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isKeyboardVisible = false
-        }
-        .onDisappear {
-            isKeyboardVisible = false
-        }
-        .interactiveDismissDisabled(isKeyboardVisible)
     }
 
     private var searchResultsContent: some View {

@@ -782,6 +782,7 @@ struct CalorieTrackerWidgets: WidgetBundle {
         CalorieTrackerCalorieWidget()
         #if !os(watchOS)
         CalorieTrackerDashboardWidget()
+        CalorieTrackerGaugeWidget()
         #endif
         #if os(iOS)
         SmartLogLiveActivityWidget()

@@ -250,6 +250,7 @@ extension ContentView {
         onboardingPage = OnboardingPage.welcome.rawValue
         hasRequestedHealthDuringOnboarding = false
         hasCompletedOnboarding = true
+        canopy.setup = CanopySetup()
     }
 
     func skipOnboarding() {
@@ -264,6 +265,7 @@ extension ContentView {
         onboardingPage = OnboardingPage.welcome.rawValue
         hasRequestedHealthDuringOnboarding = false
         hasCompletedOnboarding = true
+        canopy.setup = CanopySetup()
     }
 
     func handleHealthProfileChange(_ newProfile: HealthKitService.SyncedProfile?) {

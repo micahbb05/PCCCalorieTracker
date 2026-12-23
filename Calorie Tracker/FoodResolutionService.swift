@@ -322,13 +322,13 @@ struct FoodLoggingService {
     }
 
     func saveDailyEntryArchive(_ archive: [String: [MealEntry]]) {
-        guard let data = try? JSONEncoder().encode(archive) else { return }
-        defaults.set(String(decoding: data, as: UTF8.self), forKey: "dailyEntryArchiveData")
+        guard let json = StableJSON.string(archive) else { return }
+        defaults.set(json, forKey: "dailyEntryArchiveData")
     }
 
     func saveQuickAddFoods(_ foods: [QuickAddFood]) {
-        guard let data = try? JSONEncoder().encode(foods) else { return }
-        defaults.set(String(decoding: data, as: UTF8.self), forKey: "quickAddFoodsData")
+        guard let json = StableJSON.string(foods) else { return }
+        defaults.set(json, forKey: "quickAddFoodsData")
         CalorieTrackerShortcuts.updateAppShortcutParameters()
     }
 

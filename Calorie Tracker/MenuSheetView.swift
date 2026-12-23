@@ -56,7 +56,6 @@ struct MenuSheetView: View {
     @State private var servingSliderValueByItemId: [String: Double] = [:]
     @State private var selectedServingAmountText = ""
     @State private var isUpdatingServingTextFromSlider = false
-    @State private var isMultiplierKeyboardVisible = false
     @State private var bottomCTAHeight: CGFloat = 0
     @FocusState private var isSearchFieldFocused: Bool
     @FocusState private var isServingAmountFieldFocused: Bool
@@ -1470,21 +1469,9 @@ struct MenuSheetView: View {
                     }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-                isMultiplierKeyboardVisible = visibleHeight > 20
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isMultiplierKeyboardVisible = false
-            }
             .onAppear {
-                isMultiplierKeyboardVisible = false
                 isServingAmountFieldFocused = false
                 syncSelectedServingAmountText()
-            }
-            .onDisappear {
-                isMultiplierKeyboardVisible = false
             }
             .onChange(of: selectedMultiplierValue) { _, _ in
                 if !isServingAmountFieldFocused {
@@ -1503,7 +1490,6 @@ struct MenuSheetView: View {
                     applyTypedServingAmountIfPossible(for: item, text: newValue)
                 }
             }
-            .interactiveDismissDisabled(isMultiplierKeyboardVisible)
         }
     }
 

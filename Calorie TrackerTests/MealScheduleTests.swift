@@ -30,7 +30,8 @@ final class MealScheduleTests: XCTestCase {
         var archive: [String: [MealEntry]] = [:]
         func add(_ day: Int, _ group: MealGroup, minute: Int = 900) {
             let entry = MealEntry(id: UUID(), name: "Test", calories: 1, nutrientValues: [:],
-                                  createdAt: date(minute, day: day), mealGroup: group)
+                                  createdAt: date(minute, day: day), mealGroup: group,
+                                  timeZoneOffset: -5 * 3600)
             archive[String(format: "2026-12-%02d", day), default: []].append(entry)
         }
         func suggestion() -> MealGroup {
@@ -49,5 +50,38 @@ final class MealScheduleTests: XCTestCase {
         XCTAssertEqual(suggestion(), .lunch)
         add(23, .snack)
         XCTAssertEqual(suggestion(), .snack)
+    }
+
+    /// Afternoon snacks logged in Central must not turn early dinners into snacks after flying east.
+    func testVotesUseTheTimeWhereFoodWasLogged() {
+        func archive(offset: Int?) -> [String: [MealEntry]] {
+            Dictionary(uniqueKeysWithValues: (20...29).map { day in
+                // 5:08 PM Eastern, which is 4:08 PM Central.
+                (String(format: "2026-12-%02d", day), [MealEntry(
+                    id: UUID(), name: "Test", calories: 1, nutrientValues: [:],
+                    createdAt: date(1028, day: day), mealGroup: .snack, timeZoneOffset: offset
+                )])
+            })
+        }
+        func suggestion(_ minute: Int, _ offset: Int?) -> MealGroup {
+            MealGroup.suggested(for: date(minute), archive: archive(offset: offset), calendar: calendar)
+        }
+        XCTAssertEqual(suggestion(1028, -6 * 3600), .dinner)
+        XCTAssertEqual(suggestion(1028, -5 * 3600), .snack)
+        // Older logs have no time zone, so they don't vote.
+        XCTAssertEqual(suggestion(1028, nil), .dinner)
+    }
+
+    func testOldEntriesStayUnchanged() throws {
+        let old = MealEntry(id: UUID(), name: "Test", calories: 1, nutrientValues: [:],
+                            createdAt: date(1028), mealGroup: .snack, timeZoneOffset: nil)
+        let data = try JSONEncoder().encode(old)
+        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("timeZoneOffset"))
+        XCTAssertEqual(try JSONDecoder().decode(MealEntry.self, from: data), old)
+
+        let new = MealEntry(id: UUID(), name: "Test", calories: 1, nutrientValues: [:],
+                            createdAt: date(1028), mealGroup: .snack)
+        XCTAssertNotNil(new.timeZoneOffset)
+        XCTAssertEqual(try JSONDecoder().decode(MealEntry.self, from: JSONEncoder().encode(new)), new)
     }
 }

@@ -6,6 +6,11 @@ enum Canopy {
     static let headSecondary = color(0xB9C6E6, 0xA9B7DA)
     static let headTrack = Color.white.opacity(0.16)
     static let arc = Color(rgb: 0x9CC0FF)
+    /// Calories burned at rest, beside walking in the arc's blue and exercise in white.
+    static let burnRest = Color(rgb: 0x6288DC)
+    /// Calories slightly past the goal, and well past it. Stronger than carbs and fat, which sit below the arc.
+    static let arcOverGoal = Color(rgb: 0xFFB454)
+    static let arcWellOver = Color(rgb: 0xFF8A70)
 
     static let background = color(0xFFFFFF, 0x11141B)
     static let card = color(0xFFFFFF, 0x1A1F29)
@@ -14,6 +19,8 @@ enum Canopy {
     static let servingText = color(0x103A80, 0x9CC0FF)
     static let secondary = color(0x5C6578, 0xA0A9BB)
     static let line = color(0xE6E9F0, 0x272D39)
+    /// Behind a food picked to log.
+    static let picked = color(0xEAF1FE, 0x1B2740)
     static let accent = color(0x2A5BD0, 0x6190FA)
     /// Filled buttons with white labels; dark enough for them in both appearances.
     static let button = color(0x1A2B58, 0x3B66D6)
@@ -89,11 +96,14 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     /// Replaces the subtitle once the header has scrolled away.
     var collapsedSubtitle: String?
     var showsHeader = true
+    /// Space under the last row, clear of the tab bar or the main button. Zero when that row brings its own.
+    var bottomGap: CGFloat = 40
     @ViewBuilder let header: Header
     @ViewBuilder let rows: Rows
 
     @State private var headerHeight: CGFloat = 300
     @State private var isCollapsed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         List {
@@ -108,6 +118,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        .contentMargins(.bottom, bottomGap, for: .scrollContent)
         .background(Canopy.background)
         // Leave a dead band so small inset changes cannot repeatedly flip the subtitle.
         .onScrollGeometryChange(for: Int.self) { geometry in
@@ -118,7 +129,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             if zone != 0 { isCollapsed = zone > 0 }
         }
         .navigationTitle(title)
-        .navigationSubtitle((isCollapsed ? collapsedSubtitle : nil) ?? subtitle ?? "")
+        // A subtitle that changes loses its size limit at accessibility sizes and no longer fits the bar.
+        .navigationSubtitle((isCollapsed && !typeSize.isAccessibilitySize ? collapsedSubtitle : nil) ?? subtitle ?? "")
         .navigationBarTitleDisplayMode(.inline)
         // The bar's own background tints the navy, so draw the same solid colour behind it instead.
         .scrollEdgeEffectHidden(true, for: .top)
@@ -134,12 +146,15 @@ struct CanopyScreen<Header: View, Rows: View>: View {
 
     private var headerRow: some View {
         header
+            .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 24)
             .environment(\.colorScheme, .dark)
             .padding(.bottom, 28)
+            // With large text the list can make the row taller than the header; fill it, so no navy shows below the sheet's edge.
+            .frame(maxHeight: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .top)
             .overlay(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
                     .fill(Canopy.background)
@@ -163,29 +178,61 @@ struct CanopyFoodHeading: View {
     let symbol: String
     var meal: MealGroup?
     var detail: String?
+    var bottomGap: CGFloat = 1
+    /// Shows a plus at the end, read aloud as this.
+    var addLabel: String?
+    var onAdd: () -> Void = {}
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        HStack(spacing: 7) {
+            if typeSize.isAccessibilitySize {
+                CanopyFittingRow { name } trailing: { total }
+            } else {
+                name
+                Spacer(minLength: 4)
+                total.layoutPriority(1)
+            }
+            if let addLabel {
+                Button(action: onAdd) {
+                    Image(systemName: "plus")
+                        .font(.body.weight(.semibold))
+                        .frame(width: 44, height: 22, alignment: .trailing)
+                        .contentShape(.rect.inset(by: -11))
+                }
+                .canopyTap(.plain)
+                .accessibilityLabel(addLabel)
+            }
+        }
+        // Larger than this, one word no longer fits a line.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        .foregroundStyle(Canopy.foodHeading(meal))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Canopy.meal(meal ?? .lunch).opacity(0.15), in: .rect(cornerRadius: 11))
+        .accessibilityElement(children: addLabel == nil ? .combine : .contain)
+        .accessibilityAddTraits(.isHeader)
+        .listRowInsets(EdgeInsets(top: 17, leading: 14, bottom: bottomGap, trailing: 14))
+        .listRowSeparator(.hidden)
+    }
+
+    private var name: some View {
         HStack(spacing: 7) {
             Image(systemName: symbol)
                 .font(.body.weight(.medium))
                 .accessibilityHidden(true)
             Text(title).font(.headline)
-            Spacer(minLength: 4)
-            if let detail {
-                Text(detail)
-                    .font(.subheadline.weight(.medium))
-                    .monospacedDigit()
-                    .layoutPriority(1)
-            }
         }
-        .foregroundStyle(Canopy.foodHeading(meal))
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .background(Canopy.meal(meal ?? .lunch).opacity(0.15), in: .rect(cornerRadius: 11))
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-        .listRowInsets(EdgeInsets(top: 17, leading: 14, bottom: 1, trailing: 14))
-        .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder
+    private var total: some View {
+        if let detail {
+            Text(detail)
+                .font(.subheadline.weight(.medium))
+                .monospacedDigit()
+        }
     }
 }
 
@@ -194,12 +241,12 @@ struct CanopySectionTitle: View {
     var detail: String?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        CanopyStackingRow(alignment: .firstTextBaseline) {
             Text(title)
                 .font(.headline)
                 .foregroundStyle(Canopy.ink)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 12)
+            CanopyRowSpacer(minLength: 12)
             if let detail {
                 Text(detail)
                     .font(.subheadline)
@@ -220,6 +267,8 @@ struct CanopyRow<Icon: View>: View {
     var showsChevron = false
     @ViewBuilder let icon: Icon
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         HStack(spacing: 12) {
             if Icon.self != EmptyView.self {
@@ -228,24 +277,12 @@ struct CanopyRow<Icon: View>: View {
                     .background(Canopy.fill, in: .circle)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(Icon.self == EmptyView.self ? .body.weight(.medium) : .body)
-                    .foregroundStyle(Canopy.ink)
-                    .lineLimit(2)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(Canopy.secondary)
-                        .lineLimit(2)
-                }
-            }
-            Spacer(minLength: 8)
-            if let value {
-                Text(value)
-                    .font(.body)
-                    .monospacedDigit()
-                    .foregroundStyle(Canopy.ink)
+            if typeSize.isAccessibilitySize {
+                CanopyFittingRow { words } trailing: { number }
+            } else {
+                words
+                Spacer(minLength: 8)
+                number
             }
             if showsChevron {
                 Image(systemName: "chevron.forward")
@@ -255,6 +292,31 @@ struct CanopyRow<Icon: View>: View {
             }
         }
         .contentShape(.rect)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(Icon.self == EmptyView.self ? .body.weight(.medium) : .body)
+                .foregroundStyle(Canopy.ink)
+                .canopyLineLimit(2)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(Canopy.secondary)
+                    .canopyLineLimit(2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var number: some View {
+        if let value {
+            Text(value)
+                .font(.body)
+                .monospacedDigit()
+                .foregroundStyle(Canopy.ink)
+        }
     }
 }
 
@@ -281,53 +343,127 @@ struct CanopySymbol: View {
     }
 }
 
+/// Where the arc changes color once the goal is passed. The full arc is then everything eaten.
+struct CanopyArcSplit: Equatable {
+    /// 0…1 of the arc; 1 means the goal hasn't been passed.
+    var goalEnd = 1.0
+    /// 0…1 of the arc where "slightly over" ends; 1 means it hasn't been passed. Never before `goalEnd`.
+    var slightEnd = 1.0
+
+    /// How far past a maintenance or surplus goal still counts as slightly over.
+    static let slightCalories = 75
+
+    static let none = CanopyArcSplit()
+
+    var isOverGoal: Bool { goalEnd < 1 }
+    var isWellOver: Bool { slightEnd < 1 }
+
+    private init() {}
+
+    /// A deficit is lost past burned. The other goals aim for a number, so a small miss is close
+    /// enough, and so is anything still under burned.
+    init(eaten: Int, goal: Int?, burned: Int, goalType: ContentView.GoalType) {
+        guard let goal, eaten > max(goal, 0) else { return }
+        goalEnd = Double(max(goal, 0)) / Double(eaten)
+        let limit = goalType == .deficit ? max(burned, goal) : max(burned, goal + Self.slightCalories)
+        if eaten > limit {
+            slightEnd = max(Double(limit) / Double(eaten), goalEnd)
+        }
+    }
+}
+
 /// The half-circle gauge over the day's number.
 struct CanopyGauge: View {
     /// 0…1 of the goal eaten.
     let progress: Double
+    var split = CanopyArcSplit.none
     let value: Int?
     let caption: String
     let detail: String?
 
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 60
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The words leave the arc as they grow, so nothing runs into it.
+    private var showsCaptionBelow: Bool { typeSize.isAccessibilitySize }
+    private var showsDetailBelow: Bool { typeSize >= .xxLarge }
 
     var body: some View {
+        VStack(spacing: 6) {
+            arc
+            if showsCaptionBelow { captionText }
+            if showsDetailBelow { detailText }
+        }
+        .canopyCentered()
+        .animation(.spring(response: 0.6, dampingFraction: 0.9), value: progress)
+        .animation(.spring(response: 0.6, dampingFraction: 0.9), value: split)
+        .animation(.spring(response: 0.5, dampingFraction: 0.9), value: value)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var captionText: some View {
+        Text(caption)
+            .font(.body)
+            .foregroundStyle(Canopy.headSecondary)
+    }
+
+    @ViewBuilder
+    private var detailText: some View {
+        if let detail {
+            Text(detail)
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(Canopy.headSecondary)
+        }
+    }
+
+    private var arc: some View {
         ZStack(alignment: .bottom) {
             ZStack {
                 CanopyArc().stroke(Canopy.headTrack, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                CanopyArc()
-                    .trim(from: 0, to: min(max(progress, 0), 1))
-                    .stroke(Canopy.arc, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                    .opacity(progress > 0 ? 1 : 0)
+                if split.isOverGoal {
+                    segment(to: 1, color: split.isWellOver ? Canopy.arcWellOver : Canopy.arcOverGoal)
+                    if split.isWellOver, split.slightEnd > split.goalEnd {
+                        notchedSegment(to: split.slightEnd, color: Canopy.arcOverGoal)
+                    }
+                    notchedSegment(to: split.goalEnd, color: Canopy.arc)
+                } else {
+                    segment(to: min(max(progress, 0), 1), color: Canopy.arc)
+                        .opacity(progress > 0 ? 1 : 0)
+                }
             }
             .aspectRatio(2, contentMode: .fit)
             .padding(6)
 
             VStack(spacing: 0) {
                 Text(value.map { $0.formatted() } ?? "--")
-                    .font(.system(size: min(numberSize, 76), weight: .semibold))
+                    .font(.system(size: min(numberSize, showsCaptionBelow ? 76 : 60), weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .contentTransition(.numericText(value: Double(value ?? 0)))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Text(caption)
-                    .font(.body)
-                    .foregroundStyle(Canopy.headSecondary)
-                if let detail {
-                    Text(detail)
-                        .font(.footnote)
-                        .monospacedDigit()
-                        .foregroundStyle(Canopy.headSecondary)
-                        .padding(.top, 6)
-                }
+                if !showsCaptionBelow { captionText }
+                if !showsDetailBelow { detailText.padding(.top, 6) }
             }
             .padding(.horizontal, 36)
         }
         .frame(maxWidth: 290)
-        .animation(.spring(response: 0.6, dampingFraction: 0.9), value: progress)
-        .animation(.spring(response: 0.5, dampingFraction: 0.9), value: value)
-        .accessibilityElement(children: .combine)
+    }
+
+    private func segment(to end: Double, color: Color, width: CGFloat = 12) -> some View {
+        CanopyArc()
+            .trim(from: 0, to: end)
+            .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
+    }
+
+    /// A segment with a thin gap after it. It stops short by the length of its round cap, so even
+    /// a few calories in the next color stay visible.
+    private func notchedSegment(to end: Double, color: Color) -> some View {
+        ZStack {
+            segment(to: max(end - 0.013, 0), color: Canopy.head, width: 13)
+            segment(to: max(end - 0.02, 0), color: color)
+        }
     }
 }
 
@@ -353,24 +489,42 @@ struct CanopyNutrientBar: View {
     let unit: String
     let color: Color
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(name)
-                .font(.subheadline)
-                .foregroundStyle(Canopy.headSecondary)
-                .lineLimit(1)
-            CanopyBar(progress: Double(total) / Double(max(goal, 1)), color: color, track: Canopy.headTrack)
-            Text("\(Text("\(total)").foregroundStyle(.white).fontWeight(.semibold)) / \(goal) \(unit)")
-                .font(.footnote)
-                .monospacedDigit()
-                .foregroundStyle(Canopy.headSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if typeSize.isAccessibilitySize {
+                CanopyFittingRow { nameText } trailing: { amount }
+                bar
+            } else {
+                nameText.lineLimit(1)
+                bar
+                amount
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(name)
         .accessibilityValue("\(total) of \(goal) \(unit)")
+    }
+
+    private var nameText: some View {
+        Text(name)
+            .font(.subheadline)
+            .foregroundStyle(Canopy.headSecondary)
+    }
+
+    private var bar: some View {
+        CanopyBar(progress: Double(total) / Double(max(goal, 1)), color: color, track: Canopy.headTrack)
+    }
+
+    private var amount: some View {
+        Text("\(Text("\(total)").foregroundStyle(.white).fontWeight(.semibold)) / \(goal) \(unit)")
+            .font(.footnote)
+            .monospacedDigit()
+            .foregroundStyle(Canopy.headSecondary)
     }
 }
 

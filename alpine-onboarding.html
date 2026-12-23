@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Calorie Tracker · Alpine studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf0f5;color:#162442;font:15px -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.22px}
+main{max-width:1190px;margin:auto;padding:24px}
+header,nav,.row,.status,.brand,.top,.label,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{flex-wrap:wrap;margin-bottom:22px}h1{font-size:23px;letter-spacing:-.9px;margin:0}button,input,select{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;min-width:0}button,select{cursor:pointer}button{padding:0;font-weight:600}button:active{transform:scale(.98)}button:hover{filter:brightness(1.12)}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #739ef6;outline-offset:2px}
+nav{padding:4px;border-radius:40px;background:#dde3ec;gap:0}nav button{font-size:13px;color:#546078;padding:9px 15px;border-radius:22px}nav .active{background:white;color:#182c56;box-shadow:0 1px 5px #25355715}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}.label{justify-content:flex-start;margin:0 0 11px 6px;font-size:15px;font-weight:600}.label b{background:#dce2ec;font-size:12px;border-radius:8px;padding:5px 8px}
+article{min-width:0;container-type:inline-size}.phone{--ink:#1a2b58;--muted:#596681;--fill:#f1f4fa;--line:#e1e6ef;--button:#1a2b58;--text:white;background:white;border-radius:12cqw;overflow:hidden;position:relative;color:var(--ink);box-shadow:0 16px 35px -12px #17284d36,0 0 0 1px #1525400b;min-height:196cqw;display:flex;flex-direction:column;font-size:4.1cqw}
+.a{--ink:#fff;--muted:#c3d2f0;--fill:#293e69;--line:#405780;--button:#fff;--text:#172c54;background:#14284f}
+.c{--ink:#233f36;--muted:#596c60;--button:#234c3e;--fill:#efece0;--line:#e2decf;background:#fcf9f0}
+.status,.top,.content,.bottom{position:relative;z-index:1}.status{padding:4cqw 8cqw 0;height:10cqw;font-size:3.8cqw;font-weight:650}.status svg{width:18cqw}
+.top{margin:5cqw 6.5cqw 0;height:9cqw}.top button,.link{font-size:3.9cqw;font-weight:550}.brand{font-size:5.2cqw;letter-spacing:-.8px;font-weight:680;gap:1.5cqw}.brand svg{width:7cqw}
+.art{position:absolute;inset:0;width:100%;pointer-events:none}.content{padding:0 7cqw;animation:show .32s ease-out}.welcome{text-align:center;margin-top:81cqw}.c .welcome{text-align:left;margin-top:83cqw}
+h2{font-size:9.5cqw;line-height:1.05;letter-spacing:-.48cqw;margin:0;font-weight:680;text-wrap:balance}.c h2{font:normal 10.6cqw/1.01 Georgia,serif;letter-spacing:-.5cqw}
+p{color:var(--muted);font-size:4.15cqw;line-height:1.43;margin:4cqw 0 0;text-wrap:pretty}.welcome p{margin-inline:auto;max-width:80cqw}.c p{margin-left:0}
+.bottom{margin-top:auto;padding:6cqw 6.5cqw 8cqw;text-align:center}.primary{background:var(--button);color:var(--text);border-radius:9cqw;width:100%;height:14cqw;display:flex;justify-content:center;align-items:center;gap:2.4cqw;font-size:4.4cqw}.b .primary{border-radius:4cqw}.link{padding:4.5cqw 0 1cqw}.phone:after{content:"";position:absolute;bottom:2.1cqw;left:33%;width:34%;height:1.25cqw;background:currentColor;border-radius:5px}
+.progress{display:flex;gap:1.3cqw;width:40cqw}.progress i{background:var(--line);height:1.1cqw;flex:1;border-radius:4px}.progress .on{background:currentColor}
+.step{margin-top:10cqw}.eyebrow{font-size:3.1cqw;font-weight:700;letter-spacing:.4cqw;text-transform:uppercase;margin-bottom:3cqw;color:var(--muted)}.group{margin-top:7cqw}.row{min-height:14cqw;border-bottom:1px solid var(--line);width:100%;font-weight:500}.row input,.row select,.segment{background:var(--fill);border-radius:3cqw;padding:2.2cqw;text-align:center;font-weight:600}.row input{width:16cqw}.row input.wide{width:24cqw}input::-webkit-inner-spin-button{display:none}.segment{display:flex;padding:1cqw;margin:6cqw 0 2cqw}.segment button{flex:1;padding:3cqw 0;border-radius:2.4cqw;font-size:3.7cqw}.selected{background:var(--button);color:var(--text)}.metric{text-align:center;padding:6cqw 0;border-radius:6cqw;background:var(--fill);margin-top:6cqw}.metric strong{font-size:10cqw;letter-spacing:-.5cqw;display:block}.metric small{color:var(--muted)}.c .metric strong{font-family:Georgia}.b .metric{background:#edf4ff}.switch{width:12cqw;background:var(--line);border-radius:6cqw;padding:.8cqw}.switch i{display:block;background:white;width:5.6cqw;height:5.6cqw;border-radius:50%;box-shadow:0 1px 4px #0002}.switch.checked{background:#368261}.checked i{margin-left:auto}.dot{display:inline-block;width:3cqw;height:3cqw;border-radius:50%;margin-right:3cqw}.summary{margin:18cqw auto 7cqw;border:2px solid currentColor;width:18cqw;height:18cqw;border-radius:50%;display:grid;place-items:center;font-size:9cqw}
+footer{text-align:center;font-size:13px;color:#56627a;margin-top:21px;line-height:1.5}
+@keyframes show{from{opacity:.5;transform:translateY(5px)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+
+body{background:radial-gradient(ellipse at 50% 35%,#f8fafc,#dee6f1);min-height:100vh}
+main{width:min(100%,max(355px,45vh));max-width:440px;padding:14px 10px;margin:auto}
+nav{display:flex;width:100%;margin:0 0 14px}nav button{padding:9px 2px;flex:1;font-size:12px}
+.phone{min-height:198cqw;box-shadow:0 20px 45px -12px #14284f52,inset 0 0 0 1px #ffffff20}
+.phone:not(.screen0){background:radial-gradient(ellipse at 80% 0%,#284778,transparent 56%),#14284f}
+.step{margin-top:8cqw}.step h2{font-size:8.7cqw}.step p{margin-top:3cqw}.eyebrow,.link{color:#bdd7ff}
+.segment{background:#0c2040a6;border-radius:9cqw;margin:5cqw 0 0}.segment button{border-radius:7cqw;font-size:4cqw}.selected{background:#e6efff}
+.amount{text-align:center;margin:6cqw 0 4cqw}.amount label{display:block;color:#c5d9fc;font-size:3.8cqw;font-weight:500}
+.counter{display:flex;align-items:center;justify-content:space-between;margin:1cqw 0}
+.counter button{border-radius:50%;width:12cqw;height:12cqw;font-size:7cqw;font-weight:400;background:#ffffff13;border:1px solid #ffffff2b;line-height:1}
+.counter button:disabled{opacity:.32;cursor:default}.counter input{font-size:13cqw;letter-spacing:-.55cqw;font-weight:600;text-align:center;width:48cqw;padding:0;font-variant-numeric:tabular-nums;appearance:textfield}
+.amount small,.metric small{color:#c3d2f0;font-size:3.7cqw}
+.metric{background:linear-gradient(120deg,#91b8ff24,#dceaff0c);border:1px solid #c4dcff24;border-radius:5cqw;padding:4.5cqw 4cqw;margin:4cqw 0 1cqw}
+.metric strong{font-size:8cqw;margin:1cqw 0;letter-spacing:-.35cqw}.metric b{color:#d7e7ff;font-weight:500}.metric div+div{border-top:1px solid var(--line);margin-top:3cqw;padding-top:3cqw}
+.metric .pair{display:flex;align-items:center;justify-content:space-between;text-align:left}.pair strong{font-size:6cqw}.pair small{display:block}
+.checked{background:#477bc8}.screen2 .bottom{padding-top:4cqw}.screen2 .row{font-size:3.85cqw}.compact{display:flex;align-items:center;justify-content:space-between;margin:3cqw 0}.compact .counter input{font-size:5cqw;width:17cqw;letter-spacing:0}.compact .counter button{height:9cqw;width:9cqw;font-size:5cqw}
+.summary{margin-top:10cqw}.screen4 .content{text-align:center}footer{margin-top:16px;font-size:12px}
+@media(max-width:480px){main{width:100%;max-width:410px;padding:8px}nav{margin-bottom:8px}}
+.ridge{position:absolute;inset:0 0 auto;height:62cqw;overflow:hidden;pointer-events:none;mask-image:linear-gradient(black 60%,transparent)}
+.ridge .art{top:-30cqw;opacity:.42;mask-image:linear-gradient(90deg,transparent,#0002 40%,black)}
+.screen2 .step{margin-top:7cqw}.screen2 .step p{color:#d3e0f6}.screen2 .step h2{text-shadow:0 1px 8px #15294c66}
+</style>
+<main><nav id="steps" aria-label="Preview screen"></nav><article id="preview"></article><footer>Interactive preview · Sample activity and Health data</footer></main>
+<script>
+const $=id=>document.getElementById(id),pages=['Welcome','Details','Goal','Nutrients','Finish']
+const logo='<span class="brand"><svg viewBox="0 0 28 26" fill="currentColor"><path d="M1 18Q2 3 16 2Q15 16 1 18M10 21Q13 9 27 9Q24 23 10 21"/><path d="M4 24Q12 17 20 15" fill="none" stroke="currentColor" stroke-width="2"/></svg>Calorie Tracker</span>'
+const status='<div class="status">9:41<svg viewBox="0 0 70 15" fill="currentColor"><path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V1h3v12zM23 5q8-8 17 0l-2 2q-6-6-13 0zm3 3q5-5 11 0l-2 2q-3-3-7 0zm3 3q2-2 5 0l-2.5 3z"/><rect x="45" y="2" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="47" y="4" width="18" height="7" rx="1.6"/><path d="M69 6v4h1V6z"/></svg></div>'
+const wrap=body=>'<svg class="art" aria-hidden="true" viewBox="0 0 360 390">'+body+'</svg>'
+let seed=8;function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+function forest(y,color,size,tilt){
+let d='',line=''
+for(let x=-5;x<370;x+=2+rnd()*4){
+let b=y+Math.sin(x/52)*12+tilt*(x-180),h=(.25+rnd())*size,w=h*.19
+line+='L'+x+' '+b
+d+='M'+x+' '+(b-h)+'l'+w+' '+(h*1.12)+'h-'+(w*2)+'z'
+}
+return '<path fill="'+color+'" d="M-10 390'+line+'L370 390Z"/><path fill="'+color+'" d="'+d+'"/>'
+}
+const alpine=wrap(`<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#14284f"/><stop offset=".42" stop-color="#547bb5"/><stop offset=".66" stop-color="#ffcba0"/></linearGradient><radialGradient id="light"><stop stop-color="#ffe7ac" stop-opacity=".9"/><stop offset="1" stop-color="#ffbc88" stop-opacity="0"/></radialGradient></defs>
+<rect width="360" height="390" fill="url(#sky)"/><circle cx="205" cy="219" r="122" fill="url(#light)"/><circle cx="205" cy="219" r="46" fill="#fff0c3"/>
+${Array.from({length:50},()=>`<circle cx="${rnd()*360}" cy="${rnd()*175}" r="${rnd()*.95}" fill="white" opacity=".7"/>`).join('')}
+<path fill="#838cb3" d="M0 238L72 189 91 202 139 170 175 205 187 202 228 236 310 178 360 219V390H0Z"/>
+<path fill="#ffd6bd" d="M139 170l36 35 12-3 41 34-59-22-12-15-4 3zM310 178l-13 29-29 2z"/>
+<path fill="#516ea0" d="M0 186L44 215 67 211 120 239 147 234 199 259 260 226 300 229 360 193V390H0Z"/>
+<path stroke="#263b60" stroke-width="1.6" fill="none" d="M81 151q6-1 10 4 2-6 9-8m7-12q4 0 7 3 2-4 6-4"/>
+${forest(264,'#3a5684',16,-.19)+forest(300,'#223e6b',36,.19)+forest(337,'#14284f',62,-.14)}`)
+let page=location.hash==='#welcome'?0:2,health=false,measured=false,goal=1,activity=2,rate=3,mode=0,byWeight=false,weekends=false
+const fields={Age:30,Feet:5,Inches:8,Weight:155,Resting:1800,Deficit:500,Surplus:300,Fixed:2000,Weekend:0},nut=['Protein','Carbs','Fat','Fiber','Sodium'],enabled=[true,true,true,false,false]
+const btn=(label,act,cls='')=>`<button class="${cls}" onclick="${act};render()">${label}</button>`
+const field=(name,unit,wide=false)=>`<input aria-label="${name}" class="${wide?'wide':''}" type="number" min="0" value="${fields[name]}" oninput="fields['${name}']=this.value"> ${unit}`
+
+const row=(title,control)=>`<div class="row"><span>${title}</span><span>${control}</span></div>`
+const pick=(options,value,key)=>`<select aria-label="${key}" onchange="${key}=this.selectedIndex;render()">${options.map((o,i)=>`<option ${value===i?'selected':''}>${o}</option>`).join('')}</select>`
+let sex=0
+const modes=['Deficit','Surplus','Fixed']
+const limits={Deficit:[0,2500],Surplus:[0,2500],Weekend:[0,2500],Fixed:[1,6000],Resting:[800,4000]}
+const fmt=n=>n.toLocaleString('en-US')
+function setAmount(key,n){
+ const [lo,hi]=limits[key]
+ fields[key]=Math.min(hi,Math.max(lo,Math.round(Number(n)||0)))
+}
+function editAmount(el,key){
+ setAmount(key,el.value)
+ if($('live'))$('live').innerHTML=breakdown()
+ const [lo,hi]=limits[key]
+ el.previousElementSibling.disabled=fields[key]<=lo
+ el.nextElementSibling.disabled=fields[key]>=hi
+}
+function stepper(key,label,compact=false){
+ const [lo,hi]=limits[key],n=fields[key]
+ const control=dir=>`<button aria-label="${dir<0?'Decrease':'Increase'} ${key} by 50" ${(dir<0?n<=lo:n>=hi)?'disabled':''} onclick="setAmount('${key}',fields['${key}']+${50*dir});render()">${dir<0?'−':'+'}</button>`
+ return `<div class="amount ${compact?'compact':''}"><label for="n${key}">${label}</label><div class="counter">${control(-1)}<input id="n${key}" inputmode="numeric" type="number" min="${lo}" max="${hi}" value="${n}" onfocus="this.select()" oninput="editAmount(this,'${key}')" onblur="this.value=fields['${key}']" onkeydown="if(event.key==='Enter')this.blur()">${control(1)}</div>${compact?'':'<small>calories per day</small>'}</div>`
+}
+function breakdown(){
+ const rest=measured?fields.Resting:Math.max(800,Math.round(10*fields.Weight*.45359237+6.25*(12*fields.Feet+Number(fields.Inches))*2.54-5*fields.Age+(sex===1?5:-161)))
+ const burn=byWeight?Math.round(rest*[1.2,1.375,1.55,1.725,1.9][activity]):rest+650
+ const amount=byWeight?(goal-1)*(rate+1)*125:(mode===0?-fields.Deficit:fields.Surplus)
+ if(!byWeight&&mode===2)return '<small>Daily calorie target</small><strong>'+fmt(fields.Fixed)+'</strong><small>Stays the same as activity changes</small>'
+ function line(label,delta,split){
+ const result=burn+delta
+ const math=fmt(burn)+' burned '+(delta<0?'−':'+')+' '+fmt(Math.abs(delta))
+ return split?`<div class="pair"><span>${label}<small>${math}</small></span><strong>${result>0?fmt(result):'—'}</strong></div>`:`<div><small>${label}</small><strong>${result>0?fmt(result):'—'}</strong><small>${math}</small></div>`
+ }
+ const split=!byWeight&&weekends
+ const weekend=(mode===0?-1:1)*fields.Weekend
+ return line(split?'Mon–Fri':'Example daily target',amount,split)+(split?line('Sat–Sun',weekend,true):'')+(burn+amount<=0||split&&burn+weekend<=0?'<small>Deficit exceeds the sample burn.</small>':'')
+}
+function goalScreen(){
+ const choices=byWeight?['Lose','Maintain','Gain']:modes
+ const segment='<div class="segment">'+choices.map((n,j)=>btn(n,(byWeight?'goal':'mode')+'='+j,(byWeight?goal:mode)===j?'selected':'')).join('')+'</div>'
+ let controls=''
+ if(byWeight){
+ controls=row('Activity',pick(['Mostly sedentary','Lightly active','Moderately active','Very active','Extremely active'],activity,'activity'))+(goal===1?'':row('Weekly change',pick(Array.from({length:8},(_,j)=>(j+1)/4+' lb'),rate,'rate')))
+ }else{
+ controls=stepper(modes[mode],['Below what you burn','Above what you burn','Daily intake'][mode]+(mode!==2&&weekends?' · Mon–Fri':''))
+ if(mode!==2){
+ controls+=btn('Different goal on weekends<span class="switch '+(weekends?'checked':'')+'"><i></i></span>','weekends=!weekends','row').replace('<button','<button role="switch" aria-checked="'+weekends+'"')
+ if(weekends)controls+=stepper('Weekend','Sat–Sun '+modes[mode].toLowerCase(),true)
+ }
+ }
+ return segment+controls+'<div class="metric" id="live" aria-live="polite">'+breakdown()+'</div>'
+}
+
+const heart='<svg width="23" height="23" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="white" stroke="#ddd"/><path fill="#ff3656" d="M12 19C-5 8 8 2 12 8C16 2 29 8 12 19"/></svg>'
+function phone(){
+let title='',desc='',body='',action='Continue',alt='',art='',next='page++',back='page--'
+if(page===0){
+art=alpine
+title='Your goals,<br>your pace.'
+desc='Choose a daily calorie target or let it adjust with your activity.'
+action=heart+'Use Apple Health';next='health=true;measured=false;page=1';alt=btn('Enter details manually','health=false;measured=false;page=1','link')
+}else if(page===1){
+title=measured?'Resting calories':health?'Check your details':'About you'
+desc=measured?'Use your measured daily calorie burn at rest.':health?'Sample Apple Health data. Review your details before continuing.':'We use these details to estimate how many calories you burn at rest.'
+body='<div class="group">'+(measured?stepper('Resting','Calories at rest'):row('Age',field('Age','yr'))+row('Sex',pick(['Female','Male'],sex,'sex'))+row('Height',field('Feet','ft')+' '+field('Inches','in'))+row('Weight',field('Weight','lb')) )+'</div>'
+alt=btn(measured?'Use body details':'I know my resting calories','measured=!measured','link')
+}else if(page===2){
+title='Your daily goal'
+desc=byWeight?'Choose a weekly pace and your usual activity.':[ 'Eat fewer calories than you burn. Your target rises with activity.', 'Eat more calories than you burn. Your target rises with activity.', 'Keep the same calorie target every day, regardless of activity.' ][mode]
+art='<div class="ridge">'+alpine+'</div>'
+body=goalScreen()
+alt=btn(byWeight?'Set calories myself':'Plan by weight instead','byWeight=!byWeight','link')
+}else if(page===3){
+title='What matters<br>to you?';desc='Choose what to track alongside calories. You can change this anytime.'
+body='<div class="group">'+nut.map((n,j)=>btn(`<span><i class="dot" style="background:${['#9cc0ff','#f6cb80','#f3a6b4','#a8dcc4','#b5afe3'][j]}"></i>${n}</span><span class="switch ${enabled[j]?'checked':''}"><i></i></span>`,`enabled[${j}]=!enabled[${j}]`,'row').replace('<button','<button role="switch" aria-checked="'+enabled[j]+'"')).join('')+'</div>'
+action='Start tracking'
+}else{
+title='You’re all set.';desc=enabled.some(Boolean)?'Tracking calories plus '+nut.filter((n,j)=>enabled[j]).join(', ').toLowerCase()+'.':'Tracking calories only.'
+body='<div class="metric" id="live">'+breakdown()+'</div>'+btn('Edit goal','page=2','link');action='Replay demo';next='page=0'
+}
+const top=page===0?logo+btn('Skip','page=2'):btn('‹ Back',back)+(page===4?logo:'<div class="progress">'+[1,2,3].map(j=>'<i class="'+(j<=page?'on':'')+'"></i>').join('')+'</div>'+(page===1?btn('Skip','page++'):'<span style="width:11cqw"></span>'))
+return `<section class="phone a screen${page}">${art}${status}<div class="top">${top}</div><div class="content ${page?'step':'welcome'}">${page===4?'<div class="summary">✓</div>':page?'<div class="eyebrow">'+pages[page]+' · '+page+' of 3</div>':''}<h2>${title}</h2><p>${desc}</p>${body}</div><div class="bottom">${btn(action,next,'primary')}${alt}</div></section>`
+}
+function render(){
+$('steps').innerHTML=pages.map((n,j)=>btn(n,'page='+j,page===j?'active':'')).join('')
+$('preview').innerHTML=phone()
+}
+render()
+</script></html>

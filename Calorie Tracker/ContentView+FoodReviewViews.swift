@@ -328,24 +328,12 @@ extension ContentView {
                     }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
-                let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
-                let visibleHeight = max(0, UIScreen.main.bounds.maxY - endFrame.minY)
-                isFoodReviewKeyboardVisible = visibleHeight > 20
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                isFoodReviewKeyboardVisible = false
-            }
             .onAppear {
-                isFoodReviewKeyboardVisible = false
                 repairFoodReviewBaseServingIfNeeded(for: currentItem)
                 syncFoodReviewAmountText()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                     repairFoodReviewBaseServingIfNeeded(for: currentItem)
                 }
-            }
-            .onDisappear {
-                isFoodReviewKeyboardVisible = false
             }
             .onChange(of: selectedFoodReviewMultiplier) { _, _ in
                 if foodReviewFocusedField != .amount {
@@ -355,7 +343,6 @@ extension ContentView {
             .onChange(of: selectedFoodReviewAmountText) { _, newValue in
                 applyTypedFoodReviewAmountIfPossible(text: newValue)
             }
-            .interactiveDismissDisabled(isFoodReviewKeyboardVisible)
             .sheet(isPresented: $isFoodReviewBaseServingAdjustmentPresented) {
                 QuickAddBaseServingSheetView(
                     item: QuickAddFood(

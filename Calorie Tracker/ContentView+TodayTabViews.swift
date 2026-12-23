@@ -58,6 +58,7 @@ extension ContentView {
                                     } label: {
                                         Label("Delete", systemImage: "trash")
                                     }
+                                    .tint(.red)
                                 } else if entry.servingCount > 1 {
                                     Button {
                                         foodLogEntryPickerContext = FoodLogEntryPickerContext(
@@ -74,6 +75,7 @@ extension ContentView {
                                     } label: {
                                         Label("Delete All", systemImage: "trash")
                                     }
+                                    .tint(.red)
                                 }
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -282,6 +284,7 @@ extension ContentView {
                 } label: {
                     Label("Delete", systemImage: "trash")
                 }
+                .tint(.red)
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {

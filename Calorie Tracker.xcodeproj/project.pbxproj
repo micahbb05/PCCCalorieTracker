@@ -710,7 +710,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
@@ -773,7 +773,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
@@ -804,7 +804,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
@@ -849,7 +849,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan food barcodes.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";

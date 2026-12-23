@@ -177,18 +177,18 @@ extension ContentView {
     }
 
     var historyAverageMealDistribution: [(group: MealGroup, calories: Int)] {
-        let identifiers = dayIdentifiers(forLast: historyDistributionRange.dayCount)
-            .filter { dailyCalories(for: $0) > 0 }
-        guard !identifiers.isEmpty else { return [] }
+        averageMealDistribution(for: historyDistributionRange)
+    }
 
+    func averageMealDistribution(for range: NetHistoryRange) -> [(group: MealGroup, calories: Int)] {
+        let days = dayIdentifiers(forLast: range.dayCount)
+            .map { entries(forDayIdentifier: $0) }
+            .filter { $0.contains { $0.calories > 0 } }
+        guard !days.isEmpty else { return [] }
+
+        let totals = days.joined().reduce(into: [MealGroup: Int]()) { $0[$1.mealGroup, default: 0] += $1.calories }
         return MealGroup.logDisplayOrder.compactMap { group in
-            let totalGroupCalories = identifiers.reduce(0) { partialResult, identifier in
-                let dayCalories = entries(forDayIdentifier: identifier)
-                    .filter { $0.mealGroup == group }
-                    .reduce(0) { $0 + $1.calories }
-                return partialResult + dayCalories
-            }
-            let averageCalories = Int((Double(totalGroupCalories) / Double(identifiers.count)).rounded())
+            let averageCalories = Int((Double(totals[group] ?? 0) / Double(days.count)).rounded())
             guard averageCalories > 0 else { return nil }
             return (group, averageCalories)
         }

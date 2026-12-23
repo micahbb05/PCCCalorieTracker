@@ -93,6 +93,12 @@ extension Recipe {
         }
         return copy
     }
+
+    /// Puts another food in an ingredient's place, keeping its position.
+    mutating func swapIngredient(_ id: UUID, for portion: CanopyPortion) {
+        guard let index = ingredients.firstIndex(where: { $0.id == id }) else { return }
+        ingredients[index] = RecipeIngredient(portion, id: id)
+    }
 }
 
 extension RecipeIngredient {
@@ -115,8 +121,9 @@ extension RecipeIngredient {
 struct CanopyFoodLibrary {
     /// Saved foods, recipes and past entries, most recent first.
     var foods: [CanopyFood] = []
-    /// What is logged most often at each meal.
-    var usual: [MealGroup: [CanopyFood]] = [:]
+    /// Distinct logged foods, newest first.
+    var recent: [CanopyFood] = []
+    var suggestions: [MealGroup: [CanopyFood]] = [:]
 
     static func matches(_ foods: [CanopyFood], query: String) -> [CanopyFood] {
         let query = normalized(query)
@@ -146,45 +153,4 @@ struct CanopyFoodSources {
     let lookUpBarcode: (String) async throws -> CanopyFood
     let estimateText: (String) async throws -> [CanopyPortion]
     let estimatePhotos: ([Data]) async throws -> [CanopyPortion]
-}
-
-/// Packaged foods for the text being typed.
-@Observable
-final class CanopyPackagedSearch {
-    enum State { case idle, loading, loaded, failed }
-
-    private(set) var foods: [CanopyFood] = []
-    private(set) var state = State.idle
-
-    func search(_ text: String) async {
-        guard text.count >= 3 else {
-            foods = []
-            state = .idle
-            return
-        }
-        state = .loading
-        do {
-            // Your own foods match at once; the online search waits for a pause in typing.
-            try await Task.sleep(for: .milliseconds(600))
-            let results = try await PackagedFoodSearch.shared.search(text)
-            try Task.checkCancellation()
-            foods = results.map {
-                CanopyFood(
-                    id: $0.id,
-                    name: $0.name,
-                    source: $0.brand,
-                    calories: $0.calories,
-                    nutrients: $0.nutrientValues,
-                    servingAmount: $0.servingAmount,
-                    servingUnit: $0.servingUnit,
-                    origin: .packaged
-                )
-            }
-            state = .loaded
-        } catch {
-            guard !Task.isCancelled else { return }
-            foods = []
-            state = .failed
-        }
-    }
 }

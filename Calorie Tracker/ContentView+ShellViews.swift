@@ -1180,9 +1180,6 @@ extension ContentView {
                             }
                         } label: {
                             HStack(alignment: .center, spacing: 12) {
-                                foodLogIconView(foodLogIcon(for: entry.name), size: 21)
-                                    .frame(width: 24, alignment: .center)
-
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(entry.name)
                                         .font(.subheadline.weight(.semibold))

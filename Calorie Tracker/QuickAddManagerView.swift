@@ -328,9 +328,6 @@ struct QuickAddManagerView: View {
 
     private func quickAddRowContent(_ item: QuickAddFood) -> some View {
             HStack(alignment: .center, spacing: 10) {
-                FoodLogIconView(token: FoodIconMLMapper.icon(for: item.name), accent: accent, size: 26)
-                    .frame(width: 26, height: 26, alignment: .center)
-
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
                         .font(.headline.weight(.semibold))

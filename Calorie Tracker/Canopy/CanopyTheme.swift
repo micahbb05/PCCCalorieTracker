@@ -11,6 +11,7 @@ enum Canopy {
     static let card = color(0xFFFFFF, 0x1A1F29)
     static let fill = color(0xF1F4F9, 0x222835)
     static let ink = color(0x131A2B, 0xF1F4FA)
+    static let servingText = color(0x103A80, 0x9CC0FF)
     static let secondary = color(0x5C6578, 0xA0A9BB)
     static let line = color(0xE6E9F0, 0x272D39)
     static let accent = color(0x2A5BD0, 0x6190FA)
@@ -36,7 +37,7 @@ enum Canopy {
         case .breakfast: return Color(rgb: 0xE9B04A)
         case .lunch: return Color(rgb: 0x6C9BF2)
         case .dinner: return color(0x2F4C96, 0x4469C4)
-        case .snack: return Color(rgb: 0xE58296)
+        case .snack: return Color(rgb: 0xF68D54)
         }
     }
 
@@ -45,7 +46,16 @@ enum Canopy {
         case .breakfast: return "sunrise"
         case .lunch: return "sun.max"
         case .dinner: return "moon"
-        case .snack: return "carrot"
+        case .snack: return "popcorn"
+        }
+    }
+
+    static func foodHeading(_ meal: MealGroup?) -> Color {
+        switch meal {
+        case .breakfast: return color(0x99510B, 0xFFD180)
+        case .dinner: return color(0x344B8C, 0xB6C9FF)
+        case .snack: return color(0xA54212, 0xFFB88B)
+        default: return color(0x2355A9, 0x9CC0FF)
         }
     }
 
@@ -99,10 +109,13 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Canopy.background)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top > headerHeight - 72
-        } action: { _, collapsed in
-            withAnimation(.easeInOut(duration: 0.2)) { isCollapsed = collapsed }
+        // Leave a dead band so small inset changes cannot repeatedly flip the subtitle.
+        .onScrollGeometryChange(for: Int.self) { geometry in
+            guard showsHeader, collapsedSubtitle != nil else { return -1 }
+            let distance = geometry.contentOffset.y + geometry.contentInsets.top - (headerHeight - 72)
+            return distance > 6 ? 1 : (distance < -6 ? -1 : 0)
+        } action: { _, zone in
+            if zone != 0 { isCollapsed = zone > 0 }
         }
         .navigationTitle(title)
         .navigationSubtitle((isCollapsed ? collapsedSubtitle : nil) ?? subtitle ?? "")
@@ -126,13 +139,6 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             .padding(.top, 4)
             .padding(.bottom, 24)
             .environment(\.colorScheme, .dark)
-            // Drifts more slowly than the sheet, which slides over it.
-            .visualEffect { content, proxy in
-                let scrolled = max(0, -proxy.frame(in: .scrollView).minY)
-                return content
-                    .offset(y: scrolled * 0.35)
-                    .opacity(1 - min(scrolled / 260, 0.7))
-            }
             .padding(.bottom, 28)
             .overlay(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
@@ -150,6 +156,38 @@ struct CanopyScreen<Header: View, Rows: View>: View {
 }
 
 // MARK: - Pieces
+
+/// Tinted headings for the food lists on Today and Add.
+struct CanopyFoodHeading: View {
+    let title: String
+    let symbol: String
+    var meal: MealGroup?
+    var detail: String?
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.body.weight(.medium))
+                .accessibilityHidden(true)
+            Text(title).font(.headline)
+            Spacer(minLength: 4)
+            if let detail {
+                Text(detail)
+                    .font(.subheadline.weight(.medium))
+                    .monospacedDigit()
+                    .layoutPriority(1)
+            }
+        }
+        .foregroundStyle(Canopy.foodHeading(meal))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(Canopy.meal(meal ?? .lunch).opacity(0.15), in: .rect(cornerRadius: 11))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .listRowInsets(EdgeInsets(top: 17, leading: 14, bottom: 1, trailing: 14))
+        .listRowSeparator(.hidden)
+    }
+}
 
 struct CanopySectionTitle: View {
     let title: String
@@ -174,7 +212,7 @@ struct CanopySectionTitle: View {
     }
 }
 
-/// A row with an icon, two lines of text and a trailing value.
+/// A row with an optional icon, two lines of text and a trailing value.
 struct CanopyRow<Icon: View>: View {
     let title: String
     var subtitle: String?
@@ -184,13 +222,15 @@ struct CanopyRow<Icon: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            icon
-                .frame(width: 38, height: 38)
-                .background(Canopy.fill, in: .circle)
-                .accessibilityHidden(true)
+            if Icon.self != EmptyView.self {
+                icon
+                    .frame(width: 38, height: 38)
+                    .background(Canopy.fill, in: .circle)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body)
+                    .font(Icon.self == EmptyView.self ? .body.weight(.medium) : .body)
                     .foregroundStyle(Canopy.ink)
                     .lineLimit(2)
                 if let subtitle, !subtitle.isEmpty {
@@ -215,6 +255,12 @@ struct CanopyRow<Icon: View>: View {
             }
         }
         .contentShape(.rect)
+    }
+}
+
+extension CanopyRow where Icon == EmptyView {
+    init(title: String, subtitle: String? = nil, value: String? = nil, showsChevron: Bool = false) {
+        self.init(title: title, subtitle: subtitle, value: value, showsChevron: showsChevron) { EmptyView() }
     }
 }
 

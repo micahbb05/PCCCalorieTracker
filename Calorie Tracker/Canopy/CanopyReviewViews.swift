@@ -47,9 +47,7 @@ struct CanopyEstimateView: View {
                         CanopyRow(
                             title: portion.food.name,
                             subtitle: ["\(portion.calories.formatted()) cal", portion.food.source].compactMap(\.self).joined(separator: ", ")
-                        ) {
-                            FoodLogIconView(token: FoodIconMLMapper.icon(for: portion.food.name), accent: Canopy.accent, size: 26)
-                        }
+                        )
                     }
                     .canopyTap(.plain)
                     .accessibilityHint("Edits this food")

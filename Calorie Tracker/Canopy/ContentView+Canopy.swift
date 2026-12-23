@@ -21,7 +21,6 @@ struct CanopyState {
     }
 
     var sheet: Sheet?
-    var isAddingWithAI = false
     var addShelf = CanopyAddView.Shelf.recent
     /// Screens pushed from the plus tab.
     var addPath: [ContentView.AddDestination] = []

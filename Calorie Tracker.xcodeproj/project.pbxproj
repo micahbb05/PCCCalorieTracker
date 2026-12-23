@@ -7,12 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		5A4E000A2F80000100A8457B /* Calorie Tracker Share.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5A4E00012F80000100A8457B /* Calorie Tracker Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0AF8E8DA3ADF46D24309B61A /* WatchCalorieStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD2448BC985234B9DBB9B96A /* WatchCalorieStore.swift */; };
 		111045795BF1F17422710B3C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 951C855B42F8E97A9DB85827 /* Assets.xcassets */; };
 		1A9F2C7B18E143DE9A4AF006 /* Calorie Tracker Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 694DD78A50B954F2C8C0058E /* Calorie Tracker Watch.app */; };
 		2D4E6A812C9F4B6E8A1D3F70 /* Calorie Tracker Widgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 7599AA502F62000100A8457B /* Calorie Tracker Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3B9D04E6AE99456AADC9E45F /* CalibrationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE94B6A11834CBCA77A2604 /* CalibrationEngine.swift */; };
+		5A4E000A2F80000100A8457B /* Calorie Tracker Share.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5A4E00012F80000100A8457B /* Calorie Tracker Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6B2A90002F70000100A8457B /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90022F70000100A8457B /* FirebaseCore */; };
 		6B2A90012F70000100A8457B /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90032F70000100A8457B /* FirebaseAppCheck */; };
 		7599AA562F62000100A8457B /* Calorie Tracker Widgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 7599AA502F62000100A8457B /* Calorie Tracker Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -25,19 +25,19 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		5A4E000B2F80000100A8457B /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 7587F5142F5209DE00A8457B /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5A4E00062F80000100A8457B;
-			remoteInfo = "Calorie Tracker Share";
-		};
 		2E31CB7439A94B7BB94E3C08 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 7587F5142F5209DE00A8457B /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 248280C7D44C147F11F395BA;
 			remoteInfo = "Calorie Tracker Watch";
+		};
+		5A4E000B2F80000100A8457B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7587F5142F5209DE00A8457B /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A4E00062F80000100A8457B;
+			remoteInfo = "Calorie Tracker Share";
 		};
 		6B52FCADB8774B1D98DD887B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -100,11 +100,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		5A4E00012F80000100A8457B /* Calorie Tracker Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Calorie Tracker Share.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		10B06D7DA13A5540BBB7CB0E /* DashboardView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DashboardView.swift; path = "Calorie Tracker Watch/DashboardView.swift"; sourceTree = "<group>"; };
 		2BA400B2873148EB85090C68 /* CalorieTrackerWatchMVPApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CalorieTrackerWatchMVPApp.swift; path = "Calorie Tracker Watch/CalorieTrackerWatchMVPApp.swift"; sourceTree = "<group>"; };
 		394A2D1B7F3521740085021C /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS11.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		3A658497F2964DC6877299CA /* Calorie TrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Calorie TrackerTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A4E00012F80000100A8457B /* Calorie Tracker Share.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Calorie Tracker Share.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		694DD78A50B954F2C8C0058E /* Calorie Tracker Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Calorie Tracker Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7587F51C2F5209DE00A8457B /* Calorie Tracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Calorie Tracker.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7599AA502F62000100A8457B /* Calorie Tracker Widgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Calorie Tracker Widgets.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -159,18 +159,18 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		5A4E00042F80000100A8457B /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		37AF271EF01E3D82A0428C2A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				DE91529CCF74891863181411 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A4E00042F80000100A8457B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -277,6 +277,25 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		248280C7D44C147F11F395BA /* Calorie Tracker Watch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 89EBEDCF66AA6971FAE8AF1D /* Build configuration list for PBXNativeTarget "Calorie Tracker Watch" */;
+			buildPhases = (
+				3974E08A88F3EB90489D4693 /* Sources */,
+				37AF271EF01E3D82A0428C2A /* Frameworks */,
+				E243877D0542469BBA53EC33 /* Resources */,
+				A7C3E18D5B6F42F7B4D9A2C1 /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C9B4F2D38E1A4C7DB5F0A612 /* PBXTargetDependency */,
+			);
+			name = "Calorie Tracker Watch";
+			productName = "Calorie Tracker Watch";
+			productReference = 694DD78A50B954F2C8C0058E /* Calorie Tracker Watch.app */;
+			productType = "com.apple.product-type.application";
+		};
 		5A4E00062F80000100A8457B /* Calorie Tracker Share */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 5A4E00092F80000100A8457B /* Build configuration list for PBXNativeTarget "Calorie Tracker Share" */;
@@ -296,25 +315,6 @@
 			productName = "Calorie Tracker Share";
 			productReference = 5A4E00012F80000100A8457B /* Calorie Tracker Share.appex */;
 			productType = "com.apple.product-type.app-extension";
-		};
-		248280C7D44C147F11F395BA /* Calorie Tracker Watch */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 89EBEDCF66AA6971FAE8AF1D /* Build configuration list for PBXNativeTarget "Calorie Tracker Watch" */;
-			buildPhases = (
-				3974E08A88F3EB90489D4693 /* Sources */,
-				37AF271EF01E3D82A0428C2A /* Frameworks */,
-				E243877D0542469BBA53EC33 /* Resources */,
-				A7C3E18D5B6F42F7B4D9A2C1 /* Embed App Extensions */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				C9B4F2D38E1A4C7DB5F0A612 /* PBXTargetDependency */,
-			);
-			name = "Calorie Tracker Watch";
-			productName = "Calorie Tracker Watch";
-			productReference = 694DD78A50B954F2C8C0058E /* Calorie Tracker Watch.app */;
-			productType = "com.apple.product-type.application";
 		};
 		7587F51B2F5209DE00A8457B /* Calorie Tracker */ = {
 			isa = PBXNativeTarget;
@@ -421,13 +421,13 @@
 				LastSwiftUpdateCheck = 2620;
 				LastUpgradeCheck = 2620;
 				TargetAttributes = {
+					5A4E00062F80000100A8457B = {
+						CreatedOnToolsVersion = 26.2;
+					};
 					7587F51B2F5209DE00A8457B = {
 						CreatedOnToolsVersion = 26.2;
 					};
 					7599AA4E2F62000100A8457B = {
-						CreatedOnToolsVersion = 26.2;
-					};
-					5A4E00062F80000100A8457B = {
 						CreatedOnToolsVersion = 26.2;
 					};
 					75A100062F53000100A8457B = {
@@ -468,14 +468,14 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		5A4E00052F80000100A8457B /* Resources */ = {
+		5640FC1885C4400894AA9576 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5640FC1885C4400894AA9576 /* Resources */ = {
+		5A4E00052F80000100A8457B /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -514,13 +514,6 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		5A4E00032F80000100A8457B /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		3974E08A88F3EB90489D4693 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -529,6 +522,13 @@
 				FA1650C3B7EAF2B336074587 /* DashboardView.swift in Sources */,
 				0AF8E8DA3ADF46D24309B61A /* WatchCalorieStore.swift in Sources */,
 				D057AF91C786E2A34800A166 /* WatchSyncService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A4E00032F80000100A8457B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -564,11 +564,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		5A4E000C2F80000100A8457B /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 5A4E00062F80000100A8457B /* Calorie Tracker Share */;
-			targetProxy = 5A4E000B2F80000100A8457B /* PBXContainerItemProxy */;
-		};
 		45E3A98C5A6F41BEBF23071D /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 7587F51B2F5209DE00A8457B /* Calorie Tracker */;
@@ -578,6 +573,11 @@
 			isa = PBXTargetDependency;
 			target = 248280C7D44C147F11F395BA /* Calorie Tracker Watch */;
 			targetProxy = 2E31CB7439A94B7BB94E3C08 /* PBXContainerItemProxy */;
+		};
+		5A4E000C2F80000100A8457B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A4E00062F80000100A8457B /* Calorie Tracker Share */;
+			targetProxy = 5A4E000B2F80000100A8457B /* PBXContainerItemProxy */;
 		};
 		7599AA582F62000100A8457B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -791,6 +791,7 @@
 		7587F5282F5209DF00A8457B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -799,7 +800,6 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
-				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
@@ -836,6 +836,7 @@
 		7587F5292F5209DF00A8457B /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -844,7 +845,6 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
-				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Calorie-Tracker-Info.plist";
@@ -1096,20 +1096,20 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		5A4E00092F80000100A8457B /* Build configuration list for PBXNativeTarget "Calorie Tracker Share" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				5A4E00072F80000100A8457B /* Debug */,
-				5A4E00082F80000100A8457B /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		222BD5DFE5B84A8589E84351 /* Build configuration list for PBXNativeTarget "Calorie TrackerTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				885FE7D67E88403C99CBC9C1 /* Debug */,
 				9F7C079B86F5431E9E3B481B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A4E00092F80000100A8457B /* Build configuration list for PBXNativeTarget "Calorie Tracker Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A4E00072F80000100A8457B /* Debug */,
+				5A4E00082F80000100A8457B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

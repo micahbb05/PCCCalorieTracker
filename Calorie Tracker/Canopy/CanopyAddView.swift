@@ -16,7 +16,6 @@ struct CanopyAddView: View {
     /// Changes when the library needs rebuilding.
     let libraryVersion: Int
     let sources: CanopyFoodSources
-    @Binding var isAI: Bool
     @Binding var shelf: Shelf
     @Binding var savedFoods: [QuickAddFood]
     @Binding var recipes: [Recipe]
@@ -27,16 +26,16 @@ struct CanopyAddView: View {
     let onEditSaved: (QuickAddFood?) -> Void
     /// Opens a recipe to edit, or a new one.
     let onEditRecipe: (Recipe?) -> Void
-    /// Opens a recipe to log with different ingredients this time.
-    let onAdjustRecipe: (Recipe) -> Void
-    let onEstimate: (String) -> Void
+    /// Opens a recipe's page, to adjust its ingredients and log it.
+    let onOpenRecipe: (Recipe) -> Void
     let onMethod: (Method) -> Void
 
     @State private var library = CanopyFoodLibrary()
     @State private var query = ""
     @State private var picked: [CanopyPortion] = []
     @State private var pickedMeal: MealGroup?
-    @State private var packaged = CanopyPackagedSearch()
+    @State private var common = CanopyCommonSearch()
+    @State private var ai = CanopyAISearch()
     @State private var categories = CanopyFoodCategories()
     @FocusState private var isTyping: Bool
 
@@ -44,7 +43,7 @@ struct CanopyAddView: View {
     private var meal: MealGroup { pickedMeal ?? currentMeal }
     private var plannedCalories: Int { picked.reduce(0) { $0 + $1.calories } }
     private var leftAfter: Int? { caloriesLeft.map { $0 - plannedCalories } }
-    private var isBrowsing: Bool { trimmedQuery.isEmpty && !isAI }
+    private var isBrowsing: Bool { trimmedQuery.isEmpty }
 
     var body: some View {
         CanopyScreen(
@@ -55,20 +54,17 @@ struct CanopyAddView: View {
         ) {
             header
         } rows: {
-            if isAI {
-                estimate
-            } else if trimmedQuery.isEmpty {
+            if trimmedQuery.isEmpty {
                 shelves
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, packaged: packaged, picked: $picked, onEstimate: submitEstimate) { rowMenu($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, onAskAI: askAI, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             CanopySearchBar(
                 text: $query,
-                isAI: $isAI,
                 isTyping: $isTyping,
-                onSubmit: { if isAI { submitEstimate() } },
+                onSubmit: askAI,
                 onBarcode: { onMethod(.barcode) },
                 onPhoto: { onMethod($0 == .camera ? .camera : .photoLibrary) }
             )
@@ -85,7 +81,8 @@ struct CanopyAddView: View {
         .animation(.snappy, value: picked.isEmpty)
         .animation(.snappy, value: isTyping)
         .task(id: libraryVersion) { library = sources.library() }
-        .task(id: isAI ? "" : trimmedQuery) { await packaged.search(isAI ? "" : trimmedQuery) }
+        .task(id: trimmedQuery) { await common.search(trimmedQuery) }
+        .onChange(of: trimmedQuery) { _, text in ai.textChanged(to: text) }
         .onAppear { categories.load() }
     }
 
@@ -119,43 +116,10 @@ struct CanopyAddView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: AI
-
-    @ViewBuilder
-    private var estimate: some View {
-        CanopySectionTitle(title: "Estimate with AI")
-        Text("Say what you ate in your own words, like “two eggs, buttered toast and a latte”. You check the foods and servings before anything is logged.")
-            .font(.subheadline)
-            .foregroundStyle(Canopy.secondary)
-            .listRowSeparator(.hidden)
-        Button(action: submitEstimate) {
-            Label("Estimate", systemImage: "sparkles")
-                .fontWeight(.semibold)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-        }
-        .canopyTap(.glassProminent)
-        .tint(Canopy.button)
-        .disabled(trimmedQuery.isEmpty)
-        .listRowSeparator(.hidden)
-        Button { onMethod(.camera) } label: {
-            CanopyRow("Take a photo", subtitle: "Your plate, a menu or a nutrition label", symbol: "camera", showsChevron: true)
-        }
-        .canopyTap(.plain)
-        Button { onMethod(.photoLibrary) } label: {
-            CanopyRow("Choose photos", subtitle: "Screenshots work too", symbol: "photo.on.rectangle", showsChevron: true)
-        }
-        .canopyTap(.plain)
-    }
-
-    private func submitEstimate() {
+    private func askAI() {
         guard !trimmedQuery.isEmpty else { return }
-        onEstimate(trimmedQuery)
         isTyping = false
-        withAnimation(.snappy) {
-            query = ""
-            isAI = false
-        }
+        withAnimation(.snappy) { ai.ask(trimmedQuery, with: sources.estimateText) }
     }
 
     // MARK: Shelves
@@ -179,27 +143,18 @@ struct CanopyAddView: View {
 
     @ViewBuilder
     private var recentFoods: some View {
-        let usual = library.usual[meal] ?? []
-        if !usual.isEmpty {
-            CanopySectionTitle(title: usualTitle)
-            ForEach(usual) { pickRow($0) }
+        let suggestions = library.suggestions[meal] ?? []
+        if !suggestions.isEmpty {
+            CanopyFoodHeading(title: "\(meal.title) suggestions", symbol: Canopy.symbol(for: meal), meal: meal)
+            ForEach(suggestions) { pickRow($0) }
         }
-        let shown = Set(usual.map { $0.name.lowercased() })
-        let recent = library.foods.filter { !shown.contains($0.name.lowercased()) }.prefix(usual.isEmpty ? 20 : 12)
-        if library.foods.isEmpty {
+        let shown = Set(suggestions.map(\.id))
+        let recent = library.recent.filter { !shown.contains($0.id) }
+        if library.recent.isEmpty {
             empty("Foods you log show up here, ready to log again.")
         } else if !recent.isEmpty {
-            CanopySectionTitle(title: "Recent foods")
+            CanopyFoodHeading(title: "Recently logged", symbol: "clock")
             ForEach(recent) { pickRow($0) }
-        }
-    }
-
-    private var usualTitle: String {
-        switch meal {
-        case .breakfast: return "Your usual breakfasts"
-        case .lunch: return "Your usual lunches"
-        case .dinner: return "Your usual dinners"
-        case .snack: return "Your usual snacks"
         }
     }
 
@@ -214,7 +169,7 @@ struct CanopyAddView: View {
         ForEach(QuickAddSectionClassifier.Section.allCases, id: \.self) { category in
             let foods = savedFoods.filter { categories.category(of: $0) == category }
             if !foods.isEmpty {
-                CanopySectionTitle(title: category.title)
+                CanopyFoodHeading(title: category.title, symbol: "bookmark")
                 ForEach(foods) { saved in
                     pickRow(byID[saved.id] ?? CanopyFood(saved))
                         .swipeActions(edge: .trailing) {
@@ -233,6 +188,9 @@ struct CanopyAddView: View {
             .canopyTap(.plain)
         if recipes.isEmpty { empty("Build a recipe from its ingredients, then log any amount of it.") }
         let foods = library.foods.filter { if case .recipe = $0.origin { true } else { false } }
+        if !foods.isEmpty {
+            CanopyFoodHeading(title: "Your recipes", symbol: "book.closed")
+        }
         ForEach(foods) { food in
             pickRow(food)
                 .swipeActions(edge: .trailing) {
@@ -253,14 +211,14 @@ struct CanopyAddView: View {
     }
 
     private func pickRow(_ food: CanopyFood) -> some View {
-        CanopyPickRow(food: food, picked: $picked).contextMenu { rowMenu(food) }
+        CanopyPickRow(food: food, picked: $picked, showsSource: false, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
     }
 
     @ViewBuilder
     private func rowMenu(_ food: CanopyFood) -> some View {
         switch food.origin {
         case let .recipe(recipe):
-            Button("Change ingredients this time", systemImage: "slider.horizontal.3") { onAdjustRecipe(recipe) }
+            addUnchangedButton(food)
             Button("Edit recipe", systemImage: "pencil") { onEditRecipe(recipe) }
             Button("Delete recipe", systemImage: "trash", role: .destructive) { deleteRecipe(food) }
         case let .saved(id):
@@ -275,11 +233,21 @@ struct CanopyAddView: View {
                 Button("Delete saved food", systemImage: "trash", role: .destructive) { delete(saved) }
             }
         case .logged, .packaged, .estimate:
-            if let recipe = food.recipe {
-                Button("Change ingredients this time", systemImage: "slider.horizontal.3") { onAdjustRecipe(recipe) }
+            if food.recipe != nil {
+                addUnchangedButton(food)
             } else {
                 Button("Details", systemImage: "info.circle") { onDetails(food) }
                 Button("Save to my foods", systemImage: "bookmark") { onSaveFood(CanopyPortion(food)) }
+            }
+        }
+    }
+
+    /// Skips the recipe's page, for logging it as it is along with other foods.
+    @ViewBuilder
+    private func addUnchangedButton(_ food: CanopyFood) -> some View {
+        if !picked.contains(where: { $0.id == food.id }) {
+            Button("Select without changes", systemImage: "checkmark.circle") {
+                withAnimation(.snappy) { picked.append(CanopyPortion(food)) }
             }
         }
     }

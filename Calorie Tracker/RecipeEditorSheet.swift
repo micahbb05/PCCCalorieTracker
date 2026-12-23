@@ -390,13 +390,6 @@ struct RecipeEditorSheet: View {
             Haptics.selection()
         } label: {
             HStack(alignment: .center, spacing: 12) {
-                FoodLogIconView(
-                    token: FoodIconMLMapper.icon(for: ing.name),
-                    accent: accent,
-                    size: 28
-                )
-                .frame(width: 36, height: 36)
-
                 VStack(alignment: .leading, spacing: 4) {
                     Text(ing.name)
                         .font(.subheadline.weight(.semibold))
@@ -849,7 +842,6 @@ struct IngredientPickerSheet: View {
                 id: "recent",
                 title: "Recent",
                 subtitle: "\(recentFoods.count) item\(recentFoods.count == 1 ? "" : "s")",
-                iconSeed: recentFoods.first?.name ?? "food",
                 systemIcon: "clock.fill",
                 foods: recentFoods
             )
@@ -863,7 +855,6 @@ struct IngredientPickerSheet: View {
                     id: section.rawValue,
                     title: section.title,
                     subtitle: "\(foods.count) item\(foods.count == 1 ? "" : "s")",
-                    iconSeed: section.iconSeed,
                     systemIcon: nil,
                     foods: foods
                 )
@@ -877,7 +868,6 @@ struct IngredientPickerSheet: View {
         id: String,
         title: String,
         subtitle: String,
-        iconSeed: String,
         systemIcon: String?,
         foods: [QuickAddFood]
     ) -> some View {
@@ -893,13 +883,6 @@ struct IngredientPickerSheet: View {
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(accent)
                             .frame(width: 36, height: 36)
-                    } else {
-                        FoodLogIconView(
-                            token: FoodIconMLMapper.icon(for: iconSeed),
-                            accent: accent,
-                            size: 30
-                        )
-                        .frame(width: 36, height: 36)
                     }
 
                     VStack(alignment: .leading, spacing: 5) {
@@ -1175,13 +1158,6 @@ struct IngredientPickerSheet: View {
                                 Haptics.selection()
                             } label: {
                                 HStack(alignment: .top, spacing: 12) {
-                                    FoodLogIconView(
-                                        token: FoodIconMLMapper.icon(for: candidate.food.name),
-                                        accent: accent,
-                                        size: 28
-                                    )
-                                    .frame(width: 36, height: 36)
-
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(MealEntry.normalizedName(candidate.food.name))
                                             .font(.headline.weight(.semibold))
@@ -1375,13 +1351,6 @@ struct IngredientPickerSheet: View {
             Haptics.selection()
         } label: {
             HStack(spacing: 12) {
-                FoodLogIconView(
-                    token: FoodIconMLMapper.icon(for: food.name),
-                    accent: accent,
-                    size: 28
-                )
-                .frame(width: 36, height: 36)
-
                 VStack(alignment: .leading, spacing: 2) {
                     Text(food.name)
                         .font(.subheadline.weight(.semibold))

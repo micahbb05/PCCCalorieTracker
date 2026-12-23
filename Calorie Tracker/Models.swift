@@ -201,26 +201,7 @@ struct MealEntry: Identifiable, Codable, Equatable {
     }
 
     static func inferredMealGroup(for date: Date) -> MealGroup {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let components = calendar.dateComponents([.hour, .minute], from: date)
-        let hour = components.hour ?? 0
-        let minute = components.minute ?? 0
-        let totalMinutes = hour * 60 + minute
-
-        if totalMinutes >= 240 && totalMinutes < 705 {
-            return .breakfast
-        }
-        if totalMinutes >= 705 && totalMinutes < 840 {
-            return .lunch
-        }
-        if totalMinutes >= 840 && totalMinutes < 1005 {
-            return .snack
-        }
-        if totalMinutes >= 1005 && totalMinutes < 1200 {
-            return .dinner
-        }
-        return .snack
+        MealGroup.defaultForCurrentTime(date)
     }
 }
 
@@ -834,4 +815,61 @@ struct HealthWeighInDay: Codable, Equatable, Identifiable {
     let samples: [HealthWeighInSampleMetadata]
 
     var id: String { dayIdentifier }
+}
+
+extension MealGroup {
+    private static func minuteOfDay(_ date: Date, calendar: Calendar) -> Int {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    // Deterministic fallback for legacy records without a saved meal.
+    static func defaultForCurrentTime(_ date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> MealGroup {
+        switch minuteOfDay(date, calendar: calendar) {
+        case 240..<660: return .breakfast    // 4:00–11:00
+        case 660..<870: return .lunch        // 11:00–14:30
+        case 990..<1230: return .dinner      // 16:30–20:30
+        default: return .snack
+        }
+    }
+
+    static func suggested(
+        for date: Date,
+        archive: [String: [MealEntry]],
+        calendar: Calendar = Calendar(identifier: .gregorian)
+    ) -> MealGroup {
+        let fallback = defaultForCurrentTime(date, calendar: calendar)
+        guard !archive.isEmpty else { return fallback }
+        let target = minuteOfDay(date, calendar: calendar)
+        var votes: [MealGroup: Int] = [:]
+        var days = 0
+
+        // One vote per day, using the closest log within 45 minutes.
+        // Limit to ten matching days so recent changes can replace old habits.
+        for offset in 1...28 {
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: date) else { continue }
+            let parts = calendar.dateComponents([.year, .month, .day], from: day)
+            let key = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+            guard let entries = archive[key] else { continue }
+            var nearest: MealGroup?
+            var bestDistance = 46
+            for entry in entries {
+                let delta = abs(minuteOfDay(entry.createdAt, calendar: calendar) - target)
+                let distance = min(delta, 1440 - delta)
+                if distance < bestDistance {
+                    bestDistance = distance
+                    nearest = entry.mealGroup
+                } else if distance == bestDistance && nearest != entry.mealGroup {
+                    nearest = nil
+                }
+            }
+            guard let nearest else { continue }
+            votes[nearest, default: 0] += 1
+            days += 1
+            if days == 10 { break }
+        }
+        guard let winner = votes.max(by: { $0.value < $1.value }),
+              winner.value >= 4, winner.value * 10 >= days * 7 else { return fallback }
+        return winner.key
+    }
 }

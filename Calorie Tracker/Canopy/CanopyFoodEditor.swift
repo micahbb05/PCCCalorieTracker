@@ -59,10 +59,6 @@ struct CanopyFoodEditor: View {
             CanopyFoodHeader(calories: portion.calories, values: portion.nutrients, nutrients: nutrients)
         } rows: {
             HStack(spacing: 12) {
-                FoodLogIconView(token: FoodIconMLMapper.icon(for: portion.food.name), accent: Canopy.accent, size: 26)
-                    .frame(width: 38, height: 38)
-                    .background(Canopy.fill, in: .circle)
-                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     TextField("Food name", text: $portion.food.name)
                         .font(.title3.weight(.semibold))

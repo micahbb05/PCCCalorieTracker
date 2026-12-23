@@ -5,8 +5,8 @@ struct CanopyUnit {
     let name: String
     /// Distance between two marks on the ruler.
     let mark: Double
-    /// What the minus and plus buttons change.
-    let nudge: Double
+    /// Countable servings use discrete amounts instead of a fixed increment.
+    private let nudge: Double?
     let top: Double
 
     init(_ unit: String) {
@@ -18,8 +18,33 @@ struct CanopyUnit {
         case "cal": (mark, nudge, top) = (5, 25, 2000)
         case "min": (mark, nudge, top) = (1, 5, 300)
         case "mi": (mark, nudge, top) = (0.1, 0.5, 60)
-        default: (mark, nudge, top) = (0.25, 0.5, 24)
+        case "cup", "cups", "tbsp", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons",
+             "pound", "pounds", "kilogram", "kilograms", "liter", "liters", "milliliter", "milliliters",
+             "fluid ounce", "fluid ounces", "fl oz.", "oz.", "mg", "pt", "qt", "gal":
+            (mark, nudge, top) = (0.25, 0.5, 24)
+        default: (mark, nudge, top) = (0.25, nil, 24)
         }
+    }
+
+    /// Weighed and metered amounts are exact, so they are typed. Cups, spoons and counted items suit the ruler.
+    var opensKeyboard: Bool {
+        if normalizedRecipeMeasurement(amount: 1, unit: name)?.isWeight == true { return true }
+        return ["ml", "milliliter", "milliliters", "millilitre", "millilitres", "fl oz", "floz", "fluid ounce", "fluid ounces"]
+            .contains(name.replacingOccurrences(of: ".", with: ""))
+    }
+
+    func nextAmount(after amount: Double) -> Double {
+        if let nudge { return amount + nudge }
+        if amount < 0.25 { return 0.25 }
+        if amount < 0.5 { return 0.5 }
+        return amount.rounded(.down) + 1
+    }
+
+    func previousAmount(before amount: Double) -> Double {
+        if let nudge { return max(amount - nudge, mark) }
+        if amount <= 0.5 { return 0.25 }
+        if amount <= 1 { return 0.5 }
+        return amount.rounded(.up) - 1
     }
 
     func label(for amount: Double) -> String {
@@ -41,6 +66,7 @@ struct CanopyServingButton: View {
     /// Calories in one unit.
     let caloriesPerUnit: Double
     var recent: [Double] = []
+    var requiresConfirmation = false
     let onChange: (Double) -> Void
 
     @State private var isOpen = false
@@ -53,21 +79,17 @@ struct CanopyServingButton: View {
             draft = amount
             isOpen = true
         } label: {
-            HStack(spacing: 5) {
-                Text(unitInfo.text(amount))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption2.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(Canopy.accent)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Canopy.fill, in: .capsule)
-            .contentShape(.rect)
+            Text("\(Text(CanopyUnit.number(amount)).fontWeight(.semibold)) \(unitInfo.label(for: amount))")
+                .font(.subheadline)
+                .monospacedDigit()
+                .lineLimit(1)
+                .contentTransition(.numericText())
+                .foregroundStyle(Canopy.servingText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
         }
         .canopyTap(.plain)
         .accessibilityLabel("Serving of \(name)")
@@ -86,7 +108,7 @@ struct CanopyServingButton: View {
                         .foregroundStyle(Canopy.ink)
                         .contentTransition(.numericText())
                 }
-                CanopyAmountControl(amount: $draft, unit: unit, recent: recent)
+                CanopyAmountControl(amount: $draft, unit: unit, recent: recent, startsTyping: unitInfo.opensKeyboard)
                     .padding(.horizontal, 20)
                 Button {
                     onChange(draft)
@@ -107,8 +129,8 @@ struct CanopyServingButton: View {
             .presentationDragIndicator(.visible)
         }
         .onChange(of: isOpen) { _, open in
-            // Swiping it away keeps a changed amount too.
-            if !open, draft != amount { onChange(draft) }
+            // Existing ingredient and review editors still save edits on swipe.
+            if !requiresConfirmation, !open, draft != amount { onChange(draft) }
         }
     }
 }
@@ -118,6 +140,8 @@ struct CanopyAmountControl: View {
     @Binding var amount: Double
     let unit: String
     var recent: [Double] = []
+    /// Opens the keyboard as soon as the control appears.
+    var startsTyping = false
 
     @State private var text = ""
     /// Fixed while the control is up, so nothing moves or resizes as the amount changes.
@@ -129,9 +153,9 @@ struct CanopyAmountControl: View {
         let info = CanopyUnit(unit)
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                nudgeButton("Less", "minus") { max(amount - info.nudge, info.mark) }
+                nudgeButton("Less", "minus") { info.previousAmount(before: amount) }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    TextField("0", text: $text)
+                    TextField(plain(amount), text: $text)
                         .font(.system(.largeTitle, weight: .semibold))
                         .monospacedDigit()
                         .keyboardType(.decimalPad)
@@ -147,7 +171,7 @@ struct CanopyAmountControl: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(.rect)
                 .onTapGesture { isTyping = true }
-                nudgeButton("More", "plus") { amount + info.nudge }
+                nudgeButton("More", "plus") { info.nextAmount(after: amount) }
             }
             CanopyRuler(value: $amount, mark: info.mark, top: max(info.top, top))
                 .id("\(info.name) \(top)")
@@ -172,6 +196,7 @@ struct CanopyAmountControl: View {
             text = plain(amount)
             top = amount * 1.5
             choices = Array(recent.filter { abs($0 - amount) > 0.001 }.prefix(3))
+            if startsTyping { isTyping = true }
         }
         .onChange(of: amount) { _, new in
             // Never rewrite the number under someone's typing.
@@ -182,8 +207,12 @@ struct CanopyAmountControl: View {
         }
         .onChange(of: isTyping) { _, typing in
             if typing {
-                // Typing replaces the old number instead of adding to it.
-                Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
+                // Selected, so typing replaces it. A tap places the cursor after focus arrives, so wait for that.
+                Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    guard isTyping else { return }
+                    UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil)
+                }
             } else {
                 text = plain(amount)
             }
@@ -240,7 +269,7 @@ private struct CanopyRuler: View {
     var body: some View {
         GeometryReader { proxy in
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .bottom, spacing: 0) {
+                HStack(alignment: .bottom, spacing: 0) {
                     ForEach(0...count, id: \.self) { index in
                         Capsule()
                             .fill(index.isMultiple(of: 4) ? Canopy.secondary : Canopy.secondary.opacity(0.4))
@@ -273,7 +302,9 @@ private struct CanopyRuler: View {
         }
         .onChange(of: value) {
             guard !isDragging else { return }
-            withAnimation(.snappy) { scroll.scrollTo(x: CGFloat(nearest) * Self.spacing) }
+            let isNear = abs(nearest - index) <= 12
+            index = nearest
+            withAnimation(isNear ? .snappy : nil) { scroll.scrollTo(x: CGFloat(nearest) * Self.spacing) }
         }
         .sensoryFeedback(.selection, trigger: index)
         .accessibilityHidden(true)

@@ -20,7 +20,7 @@ struct CalorieChatContextProvider {
         let quickAdds: [QuickAddFood] = FoodLoggingService(defaults: defaults).loadQuickAddFoods()
         let weightGoalState: WeightGoalState = decodeStringBackedJSON(forKey: "weightGoalStateData", fallback: .default)
 
-        let timeZone = TimeZone(identifier: "America/Chicago") ?? .current
+        let timeZone = TimeZone.autoupdatingCurrent
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let todayID = dayIdentifier(for: now, calendar: calendar)

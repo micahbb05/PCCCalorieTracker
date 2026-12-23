@@ -267,9 +267,7 @@ struct FoodLoggingService {
 
     init(defaults: UserDefaults = .standard, calendar: Calendar = Calendar(identifier: .gregorian)) {
         self.defaults = defaults
-        var centralCalendar = calendar
-        centralCalendar.timeZone = TimeZone(identifier: "America/Chicago") ?? .current
-        self.calendar = centralCalendar
+        self.calendar = calendar
     }
 
     func logResolvedFood(_ resolved: FoodResolutionResult, at date: Date = Date()) throws -> LoggedFoodIntentResult {
@@ -286,7 +284,7 @@ struct FoodLoggingService {
             servingAmount: resolved.requestedAmount ?? food.servingAmount,
             servingUnit: resolved.requestedUnit ?? food.servingUnit,
             createdAt: date,
-            mealGroup: resolved.mealGroup(at: date)
+            mealGroup: resolved.requestedMealGroup ?? MealGroup.suggested(for: date, archive: archive, calendar: calendar)
         )
 
         let day = dayIdentifier(for: date)
@@ -341,28 +339,5 @@ struct FoodLoggingService {
     private func dayIdentifier(for date: Date) -> String {
         let comps = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
-    }
-}
-
-private extension FoodResolutionResult {
-    func mealGroup(at date: Date) -> MealGroup {
-        requestedMealGroup ?? MealGroup.defaultForCurrentTime(date)
-    }
-}
-
-extension MealGroup {
-    static func defaultForCurrentTime(_ date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> MealGroup {
-        var centralCalendar = calendar
-        centralCalendar.timeZone = TimeZone(identifier: "America/Chicago") ?? .current
-        let components = centralCalendar.dateComponents([.hour, .minute], from: date)
-        let hour = components.hour ?? 0
-        let minute = components.minute ?? 0
-        let totalMinutes = hour * 60 + minute
-
-        if totalMinutes >= 240 && totalMinutes < 645 { return .breakfast }
-        if totalMinutes >= 645 && totalMinutes < 840 { return .lunch }
-        if totalMinutes >= 840 && totalMinutes < 1005 { return .snack }
-        if totalMinutes >= 1005 && totalMinutes < 1200 { return .dinner }
-        return .snack
     }
 }

@@ -132,8 +132,10 @@ extension ContentView {
             .listRowSeparator(.hidden)
         }
         ForEach(meals, id: \.group.id) { meal in
-            CanopySectionTitle(
+            CanopyFoodHeading(
                 title: meal.group.title,
+                symbol: Canopy.symbol(for: meal.group),
+                meal: meal.group,
                 detail: "\(meal.entries.reduce(0) { $0 + $1.calories }.formatted()) cal"
             )
             ForEach(meal.entries) { canopyFoodRow($0) }
@@ -146,9 +148,7 @@ extension ContentView {
             title: food.name,
             subtitle: canopyFoodDetail(food),
             value: food.calories.formatted()
-        ) {
-            FoodLogIconView(token: foodLogIcon(for: food.name), accent: Canopy.accent, size: 26)
-        }
+        )
         if isCanopyDayToday {
             Button { editCanopyFood(food) } label: { row }
                 .canopyTap(.plain)

@@ -12,7 +12,6 @@ extension ContentView {
             currentMeal: genericMealGroup(for: Date()),
             libraryVersion: canopyLibraryVersion,
             sources: canopySources,
-            isAI: $canopy.isAddingWithAI,
             shelf: $canopy.addShelf,
             savedFoods: $quickAddFoods,
             recipes: $recipes,
@@ -21,11 +20,7 @@ extension ContentView {
             onSaveFood: saveCanopyFood,
             onEditSaved: { canopy.sheet = .savedFood($0) },
             onEditRecipe: { canopy.sheet = .recipe($0) },
-            onAdjustRecipe: { canopy.sheet = .logRecipe($0) },
-            onEstimate: { text in
-                aiMealTextInput = text
-                analyzeAITextMeal()
-            },
+            onOpenRecipe: { canopy.sheet = .logRecipe($0) },
             onMethod: startCanopyMethod
         )
     }
@@ -44,10 +39,9 @@ extension ContentView {
     /// Shortcuts, widgets and links name the original screens, so point each at its place here.
     func openCanopyDestination(_ destination: AddDestination) {
         canopy.addPath = []
-        canopy.isAddingWithAI = false
         switch destination {
         case .barcode: canopy.addPath = [.barcode]
-        case .aiPhoto: canopy.isAddingWithAI = true
+        case .aiPhoto: aiFoodPhotoRequestedPickerSource = .camera
         case .quickAdd: canopy.addShelf = .saved
         case .manualEntry: canopy.sheet = .manual
         case .usdaSearch, .pccMenu: break
@@ -61,12 +55,26 @@ extension ContentView {
         for entry in entries {
             hasher.combine(entry.id)
             hasher.combine(entry.name)
+            hasher.combine(entry.createdAt)
+            hasher.combine(entry.mealGroup)
             hasher.combine(entry.calories)
             hasher.combine(entry.servingAmount)
         }
         hasher.combine(dailyEntryArchive.count)
-        hasher.combine(recipes.map(\.id))
-        hasher.combine(recipes.map(\.totalCalories))
+        for recipe in recipes {
+            hasher.combine(recipe.id)
+            hasher.combine(recipe.name)
+            hasher.combine(recipe.servingAmount)
+            hasher.combine(recipe.servingUnit)
+            for ingredient in recipe.ingredients {
+                hasher.combine(ingredient.id)
+                hasher.combine(ingredient.name)
+                hasher.combine(ingredient.baseCalories)
+                hasher.combine(ingredient.baseNutrients)
+                hasher.combine(ingredient.loggedServingAmount)
+                hasher.combine(ingredient.servingUnit)
+            }
+        }
         for food in quickAddFoods {
             hasher.combine(food.id)
             hasher.combine(food.name)
@@ -74,6 +82,7 @@ extension ContentView {
             hasher.combine(food.lastUsedAt)
         }
         hasher.combine(todayDayIdentifier)
+        hasher.combine(centralCalendar.component(.hour, from: Date()))
         return hasher.finalize()
     }
 
@@ -83,15 +92,8 @@ extension ContentView {
         // Past entries, newest first, so the latest amount of each food is the one offered.
         var days = dailyEntryArchive
         days[todayDayIdentifier] = entries
-        let history = days.flatMap { day, logged in logged.map { (day: day, entry: $0) } }
-            .sorted { $0.entry.createdAt > $1.entry.createdAt }
-        var byName: [String: [MealEntry]] = [:]
-        var daysEaten: [MealGroup: [String: Set<String>]] = [:]
-        for (day, entry) in history {
-            let name = key(entry.name)
-            byName[name, default: []].append(entry)
-            daysEaten[entry.mealGroup, default: [:]][name, default: []].insert(day)
-        }
+        let history = days.values.flatMap { $0 }.sorted { $0.createdAt > $1.createdAt }
+        let byName = Dictionary(grouping: history) { key($0.name) }
 
         /// Fills in the amounts eaten before, when they were logged in the same unit.
         func withHistory(_ food: CanopyFood) -> CanopyFood {
@@ -151,12 +153,16 @@ extension ContentView {
 
         var library = CanopyFoodLibrary()
         library.foods = dated.sorted { $0.date > $1.date }.map(\.food)
-        for (meal, foods) in daysEaten {
-            library.usual[meal] = foods
-                .filter { $0.value.count > 1 && $0.key != "manual entry" }
-                .sorted { ($0.value.count, $1.key) > ($1.value.count, $0.key) }
-                .prefix(8)
-                .compactMap { foodByName[$0.key] }
+        let ranked = CanopyFoodSuggestions.rankedNames(now: Date(), calendar: centralCalendar) { day in
+            days[centralDayIdentifier(for: day)] ?? []
+        }
+        library.suggestions = ranked.mapValues { names in names.compactMap { foodByName[$0] } }
+        var seen = Set<String>()
+        for entry in history {
+            let name = key(entry.name)
+            guard seen.insert(name).inserted, let food = foodByName[name] else { continue }
+            library.recent.append(food)
+            if library.recent.count == 20 { break }
         }
         return library
     }
@@ -402,7 +408,14 @@ extension ContentView {
                     showQuickAddSaveConfirmation()
                 }
             case let .logRecipe(recipe):
-                CanopyRecipeView(mode: .log(recipe), meal: meal, nutrients: activeNutrients, sources: canopySources) { recipe, meal in
+                CanopyRecipeView(
+                    mode: .log(recipe),
+                    meal: meal,
+                    nutrients: activeNutrients,
+                    sources: canopySources,
+                    // The page may be showing another amount, so edit the recipe as it was saved.
+                    onEditSaved: recipes.first { $0.id == recipe.id }.map { saved in { canopy.sheet = .recipe(saved) } }
+                ) { recipe, meal in
                     logCanopyRecipe(recipe, to: meal)
                 }
             }
@@ -528,9 +541,7 @@ extension ContentView {
                             subtitle: entry.createdAt.formatted(date: .omitted, time: .shortened),
                             value: entry.calories.formatted(),
                             showsChevron: true
-                        ) {
-                            FoodLogIconView(token: foodLogIcon(for: entry.name), accent: Canopy.accent, size: 26)
-                        }
+                        )
                     }
                     .canopyTap(.plain)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {

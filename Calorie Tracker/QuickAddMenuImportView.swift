@@ -216,13 +216,6 @@ struct QuickAddMenuImportView: View {
             ForEach(filteredLines) { line in
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
-                        FoodLogIconView(
-                            token: FoodIconMLMapper.icon(for: line.name),
-                            accent: accent,
-                            size: 30
-                        )
-                        .frame(width: 36, height: 36)
-
                         VStack(alignment: .leading, spacing: 4) {
                             Text(line.name)
                                 .font(.headline.weight(.semibold))
@@ -259,13 +252,6 @@ struct QuickAddMenuImportView: View {
                 toggleLine(line.id)
             } label: {
                 HStack(spacing: 12) {
-                    FoodLogIconView(
-                        token: FoodIconMLMapper.icon(for: line.name),
-                        accent: accent,
-                        size: 30
-                    )
-                    .frame(width: 36, height: 36)
-
                     VStack(alignment: .leading, spacing: 5) {
                         Text(line.name)
                             .font(.headline.weight(.semibold))

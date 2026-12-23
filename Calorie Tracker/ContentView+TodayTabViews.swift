@@ -369,12 +369,8 @@ extension ContentView {
         let nutrientSummary = activeNutrients.prefix(1).map {
             "\(entryValue(for: $0.key, in: entry))\($0.unit) \($0.name)"
         }.joined(separator: " • ")
-        let iconName = foodLogIcon(for: entry.name)
 
         return HStack(alignment: .center, spacing: 12) {
-            foodLogIconView(iconName, size: 29)
-                .frame(width: 32, alignment: .center)
-
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     Text(entry.name)
@@ -406,15 +402,6 @@ extension ContentView {
                 .foregroundStyle(textSecondary.opacity(0.7))
         }
         .padding(.vertical, 3)
-    }
-
-    @ViewBuilder
-    func foodLogIconView(_ token: FoodLogIconToken, size: CGFloat = 20) -> some View {
-        FoodLogIconView(token: token, accent: accent, size: size)
-    }
-
-    func foodLogIcon(for foodName: String) -> FoodLogIconToken {
-        FoodIconMLMapper.icon(for: foodName)
     }
 
     func nutrientFieldBinding(for key: String) -> Binding<String> {

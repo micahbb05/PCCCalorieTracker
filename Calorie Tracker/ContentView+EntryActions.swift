@@ -674,24 +674,7 @@ extension ContentView {
     }
 
     func genericMealGroup(for date: Date) -> MealGroup {
-        let components = centralCalendar.dateComponents([.hour, .minute], from: date)
-        let hour = components.hour ?? 0
-        let minute = components.minute ?? 0
-        let totalMinutes = hour * 60 + minute
-
-        if totalMinutes >= 240 && totalMinutes < 645 {
-            return .breakfast
-        }
-        if totalMinutes >= 645 && totalMinutes < 840 {
-            return .lunch
-        }
-        if totalMinutes >= 840 && totalMinutes < 1005 {
-            return .snack
-        }
-        if totalMinutes >= 1005 && totalMinutes < 1200 {
-            return .dinner
-        }
-        return .snack
+        MealGroup.suggested(for: date, archive: dailyEntryArchive, calendar: centralCalendar)
     }
 
     func loadQuickAddFoods() {

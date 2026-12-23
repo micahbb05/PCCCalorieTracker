@@ -516,13 +516,6 @@ struct MenuSheetView: View {
     private func searchLineCard(for line: MenuLine) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                FoodLogIconView(
-                    token: FoodIconMLMapper.icon(for: line.name),
-                    accent: accent,
-                    size: 30
-                )
-                .frame(width: 36, height: 36)
-
                 VStack(alignment: .leading, spacing: 5) {
                     Text(line.name)
                         .font(.headline.weight(.semibold))
@@ -604,13 +597,6 @@ struct MenuSheetView: View {
                 Haptics.selection()
             } label: {
                 HStack(spacing: 12) {
-                    FoodLogIconView(
-                        token: FoodIconMLMapper.icon(for: line.name),
-                        accent: accent,
-                        size: 30
-                    )
-                    .frame(width: 36, height: 36)
-
                     VStack(alignment: .leading, spacing: 5) {
                         Text(line.name)
                             .font(.headline.weight(.semibold))

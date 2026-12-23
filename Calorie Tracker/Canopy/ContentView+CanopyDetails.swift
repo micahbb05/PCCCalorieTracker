@@ -68,9 +68,7 @@ extension ContentView {
                     title: food.name,
                     subtitle: food.primaryEntry?.mealGroup.title,
                     value: food.calories.formatted()
-                ) {
-                    FoodLogIconView(token: foodLogIcon(for: food.name), accent: Canopy.accent, size: 26)
-                }
+                )
             }
         }
     }

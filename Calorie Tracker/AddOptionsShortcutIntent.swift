@@ -773,7 +773,7 @@ struct ExerciseIntentStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         var centralCalendar = Calendar(identifier: .gregorian)
-        centralCalendar.timeZone = TimeZone(identifier: "America/Chicago") ?? .current
+        centralCalendar.timeZone = TimeZone.autoupdatingCurrent
         self.calendar = centralCalendar
     }
 

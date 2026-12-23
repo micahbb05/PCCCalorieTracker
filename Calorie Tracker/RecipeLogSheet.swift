@@ -583,13 +583,6 @@ struct RecipeLogSheet: View {
                 Haptics.selection()
             } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    FoodLogIconView(
-                        token: FoodIconMLMapper.icon(for: ing.name),
-                        accent: accent,
-                        size: 28
-                    )
-                    .frame(width: 36, height: 36)
-
                     VStack(alignment: .leading, spacing: 4) {
                         Text(ing.name)
                             .font(.subheadline.weight(.semibold))
@@ -1260,13 +1253,6 @@ struct LoggedRecipeEntryEditSheet: View {
                 Haptics.selection()
             } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    FoodLogIconView(
-                        token: FoodIconMLMapper.icon(for: ing.name),
-                        accent: accent,
-                        size: 28
-                    )
-                    .frame(width: 36, height: 36)
-
                     VStack(alignment: .leading, spacing: 4) {
                         Text(ing.name)
                             .font(.subheadline.weight(.semibold))

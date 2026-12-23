@@ -27,7 +27,6 @@ struct QuickAddPickerView: View {
         let id: String
         let title: String
         let subtitle: String
-        let iconSeed: String
         let systemIconName: String?
         let foods: [QuickAddFood]
     }
@@ -126,7 +125,6 @@ struct QuickAddPickerView: View {
                     id: "recent",
                     title: "Recent",
                     subtitle: "Last 5 used",
-                    iconSeed: "recent meals",
                     systemIconName: "clock.arrow.circlepath",
                     foods: recentFoods
                 )
@@ -141,7 +139,6 @@ struct QuickAddPickerView: View {
                     id: section.rawValue,
                     title: section.title,
                     subtitle: "\(items.count) saved",
-                    iconSeed: section.iconSeed,
                     systemIconName: nil,
                     foods: items
                 )
@@ -170,7 +167,6 @@ struct QuickAddPickerView: View {
                     id: section.rawValue,
                     title: section.title,
                     subtitle: "\(items.count) match\(items.count == 1 ? "" : "es")",
-                    iconSeed: section.iconSeed,
                     systemIconName: nil,
                     foods: items
                 )
@@ -186,7 +182,6 @@ struct QuickAddPickerView: View {
             id: "previously-logged",
             title: "Previously Logged",
             subtitle: "\(previouslyLoggedSearchFoods.count) match\(previouslyLoggedSearchFoods.count == 1 ? "" : "es")",
-            iconSeed: "previously logged meals",
             systemIconName: "clock.badge.checkmark",
             foods: previouslyLoggedSearchFoods
         )
@@ -699,13 +694,6 @@ struct QuickAddPickerView: View {
             Haptics.selection()
         } label: {
             HStack(spacing: 12) {
-                FoodLogIconView(
-                    token: FoodIconMLMapper.icon(for: recipe.name),
-                    accent: accent,
-                    size: 28
-                )
-                .frame(width: 36, height: 36)
-
                 VStack(alignment: .leading, spacing: 3) {
                     Text(recipe.name)
                         .font(.subheadline.weight(.semibold))
@@ -772,13 +760,6 @@ struct QuickAddPickerView: View {
             Haptics.selection()
         } label: {
             HStack(spacing: 12) {
-                FoodLogIconView(
-                    token: FoodIconMLMapper.icon(for: recipe.name),
-                    accent: accent,
-                    size: 28
-                )
-                .frame(width: 36, height: 36)
-
                 VStack(alignment: .leading, spacing: 3) {
                     Text(recipe.name)
                         .font(.body.weight(.semibold))
@@ -826,13 +807,6 @@ struct QuickAddPickerView: View {
 
     private func recipeContextPreview(_ recipe: Recipe) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            FoodLogIconView(
-                token: FoodIconMLMapper.icon(for: recipe.name),
-                accent: accent,
-                size: 28
-            )
-            .frame(width: 34, height: 34)
-
             VStack(alignment: .leading, spacing: 4) {
                 Text(recipe.name)
                     .font(.body.weight(.semibold))
@@ -987,13 +961,6 @@ struct QuickAddPickerView: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(width: 36, height: 36)
-        } else {
-            FoodLogIconView(
-                token: FoodIconMLMapper.icon(for: line.iconSeed),
-                accent: accent,
-                size: 30
-            )
-            .frame(width: 36, height: 36)
         }
     }
 
@@ -1239,9 +1206,6 @@ struct QuickAddPickerView: View {
         let displayedProtein = Int((Double(item.nutrientValues["g_protein"] ?? 0) * currentMultiplier).rounded())
 
         return HStack(alignment: .center, spacing: 12) {
-            FoodLogIconView(token: FoodIconMLMapper.icon(for: item.name), accent: accent, size: compact ? 28 : 30)
-                .frame(width: compact ? 30 : 32, height: compact ? 30 : 32)
-
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.name)
                     .font(.body.weight(.semibold))
@@ -1552,13 +1516,6 @@ struct QuickAddSectionClassifier {
             }
         }
 
-        var iconSeed: String {
-            switch self {
-            case .meal: return "chicken rice bowl"
-            case .snack: return "potato chips"
-            case .dessert: return "chocolate cake dessert"
-            }
-        }
     }
 
     private struct TrainingSample {

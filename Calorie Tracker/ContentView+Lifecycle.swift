@@ -29,13 +29,12 @@ extension ContentView {
         Task(priority: .utility) {
             await bootstrapCloudSync(trigger: .launch)
         }
-        Task(priority: .utility) {
-            await syncChatGPTMirror(trigger: "launch")
-        }
         applyCentralTimeTransitions(forceMenuReload: false)
+        correctCompletedDayIfNeeded()
         syncInputFieldsToTrackedNutrients()
         AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
         stepActivityService.refreshIfAuthorized()
+        startLiveInputTimeout()
         Task {
             await healthKitService.refreshIfPossible()
             await MainActor.run {
@@ -79,17 +78,6 @@ extension ContentView {
             venueMenuItems[venue.rawValue] = items
         }
 
-        let recentEntries = entries
-            .sorted(by: { $0.createdAt > $1.createdAt })
-            .prefix(12)
-            .map { entry in
-                [
-                    "id": entry.id.uuidString,
-                    "name": entry.name,
-                    "calories": entry.calories,
-                    "createdAt": entry.createdAt.timeIntervalSince1970
-                ] as [String: Any]
-            }
 
         let activityCalories = max(effectiveActivityCaloriesToday + exerciseCaloriesToday, 0)
 
@@ -100,7 +88,7 @@ extension ContentView {
             "goalTypeRaw": goalTypeForDay(todayDayIdentifier).rawValue,
             "selectedAppIconChoiceRaw": selectedAppIconChoiceRaw,
             "venueMenuItems": venueMenuItems,
-            "entries": recentEntries
+            "entries": WatchAppSyncService.entriesPayload(for: entries)
         ]
     }
 
@@ -155,12 +143,6 @@ extension ContentView {
                 onRetry: {},
                 onAddSelected: {},
                 onPhotoPlate: nil,
-                plateEstimateItems: $plateEstimateItems,
-                plateEstimateOzByItemId: $plateEstimateOzByItemId,
-                plateEstimateBaseOzByItemId: [:],
-                mealGroup: .dinner,
-                onPlateEstimateConfirm: { _ in },
-                onPlateEstimateDismiss: {},
                 onVenueChange: { _ in },
                 onMenuTypeChange: { _ in },
                 onClose: nil,
@@ -306,9 +288,14 @@ extension ContentView {
     }
 
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
+        AIJobAPI.sharedDefaults?.set(aiPortionMeasurementPreference.rawValue, forKey: AIJobAPI.portionPreferenceKey)
+        if newPhase == .background { aiJobs.stopPolling() }
         guard newPhase == .active else { return }
+        adoptBackgroundCalorieArchives()
         applyCentralTimeTransitions(forceMenuReload: false)
+        correctCompletedDayIfNeeded()
         stepActivityService.refreshIfAuthorized()
+        startLiveInputTimeout()
         Task {
             await healthKitService.refreshIfPossible()
             await MainActor.run {
@@ -318,9 +305,6 @@ extension ContentView {
         Task(priority: .utility) {
             await bootstrapCloudSync(trigger: .foreground)
         }
-        Task(priority: .utility) {
-            await syncChatGPTMirror(trigger: "foreground")
-        }
         syncCurrentDayGoalArchive()
         syncHistorySelection(preferToday: true)
         scheduleCalibrationEvaluation()
@@ -328,16 +312,12 @@ extension ContentView {
         Task {
             await preloadMenuForNutrientDiscovery()
         }
-        // Give a pending share-extension deep link a moment to arrive and claim its import first.
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(600))
-            processSmartLogImport(id: nil)
-            nutritionScreenshotDetector.scanIfNeeded(portionMeasurementPreference: aiPortionMeasurementPreference)
-        }
+        Task { await resumeAIJobs() }
     }
 
     func handleClockTick() {
         applyCentralTimeTransitions(forceMenuReload: false)
+        correctCompletedDayIfNeeded()
         stepActivityService.refreshIfAuthorized()
         Task {
             await healthKitService.refreshIfPossible()

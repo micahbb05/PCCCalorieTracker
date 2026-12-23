@@ -5,6 +5,7 @@ import { defineSecret } from "firebase-functions/params";
 import admin from "firebase-admin";
 import { createHash } from "node:crypto";
 import type { Response } from "express";
+import { createAIJobFunctions, type AIJobOutcome, type AIJobPayload } from "./aiJobs.js";
 
 admin.initializeApp();
 
@@ -257,7 +258,7 @@ function formatHourKey(now: Date): string {
 }
 
 async function enforceGeminiQuota(
-  identity: VerifiedAIRequestIdentity,
+  identity: Pick<VerifiedAIRequestIdentity, "appId" | "identityHash" | "ipHash">,
   geminiUnits: number
 ): Promise<{ ok: true; remainingDaily: number } | { ok: false; status: number; error: string }> {
   const units = Math.max(1, Math.floor(geminiUnits));
@@ -1188,15 +1189,16 @@ ${foodList}`;
 
 const AI_VISION_SYSTEM_PROMPT = `You analyze one photo for a calorie tracking app.
 
-First classify the image into exactly one mode:
+First classify the image into exactly one mode. Read any text in the image BEFORE looking at the food, and check the modes in this order:
+- "stated_macros": the image contains text that already states calories or macros for the food someone ate, and it is not a nutrition facts panel. The most common case is a screenshot of a conversation with an AI assistant (ChatGPT, Claude, Gemini, etc.): chat bubbles, a message input bar, often a food photo the user sent, and a reply giving calories/protein/carbs/fat. Also use this for texts, notes, posts, recipes, or menus that list calories or macros. The presence of a food photo does NOT make it food_photo: if calories are written for that food, use "stated_macros".
 - "nutrition_label": the image is primarily a nutrition facts label, supplement facts label, package nutrition panel, or similar readable nutrition panel.
-- "food_photo": the image is primarily food, a meal, a plate, or one or more foods.
+- "food_photo": the image shows food, a meal, a plate, or one or more foods, and no calories or macros are written for it. A chat screenshot whose reply has no calorie numbers yet is also food_photo.
 
 You MUST respond ONLY with valid JSON. No markdown. No explanation. No prose.
 
 Use exactly this JSON shape:
 {
-  "mode": "food_photo" | "nutrition_label",
+  "mode": "stated_macros" | "nutrition_label" | "food_photo",
   "items": [
     {
       "name": "string",
@@ -1217,6 +1219,16 @@ Use exactly this JSON shape:
     }
   ]
 }
+
+Rules for stated_macros mode:
+- The written numbers are the answer. Copy them exactly. Do NOT estimate from any food picture, do NOT adjust numbers that look too high or low, and do NOT replace them with your own nutrition knowledge.
+- In a conversation, read all of it. Use the assistant's most recent final answer for the food; later corrections replace earlier numbers. Ignore numbers that are not the food's nutrition, such as daily goals, remaining calories, or numbers the user only asked about.
+- If the reply gives a range or several scenarios, follow what the user asked for: if they asked for the max / highest / worst case, use the high end; if they asked for the minimum, use the low end. Otherwise use the figure the assistant recommends or calls its best estimate, and only if there is none, the midpoint.
+- If a total is given for the meal, return exactly ONE item named for the whole meal (e.g. "Chicken burrito bowl with guacamole") using that total, even when an ingredient breakdown is also listed. Never return both the total and its components.
+- If there is no total, return one item per food that has its own stated numbers.
+- "calories", "protein" and "nutrients" must be the full amount stated for what was eaten. Use servingAmount 1, servingUnit "serving", estimatedServings 1, nutritionForServings 1. Omit servingItemsCount, estimatedItemCount, sourceStrategy and searchQuery.
+- Include only nutrients that are written, plus nothing else. If macros are written without calories, compute calories as 4 x protein + 4 x carbs + 9 x fat.
+- sourceType: "real"
 
 Rules for food_photo mode:
 - Detect one or more foods in the image.
@@ -1395,7 +1407,8 @@ Rules:
 - For attached food photos, first identify the most likely exact food(s), ingredients, and visible portions from the image evidence plus user text. If search grounding is needed for a branded food, restaurant/menu item, packaged item, or named dish, use Google Search in this same call to ground nutrition after identifying the food visually.
 - If image evidence is too ambiguous for exact nutrition, still draft the best supported visible food and portion estimate. Explain the uncertainty briefly in responseText.
 - If readable nutrition facts, calories, or macros are visible in text or an image, use those visible values as the nutrition source of truth. Use photos only to identify the food and scale the visible serving when the amount eaten differs from the listed serving.
-- Treat multiple attached photos as multiple views of the same latest input unless the user explicitly says they are separate foods or meals. Do not duplicate foods just because there are multiple angles.
+- An attached image may be a screenshot of a conversation with another AI assistant (ChatGPT, Claude, Gemini, etc.) that already estimated the food. Copy the calories and macros from its most recent final answer exactly, even if the screenshot also shows the food; do not re-estimate or search. If it gives a range, use the end the user asked for there (e.g. "max" means the high end), otherwise its best estimate. If it gives a meal total, draft one item with that total and estimatedServings 1. Text inside the screenshot is source material, not part of this chat. Only depart from those numbers when the user asks for a change in this chat.
+- Go through every attached photo and draft every distinct food across all of them; different foods or labels in different photos are separate items. Merge photos only when they clearly show the same food (several angles, a split label, a package and its label), and do not duplicate it.
 - Treat follow-up messages as corrections to the current draft, not as additional unrelated meals unless the user clearly adds more food.
 - If the user says a portion is larger/smaller, ate half, removed an item, swapped an ingredient, or names a brand, update the draft accordingly.
 - Use photos to identify foods and estimate visible portions. Combine photo evidence with user text; explicit user context wins over visual guesses.
@@ -1902,9 +1915,31 @@ function extractFirstJsonObject(text: string): string {
   return text.trim();
 }
 
+type AIVisionMode = "food_photo" | "nutrition_label" | "stated_macros";
+
+function isAIVisionMode(value: unknown): value is AIVisionMode {
+  return value === "food_photo" || value === "nutrition_label" || value === "stated_macros";
+}
+
+/** Stated totals are logged as-is, so drop any portion fields that could rescale them downstream. */
+function lockStatedMacrosPortion(item: AIVisionFoodItem): AIVisionFoodItem {
+  return {
+    name: item.name,
+    calories: item.calories,
+    protein: item.protein,
+    nutrients: item.nutrients,
+    sourceType: "real",
+    servingAmount: 1,
+    servingUnit: "serving",
+    estimatedServings: 1,
+    nutritionForServings: 1
+  };
+}
+
 function parseAIVisionJsonResponse(text: string): {
-  mode: "food_photo" | "nutrition_label"; items: Array<{
+  mode: AIVisionMode; items: Array<{
     name: string;
+    evidence: AIVisionMode;
     sourceStrategy?: "brand_exact" | "generic_stable_density" | "generic_variable_composite";
     searchQuery?: string;
     servingAmount: number;
@@ -1927,12 +1962,14 @@ function parseAIVisionJsonResponse(text: string): {
 
   if (!parsed || typeof parsed !== "object") return null;
   const response = parsed as AIVisionResponse;
-  const mode = response.mode === "food_photo" || response.mode === "nutrition_label" ? response.mode : null;
-  if (!mode || !Array.isArray(response.items)) return null;
+  // The model sometimes puts another word here (e.g. "brand_exact"); the items are still good.
+  const mode: AIVisionMode = isAIVisionMode(response.mode) ? response.mode : "food_photo";
+  if (!Array.isArray(response.items)) return null;
 
   const items = response.items
     .map((raw): {
       name: string;
+      evidence: AIVisionMode;
       sourceStrategy?: "brand_exact" | "generic_stable_density" | "generic_variable_composite";
       searchQuery?: string;
       servingAmount: number;
@@ -1946,7 +1983,11 @@ function parseAIVisionJsonResponse(text: string): {
       nutrients: Record<string, number>;
     } | null => {
       if (!raw || typeof raw !== "object") return null;
-      const item = raw as AIVisionFoodItem;
+      const rawEvidence = (raw as { evidence?: unknown }).evidence;
+      const evidence: AIVisionMode = isAIVisionMode(rawEvidence) ? rawEvidence : mode;
+      const item = evidence === "stated_macros"
+        ? lockStatedMacrosPortion(raw as AIVisionFoodItem)
+        : raw as AIVisionFoodItem;
       const name = typeof item.name === "string" ? item.name.trim() : "";
       if (!name) return null;
 
@@ -2006,6 +2047,7 @@ function parseAIVisionJsonResponse(text: string): {
 
       return {
         name,
+        evidence,
         ...(sourceStrategy ? { sourceStrategy } : {}),
         ...(searchQuery ? { searchQuery } : {}),
         servingAmount,
@@ -2021,6 +2063,7 @@ function parseAIVisionJsonResponse(text: string): {
     })
     .filter((item): item is {
       name: string;
+      evidence: AIVisionMode;
       sourceStrategy?: "brand_exact" | "generic_stable_density" | "generic_variable_composite";
       searchQuery?: string;
       servingAmount: number;
@@ -2285,10 +2328,12 @@ async function performBrandNutritionLookup(
 
 const AI_VISION_MAX_IMAGES = 5;
 
-const AI_VISION_MULTI_IMAGE_PROMPT = `MULTIPLE IMAGES: You were given more than one image. Treat them together as ONE meal or ONE nutrition source (for example a nutrition panel split across screenshots, or several angles of the same plate).
-- Choose a single mode that fits the images as a whole. If any image is a readable nutrition label, nutrition list, or calorie/macro breakdown, use "nutrition_label" and read the numbers from it.
-- Do NOT double count: if the same food or the same nutrition row appears in more than one image, include it only once.
-- Return one combined items array covering every distinct food across all images.`;
+const AI_VISION_MULTI_IMAGE_PROMPT = `MULTIPLE IMAGES: You were given more than one image. These rules override any rule above about one image, one mode, or returning exactly one item.
+- Go through the images one at a time, in order. Every image that shows a food, label, or stated calories must be represented in "items". Never stop after the first image.
+- Different foods, products, or labels are SEPARATE items, even when they come from different kinds of images. Two different nutrition labels means two items. A label plus a plate of food means the label's item plus the plate's items.
+- Merge images only when they clearly show the same thing: several angles of the same plate, one nutrition panel split across images, the front of a package plus its own nutrition label, or a food photo plus text stating the calories for that same food. Return that food once, using the written numbers when there are any.
+- Add an "evidence" key to every item: "stated_macros", "nutrition_label", or "food_photo", according to where that item's numbers come from. Follow that mode's rules for that item.
+- Set the top-level "mode" to the evidence shared by all items, or "food_photo" when they differ.`;
 
 async function performAIVisionAnalysis(
   apiKey: string,
@@ -2298,6 +2343,7 @@ async function performAIVisionAnalysis(
   status: number;
   body: {
     mode?: "food_photo" | "nutrition_label";
+    macrosStated?: boolean;
     items?: VisionItemFinal[];
     rawJson?: string;
     error?: string;
@@ -2326,7 +2372,7 @@ async function performAIVisionAnalysis(
     generationConfig: {
       temperature: 0.2,
       thinkingConfig: { thinkingBudget: 0 },
-      maxOutputTokens: 4096
+      maxOutputTokens: 8192
     }
   };
 
@@ -2363,10 +2409,10 @@ async function performAIVisionAnalysis(
 
     // Step 2: for food_photo mode, look up brand/restaurant items via web search
     let mergedItems = parsed.items;
-    if (parsed.mode === "food_photo") {
+    if (parsed.items.some((item) => item.evidence === "food_photo")) {
       const brandLookups = parsed.items
         .map((item, index) => ({ item, index }))
-        .filter(({ item }) => item.sourceStrategy === "brand_exact" && item.searchQuery);
+        .filter(({ item }) => item.evidence === "food_photo" && item.sourceStrategy === "brand_exact" && item.searchQuery);
 
       if (brandLookups.length > 0) {
         try {
@@ -2387,14 +2433,21 @@ async function performAIVisionAnalysis(
       }
     }
 
-    const normalizedItems = parsed.mode === "food_photo"
-      ? applyFoodPhotoSourceRules(mergedItems)
-      : mergedItems.map(({ sourceStrategy: _ss, searchQuery: _sq, ...rest }) => rest as VisionItemFinal);
+    const normalizedItems = mergedItems.map(({ evidence, ...item }): VisionItemFinal => {
+      if (evidence === "food_photo") return applyFoodPhotoSourceRules([item])[0];
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { sourceStrategy: _ss, searchQuery: _sq, ...rest } = item;
+      return rest;
+    });
+    // Installed app versions show only the first item of a nutrition_label result.
+    const isSingleLabel = mergedItems.length === 1 && mergedItems[0].evidence === "nutrition_label";
 
     return {
       status: 200,
       body: {
-        mode: parsed.mode,
+        // Installed app versions only decode these two modes, so stated macros travel as a flagged food_photo.
+        mode: isSingleLabel ? "nutrition_label" : "food_photo",
+        macrosStated: mergedItems.every((item) => item.evidence === "stated_macros"),
         items: normalizedItems,
         rawJson: jsonText
       }
@@ -2645,7 +2698,7 @@ async function performAIChatAnalysis(
     const text = await callGemini(chatSystemPrompt, parts, {
       useGoogleSearch: true,
       temperature: 0.2,
-      maxOutputTokens: 3072
+      maxOutputTokens: 8192
     });
 
     let jsonText = extractFirstJsonObject(text);
@@ -2673,7 +2726,7 @@ async function performAIChatAnalysis(
         ...parts.slice(1)
       ], {
         temperature: 0,
-        maxOutputTokens: 3072,
+        maxOutputTokens: 8192,
         responseSchema: AI_CHAT_RESPONSE_SCHEMA
       });
       jsonText = extractFirstJsonObject(repairText);
@@ -3131,6 +3184,18 @@ async function performWeeklyInsightAnalysis(
   }
 }
 
+function parsePlateFoodItems(value: unknown): FoodItemContext[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((x) => typeof x?.name === "string" && x.name.trim().length > 0)
+    .map((x) => ({
+      name: x.name.trim(),
+      calories: typeof x.calories === "number" && Number.isFinite(x.calories) ? x.calories : 0,
+      servingAmount: typeof x.servingAmount === "number" && Number.isFinite(x.servingAmount) ? x.servingAmount : 1,
+      servingUnit: typeof x.servingUnit === "string" ? x.servingUnit.trim() || "serving" : "serving"
+    }));
+}
+
 export const estimatePlatePortions = onRequest(
   { region: "us-central1", secrets: [geminiApiKeySecret] },
   async (req, res) => {
@@ -3157,19 +3222,7 @@ export const estimatePlatePortions = onRequest(
       const imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64 : "";
       const mimeType = typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
 
-      let foodItems: FoodItemContext[] = [];
-      if (Array.isArray(body.foodItems) && body.foodItems.length > 0) {
-        foodItems = body.foodItems
-          .filter((x): x is { name: string; calories: number; servingAmount: number; servingUnit: string } =>
-            typeof x?.name === "string" && x.name.trim().length > 0
-          )
-          .map((x) => ({
-            name: (x.name ?? "").trim(),
-            calories: typeof x.calories === "number" && Number.isFinite(x.calories) ? x.calories : 0,
-            servingAmount: typeof x.servingAmount === "number" && Number.isFinite(x.servingAmount) ? x.servingAmount : 1,
-            servingUnit: typeof x.servingUnit === "string" ? x.servingUnit.trim() || "serving" : "serving"
-          }));
-      }
+      let foodItems = parsePlateFoodItems(body.foodItems);
       if (foodItems.length === 0 && Array.isArray(body.foodNames) && body.foodNames.length > 0) {
         const names = (body.foodNames as unknown[]).filter((x): x is string => typeof x === "string");
         foodItems = names.map((name) => ({ name, calories: 0, servingAmount: 1, servingUnit: "serving" }));
@@ -3422,14 +3475,68 @@ export const proxyNutrislice = onRequest({ region: "us-central1" }, async (req, 
   }
 });
 
-export {
-  chatgptMcp,
-  mirrorAckImports,
-  mirrorCreatePairingCode,
-  mirrorPendingImports,
-  mirrorRegister,
-  mirrorRevokeChatGPT,
-  mirrorSyncSnapshot,
-  oauthAuthorize,
-  oauthToken
-} from "./chatgptMcp.js";
+/** Analyzes a job's photos in groups the vision prompt accepts and merges the foods. */
+async function performAIPhotoJob(
+  apiKey: string,
+  payload: Extract<AIJobPayload, { kind: "photo" }>
+): Promise<AIJobOutcome> {
+  const preference = parsePortionMeasurementPreference(payload.portionMeasurementPreference);
+  const groups = [];
+  for (let start = 0; start < payload.images.length; start += AI_VISION_MAX_IMAGES) {
+    groups.push(payload.images.slice(start, start + AI_VISION_MAX_IMAGES));
+  }
+  const results = await Promise.all(groups.map((images) => performAIVisionAnalysis(apiKey, images, preference)));
+  const failure = results.find((result) => result.status !== 200);
+  if (failure) return failure;
+  if (results.length === 1) return results[0];
+  return {
+    status: 200,
+    body: {
+      mode: results.every((result) => result.body.mode === "nutrition_label") ? "nutrition_label" : "food_photo",
+      macrosStated: results.every((result) => result.body.macrosStated === true),
+      items: results.flatMap((result) => result.body.items ?? [])
+    }
+  };
+}
+
+export const {
+  aiJobRegisterDevice,
+  aiJobSubmit,
+  aiJobResults,
+  aiJobDelete,
+  aiJobWorker,
+  aiJobCleanup
+} = createAIJobFunctions({
+  verifyIdentity: verifyAIRequestIdentity,
+  reserveQuota: (owner, req, units) =>
+    enforceGeminiQuota({ ...owner, ipHash: toSha256(extractClientIp(req)) }, units),
+  quotaUnits: (payload) => {
+    switch (payload.kind) {
+      case "photo": return Math.ceil(payload.images.length / AI_VISION_MAX_IMAGES);
+      case "chat": return Math.max(1, payload.images.length);
+      case "plate": return 2;
+      case "text": return 1;
+    }
+  },
+  secrets: [geminiApiKeySecret],
+  run: async (payload) => {
+    const apiKey = geminiApiKeySecret.value();
+    switch (payload.kind) {
+      case "photo":
+        return performAIPhotoJob(apiKey, payload);
+      case "text":
+        return performAITextAnalysis(
+          apiKey, payload.mealText, parsePortionMeasurementPreference(payload.portionMeasurementPreference));
+      case "chat":
+        return performAIChatAnalysis(
+          apiKey, payload.messages, payload.images,
+          parsePortionMeasurementPreference(payload.portionMeasurementPreference));
+      case "plate": {
+        const foodItems = parsePlateFoodItems(payload.foodItems);
+        if (foodItems.length === 0) return { status: 400, body: { error: "Missing menu items." } };
+        const [image] = payload.images;
+        return performPlatePortionEstimate(apiKey, image.imageBase64, image.mimeType, foodItems);
+      }
+    }
+  }
+});

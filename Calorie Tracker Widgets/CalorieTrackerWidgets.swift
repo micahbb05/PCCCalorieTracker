@@ -25,6 +25,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
     let goalTypeRaw: String
     let selectedAppIconChoiceRaw: String
     let trackedNutrients: [TrackedNutrient]
+    let nextDayGoalCalories: Int?
+    let nextDayBurnedCalories: Int?
 
     private enum CodingKeys: String, CodingKey {
         case updatedAt
@@ -36,6 +38,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         case goalTypeRaw
         case selectedAppIconChoiceRaw
         case trackedNutrients
+        case nextDayGoalCalories
+        case nextDayBurnedCalories
     }
 
     init(
@@ -47,7 +51,9 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         progress: Double,
         goalTypeRaw: String,
         selectedAppIconChoiceRaw: String,
-        trackedNutrients: [TrackedNutrient]
+        trackedNutrients: [TrackedNutrient],
+        nextDayGoalCalories: Int? = nil,
+        nextDayBurnedCalories: Int? = nil
     ) {
         self.updatedAt = updatedAt
         self.consumedCalories = consumedCalories
@@ -58,6 +64,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         self.goalTypeRaw = goalTypeRaw
         self.selectedAppIconChoiceRaw = selectedAppIconChoiceRaw
         self.trackedNutrients = trackedNutrients
+        self.nextDayGoalCalories = nextDayGoalCalories
+        self.nextDayBurnedCalories = nextDayBurnedCalories
     }
 
     init(from decoder: Decoder) throws {
@@ -72,6 +80,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
             ?? Self.inferredGoalTypeRaw(goalCalories: goalCalories, burnedCalories: burnedCalories)
         selectedAppIconChoiceRaw = try container.decodeIfPresent(String.self, forKey: .selectedAppIconChoiceRaw) ?? "standard"
         trackedNutrients = try container.decodeIfPresent([TrackedNutrient].self, forKey: .trackedNutrients) ?? []
+        nextDayGoalCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayGoalCalories)
+        nextDayBurnedCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayBurnedCalories)
     }
 
     private static func inferredGoalTypeRaw(goalCalories: Int, burnedCalories: Int) -> String {
@@ -85,48 +95,31 @@ enum WidgetSnapshotStore {
     static let appGroupID = "group.Micah.Calorie-Tracker"
     private static let snapshotKey = "widget.calorieSnapshot"
 
-    private static var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroupID) ?? .standard
-    }
-
     static func load() -> WidgetCalorieSnapshot? {
-        guard
-            let data = defaults.data(forKey: snapshotKey),
-            let snapshot = try? JSONDecoder().decode(WidgetCalorieSnapshot.self, from: data)
-        else {
-            return nil
-        }
-
-        if isCurrentDay(snapshot.updatedAt) {
-            return snapshot
-        }
-
-        let safeGoal = max(snapshot.goalCalories, 1)
-        let normalizedNutrients = snapshot.trackedNutrients.map {
-            WidgetCalorieSnapshot.TrackedNutrient(
-                key: $0.key,
-                name: $0.name,
-                unit: $0.unit,
-                total: 0,
-                goal: max($0.goal, 1),
-                progress: 0
-            )
-        }
-        return WidgetCalorieSnapshot(
-            updatedAt: Date(),
-            consumedCalories: 0,
-            goalCalories: safeGoal,
-            burnedCalories: max(snapshot.burnedCalories, 0),
-            caloriesLeft: safeGoal,
-            progress: 0,
-            goalTypeRaw: snapshot.goalTypeRaw,
-            selectedAppIconChoiceRaw: snapshot.selectedAppIconChoiceRaw,
-            trackedNutrients: normalizedNutrients
-        )
+        guard let data = UserDefaults(suiteName: appGroupID)?.data(forKey: snapshotKey) else { return nil }
+        return try? JSONDecoder().decode(WidgetCalorieSnapshot.self, from: data)
     }
+}
 
-    private static func isCurrentDay(_ date: Date) -> Bool {
-        Calendar.autoupdatingCurrent.isDateInToday(date)
+extension WidgetCalorieSnapshot {
+    /// This snapshot as it should read on `date`: unchanged the same day, otherwise a new day with
+    /// nothing eaten and the starting goal the app worked out in advance.
+    func resolved(on date: Date) -> WidgetCalorieSnapshot {
+        if Calendar.autoupdatingCurrent.isDate(updatedAt, inSameDayAs: date) { return self }
+        let goal = max(nextDayGoalCalories ?? goalCalories, 1)
+        return WidgetCalorieSnapshot(
+            updatedAt: date,
+            consumedCalories: 0,
+            goalCalories: goal,
+            burnedCalories: max(nextDayBurnedCalories ?? burnedCalories, 0),
+            caloriesLeft: goal,
+            progress: 0,
+            goalTypeRaw: goalTypeRaw,
+            selectedAppIconChoiceRaw: selectedAppIconChoiceRaw,
+            trackedNutrients: trackedNutrients.map {
+                .init(key: $0.key, name: $0.name, unit: $0.unit, total: 0, goal: max($0.goal, 1), progress: 0)
+            }
+        )
     }
 }
 
@@ -138,6 +131,8 @@ private enum CalorieWidgetData {
 struct CalorieWidgetEntry: TimelineEntry {
     let date: Date
     let snapshot: WidgetCalorieSnapshot
+    /// False when nothing could be read; the numbers are then hidden rather than made up.
+    var hasData = true
 }
 
 struct CalorieWidgetProvider: TimelineProvider {
@@ -146,15 +141,32 @@ struct CalorieWidgetProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (CalorieWidgetEntry) -> Void) {
-        let snapshot = WidgetSnapshotStore.load() ?? .placeholder
-        completion(CalorieWidgetEntry(date: Date(), snapshot: snapshot))
+        let now = Date()
+        if let snapshot = WidgetSnapshotStore.load() {
+            completion(CalorieWidgetEntry(date: now, snapshot: snapshot.resolved(on: now)))
+        } else {
+            // Sample numbers belong only in the widget gallery.
+            completion(CalorieWidgetEntry(date: now, snapshot: .placeholder, hasData: context.isPreview))
+        }
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<CalorieWidgetEntry>) -> Void) {
-        let snapshot = WidgetSnapshotStore.load() ?? .placeholder
-        let entry = CalorieWidgetEntry(date: Date(), snapshot: snapshot)
-        let refresh = Calendar.current.date(byAdding: .minute, value: 10, to: Date()) ?? Date().addingTimeInterval(600)
-        completion(Timeline(entries: [entry], policy: .after(refresh)))
+        let now = Date()
+        // The app reloads the widget when numbers change; this is only a backstop. Asking more often
+        // spends the daily reload budget and makes iOS drop the reloads that matter.
+        let refresh = now.addingTimeInterval(30 * 60)
+        guard let snapshot = WidgetSnapshotStore.load() else {
+            let entry = CalorieWidgetEntry(date: now, snapshot: .placeholder, hasData: false)
+            completion(Timeline(entries: [entry], policy: .after(refresh)))
+            return
+        }
+
+        var entries = [CalorieWidgetEntry(date: now, snapshot: snapshot.resolved(on: now))]
+        let calendar = Calendar.autoupdatingCurrent
+        if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) {
+            entries.append(CalorieWidgetEntry(date: midnight, snapshot: snapshot.resolved(on: midnight)))
+        }
+        completion(Timeline(entries: entries, policy: .after(refresh)))
     }
 }
 
@@ -732,6 +744,7 @@ struct CalorieTrackerCalorieWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: CalorieWidgetProvider()) { entry in
             CalorieWidgetView(entry: entry)
+                .redacted(reason: entry.hasData ? [] : .placeholder)
         }
         .configurationDisplayName("Calories")
         .description("Track your daily calories with a compact progress view.")
@@ -752,6 +765,7 @@ struct CalorieTrackerDashboardWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: CalorieWidgetProvider()) { entry in
             CalorieDashboardWidgetView(entry: entry)
+                .redacted(reason: entry.hasData ? [] : .placeholder)
         }
         .configurationDisplayName("Calories Dashboard")
         .description("Ring, calories left, nutrient percentages, and quick actions.")

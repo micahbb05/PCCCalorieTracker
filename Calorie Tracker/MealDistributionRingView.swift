@@ -9,7 +9,7 @@ struct MealDistributionRingView: View {
 
     var body: some View {
         ZStack {
-            let warmWhite = Color(red: 0.961, green: 0.941, blue: 0.902)
+            let warmWhite = AppUI.isCanopy ? Canopy.ink : Color(red: 0.961, green: 0.941, blue: 0.902)
 
             Circle()
                 .stroke(warmWhite.opacity(0.08), lineWidth: 18)

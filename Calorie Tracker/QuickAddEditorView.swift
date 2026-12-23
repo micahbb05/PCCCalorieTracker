@@ -7,6 +7,7 @@ struct QuickAddEditorView: View {
             case photoReal
             case photoEstimated
             case nutritionLabel
+            case statedMacros
             case textReal
             case textEstimated
 
@@ -18,6 +19,8 @@ struct QuickAddEditorView: View {
                     return "AI photo estimate"
                 case .nutritionLabel:
                     return "AI nutrition label"
+                case .statedMacros:
+                    return "Macros from screenshot"
                 case .textReal:
                     return "AI text web match"
                 case .textEstimated:
@@ -292,6 +295,18 @@ struct QuickAddEditorView: View {
                             )
                             .disabled(isAIImportLoading)
 
+                            if isAIImportLoading {
+                                HStack(spacing: 10) {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(accent)
+                                    Text("Reading nutrition… you can keep editing.")
+                                        .font(.caption)
+                                        .foregroundStyle(textSecondary)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+
                             HStack(spacing: 10) {
                                 ForEach(DiningVenue.allCases) { venue in
                                     Button {
@@ -539,29 +554,6 @@ struct QuickAddEditorView: View {
                     }
                 }
             }
-            .overlay {
-                if isAIImportLoading {
-                    ZStack {
-                        Color.black.opacity(0.24)
-                            .ignoresSafeArea()
-
-                        VStack(spacing: 14) {
-                            ProgressView()
-                                .scaleEffect(1.1)
-                                .tint(.white)
-                            Text("Importing AI nutrition...")
-                                .font(.headline.weight(.medium))
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 20)
-                        .background(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Color.black.opacity(0.72))
-                        )
-                    }
-                }
-            }
         }
     }
 
@@ -773,7 +765,7 @@ struct QuickAddEditorView: View {
         usdaSearchError = nil
 
         do {
-            let results = try await usdaFoodService.searchFoods(query: query)
+            let results = AppUI.isCanopy ? try await packagedFoods(query: query) : try await usdaFoodService.searchFoods(query: query)
             guard requestID == latestFoodSearchRequestID else { return }
             usdaSearchResults = results
             hasCompletedUSDASearch = true
@@ -799,6 +791,21 @@ struct QuickAddEditorView: View {
 
         if requestID == latestFoodSearchRequestID {
             isUSDASearchLoading = false
+        }
+    }
+
+    private func packagedFoods(query: String) async throws -> [USDAFoodSearchResult] {
+        try await PackagedFoodSearch.shared.search(query).enumerated().map { index, food in
+            USDAFoodSearchResult(
+                fdcId: index,
+                name: food.name,
+                brand: food.brand,
+                calories: food.calories,
+                nutrientValues: food.nutrientValues,
+                servingAmount: food.servingAmount,
+                servingUnit: food.servingUnit,
+                servingDescription: food.servingDescription
+            )
         }
     }
 
@@ -956,7 +963,9 @@ struct QuickAddEditorView: View {
                 estimatedItemCount: item.estimatedItemCount
             )
             let origin: AIImportCandidate.Origin
-            if result.mode == .nutritionLabel {
+            if result.hasStatedMacros {
+                origin = .statedMacros
+            } else if result.mode == .nutritionLabel {
                 origin = .nutritionLabel
             } else {
                 origin = item.sourceType == .real ? .photoReal : .photoEstimated
@@ -1269,7 +1278,7 @@ struct QuickAddEditorView: View {
                             Text("Search Food")
                                 .font(.system(size: 32, weight: .bold, design: .default))
                                 .foregroundStyle(textPrimary)
-                            Text("Search USDA FoodData Central")
+                            Text(AppUI.isCanopy ? "Search packaged foods" : "Search USDA FoodData Central")
                                 .font(.subheadline)
                                 .foregroundStyle(textSecondary)
                         }
@@ -1325,7 +1334,7 @@ struct QuickAddEditorView: View {
                                 ProgressView()
                                     .progressViewStyle(.circular)
                                     .tint(accent)
-                                Text("Searching USDA foods...")
+                                Text(AppUI.isCanopy ? "Searching foods…" : "Searching USDA foods...")
                                     .font(.subheadline)
                                     .foregroundStyle(textSecondary)
                             }
@@ -1651,11 +1660,13 @@ private struct QuickAddBaseServingSelectorSheetView: View {
     private let multiplierStep = 0.25
 
     private var backgroundTop: Color {
-        colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
     }
 
     private var backgroundBottom: Color {
-        colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
     }
 
     private var baseServingAmount: Double {
@@ -2094,11 +2105,13 @@ struct QuickAddBaseServingSheetView: View {
     @FocusState private var isServingUnitFieldFocused: Bool
 
     private var backgroundTop: Color {
-        colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
     }
 
     private var backgroundBottom: Color {
-        colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
     }
 
     private var adjustedServingAmount: Double {
@@ -2498,16 +2511,16 @@ private struct QuickAddVenueChipButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let fill = isSelected
             ? accent.opacity(configuration.isPressed ? 0.76 : 0.88)
-            : Color.white.opacity(configuration.isPressed ? 0.13 : 0.10)
+            : AppTheme.contrast.opacity(configuration.isPressed ? 0.13 : 0.10)
         let border = isSelected
             ? accent.opacity(isEnabled ? 0.95 : 0.45)
-            : Color.white.opacity(isEnabled ? 0.24 : 0.12)
+            : AppTheme.contrast.opacity(isEnabled ? 0.24 : 0.12)
 
         return configuration.label
             .foregroundStyle(
                 isEnabled
                     ? (isSelected ? Color.white : accent)
-                    : Color.white.opacity(0.45)
+                    : AppTheme.contrast.opacity(0.45)
             )
             .frame(minHeight: 44)
             .background(
@@ -2562,7 +2575,7 @@ private struct QuickAddPrimaryButtonStyle: ButtonStyle {
 
     private func primaryColors(pressed: Bool) -> [Color] {
         guard isEnabled else {
-            return [Color.white.opacity(0.18), Color.white.opacity(0.14)]
+            return [AppTheme.contrast.opacity(0.18), AppTheme.contrast.opacity(0.14)]
         }
         let top = accent.opacity(pressed ? 0.80 : 0.95)
         let bottom = accent.opacity(pressed ? 0.70 : 0.84)

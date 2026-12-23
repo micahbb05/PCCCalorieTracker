@@ -269,7 +269,7 @@ extension ContentView {
             useAIBaseServings: primary.useAIBaseServings,
             aiPortionMeasurementPreferenceRaw: primary.aiPortionMeasurementPreferenceRaw,
             calibrationStateData: preferredNonEmptyString(primary.calibrationStateData, fallback: secondary.calibrationStateData),
-            calorieBalanceStateData: preferredNonEmptyString(primary.calorieBalanceStateData, fallback: secondary.calorieBalanceStateData),
+            calorieBalanceStateData: mergedCalorieBalanceData(primary.calorieBalanceStateData, secondary.calorieBalanceStateData),
             healthWeighInsData: mergedHealthWeighInsData,
             syncedHealthProfileData: preferredNonEmptyString(primary.syncedHealthProfileData, fallback: secondary.syncedHealthProfileData),
             syncedTodayWorkoutsData: preferredNonEmptyString(primary.syncedTodayWorkoutsData, fallback: secondary.syncedTodayWorkoutsData),
@@ -283,9 +283,6 @@ extension ContentView {
             ),
             primaryHealthSourceDeviceID: resolvedPrimaryHealthSource.id,
             primaryHealthSourceDeviceTypeRaw: resolvedPrimaryHealthSource.typeRaw,
-            chatGPTMirrorUserId: preferredNonEmptyString(primary.chatGPTMirrorUserId, fallback: secondary.chatGPTMirrorUserId),
-            chatGPTMirrorDeviceSecret: preferredNonEmptyString(primary.chatGPTMirrorDeviceSecret, fallback: secondary.chatGPTMirrorDeviceSecret),
-            chatGPTMirrorConnectionRevoked: primary.chatGPTMirrorConnectionRevoked ?? secondary.chatGPTMirrorConnectionRevoked,
             caloriePlanningModeRaw: preferredNonEmptyString(primary.caloriePlanningModeRaw, fallback: secondary.caloriePlanningModeRaw),
             weightGoalStateData: preferredNonEmptyString(primary.weightGoalStateData, fallback: secondary.weightGoalStateData),
             bmrSourceRaw: preferredNonEmptyString(primary.bmrSourceRaw, fallback: secondary.bmrSourceRaw),
@@ -296,6 +293,16 @@ extension ContentView {
             manualProfileHeightInches: primary.manualProfileHeightInches ?? secondary.manualProfileHeightInches,
             manualProfileWeightPounds: primary.manualProfileWeightPounds ?? secondary.manualProfileWeightPounds
         )
+    }
+
+    func mergedCalorieBalanceData(_ primaryData: String?, _ secondaryData: String?) -> String? {
+        guard let primaryData, let secondaryData,
+              let primary = decodedArchive(primaryData, as: CalorieBalanceState.self),
+              let secondary = decodedArchive(secondaryData, as: CalorieBalanceState.self)
+        else { return preferredNonEmptyString(primaryData, fallback: secondaryData) }
+        return CalorieBalanceState.moreCurrent(primary: primary, secondary: secondary) == primary
+            ? primaryData
+            : secondaryData
     }
 
     func preferredNonEmptyString(_ primary: String?, fallback: String?) -> String? {
@@ -654,9 +661,6 @@ extension ContentView {
         storedSyncedHealthSourceDeviceID = payload.syncedHealthSourceDeviceID ?? ""
         storedPrimaryHealthSourceDeviceID = payload.primaryHealthSourceDeviceID ?? ""
         storedPrimaryHealthSourceDeviceTypeRaw = payload.primaryHealthSourceDeviceTypeRaw ?? ""
-        chatGPTMirrorUserId = payload.chatGPTMirrorUserId ?? chatGPTMirrorUserId
-        chatGPTMirrorDeviceSecret = payload.chatGPTMirrorDeviceSecret ?? chatGPTMirrorDeviceSecret
-        chatGPTMirrorConnectionRevoked = payload.chatGPTMirrorConnectionRevoked ?? chatGPTMirrorConnectionRevoked
         caloriePlanningModeRaw = payload.caloriePlanningModeRaw ?? caloriePlanningModeRaw
         storedWeightGoalStateData = payload.weightGoalStateData ?? ""
         bmrSourceRaw = payload.bmrSourceRaw ?? bmrSourceRaw
@@ -669,10 +673,11 @@ extension ContentView {
         cloudSyncLocalModifiedAt = updatedAt
 
         loadTrackingPreferences()
+        // Settings first: loading the archives recalculates today's goal from them.
         loadCalorieBalanceState()
-        loadDailyEntryArchive()
         loadCalibrationState()
         loadWeightGoalState()
+        loadDailyEntryArchive()
         loadHealthWeighIns()
         loadQuickAddFoods()
         loadCloudSyncedHealthState()
@@ -723,7 +728,8 @@ extension ContentView {
         }()
 
         let liveWorkoutData: String? = {
-            guard isCurrentDevicePrimaryHealthSource else {
+            // Until Health has answered, an empty list means "unknown", not "no workouts".
+            guard isCurrentDevicePrimaryHealthSource, healthKitService.hasFreshDataToday else {
                 return storedSyncedTodayWorkoutsData.isEmpty ? nil : storedSyncedTodayWorkoutsData
             }
             guard let data = try? JSONEncoder().encode(healthKitService.todayWorkouts) else { return nil }
@@ -771,9 +777,6 @@ extension ContentView {
                 ? nil
                 : effectivePrimaryHealthSourceDeviceID,
             primaryHealthSourceDeviceTypeRaw: effectivePrimaryHealthSourceDeviceTypeRaw,
-            chatGPTMirrorUserId: chatGPTMirrorUserId.isEmpty ? nil : chatGPTMirrorUserId,
-            chatGPTMirrorDeviceSecret: chatGPTMirrorDeviceSecret.isEmpty ? nil : chatGPTMirrorDeviceSecret,
-            chatGPTMirrorConnectionRevoked: chatGPTMirrorConnectionRevoked,
             caloriePlanningModeRaw: caloriePlanningModeRaw,
             weightGoalStateData: storedWeightGoalStateData,
             bmrSourceRaw: bmrSourceRaw,

@@ -160,11 +160,6 @@ extension ContentView {
                 dailyEntryArchive[currentCentralDay] = normalizedEntries(entries)
             }
             dailyExerciseArchive[currentCentralDay] = exercises
-            // NEW ZERO-ACTIVITY BASELINE MODEL:
-            // Old behavior taken out: first launch wrote the current live calorieGoal
-            // directly into today's archive. The new source-of-truth archive starts
-            // with 0 active calories only when today's model is missing.
-            ensureTodayBaselineCalorieArchiveIfNeeded()
             saveDailyEntryArchive()
             saveDailyExerciseArchive()
             saveDailyCalorieGoalArchive()
@@ -178,34 +173,46 @@ extension ContentView {
             // On a cold start the next day, however, we load today's (empty) entries before
             // calling this method. In that case we *must not* overwrite a non-empty archive
             // for the previous day with an empty array.
+            // Food and exercise logged after midnight but before this ran belong to the new day.
+            let newDayEntries = entries.filter { centralDayIdentifier(for: $0.createdAt) == currentCentralDay }
+            let newDayExercises = exercises.filter { centralDayIdentifier(for: $0.createdAt) == currentCentralDay }
+            let currentDayEntryIDs = Set((newDayEntries + entries(forDayIdentifier: currentCentralDay)).map(\.id))
+            let currentDayExerciseIDs = Set((newDayExercises + exercises(forDayIdentifier: currentCentralDay)).map(\.id))
+            let lastDayEntries = entries.filter { !currentDayEntryIDs.contains($0.id) }
+            let lastDayExercises = exercises.filter { !currentDayExerciseIDs.contains($0.id) }
+
             let existingLastEntries = dailyEntryArchive[lastCentralDayIdentifier] ?? []
-            if !(entries.isEmpty && !existingLastEntries.isEmpty) {
-                dailyEntryArchive[lastCentralDayIdentifier] = normalizedEntries(entries)
+            if !(lastDayEntries.isEmpty && !existingLastEntries.isEmpty) {
+                dailyEntryArchive[lastCentralDayIdentifier] = normalizedEntries(lastDayEntries)
             }
 
             let existingLastExercises = dailyExerciseArchive[lastCentralDayIdentifier] ?? []
-            if !(exercises.isEmpty && !existingLastExercises.isEmpty) {
-                dailyExerciseArchive[lastCentralDayIdentifier] = exercises
+            if !(lastDayExercises.isEmpty && !existingLastExercises.isEmpty) {
+                dailyExerciseArchive[lastCentralDayIdentifier] = lastDayExercises
             }
 
-            dailyCalorieGoalArchive[lastCentralDayIdentifier] = calorieGoalForDay(lastCentralDayIdentifier)
+            // Burned first: once a goal is archived, a missing burned value falls back to that goal.
+            if dailyBurnedCalorieArchive[lastCentralDayIdentifier] == nil,
+               dailyCalorieGoalArchive[lastCentralDayIdentifier] == nil {
+                // Health was never read that day: resting burn is the best estimate available.
+                dailyBurnedCalorieArchive[lastCentralDayIdentifier] = caloriePlanningMode == .weightGoal
+                    ? resolvedAdaptiveTDEECalories
+                    : max(resolvedBMRCalories + effectiveCalibrationOffset, 1)
+            }
             dailyBurnedCalorieArchive[lastCentralDayIdentifier] = burnedCaloriesForDay(lastCentralDayIdentifier)
+            dailyCalorieGoalArchive[lastCentralDayIdentifier] = calorieGoalForDay(lastCentralDayIdentifier)
             dailyGoalTypeArchive[lastCentralDayIdentifier] = goalType.rawValue
-            applyCalorieBalanceForCompletedDay(lastCentralDayIdentifier)
+            // Traveling west can move the date back; that day isn't finished, so don't balance it.
+            if lastCentralDayIdentifier < currentCentralDay {
+                applyCalorieBalanceForCompletedDay(lastCentralDayIdentifier)
+            }
             lastCentralDayIdentifier = currentCentralDay
-            entries = entries(forDayIdentifier: currentCentralDay)
-            exercises = exercises(forDayIdentifier: currentCentralDay)
-            if dailyEntryArchive[currentCentralDay] == nil {
-                dailyEntryArchive[currentCentralDay] = []
-            }
-            if dailyExerciseArchive[currentCentralDay] == nil {
-                dailyExerciseArchive[currentCentralDay] = []
-            }
-            // NEW ZERO-ACTIVITY BASELINE MODEL:
-            // Old behavior taken out: midnight rollover wrote whatever live model
-            // existed at that instant. New behavior creates a 0-active baseline
-            // archive and lets >0 activity replace it later.
-            ensureTodayBaselineCalorieArchiveIfNeeded()
+            let savedEntries = entries(forDayIdentifier: currentCentralDay)
+            let savedExercises = exercises(forDayIdentifier: currentCentralDay)
+            entries = savedEntries + newDayEntries.filter { entry in !savedEntries.contains { $0.id == entry.id } }
+            exercises = savedExercises + newDayExercises.filter { entry in !savedExercises.contains { $0.id == entry.id } }
+            dailyEntryArchive[currentCentralDay] = normalizedEntries(entries)
+            dailyExerciseArchive[currentCentralDay] = exercises
             saveEntries()
             saveDailyEntryArchive()
             saveDailyExerciseArchive()
@@ -289,141 +296,6 @@ extension ContentView {
         setMenuMultipliers([:], for: selectedMenuVenue, menuType: selectedMenuType)
         isMenuSheetPresented = false
         showAddConfirmation()
-    }
-
-    func handlePhotoPlate(items: [MenuItem], imageData: Data) {
-        isPlateEstimateLoading = true
-        plateEstimateErrorMessage = nil
-        Task {
-            do {
-                let service = GeminiPlateEstimateService()
-                let result = try await service.estimatePortions(imageData: imageData, items: items)
-                let ozByName = result.ozByName
-                let countByName = result.countByName
-                let baseOzByName = result.baseOzByName
-                await MainActor.run {
-                    var ozById: [String: Double] = [:]
-                    var baseOzById: [String: Double] = [:]
-                    for item in items {
-                        let unit = item.servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                        let ambiguousUnit = unit.isEmpty || unit == "serving" || unit == "servings" || unit == "each" || unit == "ea" || unit == "item"
-                        // Missing or zero = not on plate. Count-based items use quantity; others use oz.
-                        if item.isCountBased {
-                            ozById[item.id] = Double(countByName[item.name] ?? 0)
-                        } else {
-                            ozById[item.id] = ozByName[item.name] ?? 0
-                            // Only let Gemini override base serving when:
-                            // 1) The user has enabled AI base servings in Settings, and
-                            // 2) The menu unit is ambiguous ("1 each", "1 serving", etc).
-                            // For explicit weights/volumes like cups/oz/g, or when the toggle is off,
-                            // keep the Nutrislice base serving instead of Gemini's.
-                            if useAIBaseServings, ambiguousUnit, let base = baseOzByName[item.name] {
-                                baseOzById[item.id] = base
-                            }
-                        }
-                    }
-                    plateEstimateItems = items
-                    plateEstimateOzByItemId = ozById
-                    plateEstimateBaseOzByItemId = baseOzById
-                    isPlateEstimateLoading = false
-                }
-            } catch {
-                await MainActor.run {
-                    plateEstimateErrorMessage = error.localizedDescription
-                    isPlateEstimateLoading = false
-                }
-            }
-        }
-    }
-
-    func analyzeAIFoodPhoto(_ imageData: Data) {
-        analyzeAIFoodPhotos([imageData])
-    }
-
-    func analyzeAIFoodPhotos(_ imagesData: [Data]) {
-        guard !imagesData.isEmpty else { return }
-        aiFoodPhotoAnalyzingCount = min(imagesData.count, AIFoodPhotoService.maxImagesPerRequest)
-        isAIFoodPhotoLoading = true
-        aiFoodPhotoErrorMessage = nil
-        let backgroundTaskID = beginAIBackgroundTask(named: "AI Food Photo Analysis")
-
-        Task {
-            defer {
-                Task { @MainActor in
-                    endAIBackgroundTask(backgroundTaskID)
-                }
-            }
-            do {
-                let service = AIFoodPhotoService()
-                let result = try await service.analyze(
-                    imagesData: imagesData,
-                    portionMeasurementPreference: aiPortionMeasurementPreference
-                )
-                await MainActor.run {
-                    handleAIFoodPhotoResult(result)
-                    isAIFoodPhotoLoading = false
-                }
-            } catch {
-                await MainActor.run {
-                    aiFoodPhotoErrorMessage = error.localizedDescription
-                    isAIFoodPhotoLoading = false
-                }
-            }
-        }
-    }
-
-    func analyzeAITextMeal() {
-        let mealText = aiMealTextInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !mealText.isEmpty else {
-            aiTextErrorMessage = "Enter what you ate."
-            return
-        }
-
-        dismissKeyboard()
-        isAITextLoading = true
-        aiTextErrorMessage = nil
-        aiTextMealResults = []
-        let backgroundTaskID = beginAIBackgroundTask(named: "AI Text Meal Analysis")
-
-        Task {
-            defer {
-                Task { @MainActor in
-                    endAIBackgroundTask(backgroundTaskID)
-                }
-            }
-            do {
-                let result = try await aiTextMealService.analyze(
-                    mealText: mealText,
-                    portionMeasurementPreference: aiPortionMeasurementPreference
-                )
-                await MainActor.run {
-                    isAITextLoading = false
-                    if result.items.isEmpty {
-                        aiTextErrorMessage = "AI could not find any foods from that text."
-                    } else {
-                        aiTextMealResults = result.items
-                        presentAITextPlateResults()
-                        Haptics.selection()
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    isAITextLoading = false
-                    aiTextErrorMessage = error.localizedDescription
-                }
-            }
-        }
-    }
-
-    @MainActor
-    func beginAIBackgroundTask(named name: String) -> UIBackgroundTaskIdentifier {
-        UIApplication.shared.beginBackgroundTask(withName: name, expirationHandler: nil)
-    }
-
-    @MainActor
-    func endAIBackgroundTask(_ identifier: UIBackgroundTaskIdentifier) {
-        guard identifier != .invalid else { return }
-        UIApplication.shared.endBackgroundTask(identifier)
     }
 
     var aiPortionMeasurementPreference: AIPortionMeasurementPreference {
@@ -579,10 +451,10 @@ extension ContentView {
         return safeEstimated
     }
 
-    func presentAITextPlateResults() {
-        guard !aiTextMealResults.isEmpty else { return }
+    func presentAITextPlateResults(_ results: [AITextMealAnalysisResult.Item]) {
+        guard !results.isEmpty else { return }
 
-        let normalizedItems = aiTextMealResults.map {
+        let normalizedItems = results.map {
             normalizedCountServingForAIItem(
                 name: $0.name,
                 servingAmount: $0.servingAmount,
@@ -593,7 +465,7 @@ extension ContentView {
             )
         }
 
-        let menuItems = zip(aiTextMealResults.enumerated(), normalizedItems).map { pair -> MenuItem in
+        let menuItems = zip(results.enumerated(), normalizedItems).map { pair -> MenuItem in
             let (indexedItem, normalized) = pair
             let (index, item) = indexedItem
             let cleanedNutrients = NutrientCatalog.acceptedImportedNutrientValues(item.nutrients)
@@ -617,7 +489,7 @@ extension ContentView {
 
         var ozById: [String: Double] = [:]
         var baseOzById: [String: Double] = [:]
-        for ((menuItem, aiItem), normalized) in zip(zip(menuItems, aiTextMealResults), normalizedItems) {
+        for ((menuItem, aiItem), normalized) in zip(zip(menuItems, results), normalizedItems) {
             let estimatedServings = normalizedEstimatedServingsForCountItems(
                 name: aiItem.name,
                 servingAmount: normalized.servingAmount,
@@ -644,10 +516,7 @@ extension ContentView {
     }
 
     func presentAIChatPlateResults(_ result: SmartLogChatAnalysisResult) {
-        guard !result.items.isEmpty else {
-            aiTextErrorMessage = "AI could not find any foods from that chat."
-            return
-        }
+        guard !result.items.isEmpty else { return }
 
         let normalizedItems = result.items.map {
             normalizedCountServingForAIItem(
@@ -731,18 +600,19 @@ extension ContentView {
                 nutrientValues: nutrientValues,
                 servingAmount: normalized.servingAmount,
                 servingUnit: normalized.servingUnit,
-                calorieSource: result.mode == .nutritionLabel
+                calorieSource: result.hasStatedMacros
+                    ? .visibleMacros
+                    : result.mode == .nutritionLabel
                     ? .nutritionLabel
                     : (item.sourceType == .real ? .web : .photoEstimate)
             )
         }
 
-        switch result.mode {
+        // The label review sheet holds one food, so several labels go to the multi-item review instead.
+        let reviewMode: AIFoodPhotoAnalysisResult.Mode = result.items.count > 1 ? .foodPhoto : result.mode
+        switch reviewMode {
         case .foodPhoto:
-            guard let firstItem = result.items.first else {
-                aiFoodPhotoErrorMessage = "AI did not find any foods."
-                return
-            }
+            guard let firstItem = result.items.first else { return }
 
             if result.items.count == 1 {
                 let normalized = normalizedCountServingForAIItem(
@@ -822,10 +692,7 @@ extension ContentView {
             aiPhotoBaseOzByItemId = baseOzById
 
         case .nutritionLabel:
-            guard let item = result.items.first else {
-                aiFoodPhotoErrorMessage = "AI could not read the nutrition label."
-                return
-            }
+            guard let item = result.items.first else { return }
             let serving = normalizedNutritionLabelServingAmountAndUnit(
                 amount: item.servingAmount,
                 unit: item.servingUnit
@@ -939,9 +806,8 @@ extension ContentView {
         showAddConfirmation()
     }
 
-    func addMenuItemsWithPortions(_ pairs: [(item: MenuItem, oz: Double, baseOz: Double)]) {
+    func addMenuItemsWithPortions(_ pairs: [(item: MenuItem, oz: Double, baseOz: Double)], mealGroup mealGrp: MealGroup) {
         let now = Date()
-        let mealGrp = mealGroup(for: selectedMenuType)
         var expandedSelections: [MealEntry] = []
         for (item, oz, baseOz) in pairs {
             let multiplier: Double

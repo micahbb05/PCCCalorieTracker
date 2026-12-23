@@ -1,12 +1,13 @@
-import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 
-/// Receives shared images / text, drops them in the app-group inbox, and immediately
-/// opens Calorie Tracker so the main app runs them through Smart Log.
+/// Sends shared images / text off for AI analysis without leaving the current app. The result is waiting
+/// the next time Calorie Tracker opens.
 final class ShareViewController: UIViewController {
-    private let maxImages = 5
+    /// Matches `NSExtensionActivationSupportsImageWithMaxCount` in the Info.plist.
+    private let maxImages = 20
     private let statusLabel = UILabel()
+    private var uploadSession: URLSession?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -36,10 +37,8 @@ final class ShareViewController: UIViewController {
             statusLabel.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 24),
             statusLabel.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -24),
         ])
-    }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
+        // Start now rather than in viewDidAppear, so the work overlaps the share sheet's animation.
         Task { await handleSharedItems() }
     }
 
@@ -49,16 +48,21 @@ final class ShareViewController: UIViewController {
         let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
             .flatMap { $0.attachments ?? [] }
 
-        var images: [Data] = []
+        var images: [SharedImage] = []
         var texts: [String] = []
-        for provider in providers {
-            if images.count < maxImages,
-               provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
-               let data = await loadImageData(from: provider) {
-                images.append(data)
-            } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
-                      let text = await loadText(from: provider) {
-                texts.append(text)
+        // Two at a time: quicker than one by one, while staying inside the extension's memory limit.
+        for start in stride(from: 0, to: providers.count, by: 2) {
+            let canLoadImages = images.count < maxImages
+            async let first = loadItem(from: providers[start], allowImage: canLoadImages)
+            async let second = start + 1 < providers.count
+                ? loadItem(from: providers[start + 1], allowImage: canLoadImages)
+                : nil
+            for item in await [first, second] {
+                switch item {
+                case .image(let image): if images.count < maxImages { images.append(image) }
+                case .text(let text): texts.append(text)
+                case nil: break
+                }
             }
         }
 
@@ -68,54 +72,86 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        guard let id = SmartLogShareInboxWriter.write(images: images, text: text.isEmpty ? nil : text) else {
-            finish(message: "Couldn't hand this to Calorie Tracker.")
+        guard let store = AIJobStore.shared, let job = try? queue(images: images, text: text, in: store) else {
+            finish(message: "Couldn't save this for Calorie Tracker.")
             return
         }
 
-        var components = URLComponents()
-        components.scheme = "calorietracker"
-        components.host = "open"
-        components.queryItems = [
-            URLQueryItem(name: "dest", value: "import"),
-            URLQueryItem(name: "id", value: id),
-        ]
-        if let url = components.url, openHostApp(url) {
-            extensionContext?.completeRequest(returningItems: nil)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        let subject = images.isEmpty ? "Sent" : images.count > 1 ? "\(images.count) photos sent" : "Photo sent"
+        if let pass = AIJobPass.load(), pass.isValid {
+            // iOS carries the upload from here, so the extension can close right away.
+            let session = URLSession(configuration: AIJobAPI.backgroundConfiguration(
+                identifier: AIJobAPI.shareSessionPrefix + job.id
+            ))
+            uploadSession = session
+            AIJobAPI.startUpload(of: job, from: store, pass: pass, in: session)
+            finish(message: "\(subject) to Smart Log", after: .seconds(0.5))
         } else {
-            // The item is saved; the app picks it up the next time it opens.
-            finish(message: "Saved. Open Calorie Tracker to finish logging.")
+            finish(message: "Saved for Smart Log.\nOpen Calorie Tracker to analyze it.")
         }
     }
 
-    private func finish(message: String) {
+    private func queue(images: [SharedImage], text: String, in store: AIJobStore) throws -> AIJob {
+        var fields: [String: Any] = [
+            "portionMeasurementPreference":
+                AIJobAPI.sharedDefaults?.string(forKey: AIJobAPI.portionPreferenceKey) ?? "preferWeight",
+        ]
+        var job = AIJob(kind: images.isEmpty ? .text : .photo, origin: .share, imageCount: images.count)
+        if images.isEmpty {
+            fields["mealText"] = text
+        } else {
+            job.sharedFingerprints = images.compactMap(\.fingerprint)
+        }
+        try store.create(job, fields: fields, images: images.map(\.upload))
+        return job
+    }
+
+    /// Messages that need reading stay up for the default delay; a plain confirmation can pass quicker.
+    private func finish(message: String, after delay: Duration = .seconds(1.4)) {
         statusLabel.text = message
         Task {
-            try? await Task.sleep(for: .seconds(1.4))
+            try? await Task.sleep(for: delay)
             extensionContext?.completeRequest(returningItems: nil)
         }
-    }
-
-    /// Share extensions have no public API to open their containing app; walk the responder
-    /// chain to the hosting UIApplication instead.
-    private func openHostApp(_ url: URL) -> Bool {
-        var responder: UIResponder? = self
-        while let current = responder {
-            if let application = current as? UIApplication {
-                application.open(url, options: [:], completionHandler: nil)
-                return true
-            }
-            responder = current.next
-        }
-        return false
     }
 
     // MARK: - Loading
 
-    private func loadImageData(from provider: NSItemProvider) async -> Data? {
+    private nonisolated struct SharedImage: Sendable {
+        let upload: AIJobImage
+        let fingerprint: SharedImageFingerprint?
+    }
+
+    private nonisolated enum SharedItem: Sendable {
+        case image(SharedImage)
+        case text(String)
+    }
+
+    private func loadItem(from provider: NSItemProvider, allowImage: Bool) async -> SharedItem? {
+        if allowImage,
+           provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
+           let image = await loadImage(from: provider) {
+            return .image(image)
+        }
+        if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
+           let text = await loadText(from: provider) {
+            return .text(text)
+        }
+        return nil
+    }
+
+    private func loadImage(from provider: NSItemProvider) async -> SharedImage? {
         await withCheckedContinuation { continuation in
             provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                continuation.resume(returning: data.flatMap(Self.downscaledJPEG))
+                // Off the main thread here, so the fingerprint is made alongside the resize.
+                let upload = data.flatMap(AIJobImagePreparer.prepared)
+                continuation.resume(returning: upload.map { upload in
+                    SharedImage(
+                        upload: upload,
+                        fingerprint: autoreleasepool { SharedImageFingerprint(imageData: upload.data) }
+                    )
+                })
             }
         }
     }
@@ -134,17 +170,5 @@ final class ShareViewController: UIViewController {
                 }
             }
         }
-    }
-
-    /// Decodes through ImageIO thumbnails so full-size photos never blow the extension's memory limit.
-    private nonisolated static func downscaledJPEG(_ data: Data) -> Data? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2000,
-        ]
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return UIImage(cgImage: cgImage).jpegData(compressionQuality: 0.82)
     }
 }

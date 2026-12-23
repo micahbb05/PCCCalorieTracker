@@ -31,12 +31,6 @@ struct MenuSheetView: View {
     let onRetry: () async -> Void
     let onAddSelected: () -> Void
     let onPhotoPlate: (([MenuItem], Data) -> Void)?
-    @Binding var plateEstimateItems: [MenuItem]?
-    @Binding var plateEstimateOzByItemId: [String: Double]
-    let plateEstimateBaseOzByItemId: [String: Double]
-    let mealGroup: MealGroup
-    let onPlateEstimateConfirm: ([(MenuItem, oz: Double, baseOz: Double)]) -> Void
-    let onPlateEstimateDismiss: () -> Void
     let onVenueChange: (DiningVenue) -> Void
     let onMenuTypeChange: (NutrisliceMenuService.MenuType) -> Void
     let onClose: (() -> Void)?
@@ -84,25 +78,29 @@ struct MenuSheetView: View {
     private var isBlueprint: Bool { appThemeStyleRaw == AppThemeStyle.blueprint.rawValue }
 
     private var surfacePrimary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.card }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.13, green: 0.15, blue: 0.20) : Color(red: 0.140, green: 0.118, blue: 0.094))
             : Color.white
     }
 
     private var surfaceSecondary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.fill }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.17, green: 0.19, blue: 0.25) : Color(red: 0.170, green: 0.143, blue: 0.114))
             : (isBlueprint ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.97, green: 0.96, blue: 0.94))
     }
 
     private var textPrimary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.ink }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.95, green: 0.96, blue: 0.98) : Color(red: 0.961, green: 0.941, blue: 0.902))
             : (isBlueprint ? Color(red: 0.10, green: 0.11, blue: 0.14) : Color(red: 0.12, green: 0.10, blue: 0.08))
     }
 
     private var textSecondary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.secondary }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.78, green: 0.81, blue: 0.86) : Color(red: 0.62, green: 0.60, blue: 0.58))
             : (isBlueprint ? Color(red: 0.45, green: 0.47, blue: 0.52) : Color(red: 0.45, green: 0.42, blue: 0.38))
     }
@@ -110,13 +108,15 @@ struct MenuSheetView: View {
     private var accent: Color { AppTheme.accent }
 
     private var backgroundTop: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.07, green: 0.08, blue: 0.12) : Color(red: 0.059, green: 0.051, blue: 0.039))
             : (isBlueprint ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.97, green: 0.95, blue: 0.92))
     }
 
     private var backgroundBottom: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.10, green: 0.11, blue: 0.17) : Color(red: 0.078, green: 0.063, blue: 0.039))
             : (isBlueprint ? Color(red: 0.92, green: 0.93, blue: 0.97) : Color(red: 0.93, green: 0.90, blue: 0.86))
     }
@@ -311,22 +311,6 @@ struct MenuSheetView: View {
             }, onCancel: {
                 requestedImagePickerSource = nil
             })
-        }
-        .fullScreenCover(isPresented: Binding(
-            get: { plateEstimateItems != nil },
-            set: { if !$0 { onPlateEstimateDismiss() } }
-        )) {
-            if let items = plateEstimateItems {
-                PlateEstimateResultView(
-                    items: items,
-                    ozByItemId: $plateEstimateOzByItemId,
-                    baseOzByItemId: plateEstimateBaseOzByItemId,
-                    trackedNutrientKeys: trackedNutrientKeys,
-                    mealGroup: mealGroup,
-                    onConfirm: onPlateEstimateConfirm,
-                    onDismiss: onPlateEstimateDismiss
-                )
-            }
         }
     }
 
@@ -1157,11 +1141,11 @@ struct MenuSheetView: View {
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white.opacity(quantity(for: item.id) > 0 ? 0.92 : 0.35))
+                        .foregroundStyle(AppTheme.contrast.opacity(quantity(for: item.id) > 0 ? 0.92 : 0.35))
                         .frame(width: 28, height: 28)
                         .background(
                             Circle()
-                                .fill(Color.white.opacity(quantity(for: item.id) > 0 ? 0.10 : 0.05))
+                                .fill(AppTheme.contrast.opacity(quantity(for: item.id) > 0 ? 0.10 : 0.05))
                         )
                 }
                 .buttonStyle(.plain)
@@ -1189,7 +1173,7 @@ struct MenuSheetView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
             .background(
-                Capsule(style: .continuous).fill(Color.white.opacity(0.05))
+                Capsule(style: .continuous).fill(AppTheme.contrast.opacity(0.05))
             )
         }
         .padding(14)
@@ -1243,11 +1227,11 @@ struct MenuSheetView: View {
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white.opacity(quantity(for: item.id) > 0 ? 0.92 : 0.35))
+                        .foregroundStyle(AppTheme.contrast.opacity(quantity(for: item.id) > 0 ? 0.92 : 0.35))
                         .frame(width: 26, height: 26)
                         .background(
                             Circle()
-                                .fill(Color.white.opacity(quantity(for: item.id) > 0 ? 0.08 : 0.04))
+                                .fill(AppTheme.contrast.opacity(quantity(for: item.id) > 0 ? 0.08 : 0.04))
                         )
                 }
                 .buttonStyle(.plain)
@@ -1275,7 +1259,7 @@ struct MenuSheetView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
             .background(
-                Capsule(style: .continuous).fill(Color.white.opacity(0.04))
+                Capsule(style: .continuous).fill(AppTheme.contrast.opacity(0.04))
             )
         }
         .padding(.horizontal, 12)

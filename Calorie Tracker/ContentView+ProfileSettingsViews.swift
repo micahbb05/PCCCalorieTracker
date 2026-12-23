@@ -87,10 +87,14 @@ extension ContentView {
                                 refreshTodayCalorieArchiveAfterBalanceChange()
                             }
                         ),
+                        isCalorieBalancingForCut: goalTypeForDay(todayDayIdentifier) == .deficit,
                         calorieBalanceRemainingCalories: calorieBalanceState.remainingBalanceCalories,
                         calorieBalanceDailyAdjustmentCalories: calorieBalanceDailyAdjustmentCalories,
-                        calorieBalanceWindowDays: calorieBalanceState.displayWindowDays,
+                        calorieBalanceEstimatedDays: calorieBalanceState.estimatedDaysRemaining,
                         calorieBalanceDroppedCalories: calorieBalanceState.droppedBalanceCalories,
+                        onAdjustCalorieBalance: { magnitude in
+                            adjustCalorieBalance(to: magnitude)
+                        },
                         onResetCalorieBalance: {
                             resetCalorieBalance()
                         },
@@ -145,26 +149,6 @@ extension ContentView {
                         isCurrentDevicePrimaryHealthSource: isCurrentDevicePrimaryHealthSource,
                         onMakePrimaryHealthSource: {
                             makeThisDevicePrimaryHealthSource()
-                        },
-                        chatGPTMirrorStatusMessage: chatGPTMirrorStatusMessage,
-                        chatGPTMirrorLastSyncText: chatGPTMirrorLastSyncText,
-                        chatGPTPairingCode: chatGPTPairingCode,
-                        chatGPTMirrorErrorMessage: chatGPTMirrorErrorMessage,
-                        isChatGPTMirrorSyncInFlight: isChatGPTMirrorSyncInFlight,
-                        onCreateChatGPTPairingCode: {
-                            Task {
-                                await createChatGPTPairingCode()
-                            }
-                        },
-                        onSyncChatGPTMirror: {
-                            Task {
-                                await syncChatGPTMirror(trigger: "manual")
-                            }
-                        },
-                        onRevokeChatGPTMirror: {
-                            Task {
-                                await revokeChatGPTMirror()
-                            }
                         }
                     )
 

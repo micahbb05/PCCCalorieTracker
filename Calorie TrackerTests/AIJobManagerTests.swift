@@ -1,0 +1,215 @@
+import XCTest
+@testable import Calorie_Tracker
+
+@MainActor
+final class AIJobManagerTests: XCTestCase {
+    private var directory: URL!
+    private var store: AIJobStore!
+
+    private let foods = #"{"mode":"food_photo","items":[{"name":"Bagel","servingAmount":1,"servingUnit":"bagel","estimatedServings":1,"calories":280,"protein":10,"nutrients":{}}]}"#
+
+    override func setUp() async throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        store = AIJobStore(directory: directory)
+        JobServerStub.reset()
+    }
+
+    override func tearDown() async throws {
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    func testRequestFileIsValidJSONWithEveryImage() throws {
+        let job = AIJob(kind: .photo, origin: .share, imageCount: 2)
+        let images = [Data([1, 2, 3]), Data([4])].map { AIJobImage(data: $0, mimeType: "image/jpeg") }
+        try store.create(job, fields: ["portionMeasurementPreference": "preferWeight"], images: images)
+
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: store.requestURL(job.id))) as? [String: Any])
+        XCTAssertEqual(body["kind"] as? String, "photo")
+        XCTAssertEqual(body["portionMeasurementPreference"] as? String, "preferWeight")
+        let sent = try XCTUnwrap(body["images"] as? [[String: String]])
+        XCTAssertEqual(sent.map { Data(base64Encoded: $0["imageBase64"]!) }, images.map(\.data))
+        XCTAssertEqual(store.load(), [job])
+    }
+
+    func testUploadResponseMakesTheJobReadyAndCleansUp() async throws {
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.foods)}"#) }
+        let manager = makeManager()
+        let id = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+
+        XCTAssertEqual(manager.job(id)?.isInFlight, true, "The card should appear before the upload finishes.")
+        try await wait { manager.job(id)?.state == .ready }
+        XCTAssertEqual(manager.job(id)?.foodNames, ["Bagel"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.requestURL(id).path))
+        try await wait { JobServerStub.deleted == ["\(id)-0"] }
+
+        manager.discard([id])
+        XCTAssertTrue(store.load().isEmpty)
+    }
+
+    func testResultFinishedWhileTheAppWasClosedIsCollectedOnRelaunch() async throws {
+        var job = AIJob(kind: .photo, origin: .app, imageCount: 1)
+        job.state = .running
+        try store.create(job, fields: [:], images: [])
+        JobServerStub.results[job.serverID] = #""status":"done","result":\#(foods)"#
+
+        let relaunched = makeManager()
+        await relaunched.pollOnce()
+
+        XCTAssertEqual(relaunched.job(job.id)?.state, .ready)
+        XCTAssertEqual(relaunched.result(AIFoodPhotoAnalysisResult.self, for: job.id)?.items.map(\.name), ["Bagel"])
+        XCTAssertEqual(JobServerStub.submitted, [])
+    }
+
+    func testUploadLostToAForceQuitIsSentAgain() async throws {
+        let job = AIJob(kind: .text, origin: .app, imageCount: 0)
+        try store.create(job, fields: ["mealText": "toast"], images: [])
+        JobServerStub.submitReply = { id in (202, #"{"jobId":"\#(id)","status":"processing"}"#) }
+
+        let relaunched = makeManager()
+        await relaunched.pollOnce()
+
+        try await wait { JobServerStub.submitted == [job.serverID] }
+        try await wait { relaunched.job(job.id)?.state == .running }
+    }
+
+    func testFreshShareIsLeftToTheExtensionButAnOldOneIsSent() async throws {
+        let fresh = AIJob(kind: .text, origin: .share, imageCount: 0)
+        let stale = AIJob(kind: .text, origin: .share, imageCount: 0, createdAt: Date().addingTimeInterval(-60))
+        for job in [fresh, stale] { try store.create(job, fields: ["mealText": "toast"], images: []) }
+
+        await makeManagerAndPoll()
+
+        try await wait { !JobServerStub.submitted.isEmpty }
+        XCTAssertEqual(JobServerStub.submitted, [stale.serverID])
+    }
+
+    func testFailureKeepsTheRequestAndRetriesUnderANewID() async throws {
+        JobServerStub.submitReply = { _ in (429, #"{"error":"Daily limit reached."}"#) }
+        let manager = makeManager()
+        let id = manager.submit(.text, fields: ["mealText": "toast"])
+        try await wait { manager.job(id)?.state == .failed }
+        XCTAssertEqual(manager.job(id)?.errorMessage, "Daily limit reached.")
+
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":{"items":[]}}"#) }
+        manager.retry(id)
+        try await wait { manager.job(id)?.state == .failed }
+        XCTAssertEqual(manager.job(id)?.errorMessage, "AI could not find any foods from that text.")
+        XCTAssertEqual(JobServerStub.submitted, ["\(id)-0", "\(id)-1"])
+    }
+
+    func testChatReplyLandsInTheConversationAfterRelaunch() async throws {
+        let chatFile = directory.appendingPathComponent("chat.json")
+        JobServerStub.submitReply = { id in (202, #"{"jobId":"\#(id)","status":"processing"}"#) }
+        let firstJobs = makeManager()
+        let firstChat = SmartLogChatRequestStore(jobs: firstJobs, fileURL: chatFile)
+        firstChat.beginRequest(text: "two eggs", attachments: [], portionMeasurementPreference: .preferWeight)
+        let id = try XCTUnwrap(firstChat.pendingJobID)
+        try await wait { firstJobs.job(id)?.state == .running }
+        firstJobs.stopPolling()
+
+        JobServerStub.results["\(id)-0"] = #""status":"done","result":{"responseText":"Here are your eggs.","items":[]}"#
+        let jobs = makeManager()
+        let chat = SmartLogChatRequestStore(jobs: jobs, fileURL: chatFile)
+        XCTAssertTrue(chat.isSending)
+        await jobs.pollOnce()
+
+        XCTAssertEqual(chat.messages.suffix(2).map(\.text), ["two eggs", "Here are your eggs."])
+        XCTAssertFalse(chat.isSending)
+        XCTAssertTrue(chat.hasUnreadReply)
+        try await wait { jobs.jobs.isEmpty }
+    }
+
+    func testMergedScansKeepEveryFood() throws {
+        let one = try JSONDecoder().decode(AIFoodPhotoAnalysisResult.self, from: Data(foods.utf8))
+        XCTAssertEqual(AIFoodPhotoAnalysisResult.merged([one, one])?.items.count, 2)
+        XCTAssertNil(AIFoodPhotoAnalysisResult.merged([]))
+    }
+
+    func testUploadPassSurvivesInTheSharedKeychain() throws {
+        let original = AIJobPass.load()
+        defer { original?.save() }
+        var pass = AIJobPass.generate()
+        XCTAssertFalse(pass.isValid)
+        pass.validUntil = Date(timeIntervalSinceNow: 60)
+        XCTAssertTrue(pass.save())
+        XCTAssertEqual(AIJobPass.load()?.secret, pass.secret)
+    }
+
+    // MARK: - Helpers
+
+    private func makeManager() -> AIJobManager {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [JobServerStub.self]
+        return AIJobManager(
+            store: store,
+            baseURL: URL(string: "https://example.test")!,
+            foregroundSession: URLSession(configuration: configuration),
+            makeUploadSession: { _, delegate in URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil) },
+            obtainPass: { AIJobPass(deviceID: "device", secret: "secret", validUntil: .distantFuture) }
+        )
+    }
+
+    private var keptAlive: AIJobManager?
+    private func makeManagerAndPoll() async {
+        let manager = makeManager()
+        keptAlive = manager
+        await manager.pollOnce()
+    }
+
+    private func wait(for condition: @MainActor () -> Bool) async throws {
+        for _ in 0..<100 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTFail("Timed out")
+    }
+}
+
+/// Answers the job endpoints from memory.
+private final class JobServerStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var submitReply: (String) -> (Int, String) = { _ in (500, "{}") }
+    nonisolated(unsafe) static var results: [String: String] = [:]
+    nonisolated(unsafe) static var submitted: [String] = []
+    nonisolated(unsafe) static var deleted: [String] = []
+
+    static func reset() {
+        submitReply = { id in (202, #"{"jobId":"\#(id)","status":"processing"}"#) }
+        results = [:]
+        submitted = []
+        deleted = []
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let reply: (Int, String)
+        switch request.url!.lastPathComponent {
+        case "aiJobSubmit":
+            let id = request.value(forHTTPHeaderField: "X-AI-Job-Id")!
+            Self.submitted.append(id)
+            reply = Self.submitReply(id)
+        case "aiJobResults":
+            let jobs = requestedIDs().map { id in #"{"jobId":"\#(id)",\#(Self.results[id] ?? #""status":"unknown""#)}"# }
+            reply = (200, #"{"jobs":[\#(jobs.joined(separator: ","))]}"#)
+        default:
+            Self.deleted += requestedIDs()
+            reply = (200, #"{"ok":true}"#)
+        }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: reply.0, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(reply.1.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private func requestedIDs() -> [String] {
+        var body = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body.append(contentsOf: buffer[0..<count]) }
+            stream.close()
+        }
+        return (try? JSONDecoder().decode([String: [String]].self, from: body))?["jobIds"] ?? []
+    }
+}

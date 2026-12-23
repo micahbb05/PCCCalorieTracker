@@ -1,0 +1,556 @@
+import Combine
+import FirebaseAppCheck
+import Foundation
+import UIKit
+import UserNotifications
+
+/// Uploads AI jobs, collects their results, and publishes them for the status card.
+///
+/// Results arrive two ways, whichever is first: as the response to the background upload, which iOS
+/// delivers even when it has to launch the app, or by asking the server while the app is on screen.
+@MainActor
+final class AIJobManager: ObservableObject {
+    static let shared = AIJobManager(store: AIJobStore.shared)
+
+    @Published private(set) var jobs: [AIJob] = []
+    /// True while something is stuck waiting for a connection.
+    @Published private(set) var isOffline = false
+    /// A finished job the user asked for by tapping its notification.
+    @Published var requestedReviewID: String?
+
+    private let store: AIJobStore?
+    private let baseURL: URL
+    private let foregroundSession: URLSession
+    private let makeUploadSession: (String, URLSessionDataDelegate) -> URLSession
+    private let obtainPass: (() async throws -> AIJobPass)?
+
+    private var uploadSessions: [String: URLSession] = [:]
+    private var backgroundCompletionHandlers: [String: () -> Void] = [:]
+    private lazy var uploadDelegate = AIJobUploadDelegate(manager: self)
+    /// Server ids of uploads iOS is carrying for the app right now.
+    private var uploads: Set<String> = []
+    private var pollTask: Task<Void, Never>?
+    private var pass: AIJobPass?
+    private var registration: Task<AIJobPass, Error>?
+
+    /// How long to leave a new share to the extension's own upload before sending it from here. Sending
+    /// twice is safe: the server runs each id once.
+    private let shareUploadGrace: TimeInterval = 20
+    private let pollInterval: Duration = .seconds(3)
+    private let passRenewalMargin: TimeInterval = 20 * 24 * 60 * 60
+
+    init(
+        store: AIJobStore?,
+        baseURL: URL = AIJobAPI.baseURL,
+        foregroundSession: URLSession = .shared,
+        makeUploadSession: @escaping (String, URLSessionDataDelegate) -> URLSession = { identifier, delegate in
+            URLSession(configuration: AIJobAPI.backgroundConfiguration(identifier: identifier), delegate: delegate, delegateQueue: nil)
+        },
+        obtainPass: (() async throws -> AIJobPass)? = nil
+    ) {
+        self.store = store
+        self.baseURL = baseURL
+        self.foregroundSession = foregroundSession
+        self.makeUploadSession = makeUploadSession
+        self.obtainPass = obtainPass
+        jobs = store?.load() ?? []
+    }
+
+    // MARK: - Submitting
+
+    /// Queues a request and returns its job id straight away; preparing and uploading happen behind it.
+    @discardableResult
+    func submit(
+        _ kind: AIJob.Kind,
+        fields: [String: Any],
+        images: [AIJobImage] = [],
+        needsPreparation: Bool = true,
+        context: Data? = nil
+    ) -> String {
+        let job = AIJob(kind: kind, origin: .app, imageCount: images.count)
+        jobs.append(job)
+        requestNotificationPermissionIfNeeded()
+
+        // Covers the moment before iOS takes over the upload, in case the user leaves immediately.
+        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "AI upload")
+        nonisolated(unsafe) let fields = fields
+        let store = store
+        Task {
+            do {
+                guard let store else { throw AIJobError(message: "Couldn't save this on your phone.") }
+                try await Task.detached(priority: .userInitiated) {
+                    let prepared = needsPreparation
+                        ? images.map { AIJobImagePreparer.prepared($0.data) ?? $0 }
+                        : images
+                    try store.create(job, fields: fields, images: prepared, context: context)
+                }.value
+                if self.job(job.id) == nil {
+                    store.remove(job.id) // Cancelled while it was being written.
+                } else {
+                    await upload(job.id)
+                    startPolling()
+                }
+            } catch {
+                update(job.id) { $0.state = .failed; $0.errorMessage = error.localizedDescription }
+            }
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+        }
+        return job.id
+    }
+
+    func retry(_ id: String) {
+        guard let job = job(id), job.state == .failed else { return }
+        update(id) {
+            $0.attempt += 1
+            $0.state = .uploading
+            $0.errorMessage = nil
+        }
+        Task {
+            await upload(id)
+            startPolling()
+        }
+    }
+
+    /// Forgets jobs whether they are finished, failed, or still running.
+    func discard(_ ids: [String]) {
+        let discarded = jobs.filter { ids.contains($0.id) }
+        guard !discarded.isEmpty else { return }
+        jobs.removeAll { ids.contains($0.id) }
+        let serverIDs = discarded.map(\.serverID)
+        for job in discarded {
+            store?.remove(job.id)
+            uploads.remove(job.serverID)
+        }
+        for session in uploadSessions.values {
+            session.getAllTasks { tasks in
+                tasks.filter { serverIDs.contains($0.taskDescription ?? "") }.forEach { $0.cancel() }
+            }
+        }
+        deleteFromServer(discarded.filter { $0.state != .ready }.map(\.serverID))
+    }
+
+    // MARK: - Refreshing
+
+    /// Picks up shares and finished work, and restarts uploads that didn't survive the app being closed.
+    func refresh() async {
+        adoptStoredJobs()
+        await migrateOldShareQueue()
+        // Before looking for lost uploads, find the ones iOS is still carrying from an earlier launch.
+        for task in await uploadSession(AIJobAPI.appSessionIdentifier).allTasks {
+            if let serverID = task.taskDescription { uploads.insert(serverID) }
+        }
+        clearDeliveredNotifications()
+        startPolling()
+        // Keep the pass fresh even when idle: the share extension can't renew it.
+        Task { _ = try? await validPass() }
+    }
+
+    /// Pauses polling; background uploads carry on without it.
+    func stopPolling() {
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    /// Fingerprints of newly shared pictures, returned once.
+    func takeSharedFingerprints() -> [SharedImageFingerprint] {
+        let fingerprints = jobs.compactMap(\.sharedFingerprints).flatMap { $0 }
+        for job in jobs where job.sharedFingerprints != nil {
+            update(job.id) { $0.sharedFingerprints = nil }
+        }
+        return fingerprints
+    }
+
+    private func adoptStoredJobs() {
+        let known = Set(jobs.map(\.id))
+        let added = (store?.load() ?? []).filter { !known.contains($0.id) }
+        guard !added.isEmpty else { return }
+        jobs = (jobs + added).sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Versions before background uploads left shares in a separate queue for the app to scan.
+    private func migrateOldShareQueue() async {
+        guard let store else { return }
+        for item in SmartLogImportInbox.pendingItems() {
+            var job = AIJob(
+                kind: item.images.isEmpty ? .text : .photo,
+                origin: .share,
+                imageCount: item.images.count,
+                createdAt: item.createdAt
+            )
+            job.sharedFingerprints = item.images.compactMap(SharedImageFingerprint.init(imageData:))
+            var fields: [String: Any] = [:]
+            if item.images.isEmpty { fields["mealText"] = item.text ?? "" }
+            let images = item.images.compactMap(AIJobImagePreparer.prepared)
+            guard (try? store.create(job, fields: fields, images: images)) != nil else { continue }
+            SmartLogImportInbox.remove(ids: [item.id])
+        }
+        adoptStoredJobs()
+    }
+
+    private func startPolling() {
+        guard pollTask == nil, UIApplication.shared.applicationState != .background else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.jobs.contains(where: \.isInFlight) else { break }
+                await self.pollOnce()
+                try? await Task.sleep(for: self.pollInterval)
+            }
+            if !Task.isCancelled { self?.pollTask = nil }
+        }
+    }
+
+    func pollOnce() async {
+        let waiting = jobs.filter { $0.isInFlight && store?.exists($0.id) == true }
+        guard !waiting.isEmpty else { return }
+        do {
+            let pass = try await validPass()
+            var request = AIJobAPI.request("aiJobResults", pass: pass, baseURL: baseURL)
+            request.httpBody = try JSONEncoder().encode(["jobIds": waiting.map(\.serverID)])
+            let (data, response) = try await foregroundSession.data(for: request)
+            isOffline = false
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 401 { invalidatePass() }
+            guard status == 200 else { return }
+
+            for outcome in try AIJobOutcome.list(from: data) {
+                guard let job = waiting.first(where: { $0.serverID == outcome.serverID }) else { continue }
+                if outcome.status == .unknown {
+                    let mayBeUploadingElsewhere = job.origin == .share && job.attempt == 0
+                        && Date().timeIntervalSince(job.createdAt) < shareUploadGrace
+                    if !uploads.contains(job.serverID), !mayBeUploadingElsewhere { await upload(job.id) }
+                } else {
+                    apply(outcome)
+                }
+            }
+        } catch {
+            isOffline = Self.isConnectionProblem(error)
+        }
+    }
+
+    // MARK: - Uploading
+
+    private func upload(_ id: String) async {
+        guard let store, let job = job(id), job.isInFlight else { return }
+        do {
+            let pass = try await validPass()
+            guard self.job(id)?.serverID == job.serverID else { return }
+            uploads.insert(job.serverID)
+            isOffline = false
+            AIJobAPI.startUpload(of: job, from: store, pass: pass, in: uploadSession(AIJobAPI.appSessionIdentifier), baseURL: baseURL)
+        } catch where Self.isConnectionProblem(error) {
+            isOffline = true // Stays queued; polling tries again.
+        } catch {
+            fail(job.serverID, message: error.localizedDescription)
+        }
+    }
+
+    private func uploadSession(_ identifier: String) -> URLSession {
+        if let session = uploadSessions[identifier] { return session }
+        let session = makeUploadSession(identifier, uploadDelegate)
+        uploadSessions[identifier] = session
+        return session
+    }
+
+    /// iOS woke the app because uploads, its own or the share extension's, have finished.
+    func handleBackgroundEvents(identifier: String, completion: @escaping () -> Void) {
+        guard identifier == AIJobAPI.appSessionIdentifier || identifier.hasPrefix(AIJobAPI.shareSessionPrefix) else {
+            completion()
+            return
+        }
+        adoptStoredJobs()
+        backgroundCompletionHandlers[identifier] = completion
+        _ = uploadSession(identifier)
+    }
+
+    fileprivate func backgroundEventsFinished(identifier: String?) {
+        guard let identifier else { return }
+        backgroundCompletionHandlers.removeValue(forKey: identifier)?()
+        if identifier.hasPrefix(AIJobAPI.shareSessionPrefix) {
+            uploadSessions.removeValue(forKey: identifier)?.finishTasksAndInvalidate()
+        }
+    }
+
+    fileprivate func uploadFinished(serverID: String, statusCode: Int?, data: Data, error: Error?) {
+        uploads.remove(serverID)
+        guard jobs.contains(where: { $0.serverID == serverID }) else { return }
+        // An interrupted upload, such as one cut off by force-quitting, is sent again by polling.
+        guard error == nil, let statusCode else { return }
+
+        switch statusCode {
+        case 200, 202:
+            if let outcome = try? AIJobOutcome(from: data) {
+                apply(outcome)
+            } else {
+                fail(serverID, message: "The server sent an unexpected reply. Try again.")
+            }
+        case 401:
+            invalidatePass()
+        default:
+            let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            fail(serverID, message: body?["error"] as? String ?? "AI analysis isn't available right now (HTTP \(statusCode)).")
+        }
+    }
+
+    // MARK: - Results
+
+    private func apply(_ outcome: AIJobOutcome) {
+        // The upload response and polling can both deliver the same result; only the first counts.
+        guard let job = jobs.first(where: { $0.serverID == outcome.serverID }), job.isInFlight else { return }
+        switch outcome.status {
+        case .unknown:
+            break
+        case .pending, .processing:
+            if job.state != .running { update(job.id) { $0.state = .running } }
+        case .failed:
+            fail(job.serverID, message: outcome.error ?? "AI analysis failed.")
+            deleteFromServer([job.serverID])
+        case .done:
+            do {
+                guard let store, let result = outcome.result else { throw AIJobError(message: "The result was empty. Try again.") }
+                try store.saveResult(result, for: job.id)
+                let foodNames = try Self.foodNames(in: job, store: store)
+                update(job.id) {
+                    $0.state = .ready
+                    $0.foodNames = foodNames
+                }
+                store.removeRequest(job.id)
+                announce(job, title: job.kind == .chat ? "Smart Log replied" : "Your food is ready to review", body: nil)
+            } catch let error as AIJobError {
+                fail(job.serverID, message: error.message)
+            } catch {
+                fail(job.serverID, message: "The result couldn't be read. Try again.")
+            }
+            deleteFromServer([job.serverID])
+        }
+    }
+
+    /// Reads the saved result back, so one that can't be reviewed is reported now rather than on opening it.
+    private static func foodNames(in job: AIJob, store: AIJobStore) throws -> [String]? {
+        switch job.kind {
+        case .photo:
+            let items = try store.result(AIFoodPhotoAnalysisResult.self, for: job.id).items
+            guard !items.isEmpty else { throw AIJobError(message: "AI did not find any foods.") }
+            return items.map(\.name)
+        case .text:
+            let items = try store.result(AITextMealAnalysisResult.self, for: job.id).items
+            guard !items.isEmpty else { throw AIJobError(message: "AI could not find any foods from that text.") }
+            return items.map(\.name)
+        case .chat:
+            _ = try store.result(SmartLogChatAnalysisResult.self, for: job.id)
+            return nil
+        case .plate:
+            _ = try store.result(PlateEstimateResponse.self, for: job.id)
+            return nil
+        }
+    }
+
+    private func fail(_ serverID: String, message: String) {
+        guard let job = jobs.first(where: { $0.serverID == serverID }), job.isInFlight else { return }
+        update(job.id) {
+            $0.state = .failed
+            $0.errorMessage = message
+        }
+        announce(job, title: "AI analysis failed", body: message)
+    }
+
+    func result<T: Decodable>(_ type: T.Type, for id: String) -> T? {
+        try? store?.result(type, for: id)
+    }
+
+    func context<T: Decodable>(_ type: T.Type, for id: String) -> T? {
+        try? store?.context(type, for: id)
+    }
+
+    func job(_ id: String) -> AIJob? {
+        jobs.first { $0.id == id }
+    }
+
+    private func update(_ id: String, _ change: (inout AIJob) -> Void) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        change(&jobs[index])
+        // A job still being written saves itself; don't let a bare record appear before its request.
+        if store?.exists(id) == true { try? store?.save(jobs[index]) }
+    }
+
+    private func deleteFromServer(_ serverIDs: [String]) {
+        // Best effort: the server drops anything left behind after three days.
+        guard !serverIDs.isEmpty, let pass = currentPass(), pass.isValid else { return }
+        var request = AIJobAPI.request("aiJobDelete", pass: pass, baseURL: baseURL)
+        request.httpBody = try? JSONEncoder().encode(["jobIds": serverIDs])
+        let session = foregroundSession
+        Task { _ = try? await session.data(for: request) }
+    }
+
+    // MARK: - Upload pass
+
+    private func currentPass() -> AIJobPass? {
+        if pass == nil { pass = AIJobPass.load() }
+        return pass
+    }
+
+    private func invalidatePass() {
+        guard var invalid = currentPass() else { return }
+        invalid.validUntil = .distantPast
+        pass = invalid
+        invalid.save()
+    }
+
+    private func validPass() async throws -> AIJobPass {
+        if let obtainPass { return try await obtainPass() }
+        let existing = currentPass()
+        if let existing, existing.validUntil.timeIntervalSinceNow > passRenewalMargin { return existing }
+        do {
+            // Shared, so two callers on a first launch don't register two different passes.
+            let task = registration ?? Task { try await register(existing ?? .generate()) }
+            registration = task
+            defer { registration = nil }
+            let renewed = try await task.value
+            pass = renewed
+            renewed.save()
+            return renewed
+        } catch {
+            // Renewal is early, so a failed one doesn't matter while the current pass still works.
+            if let existing, existing.isValid { return existing }
+            throw error
+        }
+    }
+
+    private func register(_ candidate: AIJobPass) async throws -> AIJobPass {
+        var request = AIJobAPI.request("aiJobRegisterDevice", pass: candidate, baseURL: baseURL)
+        try await BackendRequestAuth.applyHeaders(to: &request)
+        request.httpBody = try JSONEncoder().encode(["deviceId": candidate.deviceID, "secret": candidate.secret])
+        let (data, response) = try await foregroundSession.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            throw AIJobError(message: body?["error"] as? String ?? "AI analysis isn't available right now (HTTP \(status)).")
+        }
+        var registered = candidate
+        // Matches the backend's 30 days, less a day for clock differences.
+        registered.validUntil = Date().addingTimeInterval(29 * 24 * 60 * 60)
+        return registered
+    }
+
+    static func isConnectionProblem(_ error: Error) -> Bool {
+        var current: NSError? = error as NSError
+        while let error = current {
+            if error.domain == NSURLErrorDomain { return error.code != NSURLErrorCancelled }
+            if error.domain == AppCheckErrorDomain, error.code == AppCheckErrorCode.serverUnreachable.rawValue { return true }
+            current = error.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
+    }
+
+    // MARK: - Notifications
+
+    private static let notificationPrefix = "ai-job."
+    private static func notificationID(_ id: String) -> String { notificationPrefix + id }
+
+    static func jobID(fromNotification identifier: String) -> String? {
+        identifier.hasPrefix(notificationPrefix) ? String(identifier.dropFirst(notificationPrefix.count)) : nil
+    }
+
+    private func requestNotificationPermissionIfNeeded() {
+        SmartMealReminderService.shared.requestAuthorizationIfNeeded { _ in }
+    }
+
+    /// Whatever they announced is on screen once the app is open.
+    private func clearDeliveredNotifications() {
+        UNUserNotificationCenter.current().getDeliveredNotifications { notifications in
+            let ids = notifications.map(\.request.identifier).filter { $0.hasPrefix("ai-job.") }
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+        }
+    }
+
+    private func announce(_ job: AIJob, title: String, body: String?) {
+        if job.kind == .chat {
+            if body == nil {
+                SmartLogLiveActivityController.shared.markReady(detail: "Reply ready")
+            } else {
+                SmartLogLiveActivityController.shared.markFailed(detail: "Tap to retry")
+            }
+        }
+        guard UIApplication.shared.applicationState != .active else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body ?? "Open Calorie Tracker to see it."
+        content.sound = .default
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: Self.notificationID(job.id), content: content, trigger: nil)
+        )
+    }
+}
+
+struct AIJobError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+/// The server's view of one job.
+struct AIJobOutcome {
+    enum Status: String {
+        case unknown, pending, processing, done, failed
+    }
+
+    let serverID: String
+    let status: Status
+    let result: Data?
+    let error: String?
+
+    init(from data: Data) throws {
+        try self.init(json: JSONSerialization.jsonObject(with: data))
+    }
+
+    static func list(from data: Data) throws -> [AIJobOutcome] {
+        let body = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return try (body?["jobs"] as? [Any] ?? []).map { try AIJobOutcome(json: $0) }
+    }
+
+    private init(json: Any) throws {
+        guard let object = json as? [String: Any],
+              let serverID = object["jobId"] as? String,
+              let status = (object["status"] as? String).flatMap(Status.init(rawValue:)) else {
+            throw AIJobError(message: "The server sent an unexpected reply. Try again.")
+        }
+        self.serverID = serverID
+        self.status = status
+        result = try object["result"].map { try JSONSerialization.data(withJSONObject: $0) }
+        error = object["error"] as? String
+    }
+}
+
+/// Collects upload responses on the session's own queue and hands them to the manager.
+private nonisolated final class AIJobUploadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private weak let manager: AIJobManager?
+    private let lock = NSLock()
+    private var received: [ObjectIdentifier: Data] = [:]
+
+    init(manager: AIJobManager) {
+        self.manager = manager
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.withLock { received[ObjectIdentifier(dataTask), default: Data()].append(data) }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let data = lock.withLock { received.removeValue(forKey: ObjectIdentifier(task)) } ?? Data()
+        let statusCode = (task.response as? HTTPURLResponse)?.statusCode
+        guard let serverID = task.taskDescription else { return }
+        // The main queue keeps this ahead of `backgroundEventsFinished`.
+        DispatchQueue.main.async { [manager] in
+            MainActor.assumeIsolated {
+                manager?.uploadFinished(serverID: serverID, statusCode: statusCode, data: data, error: error)
+            }
+        }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        let identifier = session.configuration.identifier
+        DispatchQueue.main.async { [manager] in
+            MainActor.assumeIsolated {
+                manager?.backgroundEventsFinished(identifier: identifier)
+            }
+        }
+    }
+}

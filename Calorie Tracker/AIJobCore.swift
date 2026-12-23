@@ -1,0 +1,274 @@
+import Foundation
+import ImageIO
+import Security
+import UniformTypeIdentifiers
+
+// Compiled into both the app and the share extension, so a share can upload without opening the app.
+
+/// One AI request. The upload, the wait, and the result all live on disk in the shared app group, and the
+/// server works on its own once the upload arrives, so none of it depends on the app staying open.
+nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
+    enum Kind: String, Codable, Sendable {
+        case photo, text, chat, plate
+    }
+
+    enum Origin: String, Codable, Sendable {
+        case app, share
+    }
+
+    enum State: String, Codable, Sendable {
+        /// Not yet confirmed by the server.
+        case uploading
+        /// The server has it and will finish it whether or not the app is running.
+        case running
+        case ready
+        case failed
+    }
+
+    let id: String
+    let kind: Kind
+    let origin: Origin
+    let createdAt: Date
+    let imageCount: Int
+    var attempt = 0
+    var state = State.uploading
+    var errorMessage: String?
+    /// What was found, for the status card.
+    var foodNames: [String]?
+    /// Set on shares until the app has noted them, so screenshot detection doesn't offer the same picture.
+    var sharedFingerprints: [SharedImageFingerprint]?
+
+    /// Each retry is a new job to the server, which never runs the same id twice.
+    var serverID: String { "\(id)-\(attempt)" }
+
+    var isInFlight: Bool { state == .uploading || state == .running }
+
+    init(kind: Kind, origin: Origin, imageCount: Int, createdAt: Date = Date()) {
+        id = UUID().uuidString
+        self.kind = kind
+        self.origin = origin
+        self.imageCount = imageCount
+        self.createdAt = createdAt
+    }
+}
+
+nonisolated struct AIJobImage: Sendable {
+    let data: Data
+    let mimeType: String
+}
+
+/// On-disk jobs: `AIJobs/<id>/{job,request,result,context}.json` inside the app group container.
+nonisolated struct AIJobStore: Sendable {
+    static let appGroupIdentifier = "group.Micah.Calorie-Tracker"
+
+    let directory: URL
+
+    static let shared: AIJobStore? = FileManager.default
+        .containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
+        .map { AIJobStore(directory: $0.appendingPathComponent("AIJobs", isDirectory: true)) }
+
+    func requestURL(_ id: String) -> URL { file("request.json", id) }
+
+    private func file(_ name: String, _ id: String) -> URL {
+        folder(id).appendingPathComponent(name)
+    }
+
+    private func folder(_ id: String) -> URL {
+        directory.appendingPathComponent(id, isDirectory: true)
+    }
+
+    /// Writes everything needed to upload the job. `fields` must include whatever the backend expects
+    /// besides the kind and the images.
+    func create(_ job: AIJob, fields: [String: Any], images: [AIJobImage], context: Data? = nil) throws {
+        do {
+            try FileManager.default.createDirectory(at: folder(job.id), withIntermediateDirectories: true)
+            try writeRequest(for: job, fields: fields, images: images)
+            try context?.write(to: file("context.json", job.id), options: .atomic)
+            // Last, because a folder without it is ignored: nobody ever sees a half-written job.
+            try save(job)
+        } catch {
+            remove(job.id)
+            throw error
+        }
+    }
+
+    /// Streams the images into the file one at a time; twenty photos at once would not fit in the share
+    /// extension's memory limit.
+    private func writeRequest(for job: AIJob, fields: [String: Any], images: [AIJobImage]) throws {
+        var fields = fields
+        fields["kind"] = job.kind.rawValue
+        var head = try JSONSerialization.data(withJSONObject: fields)
+        head.removeLast() // Reopen the object to append the images.
+
+        let url = requestURL(job.id)
+        try head.write(to: url)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(#","images":["#.utf8))
+        for (index, image) in images.enumerated() {
+            try autoreleasepool {
+                let separator = index == 0 ? "" : ","
+                try handle.write(contentsOf: Data("\(separator){\"mimeType\":\"\(image.mimeType)\",\"imageBase64\":\"".utf8))
+                try handle.write(contentsOf: image.data.base64EncodedData())
+                try handle.write(contentsOf: Data("\"}".utf8))
+            }
+        }
+        try handle.write(contentsOf: Data("]}".utf8))
+    }
+
+    func save(_ job: AIJob) throws {
+        try JSONEncoder().encode(job).write(to: file("job.json", job.id), options: .atomic)
+    }
+
+    func exists(_ id: String) -> Bool {
+        FileManager.default.fileExists(atPath: file("job.json", id).path)
+    }
+
+    /// Every stored job, oldest first.
+    func load() -> [AIJob] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return names
+            .compactMap { name in
+                guard let data = try? Data(contentsOf: file("job.json", name)) else { return nil }
+                return try? JSONDecoder().decode(AIJob.self, from: data)
+            }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    func saveResult(_ data: Data, for id: String) throws {
+        try data.write(to: file("result.json", id), options: .atomic)
+    }
+
+    func result<T: Decodable>(_ type: T.Type, for id: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(contentsOf: file("result.json", id)))
+    }
+
+    func context<T: Decodable>(_ type: T.Type, for id: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(contentsOf: file("context.json", id)))
+    }
+
+    /// Drops the photos once a result has made them unnecessary.
+    func removeRequest(_ id: String) {
+        try? FileManager.default.removeItem(at: requestURL(id))
+    }
+
+    func remove(_ id: String) {
+        try? FileManager.default.removeItem(at: folder(id))
+    }
+}
+
+/// Lets this device use the job endpoints. The app earns it with App Check, which the share extension
+/// can't use, and leaves it in the shared keychain.
+nonisolated struct AIJobPass: Codable, Equatable, Sendable {
+    let deviceID: String
+    let secret: String
+    var validUntil: Date
+
+    var isValid: Bool { validUntil > Date() }
+
+    static func generate() -> AIJobPass {
+        func token() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "") }
+        return AIJobPass(deviceID: token(), secret: token() + token(), validUntil: .distantPast)
+    }
+
+    private static let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "ai-job-pass",
+        kSecAttrAccount as String: "device",
+        kSecAttrAccessGroup as String: AIJobStore.appGroupIdentifier,
+    ]
+
+    static func load() -> AIJobPass? {
+        var query = query
+        query[kSecReturnData as String] = true
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        return try? JSONDecoder().decode(AIJobPass.self, from: data)
+    }
+
+    @discardableResult
+    func save() -> Bool {
+        guard let data = try? JSONEncoder().encode(self) else { return false }
+        // Readable while locked, because uploads can finish with the phone in a pocket.
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let status = SecItemUpdate(Self.query as CFDictionary, attributes as CFDictionary)
+        guard status == errSecItemNotFound else { return status == errSecSuccess }
+        return SecItemAdd(Self.query.merging(attributes) { $1 } as CFDictionary, nil) == errSecSuccess
+    }
+}
+
+nonisolated enum AIJobAPI {
+    static let baseURL = URL(string: "https://us-central1-calorie-tracker-364e3.cloudfunctions.net")!
+
+    static let appSessionIdentifier = "Micah.Calorie-Tracker.ai-jobs"
+    /// Followed by the job id: several shares can be in progress at once, each in its own process.
+    static let shareSessionPrefix = "Micah.Calorie-Tracker.share.ai-jobs."
+
+    /// The share extension can't read the app's own defaults.
+    static let portionPreferenceKey = "aiPortionMeasurementPreference"
+    static var sharedDefaults: UserDefaults? { UserDefaults(suiteName: AIJobStore.appGroupIdentifier) }
+
+    static func request(_ path: String, pass: AIJobPass, baseURL: URL = baseURL) -> URLRequest {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(pass.deviceID, forHTTPHeaderField: "X-AI-Job-Device")
+        request.setValue(pass.secret, forHTTPHeaderField: "X-AI-Job-Secret")
+        return request
+    }
+
+    /// iOS carries these transfers on its own, so they continue while the app or extension is suspended.
+    static func backgroundConfiguration(identifier: String) -> URLSessionConfiguration {
+        let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
+        configuration.sharedContainerIdentifier = AIJobStore.appGroupIdentifier
+        configuration.sessionSendsLaunchEvents = true
+        configuration.isDiscretionary = false
+        // The server answers only when the AI is done, so allow for a long quiet stretch.
+        configuration.timeoutIntervalForRequest = 300
+        configuration.timeoutIntervalForResource = 24 * 60 * 60
+        return configuration
+    }
+
+    static func startUpload(of job: AIJob, from store: AIJobStore, pass: AIJobPass, in session: URLSession, baseURL: URL = baseURL) {
+        var request = request("aiJobSubmit", pass: pass, baseURL: baseURL)
+        request.setValue(job.serverID, forHTTPHeaderField: "X-AI-Job-Id")
+        let task = session.uploadTask(with: request, fromFile: store.requestURL(job.id))
+        task.taskDescription = job.serverID
+        task.resume()
+    }
+}
+
+nonisolated enum AIJobImagePreparer {
+    private static let maxDimension = 1800
+    private static let maxBytes = 900_000
+
+    /// Shrinks a photo for upload. Decodes through ImageIO so full-size photos never load in full.
+    static func prepared(_ data: Data) -> AIJobImage? {
+        autoreleasepool {
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                      kCGImageSourceCreateThumbnailFromImageAlways: true,
+                      kCGImageSourceCreateThumbnailWithTransform: true,
+                      kCGImageSourceThumbnailMaxPixelSize: maxDimension,
+                  ] as CFDictionary) else { return nil }
+            var smallest: Data?
+            for quality in [0.82, 0.7, 0.6, 0.5, 0.4] {
+                guard let jpeg = jpegData(image, quality: quality) else { continue }
+                smallest = jpeg
+                if jpeg.count <= maxBytes { break }
+            }
+            return smallest.map { AIJobImage(data: $0, mimeType: "image/jpeg") }
+        }
+    }
+
+    private static func jpegData(_ image: CGImage, quality: Double) -> Data? {
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
+    }
+}

@@ -1,17 +1,26 @@
 // Calorie Tracker 2026
 
 import SwiftUI
+import Combine
 
 extension ContentView {
 
+    // The root is one very long chain of modifiers. Left as a single type it overflows the iPhone's
+    // 1 MB main-thread stack at launch, though not the simulator's 8 MB, so its layers are type-erased.
+    @ViewBuilder
     var body: some View {
-        NavigationStack {
+        if AppUI.isCanopy {
+            // Each Canopy tab has its own navigation stack.
             rootHost
+        } else {
+            NavigationStack {
+                rootHost
+            }
         }
     }
 
     var rootHost: some View {
-        rootLifecycleHost
+        AnyView(rootLifecycleHost)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
                 updateKeyboardState(from: notification)
             }
@@ -35,14 +44,16 @@ extension ContentView {
         if isPCCMenuUITestMode {
             uiTestPCCMenuRoot
         } else if hasCompletedOnboarding {
-            rootShellModalHost
+            AnyView(rootShellModalHost)
+        } else if AppUI.isCanopy {
+            AnyView(canopyOnboarding)
         } else {
             onboardingView
         }
     }
 
     var rootLifecycleHost: some View {
-        rootStateSyncHost
+        AnyView(rootStateSyncHost)
             .onAppear(perform: handleOnAppear)
             .onChange(of: entries) { _, _ in
                 syncCurrentEntriesToArchive()
@@ -59,7 +70,7 @@ extension ContentView {
                 scheduleCalibrationEvaluation()
                 pushWatchSnapshot()
             }
-            .onChange(of: healthKitService.hasLoadedFreshHealthDataThisLaunch) { _, _ in
+            .onChange(of: healthKitService.freshDataDayIdentifier) { _, _ in
                 syncCurrentDayGoalArchive()
                 pushWatchSnapshot()
             }
@@ -69,6 +80,15 @@ extension ContentView {
                     pushWatchSnapshot()
                 }
             }
+            .onChange(of: aiJobs.requestedReviewID) { _, _ in
+                handleAIJobReviewRequest()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+                guard scenePhase == .active else { return }
+                handleClockTick()
+                startLiveInputTimeout()
+                pushWatchSnapshot()
+            }
             .onReceive(clockTimer) { _ in
                 handleClockTick()
                 pushWatchSnapshot()
@@ -76,7 +96,7 @@ extension ContentView {
     }
 
     var rootManualEnergyProfileSyncHost: some View {
-        rootPreferenceHost
+        AnyView(rootPreferenceHost)
             .onChange(of: storedManualProfileAge) { _, _ in
                 handleManualEnergyProfileChange()
             }
@@ -95,7 +115,7 @@ extension ContentView {
     }
 
     var rootStateSyncHost: some View {
-        rootManualEnergyProfileSyncHost
+        AnyView(rootManualEnergyProfileSyncHost)
             .onChange(of: healthKitService.profile) { _, newProfile in
                 handleHealthProfileChange(newProfile)
             }
@@ -157,21 +177,21 @@ extension ContentView {
                 syncCurrentDayGoalArchive()
                 pushWatchSnapshot()
             }
-            .onChange(of: stepActivityService.hasLoadedFreshStepDataThisLaunch) { _, _ in
+            .onChange(of: stepActivityService.freshDataDayIdentifier) { _, _ in
                 syncCurrentDayGoalArchive()
                 pushWatchSnapshot()
             }
     }
 
     var rootConditionalContentWithRecipes: some View {
-        rootConditionalContent
+        AnyView(rootConditionalContent)
             .onChange(of: recipes) { _, _ in
                 saveRecipes()
             }
     }
 
     var rootPreferenceHost: some View {
-        rootConditionalContentWithRecipes
+        AnyView(rootConditionalContentWithRecipes)
             .onChange(of: trackedNutrientKeys) { _, _ in
                 normalizeTrackingState()
                 saveTrackingPreferences()
@@ -225,10 +245,15 @@ extension ContentView {
             }
     }
 
+    @ViewBuilder
     var rootShellBase: some View {
-        appChrome
-            // Keep the floating tab bar fixed when keyboard appears.
-            .ignoresSafeArea(.keyboard, edges: .bottom)
+        if AppUI.isCanopy {
+            AnyView(canopyShell)
+        } else {
+            appChrome
+                // Keep the floating tab bar fixed when keyboard appears.
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+        }
     }
 
     var onboardingView: some View {
@@ -273,7 +298,7 @@ extension ContentView {
     }
 
     var rootShellSheetHost: some View {
-        rootShellBase
+        AnyView(rootShellBase)
             .sheet(isPresented: $isMenuSheetPresented, onDismiss: clearMenuSelection) {
                 menuSheet
             }
@@ -283,32 +308,57 @@ extension ContentView {
             .sheet(item: $foodReviewItem, onDismiss: {
                 guard foodReviewItem == nil else { return }
                 resetFoodReviewState()
+                cancelAIJobReview()
                 hasScannedBarcodeInCurrentSheet = false
             }) { context in
-                foodReviewSheet(item: context)
+                if AppUI.isCanopy {
+                    AnyView(canopyFoodReview(context))
+                } else {
+                    foodReviewSheet(item: context)
+                }
             }
             .sheet(isPresented: $isExpandedHistoryChartPresented) {
-                expandedHistoryChartSheet
+                if AppUI.isCanopy {
+                    AnyView(CanopySheet(closesWithDone: true) { canopyCalorieTrends })
+                } else {
+                    expandedHistoryChartSheet
+                }
             }
             .sheet(isPresented: $isWeightChangeComparisonPresented) {
-                weightChangeComparisonSheet
+                if AppUI.isCanopy {
+                    AnyView(CanopySheet(closesWithDone: true) { canopyWeightChange })
+                } else {
+                    weightChangeComparisonSheet
+                }
             }
             .sheet(item: $presentedHistoryDaySummary) { summary in
-                historyDayDetailSheet(summary: summary)
+                if AppUI.isCanopy {
+                    AnyView(CanopySheet(closesWithDone: true) { canopyDaySummary(summary) })
+                } else {
+                    historyDayDetailSheet(summary: summary)
+                }
             }
             .sheet(item: $editingEntry) { entry in
-                editEntrySheet(entry: entry)
+                if AppUI.isCanopy {
+                    AnyView(canopyEditEntry(entry))
+                } else {
+                    editEntrySheet(entry: entry)
+                }
             }
             .sheet(item: $foodLogEntryPickerContext) { context in
-                foodLogEntryPickerSheet(
-                    initialContext: context,
-                    context: $foodLogEntryPickerContext
-                )
+                if AppUI.isCanopy {
+                    AnyView(canopyEntryPicker(context))
+                } else {
+                    foodLogEntryPickerSheet(
+                        initialContext: context,
+                        context: $foodLogEntryPickerContext
+                    )
+                }
             }
             .fullScreenCover(item: $aiFoodPhotoRequestedPickerSource) { source in
                 PlateImagePickerView(source: source, onPicked: { data in
                     aiFoodPhotoRequestedPickerSource = nil
-                    analyzeAIFoodPhoto(data)
+                    analyzeAIFoodPhotos([data])
                 }, onCancel: {
                     aiFoodPhotoRequestedPickerSource = nil
                 }, selectionLimit: AIFoodPhotoService.maxImagesPerRequest, onPickedMultiple: { images in
@@ -320,7 +370,12 @@ extension ContentView {
                 get: { aiPhotoItems != nil },
                 set: { if !$0 { clearAIPhotoMultiItemState() } }
             )) {
-                if let items = aiPhotoItems {
+                if AppUI.isCanopy, let items = aiPhotoItems {
+                    AnyView(canopyEstimateReview(
+                        items, oz: aiPhotoOzByItemId, baseOz: aiPhotoBaseOzByItemId,
+                        meal: genericMealGroup(for: Date()), clear: clearAIPhotoMultiItemState
+                    ))
+                } else if let items = aiPhotoItems {
                     PlateEstimateResultView(
                         items: items,
                         ozByItemId: $aiPhotoOzByItemId,
@@ -329,9 +384,11 @@ extension ContentView {
                         mealGroup: genericMealGroup(for: Date()),
                         onConfirm: { pairs in
                             addAIPhotoItemsWithPortions(pairs)
+                            finishAIJobReview()
                             clearAIPhotoMultiItemState()
                         },
                         onDismiss: {
+                            cancelAIJobReview()
                             clearAIPhotoMultiItemState()
                         },
                         onAddToQuickAdd: { food in
@@ -345,7 +402,12 @@ extension ContentView {
                 get: { aiTextPlateItems != nil },
                 set: { if !$0 { clearAITextPlateState() } }
             )) {
-                if let items = aiTextPlateItems {
+                if AppUI.isCanopy, let items = aiTextPlateItems {
+                    AnyView(canopyEstimateReview(
+                        items, oz: aiTextOzByItemId, baseOz: aiTextBaseOzByItemId,
+                        meal: genericMealGroup(for: Date()), clear: clearAITextPlateState
+                    ))
+                } else if let items = aiTextPlateItems {
                     PlateEstimateResultView(
                         items: items,
                         ozByItemId: $aiTextOzByItemId,
@@ -354,16 +416,48 @@ extension ContentView {
                         mealGroup: genericMealGroup(for: Date()),
                         onConfirm: { pairs in
                             addAITextItemsWithPortions(pairs)
+                            finishAIJobReview()
                             clearAITextPlateState()
-                            clearAITextMealState()
                         },
                         onDismiss: {
+                            cancelAIJobReview()
                             clearAITextPlateState()
                         },
                         onAddToQuickAdd: { food in
                             addMenuItemToQuickAdd(food)
                         },
                         quickAddFoodNames: Set(quickAddFoods.map(\.name))
+                    )
+                }
+            }
+            .fullScreenCover(isPresented: Binding(
+                get: { aiPlateReview != nil },
+                set: { if !$0 { aiPlateReview = nil } }
+            )) {
+                if AppUI.isCanopy, let review = aiPlateReview {
+                    AnyView(canopyEstimateReview(
+                        review.items, oz: review.ozByItemId, baseOz: review.baseOzByItemId,
+                        meal: review.mealGroup, clear: { aiPlateReview = nil }
+                    ))
+                } else if let review = aiPlateReview {
+                    PlateEstimateResultView(
+                        items: review.items,
+                        ozByItemId: Binding(
+                            get: { aiPlateReview?.ozByItemId ?? [:] },
+                            set: { aiPlateReview?.ozByItemId = $0 }
+                        ),
+                        baseOzByItemId: review.baseOzByItemId,
+                        trackedNutrientKeys: trackedNutrientKeys,
+                        mealGroup: review.mealGroup,
+                        onConfirm: { pairs in
+                            addMenuItemsWithPortions(pairs, mealGroup: review.mealGroup)
+                            finishAIJobReview()
+                            aiPlateReview = nil
+                        },
+                        onDismiss: {
+                            cancelAIJobReview()
+                            aiPlateReview = nil
+                        }
                     )
                 }
             }
@@ -376,7 +470,6 @@ extension ContentView {
                     trackedNutrientKeys: trackedNutrientKeys,
                     mealGroup: genericMealGroup(for: Date()),
                     quickAddFoodNames: Set(quickAddFoods.map(\.name)),
-                    calorieChatContext: makeCalorieChatContext(),
                     portionMeasurementPreference: aiPortionMeasurementPreference,
                     onReviewDraft: { result in
                         presentAIChatPlateResults(result)
@@ -396,12 +489,7 @@ extension ContentView {
     }
 
     var rootShellModalHost: some View {
-        rootShellSheetHost
-            .overlay(alignment: .topTrailing) {
-                smartLogChatStatusPill
-                    .padding(.top, 12)
-                    .padding(.trailing, 16)
-            }
+        AnyView(rootShellSheetHost)
             .sheet(isPresented: $isQuickAddManagerPresented) {
                 quickAddManagerSheet
             }
@@ -409,43 +497,21 @@ extension ContentView {
                 quickAddPickerSheet
             }
             .sheet(isPresented: $isAddExerciseSheetPresented) {
-                AddExerciseSheet(
-                    weightPounds: resolvedBMRProfile?.weightPounds ?? 170,
-                    surfacePrimary: surfacePrimary,
-                    surfaceSecondary: surfaceSecondary,
-                    textPrimary: textPrimary,
-                    textSecondary: textSecondary,
-                    accent: accent,
-                    onAdd: { draft in
-                        let reclassifiedWalkingCalories: Int
-                        if draft.exerciseType == .running {
-                            let walkingEquivalent = ExerciseCalorieService.walkingEquivalentCalories(
-                                type: draft.exerciseType,
-                                durationMinutes: draft.durationMinutes,
-                                distanceMiles: draft.distanceMiles,
-                                weightPounds: resolvedBMRProfile?.weightPounds ?? 170
-                            )
-                            let availableWalkingCalories = max(activityCaloriesToday - reclassifiedWalkingCaloriesToday, 0)
-                            reclassifiedWalkingCalories = min(walkingEquivalent, availableWalkingCalories)
-                        } else {
-                            reclassifiedWalkingCalories = 0
-                        }
-
-                        let entry = ExerciseEntry(
-                            id: UUID(),
-                            exerciseType: draft.exerciseType,
-                            customName: draft.customName,
-                            durationMinutes: draft.durationMinutes,
-                            distanceMiles: draft.distanceMiles,
-                            calories: draft.calories,
-                            reclassifiedWalkingCalories: reclassifiedWalkingCalories,
-                            createdAt: Date()
-                        )
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                            exercises.append(entry)
-                        }
+                if AppUI.isCanopy {
+                    CanopySheet {
+                        CanopyExerciseView(weightPounds: resolvedBMRProfile?.weightPounds ?? 170, onAdd: addExercise)
                     }
-                )
+                } else {
+                    AddExerciseSheet(
+                        weightPounds: resolvedBMRProfile?.weightPounds ?? 170,
+                        surfacePrimary: surfacePrimary,
+                        surfaceSecondary: surfaceSecondary,
+                        textPrimary: textPrimary,
+                        textSecondary: textSecondary,
+                        accent: accent,
+                        onAdd: addExercise
+                    )
+                }
             }
             .sheet(isPresented: $isAddDestinationPickerPresented) {
                 addDestinationPickerSheet
@@ -453,6 +519,36 @@ extension ContentView {
             .sheet(isPresented: $isResetConfirmationPresented) {
                 resetTodaySheet
             }
+    }
+
+    func addExercise(_ draft: AddExerciseDraft) {
+        let reclassifiedWalkingCalories: Int
+        if draft.exerciseType == .running {
+            let walkingEquivalent = ExerciseCalorieService.walkingEquivalentCalories(
+                type: draft.exerciseType,
+                durationMinutes: draft.durationMinutes,
+                distanceMiles: draft.distanceMiles,
+                weightPounds: resolvedBMRProfile?.weightPounds ?? 170
+            )
+            let availableWalkingCalories = max(activityCaloriesToday - reclassifiedWalkingCaloriesToday, 0)
+            reclassifiedWalkingCalories = min(walkingEquivalent, availableWalkingCalories)
+        } else {
+            reclassifiedWalkingCalories = 0
+        }
+
+        let entry = ExerciseEntry(
+            id: UUID(),
+            exerciseType: draft.exerciseType,
+            customName: draft.customName,
+            durationMinutes: draft.durationMinutes,
+            distanceMiles: draft.distanceMiles,
+            calories: draft.calories,
+            reclassifiedWalkingCalories: reclassifiedWalkingCalories,
+            createdAt: Date()
+        )
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+            exercises.append(entry)
+        }
     }
 
     var addDestinationPickerSheet: some View {
@@ -644,10 +740,13 @@ extension ContentView {
 
             activeTabContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Moves each tab's own bottom clearance, and any button resting on it, above the status card.
+                .padding(.bottom, aiJobStatusCardHeight)
 
             topSafeAreaShield
 
-     
+            aiJobStatusCard
+
             feedbackToast
 
             bottomTabBar
@@ -655,7 +754,12 @@ extension ContentView {
             embeddedMenuAIPopupOverlay
         }
         .animation(.easeInOut(duration: 0.18), value: isEmbeddedMenuAIPopupPresented)
+        .animation(.easeInOut(duration: 0.25), value: aiJobs.jobs)
+        .animation(.easeInOut(duration: 0.25), value: aiJobStatusCardHeight)
     }
+
+    /// Height of the floating tab bar.
+    static let bottomTabBarClearance: CGFloat = 92
 
     var topSafeAreaShield: some View {
         GeometryReader { proxy in
@@ -859,28 +963,6 @@ extension ContentView {
 
     var menuSheet: some View {
         menuPage(onClose: nil, bottomOverlayClearance: 0)
-            .fullScreenCover(isPresented: $isPlateEstimateLoading) {
-                ZStack {
-                    Color.black.opacity(0.7)
-                        .ignoresSafeArea()
-                    VStack(spacing: 16) {
-                        ProgressView()
-                            .scaleEffect(1.2)
-                            .tint(.white)
-                        Text("Estimating portions…")
-                            .font(.headline.weight(.medium))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .interactiveDismissDisabled()
-            }
-            .alert("Portion estimate failed", isPresented: Binding(get: { plateEstimateErrorMessage != nil }, set: { if !$0 { plateEstimateErrorMessage = nil } })) {
-                Button("OK", role: .cancel) {
-                    plateEstimateErrorMessage = nil
-                }
-            } message: {
-                Text(plateEstimateErrorMessage ?? "Unknown error")
-            }
     }
 
     func menuPage(
@@ -921,23 +1003,6 @@ extension ContentView {
             onPhotoPlate: { items, imageData in
                 handlePhotoPlate(items: items, imageData: imageData)
             },
-            plateEstimateItems: $plateEstimateItems,
-            plateEstimateOzByItemId: $plateEstimateOzByItemId,
-            plateEstimateBaseOzByItemId: plateEstimateBaseOzByItemId,
-            mealGroup: mealGroup(for: selectedMenuType),
-            onPlateEstimateConfirm: { pairs in
-                addMenuItemsWithPortions(pairs)
-                plateEstimateItems = nil
-                plateEstimateOzByItemId = [:]
-                plateEstimateBaseOzByItemId = [:]
-                isMenuSheetPresented = false
-                clearMenuSelection()
-            },
-            onPlateEstimateDismiss: {
-                plateEstimateItems = nil
-                plateEstimateOzByItemId = [:]
-                plateEstimateBaseOzByItemId = [:]
-            },
             onVenueChange: { newVenue in
                 switchMenuToVenue(newVenue)
             },
@@ -971,28 +1036,6 @@ extension ContentView {
         .safeAreaInset(edge: .bottom) {
             Color.clear
                 .frame(height: Self.embeddedMenuBottomClearance)
-        }
-        .fullScreenCover(isPresented: $isPlateEstimateLoading) {
-            ZStack {
-                Color.black.opacity(0.7)
-                    .ignoresSafeArea()
-                VStack(spacing: 16) {
-                    ProgressView()
-                        .scaleEffect(1.2)
-                        .tint(.white)
-                    Text("Estimating portions…")
-                        .font(.headline.weight(.medium))
-                        .foregroundStyle(.white)
-                }
-            }
-            .interactiveDismissDisabled()
-        }
-        .alert("Portion estimate failed", isPresented: Binding(get: { plateEstimateErrorMessage != nil }, set: { if !$0 { plateEstimateErrorMessage = nil } })) {
-            Button("OK", role: .cancel) {
-                plateEstimateErrorMessage = nil
-            }
-        } message: {
-            Text(plateEstimateErrorMessage ?? "Unknown error")
         }
     }
 
@@ -1216,35 +1259,6 @@ extension ContentView {
             Color.clear
                 .frame(height: 1)
                 .accessibilityIdentifier("app.bottomTabBar.topEdge")
-        }
-    }
-
-    @ViewBuilder
-    var smartLogChatStatusPill: some View {
-        if smartLogChatStore.isSending {
-            Button {
-                isSmartLogChatPresented = true
-                smartLogChatStore.markOpened()
-                Haptics.selection()
-            } label: {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(accent)
-                .frame(width: 42, height: 42)
-                .background(
-                    Circle()
-                        .fill(surfacePrimary.opacity(0.96))
-                        .shadow(color: .black.opacity(0.18), radius: 14, x: 0, y: 8)
-                )
-                .overlay {
-                    Circle()
-                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(smartLogChatStore.statusTitle)
-            .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.92)))
-            .zIndex(20)
         }
     }
 

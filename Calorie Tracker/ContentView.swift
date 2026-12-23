@@ -29,6 +29,9 @@ struct ContentView: View {
         let dailyGoalTypeArchive: [String: String]
         let cloudSyncedHealthProfile: HealthKitService.SyncedProfile?
         let cloudSyncedTodayWorkouts: [ExerciseEntry]
+        let calibrationState: CalibrationState
+        let weightGoalState: WeightGoalState
+        let calorieBalanceState: CalorieBalanceState
     }
 
     struct FoodSearchResult: Identifiable {
@@ -170,6 +173,10 @@ struct ContentView: View {
         _dailyGoalTypeArchive = State(initialValue: launchCache.dailyGoalTypeArchive)
         _cloudSyncedHealthProfile = State(initialValue: launchCache.cloudSyncedHealthProfile)
         _cloudSyncedTodayWorkouts = State(initialValue: launchCache.cloudSyncedTodayWorkouts)
+        // Today's goal depends on these, so they have to be right on the very first frame.
+        _calibrationState = State(initialValue: launchCache.calibrationState)
+        _weightGoalState = State(initialValue: launchCache.weightGoalState)
+        _calorieBalanceState = State(initialValue: launchCache.calorieBalanceState)
         _entries = State(initialValue: launchCache.dailyEntryArchive[launchCache.todayDayIdentifier] ?? [])
         _exercises = State(initialValue: launchCache.dailyExerciseArchive[launchCache.todayDayIdentifier] ?? [])
         _selectedHistoryDayIdentifier = State(initialValue: launchCache.todayDayIdentifier)
@@ -238,7 +245,18 @@ struct ContentView: View {
             dailyExerciseArchive: dailyExerciseArchive,
             dailyGoalTypeArchive: dailyGoalTypeArchive,
             cloudSyncedHealthProfile: cloudSyncedHealthProfile,
-            cloudSyncedTodayWorkouts: cloudSyncedTodayWorkouts
+            cloudSyncedTodayWorkouts: cloudSyncedTodayWorkouts,
+            calibrationState: decodeArchive(
+                CalibrationState.self, key: "calibrationStateData", defaults: defaults,
+                fallbackJSONString: snapshot?.calibrationStateData
+            ) ?? .default,
+            weightGoalState: decodeArchive(
+                WeightGoalState.self, key: "weightGoalStateData", defaults: defaults
+            ) ?? .default,
+            calorieBalanceState: decodeArchive(
+                CalorieBalanceState.self, key: "calorieBalanceStateData", defaults: defaults,
+                fallbackJSONString: snapshot?.calorieBalanceStateData
+            ) ?? .default
         )
     }
 
@@ -580,12 +598,7 @@ struct ContentView: View {
     @AppStorage("syncedHealthSourceDeviceID") var storedSyncedHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceID") var storedPrimaryHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceTypeRaw") var storedPrimaryHealthSourceDeviceTypeRaw: String = ""
-    @AppStorage("chatGPTMirrorUserId") var chatGPTMirrorUserId: String = ""
-    @AppStorage("chatGPTMirrorDeviceSecret") var chatGPTMirrorDeviceSecret: String = ""
-    @AppStorage("chatGPTMirrorLastSyncAt") var chatGPTMirrorLastSyncAt: Double = 0
-    @AppStorage("chatGPTMirrorConnectionRevoked") var chatGPTMirrorConnectionRevoked: Bool = false
     @AppStorage(AppDeviceIdentity.deviceIDKey) var localHealthSourceDeviceID: String = ""
-    @AppStorage("activityDetectedDayIdentifier") var activityDetectedDayIdentifier: String = ""
     @AppStorage("cloudSyncLocalModifiedAt") var cloudSyncLocalModifiedAt: Double = 0
     /// When true, Gemini can override ambiguous base servings (e.g. \"1 each\" entrees) with its inferred base oz.
     /// When false, base servings always come from the menu's serving size.
@@ -610,10 +623,6 @@ struct ContentView: View {
     @State var healthWeighIns: [HealthWeighInDay] = []
     @State var cloudSyncedHealthProfile: HealthKitService.SyncedProfile?
     @State var cloudSyncedTodayWorkouts: [ExerciseEntry] = []
-    @State var chatGPTPairingCode: ChatGPTPairingCodeResponse?
-    @State var chatGPTMirrorStatusMessage = "Not connected"
-    @State var isChatGPTMirrorSyncInFlight = false
-    @State var chatGPTMirrorErrorMessage: String?
     @State var trackedNutrientKeys: [String] = ["g_protein"]
     @State var nutrientGoals: [String: Int] = [:]
     @State var entryNameText = ""
@@ -646,13 +655,12 @@ struct ContentView: View {
     @State var isUpdatingFoodReviewTextFromSlider = false
     @State var isFoodReviewKeyboardVisible = false
     @State var aiFoodPhotoRequestedPickerSource: PlateImagePickerView.Source?
-    @State var isAIFoodPhotoLoading = false
-    @State var aiFoodPhotoAnalyzingCount = 0
-    @State var aiFoodPhotoErrorMessage: String?
+    @ObservedObject var aiJobs = AIJobManager.shared
+    /// Finished AI jobs whose foods are open for review; discarded once those foods are logged.
+    @State var reviewingAIJobIDs: [String] = []
+    @State var aiPlateReview: PlateEstimateReview?
+    @State var aiJobStatusCardHeight: CGFloat = 0
     @State var aiMealTextInput = ""
-    @State var isAITextLoading = false
-    @State var aiTextErrorMessage: String?
-    @State var aiTextMealResults: [AITextMealAnalysisResult.Item] = []
     @State var aiTextPlateItems: [MenuItem]?
     @State var aiTextOzByItemId: [String: Double] = [:]
     @State var aiTextBaseOzByItemId: [String: Double] = [:]
@@ -666,6 +674,8 @@ struct ContentView: View {
     @State var aiChatOzByItemId: [String: Double] = [:]
     @State var aiChatBaseOzByItemId: [String: Double] = [:]
     @State var selectedTab: AppTab = .today
+    /// Navigation state used only by the Canopy interface.
+    @State var canopy = CanopyState()
     @State var selectedAddDestination: AddDestination = .manualEntry
     @State var isAddDestinationPickerPresented = false
     @State var selectedMenuVenue: DiningVenue = .fourWinds
@@ -709,14 +719,12 @@ struct ContentView: View {
     @State var keyboardHeight: CGFloat = 0
     @State var isExerciseSectionCollapsed = false
     @State var isAddExerciseSheetPresented = false
-    @State var plateEstimateItems: [MenuItem]?
-    @State var plateEstimateOzByItemId: [String: Double] = [:]
-    @State var plateEstimateBaseOzByItemId: [String: Double] = [:]
-    @State var isPlateEstimateLoading = false
-    @State var plateEstimateErrorMessage: String?
     @State var isEmbeddedMenuAIPopupPresented = false
     @State var embeddedMenuRequestedAIPickerSource: PlateImagePickerView.Source?
     @State var hasBootstrappedCloudSync = false
+    /// Day on which Health took too long to answer and an estimate is being shown.
+    @State var liveInputTimeoutDayIdentifier = ""
+    @State var isCorrectingCompletedDay = false
     @State var isApplyingCloudSync = false
     @State var cloudSyncUploadTask: Task<Void, Never>?
     @State var cloudSyncStatusLevel: CloudSyncStatusLevel = .checking
@@ -744,7 +752,6 @@ struct ContentView: View {
     let menuService = NutrisliceMenuService()
     let openFoodFactsService = OpenFoodFactsService()
     let usdaFoodService = USDAFoodService()
-    let aiTextMealService = AITextMealService()
     let weeklyInsightService = GeminiWeeklyInsightService()
     let calorieChatService = CalorieChatService()
     let clockTimer = Timer.publish(every: 120, on: .main, in: .common).autoconnect()

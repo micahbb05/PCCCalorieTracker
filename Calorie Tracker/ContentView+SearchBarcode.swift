@@ -6,6 +6,11 @@ extension ContentView {
 
     func presentAddDestinationPicker() {
         dismissKeyboard()
+        if AppUI.isCanopy {
+            canopy.addPath = []
+            selectedTab = .add
+            return
+        }
         isAddDestinationPickerPresented = true
     }
 
@@ -46,6 +51,9 @@ extension ContentView {
             clearAITextMealState()
         }
         selectedAddDestination = destination
+        if AppUI.isCanopy {
+            openCanopyDestination(destination)
+        }
         isAddDestinationPickerPresented = false
         withAnimation(.none) {
             selectedTab = .add
@@ -53,9 +61,8 @@ extension ContentView {
 
         switch destination {
         case .aiPhoto:
-            aiFoodPhotoErrorMessage = nil
-            aiTextErrorMessage = nil
-        case .pccMenu:
+            break
+        case .pccMenu where !AppUI.isCanopy:
             let shouldLoadMenu = prepareMenuDestination(for: .fourWinds)
             if shouldLoadMenu {
                 Task {
@@ -68,7 +75,7 @@ extension ContentView {
         case .barcode:
             hasScannedBarcodeInCurrentSheet = false
             barcodeLookupError = nil
-        case .quickAdd, .manualEntry:
+        case .quickAdd, .manualEntry, .pccMenu:
             break
         }
     }
@@ -86,9 +93,6 @@ extension ContentView {
             openAddDestination(.barcode)
         case "ai":
             openAddDestination(.aiPhoto)
-        case "import":
-            let importID = components.queryItems?.first(where: { $0.name == "id" })?.value
-            processSmartLogImport(id: importID)
         default:
             selectedTab = .today
         }
@@ -102,9 +106,6 @@ extension ContentView {
 
     func clearAITextMealState() {
         aiMealTextInput = ""
-        aiTextMealResults = []
-        aiTextErrorMessage = nil
-        isAITextLoading = false
         clearAITextPlateState()
     }
 
@@ -202,6 +203,11 @@ extension ContentView {
     }
 
     func searchFoodsAcrossSources(query: String) async throws -> [FoodSearchResult] {
+        if AppUI.isCanopy {
+            let results = try await PackagedFoodSearch.shared.search(query)
+            guard !results.isEmpty else { throw USDAFoodError.noResults }
+            return results
+        }
         let merged = mergeAndRankSearchResults(
             usda: try await searchUSDAResults(query: query),
             query: query

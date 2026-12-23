@@ -39,6 +39,7 @@ extension ContentView {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
             entries.append(newEntry)
         }
+        finishAIJobReview()
 
         if let quickAddID = item.quickAddID {
             markQuickAddFoodsRecentlyUsed(ids: [quickAddID])
@@ -912,6 +913,7 @@ extension ContentView {
         addConfirmationTask?.cancel()
         barcodeErrorToastTask?.cancel()
         barcodeErrorToastMessage = nil
+        if AppUI.isCanopy { canopy.addPath = [] }
         Haptics.notification(.success)
 
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {

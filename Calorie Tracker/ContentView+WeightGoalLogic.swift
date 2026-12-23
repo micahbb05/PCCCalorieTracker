@@ -3,25 +3,18 @@
 import Foundation
 
 extension ContentView {
-    var resolvedAdaptiveTDEECalories: Int {
-        let fallback = AdaptiveWeightGoalEngine.initialTDEE(
-            bmrCalories: resolvedBMRCalories,
-            activityLevel: weightGoalState.activityLevel
+    var weightGoalPlan: CalorieModelEngine.WeightGoalPlan {
+        CalorieModelEngine.weightGoalPlan(
+            state: weightGoalState,
+            bmr: resolvedBMRCalories,
+            profileWeightPounds: effectiveHealthProfile?.weightPounds
         )
-        return max(Int((weightGoalState.estimatedTDEECalories ?? fallback).rounded()), 1)
     }
 
+    var resolvedAdaptiveTDEECalories: Int { weightGoalPlan.tdee }
+
     var adaptiveWeightGoalCalories: Int {
-        let trendWeight = weightGoalState.trendWeightPounds
-            ?? effectiveHealthProfile.map { Double($0.weightPounds) }
-            ?? 170
-        let base = AdaptiveWeightGoalEngine.suggestedCalories(
-            tdeeCalories: Double(resolvedAdaptiveTDEECalories),
-            trendWeightPounds: trendWeight,
-            requestedWeeklyChangePounds: resolvedWeeklyWeightGoalPounds(referenceWeight: trendWeight),
-            bmrCalories: resolvedBMRCalories
-        )
-        return max(base - calorieBalanceDailyAdjustmentCalories, 1)
+        max(weightGoalPlan.calories - calorieBalanceDailyAdjustmentCalories, 1)
     }
 
     func resolvedWeeklyWeightGoalPounds(referenceWeight: Double) -> Double {

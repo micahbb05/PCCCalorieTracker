@@ -20,6 +20,9 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
     let goalTypeRaw: String
     let selectedAppIconChoiceRaw: String
     let trackedNutrients: [TrackedNutrient]
+    /// Tomorrow's starting goal and burn, so the widget can roll over at midnight on its own.
+    let nextDayGoalCalories: Int?
+    let nextDayBurnedCalories: Int?
 
     private enum CodingKeys: String, CodingKey {
         case updatedAt
@@ -31,6 +34,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         case goalTypeRaw
         case selectedAppIconChoiceRaw
         case trackedNutrients
+        case nextDayGoalCalories
+        case nextDayBurnedCalories
     }
 
     init(
@@ -42,7 +47,9 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         progress: Double,
         goalTypeRaw: String,
         selectedAppIconChoiceRaw: String,
-        trackedNutrients: [TrackedNutrient]
+        trackedNutrients: [TrackedNutrient],
+        nextDayGoalCalories: Int? = nil,
+        nextDayBurnedCalories: Int? = nil
     ) {
         self.updatedAt = updatedAt
         self.consumedCalories = consumedCalories
@@ -53,6 +60,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         self.goalTypeRaw = goalTypeRaw
         self.selectedAppIconChoiceRaw = selectedAppIconChoiceRaw
         self.trackedNutrients = trackedNutrients
+        self.nextDayGoalCalories = nextDayGoalCalories
+        self.nextDayBurnedCalories = nextDayBurnedCalories
     }
 
     init(from decoder: Decoder) throws {
@@ -67,6 +76,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
             ?? Self.inferredGoalTypeRaw(goalCalories: goalCalories, burnedCalories: burnedCalories)
         selectedAppIconChoiceRaw = try container.decodeIfPresent(String.self, forKey: .selectedAppIconChoiceRaw) ?? AppIconChoice.standard.rawValue
         trackedNutrients = try container.decode([TrackedNutrient].self, forKey: .trackedNutrients)
+        nextDayGoalCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayGoalCalories)
+        nextDayBurnedCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayBurnedCalories)
     }
 
     private static func inferredGoalTypeRaw(goalCalories: Int, burnedCalories: Int) -> String {
@@ -91,8 +102,7 @@ enum WidgetSnapshotStore {
         }
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         defaults.set(data, forKey: snapshotKey)
-        WidgetCenter.shared.reloadTimelines(ofKind: CalorieWidgetData.kind)
-        WidgetCenter.shared.reloadTimelines(ofKind: CalorieWidgetData.dashboardKind)
+        // One reload: iOS budgets widget reloads and drops them once the budget is spent.
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -106,7 +116,11 @@ enum WidgetSnapshotStore {
         return snapshot
     }
 
-    private static func isEquivalentContent(_ lhs: WidgetCalorieSnapshot, _ rhs: WidgetCalorieSnapshot) -> Bool {
+    static func isEquivalentContent(_ lhs: WidgetCalorieSnapshot, _ rhs: WidgetCalorieSnapshot) -> Bool {
+        // Same numbers on a new day still have to be saved, or the widget treats them as yesterday's.
+        guard Calendar.autoupdatingCurrent.isDate(lhs.updatedAt, inSameDayAs: rhs.updatedAt) else { return false }
+        guard lhs.nextDayGoalCalories == rhs.nextDayGoalCalories else { return false }
+        guard lhs.nextDayBurnedCalories == rhs.nextDayBurnedCalories else { return false }
         guard lhs.consumedCalories == rhs.consumedCalories else { return false }
         guard lhs.goalCalories == rhs.goalCalories else { return false }
         guard lhs.burnedCalories == rhs.burnedCalories else { return false }
@@ -132,9 +146,4 @@ enum WidgetSnapshotStore {
         }
         return true
     }
-}
-
-enum CalorieWidgetData {
-    static let kind = "CalorieTrackerCalorieWidget"
-    static let dashboardKind = "CalorieTrackerDashboardWidget"
 }

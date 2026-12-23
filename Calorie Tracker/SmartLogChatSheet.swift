@@ -13,7 +13,6 @@ struct SmartLogChatSheet: View {
     let trackedNutrientKeys: [String]
     let mealGroup: MealGroup
     let quickAddFoodNames: Set<String>
-    let calorieChatContext: CalorieChatContext?
     let portionMeasurementPreference: AIPortionMeasurementPreference
     let onReviewDraft: (SmartLogChatAnalysisResult) -> Void
     let onConfirmReview: ([(MenuItem, oz: Double, baseOz: Double)]) -> Void
@@ -31,19 +30,24 @@ struct SmartLogChatSheet: View {
 
     private var accent: Color { AppTheme.accent }
     private var background: Color {
-        colorScheme == .dark ? AppTheme.surfaceBase(for: AppThemeStyle.active) : Color(.systemGroupedBackground)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? AppTheme.surfaceBase(for: AppThemeStyle.active) : Color(.systemGroupedBackground)
     }
     private var surface: Color {
-        colorScheme == .dark ? AppTheme.surfaceElevated(for: AppThemeStyle.active) : Color(.secondarySystemGroupedBackground)
+        if AppUI.isCanopy { return Canopy.fill }
+        return colorScheme == .dark ? AppTheme.surfaceElevated(for: AppThemeStyle.active) : Color(.secondarySystemGroupedBackground)
     }
     private var inputSurface: Color {
-        colorScheme == .dark ? AppTheme.inputSurface(for: AppThemeStyle.active) : Color(.tertiarySystemGroupedBackground)
+        if AppUI.isCanopy { return Canopy.fill }
+        return colorScheme == .dark ? AppTheme.inputSurface(for: AppThemeStyle.active) : Color(.tertiarySystemGroupedBackground)
     }
     private var primaryText: Color {
-        colorScheme == .dark ? .white.opacity(0.94) : .primary
+        if AppUI.isCanopy { return Canopy.ink }
+        return colorScheme == .dark ? .white.opacity(0.94) : .primary
     }
     private var secondaryText: Color {
-        colorScheme == .dark ? AppTheme.secondaryText : .secondary
+        if AppUI.isCanopy { return Canopy.secondary }
+        return colorScheme == .dark ? AppTheme.secondaryText : .secondary
     }
     private var trimmedInput: String {
         inputText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -98,11 +102,22 @@ struct SmartLogChatSheet: View {
                         dismiss()
                     }
                 }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Chat") {
+                        requestStore.startOver()
+                    }
+                    .disabled(requestStore.messages.count < 2)
+                }
             }
             .alert("Smart Log failed", isPresented: Binding(
                 get: { requestStore.errorMessage != nil },
                 set: { if !$0 { requestStore.errorMessage = nil } }
             )) {
+                if requestStore.canRetry {
+                    Button("Retry") {
+                        requestStore.retry()
+                    }
+                }
                 Button("OK", role: .cancel) {
                     requestStore.errorMessage = nil
                 }
@@ -385,7 +400,6 @@ struct SmartLogChatSheet: View {
         requestStore.beginRequest(
             text: userMessage.text,
             attachments: attachments,
-            calorieChatContext: calorieChatContext,
             portionMeasurementPreference: portionMeasurementPreference
         )
     }

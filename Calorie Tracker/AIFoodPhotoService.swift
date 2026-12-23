@@ -56,6 +56,24 @@ struct AIFoodPhotoAnalysisResult: Decodable {
     let mode: Mode
     let items: [Item]
     let rawJson: String?
+    /// The numbers were written in the image (e.g. an AI chat screenshot) rather than estimated from the food.
+    /// Missing from older backend deployments.
+    let macrosStated: Bool?
+
+    var hasStatedMacros: Bool { macrosStated == true }
+}
+
+extension AIFoodPhotoAnalysisResult {
+    /// Combines separate scans so they can be reviewed together.
+    static func merged(_ results: [AIFoodPhotoAnalysisResult]) -> AIFoodPhotoAnalysisResult? {
+        guard results.count > 1 else { return results.first }
+        return AIFoodPhotoAnalysisResult(
+            mode: results.allSatisfy { $0.mode == .nutritionLabel } ? .nutritionLabel : .foodPhoto,
+            items: results.flatMap(\.items),
+            rawJson: nil,
+            macrosStated: results.allSatisfy(\.hasStatedMacros)
+        )
+    }
 }
 
 final class AIFoodPhotoService {

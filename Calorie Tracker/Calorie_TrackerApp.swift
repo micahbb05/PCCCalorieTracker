@@ -9,7 +9,8 @@ import SwiftUI
 import UIKit
 import BackgroundTasks
 import AppIntents
-final class AppDelegate: NSObject, UIApplicationDelegate {
+import UserNotifications
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     private let menuRefreshTaskIdentifier = "Micah.Calorie-Tracker.refreshMenu"
 
     func application(
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         registerBackgroundTasks()
         FirebaseBootstrap.configureIfAvailable()
+        UNUserNotificationCenter.current().delegate = self
         application.registerForRemoteNotifications()
         application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum)
         HealthKitBackgroundObserver.shared.start()
@@ -54,6 +56,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
+    /// iOS finished uploads while the app was suspended or closed.
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        AIJobManager.shared.handleBackgroundEvents(identifier: identifier, completion: completionHandler)
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if let jobID = AIJobManager.jobID(fromNotification: response.notification.request.identifier) {
+            AIJobManager.shared.requestedReviewID = jobID
+        }
+        completionHandler()
+    }
+
     private func registerBackgroundTasks() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: menuRefreshTaskIdentifier, using: nil) { task in
             guard let refreshTask = task as? BGAppRefreshTask else {
@@ -68,6 +90,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         scheduleMenuRefreshForNextMidnight()
 
         let work = Task(priority: .utility) { () -> Bool in
+            // Widget first: it's quick, and the menu download may run out of time.
+            _ = await BackgroundWidgetRefreshService.shared.refreshSnapshot()
             return await AppMenuPreloadService.shared.preloadTodayMenus()
         }
 
@@ -109,7 +133,8 @@ struct Calorie_TrackerApp: App {
     }
 
     private var accentColor: Color {
-        appThemeStyleRaw == AppThemeStyle.blueprint.rawValue
+        if AppUI.isCanopy { return Canopy.accent }
+        return appThemeStyleRaw == AppThemeStyle.blueprint.rawValue
             ? Color(red: 0.20, green: 0.50, blue: 0.98)
             : Color(red: 0.722, green: 0.573, blue: 0.290)
     }
@@ -117,7 +142,7 @@ struct Calorie_TrackerApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(AppUI.isCanopy ? nil : .dark)
                 .tint(accentColor)
                 .onAppear {
                     AppTheme.applyControlAppearance(style: AppThemeStyle(rawValue: appThemeStyleRaw) ?? .ember)

@@ -1,0 +1,150 @@
+import Foundation
+import HealthKit
+
+/// Health reads shared by the app and background refresh, so both see the same data.
+///
+/// Health is encrypted while the phone is locked. Reads then throw, which must never be mistaken
+/// for "no steps" or "no workouts": callers keep the last known values instead.
+enum HealthKitReader {
+    static let cachedProfileKey = "cachedHealthProfileData"
+
+    static func isTemporarilyUnavailable(_ error: Error) -> Bool {
+        (error as? HKError)?.code == .errorDatabaseInaccessible
+    }
+
+    static func samples(
+        of type: HKSampleType,
+        predicate: NSPredicate?,
+        limit: Int = HKObjectQueryNoLimit,
+        sort: NSSortDescriptor,
+        store: HKHealthStore
+    ) async throws -> [HKSample] {
+        try await withCheckedThrowingContinuation { continuation in
+            store.execute(HKSampleQuery(sampleType: type, predicate: predicate, limit: limit, sortDescriptors: [sort]) { _, samples, error in
+                if let error, (error as? HKError)?.code != .errorNoData {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: samples ?? [])
+                }
+            })
+        }
+    }
+
+    static func todayWorkouts(profile: BMRProfile?, store: HKHealthStore) async throws -> [ExerciseEntry] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        let now = Date()
+        return try await workouts(
+            in: DateInterval(start: calendar.startOfDay(for: now), end: now), profile: profile, store: store
+        )
+    }
+
+    static func workouts(
+        in interval: DateInterval,
+        profile: BMRProfile?,
+        store: HKHealthStore
+    ) async throws -> [ExerciseEntry] {
+        let samples = try await samples(
+            of: HKObjectType.workoutType(),
+            predicate: HKQuery.predicateForSamples(
+                withStart: interval.start, end: interval.end, options: .strictStartDate
+            ),
+            sort: NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true),
+            store: store
+        )
+        return HealthKitWorkoutMapper.makeExerciseEntries(from: samples.compactMap { $0 as? HKWorkout }, profile: profile)
+    }
+
+    /// Calories burned over a whole finished day. Throws when Health can't be read right now.
+    static func fullDayBurned(
+        on dayIdentifier: String,
+        bmr: Int,
+        manualExercises: [ExerciseEntry],
+        profile: BMRProfile?,
+        calibrationOffset: Int,
+        store: HKHealthStore
+    ) async throws -> Int? {
+        guard let interval = CalorieModelEngine.interval(ofDay: dayIdentifier) else { return nil }
+        let steps = await HealthKitStepMetricsLogic.fetchStepMetrics(in: interval, healthStore: store)
+        if let error = steps.stepError { throw error }
+        let workouts = try await workouts(in: interval, profile: profile, store: store)
+        return CalorieModelEngine.burned(
+            bmr: bmr,
+            stepCalories: CalorieModelEngine.stepCalories(
+                steps: steps.steps, distanceMeters: steps.distanceMeters, profile: profile
+            ),
+            exercises: manualExercises + workouts,
+            profile: profile,
+            calibrationOffset: calibrationOffset
+        )
+    }
+
+    /// Nil when Health has no usable profile; throws when it can't be read right now.
+    static func profile(store: HKHealthStore) async throws -> HealthKitService.SyncedProfile? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        let sex: BMRSex
+        switch try store.biologicalSex().biologicalSex {
+        case .male: sex = .male
+        case .female: sex = .female
+        default: return nil
+        }
+        guard let birthDate = calendar.date(from: try store.dateOfBirthComponents()) else { return nil }
+        let age = calendar.dateComponents([.year], from: birthDate, to: Date()).year ?? 0
+        guard age > 0 else { return nil }
+
+        let height = try await latestValue(for: .height, unit: .inch(), store: store)
+        let weight = try await latestValue(for: .bodyMass, unit: .pound(), store: store)
+        guard let height, let weight else { return nil }
+        let inches = Int(height.rounded())
+        let pounds = Int(weight.rounded())
+        guard inches > 0, pounds > 0 else { return nil }
+        return HealthKitService.SyncedProfile(
+            age: age, sex: sex, heightFeet: inches / 12, heightInches: inches % 12, weightPounds: pounds
+        )
+    }
+
+    /// Whatever body details Health has, even when some are missing. Weight and height are rounded.
+    static func bodyDetails(store: HKHealthStore) async -> (age: Int?, sex: BMRSex?, heightInches: Int?, weightPounds: Int?) {
+        let sex: BMRSex? = switch try? store.biologicalSex().biologicalSex {
+        case .male: .male
+        case .female: .female
+        default: nil
+        }
+        let birthDate = (try? store.dateOfBirthComponents()).flatMap { Calendar(identifier: .gregorian).date(from: $0) }
+        let age = birthDate.flatMap { Calendar(identifier: .gregorian).dateComponents([.year], from: $0, to: Date()).year }
+        let height = try? await latestValue(for: .height, unit: .inch(), store: store)
+        let weight = try? await latestValue(for: .bodyMass, unit: .pound(), store: store)
+        return (age, sex, height.map { Int($0.rounded()) }, weight.map { Int($0.rounded()) })
+    }
+
+    private static func latestValue(
+        for identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        store: HKHealthStore
+    ) async throws -> Double? {
+        guard let type = HKObjectType.quantityType(forIdentifier: identifier) else { return nil }
+        let samples = try await samples(
+            of: type,
+            predicate: HKQuery.predicateForSamples(withStart: nil, end: Date()),
+            limit: 200,
+            sort: NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false),
+            store: store
+        ).compactMap { $0 as? HKQuantitySample }
+        return HealthKitService.preferredIPhoneSamples(from: samples).first?.quantity.doubleValue(for: unit)
+    }
+
+    static func cachedProfile(defaults: UserDefaults = .standard) -> HealthKitService.SyncedProfile? {
+        defaults.string(forKey: cachedProfileKey).flatMap {
+            try? JSONDecoder().decode(HealthKitService.SyncedProfile.self, from: Data($0.utf8))
+        }
+    }
+
+    static func cacheProfile(_ profile: HealthKitService.SyncedProfile?, defaults: UserDefaults = .standard) {
+        guard let profile, let data = try? JSONEncoder().encode(profile) else {
+            defaults.removeObject(forKey: cachedProfileKey)
+            return
+        }
+        defaults.set(String(decoding: data, as: UTF8.self), forKey: cachedProfileKey)
+    }
+}

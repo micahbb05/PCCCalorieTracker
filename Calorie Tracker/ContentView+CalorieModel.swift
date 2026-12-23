@@ -68,29 +68,24 @@ extension ContentView {
     var effectiveTodayHealthWorkouts: [ExerciseEntry] {
         let local = workoutsForToday(healthKitService.todayWorkouts)
         let synced = workoutsForToday(cloudSyncedTodayWorkouts)
+        return Self.effectiveWorkouts(
+            local: local,
+            synced: synced,
+            usesSyncedSource: !isCurrentDevicePrimaryHealthSource && shouldUseSyncedPrimaryHealthSource,
+            hasFreshLocalData: healthKitService.authorizationState == .connected && healthKitService.hasFreshDataToday
+        )
+    }
 
-        // Use cached primary-source workouts while local HealthKit refresh is in flight to avoid launch flicker.
-        if isCurrentDevicePrimaryHealthSource {
-            if local.isEmpty {
-                return synced
-            }
-            if synced.isEmpty {
-                return local
-            }
-            return mergedWorkoutEntries(primary: local, secondary: synced)
-        }
-
-        if shouldUseSyncedPrimaryHealthSource {
-            return synced
-        }
-
-        if local.isEmpty {
-            return synced
-        }
-        if synced.isEmpty {
-            return local
-        }
-        return mergedWorkoutEntries(primary: local, secondary: synced)
+    /// The synced copy only stands in for Health until this device has read it. Combining the two
+    /// counted a workout twice whenever its calories were estimated slightly differently.
+    static func effectiveWorkouts(
+        local: [ExerciseEntry],
+        synced: [ExerciseEntry],
+        usesSyncedSource: Bool,
+        hasFreshLocalData: Bool
+    ) -> [ExerciseEntry] {
+        if usesSyncedSource { return synced }
+        return hasFreshLocalData || !local.isEmpty ? local : synced
     }
 
     func workoutsForToday(_ workouts: [ExerciseEntry]) -> [ExerciseEntry] {
@@ -105,16 +100,16 @@ extension ContentView {
     var resolvedBMRProfile: BMRProfile? { effectiveHealthProfile?.bmrProfile }
     var isUsingHealthDerivedBMR: Bool {
         guard bmrSource == .automatic else { return false }
-        return resolvedBMRProfile.flatMap(calculatedBMR(for:)) != nil
+        return CalorieModelEngine.bmr(for: resolvedBMRProfile) != nil
     }
     var resolvedBMRCalories: Int {
         if bmrSource == .manual {
             return manualBMRCalories
         }
         if bmrSource == .bodyDetails {
-            return calculatedBMR(for: manualBodyProfile) ?? manualBMRCalories
+            return CalorieModelEngine.bmr(for: manualBodyProfile) ?? manualBMRCalories
         }
-        return resolvedBMRProfile.flatMap(calculatedBMR(for:)) ?? manualBMRCalories
+        return CalorieModelEngine.bmr(for: resolvedBMRProfile) ?? manualBMRCalories
     }
     var archivedSyncedBurnedCaloriesToday: Int? {
         guard shouldUseSyncedPrimaryHealthSource else { return nil }
@@ -123,10 +118,7 @@ extension ContentView {
 
     var syncedActivityCaloriesToday: Int? {
         guard let archivedBurned = archivedSyncedBurnedCaloriesToday else { return nil }
-        let effectiveOffset = (caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed)
-            ? calibrationState.calibrationOffsetCalories
-            : 0
-        let baselineBurned = max(archivedBurned - effectiveOffset, 1)
+        let baselineBurned = max(archivedBurned - effectiveCalibrationOffset, 1)
         let syncedExerciseCalories = exercises.reduce(0) { $0 + $1.calories }
             + effectiveTodayHealthWorkouts.reduce(0) { $0 + $1.calories }
         return max(baselineBurned - resolvedBMRCalories - syncedExerciseCalories, 0)
@@ -140,38 +132,45 @@ extension ContentView {
     }
 
     var reclassifiedWalkingCaloriesToday: Int {
-        let totalRequestedReclassification = (exercises + effectiveTodayHealthWorkouts)
-            .reduce(0) { $0 + requestedWalkingReclassification(for: $1) }
-        return min(totalRequestedReclassification, activityCaloriesToday)
+        CalorieModelEngine.reclassifiedWalkingCalories(
+            exercises: exercises + effectiveTodayHealthWorkouts,
+            stepCalories: activityCaloriesToday,
+            profile: resolvedBMRProfile
+        )
     }
 
     var effectiveActivityCaloriesToday: Int {
         max(activityCaloriesToday - reclassifiedWalkingCaloriesToday, 0)
     }
 
-    var hasResolvedInitialLiveCalorieInputsThisLaunch: Bool {
-        healthKitService.hasLoadedFreshHealthDataThisLaunch
-            && stepActivityService.hasLoadedFreshStepDataThisLaunch
+    /// Steps and workouts have both been read from Health for the current day.
+    var hasLiveCalorieInputsToday: Bool {
+        healthKitService.hasFreshDataToday && stepActivityService.hasFreshDataToday
     }
 
-    /// True when positive activity (steps, HealthKit workout, or manual exercise) has been
-    /// recorded today. The 0-active baseline archive can exist before this becomes true.
-    var activityDetectedToday: Bool {
-        activityDetectedDayIdentifier == todayDayIdentifier
+    /// The date changed but yesterday hasn't been closed out, so `entries` still holds its food.
+    var isDayRolloverPending: Bool {
+        !lastCentralDayIdentifier.isEmpty && lastCentralDayIdentifier != todayDayIdentifier
     }
 
-    var hasArchivedCalorieModelToday: Bool {
-        dailyCalorieGoalArchive[todayDayIdentifier] != nil
-            && dailyBurnedCalorieArchive[todayDayIdentifier] != nil
-    }
-
-    /// True when we should show nil/spinner instead of a calorie value: HealthKit hasn't
-    /// resolved yet and today's archived calorie model has not been initialized.
+    /// True when any number shown would be a guess: show a placeholder instead of a value that
+    /// corrects itself a moment later.
     var shouldDeferCalorieDisplay: Bool {
-        // NEW ZERO-ACTIVITY BASELINE MODEL:
-        // Old behavior taken out: activityDetectedToday was required before trusting
-        // today's archive. A first-open 0-active baseline is now valid display data.
-        !hasResolvedInitialLiveCalorieInputsThisLaunch && !hasArchivedCalorieModelToday
+        if isDayRolloverPending { return true }
+        if liveInputTimeoutDayIdentifier == todayDayIdentifier { return false }
+        // Yesterday's final burn can change the balance, and with it today's goal.
+        if isCorrectingCompletedDay { return true }
+        return !hasLiveCalorieInputsToday && dailyBurnedCalorieArchive[todayDayIdentifier] == nil
+    }
+
+    /// Health normally answers well under a second. If it doesn't, show the best estimate
+    /// rather than a placeholder forever.
+    func startLiveInputTimeout() {
+        guard shouldDeferCalorieDisplay else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            liveInputTimeoutDayIdentifier = todayDayIdentifier
+        }
     }
 
     var exerciseCaloriesToday: Int {
@@ -180,120 +179,56 @@ extension ContentView {
         return manual + health
     }
 
-    var hasPositiveLiveActivityToday: Bool {
-        stepActivityService.todayStepCount > 0
-            || !effectiveTodayHealthWorkouts.isEmpty
-            || !exercises.isEmpty
-    }
-
-    func zeroActivityDailyCalorieModel(for identifier: String) -> DailyCalorieModel {
-        let bmr = resolvedBMRCalories
-        if caloriePlanningMode == .weightGoal {
-            let tdee = resolvedAdaptiveTDEECalories
-            return DailyCalorieModel(
-                bmr: bmr,
-                burned: tdee,
-                burnedBaseline: tdee,
-                goal: adaptiveWeightGoalCalories,
-                deficit: max(tdee - adaptiveWeightGoalCalories, 0),
-                usesBMR: isUsingHealthDerivedBMR
-            )
-        }
-        let dayGoalType = goalTypeForDay(identifier)
-        let effectiveOffset = (caloriePlanningMode == .calorieBased && calibrationState.isEnabled && dayGoalType != .fixed)
+    var effectiveCalibrationOffset: Int {
+        caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed
             ? calibrationState.calibrationOffsetCalories
             : 0
-        let burned = max(bmr + effectiveOffset, 1)
-        let amount = deficitForDay(identifier)
-        let goal: Int
-        if dayGoalType == .fixed {
-            goal = fixedGoalCalories
-        } else if dayGoalType == .surplus {
-            goal = balancedGoal(from: burned + amount, for: identifier, goalType: dayGoalType)
-        } else {
-            goal = balancedGoal(from: burned - amount, for: identifier, goalType: dayGoalType)
-        }
-        return DailyCalorieModel(
-            bmr: bmr,
-            burned: burned,
-            burnedBaseline: max(bmr, 1),
-            goal: goal,
-            deficit: amount,
-            usesBMR: isUsingHealthDerivedBMR
+    }
+
+    var calorieGoalSettings: CalorieModelEngine.GoalSettings {
+        let weightGoal = weightGoalPlan
+        return CalorieModelEngine.GoalSettings(
+            planningMode: caloriePlanningMode,
+            goalType: caloriePlanningMode == .weightGoal ? weightGoal.goalType : goalType,
+            deficitCalories: deficitCalories,
+            surplusCalories: surplusCalories,
+            weekendCalories: useWeekendDeficit ? weekendDeficitCalories : nil,
+            fixedGoalCalories: fixedGoalCalories,
+            weightGoalTDEE: weightGoal.tdee,
+            weightGoalCalories: weightGoal.calories
         )
     }
 
     var currentDailyCalorieModel: DailyCalorieModel {
-        // NEW ZERO-ACTIVITY BASELINE MODEL:
-        // Old behavior taken out: today's archive was only trusted after
-        // activityDetectedToday was set by >0 activity. The archive is now the
-        // source of truth while activity is still zero, starting with the
-        // first-open-after-midnight baseline.
-        let shouldUseArchive = !hasResolvedInitialLiveCalorieInputsThisLaunch
-            || shouldUseSyncedPrimaryHealthSource
-            || !hasPositiveLiveActivityToday
-        if shouldUseArchive,
-           let archivedGoal = dailyCalorieGoalArchive[todayDayIdentifier],
-           let archivedBurned = dailyBurnedCalorieArchive[todayDayIdentifier] {
-            if caloriePlanningMode == .weightGoal {
-                let tdee = resolvedAdaptiveTDEECalories
-                return DailyCalorieModel(
-                    bmr: resolvedBMRCalories,
-                    burned: tdee,
-                    burnedBaseline: tdee,
-                    goal: adaptiveWeightGoalCalories,
-                    deficit: max(tdee - adaptiveWeightGoalCalories, 0),
-                    usesBMR: isUsingHealthDerivedBMR
-                )
-            }
-            let effectiveOffset = (caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed)
-                ? calibrationState.calibrationOffsetCalories
-                : 0
-            let dayGoalType = goalTypeForDay(todayDayIdentifier)
-            let resolvedGoal = dayGoalType == .fixed ? fixedGoalCalories : archivedGoal
-            return DailyCalorieModel(
-                bmr: resolvedBMRCalories,
-                burned: archivedBurned,
-                burnedBaseline: max(archivedBurned - effectiveOffset, 1),
-                goal: resolvedGoal,
-                deficit: deficitForDay(todayDayIdentifier),
-                usesBMR: isUsingHealthDerivedBMR
-            )
-        }
-
-        let bmr = resolvedBMRCalories
+        let settings = calorieGoalSettings
+        let today = todayDayIdentifier
+        let burned: Int
+        let burnedBaseline: Int
         if caloriePlanningMode == .weightGoal {
-            let tdee = resolvedAdaptiveTDEECalories
-            return DailyCalorieModel(
-                bmr: bmr,
-                burned: tdee,
-                burnedBaseline: tdee,
-                goal: adaptiveWeightGoalCalories,
-                deficit: max(tdee - adaptiveWeightGoalCalories, 0),
-                usesBMR: isUsingHealthDerivedBMR
-            )
-        }
-        let burnedBaseline = max(bmr + effectiveActivityCaloriesToday + exerciseCaloriesToday, 1)
-        let effectiveOffset = (caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed)
-            ? calibrationState.calibrationOffsetCalories
-            : 0
-        let burned = max(burnedBaseline + effectiveOffset, 1)
-        let dayGoalType = goalTypeForDay(todayDayIdentifier)
-        let amount = deficitForDay(todayDayIdentifier)
-        let goal: Int
-        if dayGoalType == .fixed {
-            goal = fixedGoalCalories
-        } else if dayGoalType == .surplus {
-            goal = balancedGoal(from: burned + amount, for: todayDayIdentifier, goalType: dayGoalType)
+            burned = settings.weightGoalTDEE
+            burnedBaseline = burned
+        } else if !hasLiveCalorieInputsToday || shouldUseSyncedPrimaryHealthSource,
+                  let savedBurned = dailyBurnedCalorieArchive[today] {
+            // Health hasn't been read yet, or another device reads it: use the last saved burn.
+            burned = savedBurned
+            burnedBaseline = max(savedBurned - effectiveCalibrationOffset, 1)
         } else {
-            goal = balancedGoal(from: burned - amount, for: todayDayIdentifier, goalType: dayGoalType)
+            burned = CalorieModelEngine.burned(
+                bmr: resolvedBMRCalories,
+                stepCalories: activityCaloriesToday,
+                exercises: exercises + effectiveTodayHealthWorkouts,
+                profile: resolvedBMRProfile,
+                calibrationOffset: effectiveCalibrationOffset
+            )
+            burnedBaseline = calorieBasedBurnedBaselineToday
         }
+        let goal = settings.goal(burned: burned, on: today, balance: calorieBalanceState)
         return DailyCalorieModel(
-            bmr: bmr,
+            bmr: resolvedBMRCalories,
             burned: burned,
             burnedBaseline: burnedBaseline,
             goal: goal,
-            deficit: amount,
+            deficit: caloriePlanningMode == .weightGoal ? max(burned - goal, 0) : settings.plannedAmount(on: today),
             usesBMR: isUsingHealthDerivedBMR
         )
     }
@@ -346,17 +281,6 @@ extension ContentView {
         return calorieBalanceState.dailyAdjustmentCalories
     }
 
-    func balancedGoal(from baseGoal: Int, for identifier: String, goalType: GoalType) -> Int {
-        guard identifier == todayDayIdentifier,
-              calorieBalanceState.isEnabled,
-              goalType != .fixed
-        else {
-            return max(baseGoal, 1)
-        }
-
-        return max(baseGoal - calorieBalanceState.dailyAdjustmentCalories, 1)
-    }
-
     var calibrationConfidence: CalibrationConfidence {
         let checks = max(calibrationState.dataQualityChecks, 1)
         let passRate = Double(calibrationState.dataQualityPasses) / Double(checks)
@@ -398,22 +322,4 @@ extension ContentView {
         guard let next = nextCalibrationRunDate(from: Date()) else { return "--" }
         return next.formatted(date: .abbreviated, time: .omitted)
     }
-
-    private func requestedWalkingReclassification(for entry: ExerciseEntry) -> Int {
-        guard entry.exerciseType == .running else {
-            return max(entry.reclassifiedWalkingCalories, 0)
-        }
-
-        let weightPounds = resolvedBMRProfile?.weightPounds ?? 170
-        let inferredWalkingEquivalent = ExerciseCalorieService.walkingEquivalentCalories(
-            type: .running,
-            durationMinutes: entry.durationMinutes,
-            distanceMiles: entry.distanceMiles,
-            weightPounds: weightPounds
-        )
-
-        // Prefer stored value when present, but recover from stale/legacy zero values.
-        return max(entry.reclassifiedWalkingCalories, inferredWalkingEquivalent)
-    }
-
 }

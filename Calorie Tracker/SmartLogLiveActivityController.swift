@@ -78,6 +78,11 @@ final class SmartLogLiveActivityController {
         end()
     }
 
+    func endActivity() {
+        restoreExistingActivityIfNeeded()
+        end()
+    }
+
     private func restoreExistingActivityIfNeeded() {
         guard activity == nil else { return }
         activity = Activity<SmartLogLiveActivityAttributes>.activities.first
@@ -90,6 +95,8 @@ final class SmartLogLiveActivityController {
         detail: String?,
         dismissAfter seconds: TimeInterval
     ) {
+        // The app may have been relaunched since the activity started.
+        restoreExistingActivityIfNeeded()
         guard let activity else { return }
         currentStatus = status
         let state = SmartLogLiveActivityAttributes.ContentState(

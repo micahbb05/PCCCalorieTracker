@@ -1,0 +1,307 @@
+import SwiftUI
+
+extension ContentView {
+
+    private var canopyDay: String { canopy.shownDay ?? todayDayIdentifier }
+    private var isCanopyDayToday: Bool { canopyDay == todayDayIdentifier }
+
+    // MARK: - Today
+
+    var canopyToday: some View {
+        let summary = canopyDaySummary
+        return CanopyScreen(
+            title: canopyDayTitle,
+            subtitle: date(fromCentralDayIdentifier: canopyDay)?.formatted(.dateTime.weekday(.wide).month(.wide).day()),
+            collapsedSubtitle: summary.value.map { "\($0.formatted()) \(summary.caption)" }
+        ) {
+            VStack(spacing: 24) {
+                CanopyGauge(
+                    progress: summary.progress,
+                    value: summary.value,
+                    caption: summary.caption,
+                    detail: summary.goal.map { "\(summary.eaten.formatted()) of \($0.formatted()) eaten" }
+                )
+                canopyHeaderNutrients
+            }
+        } rows: {
+            if isCanopyDayToday, nutritionScreenshotDetector.isActive {
+                nutritionScreenshotSection
+            }
+            canopyMeals
+            canopyOtherNutrients
+            canopyActivity
+            canopyDaySplit
+            if isCanopyDayToday, !(entries.isEmpty && exercises.isEmpty) {
+                Button("Reset today", role: .destructive) { canopy.isConfirmingReset = true }
+                    .font(.body)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .listRowSeparator(.hidden)
+                    .confirmationDialog("Reset today?", isPresented: $canopy.isConfirmingReset, titleVisibility: .visible) {
+                        Button("Reset today", role: .destructive) { resetTodayLog() }
+                    } message: {
+                        Text("This removes all food and exercise logged today.")
+                    }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Previous day", systemImage: "chevron.backward") { moveCanopyDay(by: -1) }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Next day", systemImage: "chevron.forward") { moveCanopyDay(by: 1) }
+                    .disabled(isCanopyDayToday)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: canopyDay)
+    }
+
+    private func moveCanopyDay(by days: Int) {
+        guard let current = date(fromCentralDayIdentifier: canopyDay),
+              let target = centralCalendar.date(byAdding: .day, value: days, to: current) else { return }
+        let identifier = centralDayIdentifier(for: target)
+        withAnimation(.snappy) {
+            canopy.shownDay = identifier >= todayDayIdentifier ? nil : identifier
+        }
+    }
+
+    private var canopyDayTitle: String {
+        if isCanopyDayToday { return "Today" }
+        guard let date = date(fromCentralDayIdentifier: canopyDay) else { return "Day" }
+        return centralCalendar.isDateInYesterday(date) ? "Yesterday" : date.formatted(.dateTime.weekday(.wide))
+    }
+
+    private var canopyDaySummary: (value: Int?, caption: String, eaten: Int, goal: Int?, progress: Double) {
+        if isCanopyDayToday {
+            let hero = calorieHeroDisplay
+            return (hero.value, hero.title.lowercased(), totalCalories, displayedCalorieGoal, displayedCalorieProgress)
+        }
+        let eaten = dailyCalories(for: canopyDay)
+        let goal = calorieGoalForDay(canopyDay)
+        return (
+            abs(goal - eaten),
+            eaten > goal ? "over goal" : "under goal",
+            eaten,
+            goal,
+            Double(eaten) / Double(max(goal, 1))
+        )
+    }
+
+    private func canopyNutrientTotal(_ key: String) -> Int {
+        isCanopyDayToday ? totalNutrient(for: key) : nutrientTotals(for: canopyDay)[key] ?? 0
+    }
+
+    @ViewBuilder
+    private var canopyHeaderNutrients: some View {
+        let shown = activeNutrients.prefix(3)
+        if !shown.isEmpty {
+            HStack(alignment: .top, spacing: 20) {
+                ForEach(shown) { nutrient in
+                    CanopyNutrientBar(
+                        name: nutrient.name,
+                        total: canopyNutrientTotal(nutrient.key),
+                        goal: goalForNutrient(nutrient.key),
+                        unit: nutrient.unit,
+                        color: Canopy.nutrient(nutrient.key)
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - Food
+
+    private var canopyDayMeals: [(group: MealGroup, entries: [FoodLogDisplayEntry])] {
+        guard !isCanopyDayToday else { return groupedTodayEntries }
+        let logged = entries(forDayIdentifier: canopyDay)
+        return MealGroup.logDisplayOrder.compactMap { group in
+            let foods = aggregatedFoodLogEntries(from: logged.filter { $0.mealGroup == group })
+            return foods.isEmpty ? nil : (group, foods)
+        }
+    }
+
+    @ViewBuilder
+    private var canopyMeals: some View {
+        let meals = canopyDayMeals
+        if meals.isEmpty {
+            ContentUnavailableView {
+                Label("Nothing logged", systemImage: "fork.knife")
+            } description: {
+                Text(isCanopyDayToday ? "Tap the plus button to log your first meal." : "No food was logged this day.")
+            }
+            .listRowSeparator(.hidden)
+        }
+        ForEach(meals, id: \.group.id) { meal in
+            CanopySectionTitle(
+                title: meal.group.title,
+                detail: "\(meal.entries.reduce(0) { $0 + $1.calories }.formatted()) cal"
+            )
+            ForEach(meal.entries) { canopyFoodRow($0) }
+        }
+    }
+
+    @ViewBuilder
+    private func canopyFoodRow(_ food: FoodLogDisplayEntry) -> some View {
+        let row = CanopyRow(
+            title: food.name,
+            subtitle: canopyFoodDetail(food),
+            value: food.calories.formatted()
+        ) {
+            FoodLogIconView(token: foodLogIcon(for: food.name), accent: Canopy.accent, size: 26)
+        }
+        if isCanopyDayToday {
+            Button { editCanopyFood(food) } label: { row }
+                .canopyTap(.plain)
+                .accessibilityHint("Edits this food")
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button("Delete", systemImage: "trash", role: .destructive) { deleteEntries(food.entries) }
+                }
+                .contextMenu {
+                    Button("Edit", systemImage: "pencil") { editCanopyFood(food) }
+                    Button(food.servingCount > 1 ? "Delete all" : "Delete", systemImage: "trash", role: .destructive) {
+                        deleteEntries(food.entries)
+                    }
+                }
+        } else {
+            row
+        }
+    }
+
+    private func editCanopyFood(_ food: FoodLogDisplayEntry) {
+        if food.servingCount > 1 {
+            foodLogEntryPickerContext = FoodLogEntryPickerContext(title: food.name, entries: food.entries)
+        } else {
+            editingEntry = food.primaryEntry
+        }
+        Haptics.selection()
+    }
+
+    private func canopyFoodDetail(_ food: FoodLogDisplayEntry) -> String {
+        var parts: [String] = []
+        if food.servingCount > 1 {
+            parts.append("\(food.displayCount) servings")
+        } else if let amount = food.primaryEntry?.servingAmount, let unit = food.primaryEntry?.servingUnit {
+            parts.append(formattedDisplayServingWithUnit(amount, unit: unit))
+        } else if let recipe = food.primaryEntry?.loggedRecipe {
+            parts.append(CanopyUnit(recipe.servingUnit).text(recipe.servingAmount))
+        }
+        if let nutrient = activeNutrients.first {
+            parts.append("\(entryValue(for: nutrient.key, in: food)) \(nutrient.unit) \(nutrient.name.lowercased())")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    // MARK: - Nutrients
+
+    @ViewBuilder
+    private var canopyOtherNutrients: some View {
+        let others = activeNutrients.dropFirst(3)
+        if !others.isEmpty {
+            CanopySectionTitle(title: "Other nutrients")
+            ForEach(others) { nutrient in
+                let total = canopyNutrientTotal(nutrient.key)
+                let goal = goalForNutrient(nutrient.key)
+                VStack(spacing: 8) {
+                    LabeledContent(nutrient.name) {
+                        Text("\(total) / \(goal) \(nutrient.unit)").monospacedDigit()
+                    }
+                    CanopyBar(progress: Double(total) / Double(max(goal, 1)), color: Canopy.accent, track: Canopy.fill)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    // MARK: - Activity
+
+    @ViewBuilder
+    private var canopyActivity: some View {
+        let logged = isCanopyDayToday ? exercises + effectiveTodayHealthWorkouts : exercises(forDayIdentifier: canopyDay)
+        let steps = isCanopyDayToday ? stepActivityService.todayStepCount : 0
+        let total = logged.reduce(0) { $0 + $1.calories } + (steps > 0 ? effectiveActivityCaloriesToday : 0)
+        if !logged.isEmpty || steps > 0 || (isCanopyDayToday && isUsingSyncedHealthFallback) {
+            CanopySectionTitle(title: "Activity", detail: "\(total.formatted()) cal")
+            ForEach(logged.sorted { $0.createdAt > $1.createdAt }) { exercise in
+                let canDelete = isCanopyDayToday && exercises.contains { $0.id == exercise.id }
+                CanopyRow(
+                    exercise.displayTitle,
+                    subtitle: exercise.displayValue,
+                    value: exercise.calories.formatted(),
+                    symbol: exercise.displayIconName
+                )
+                .accessibilityElement(children: .combine)
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    if canDelete {
+                        Button("Delete", systemImage: "trash", role: .destructive) { deleteExercise(exercise) }
+                    }
+                }
+            }
+            if steps > 0 {
+                CanopyRow(
+                    "Walking",
+                    subtitle: "\(steps.formatted()) steps",
+                    value: effectiveActivityCaloriesToday.formatted(),
+                    symbol: "figure.walk"
+                )
+                .accessibilityElement(children: .combine)
+            }
+            if isCanopyDayToday, isUsingSyncedHealthFallback {
+                Text("Activity is synced from your iPhone.")
+                    .font(.footnote)
+                    .foregroundStyle(Canopy.secondary)
+                    .listRowSeparator(.hidden)
+            }
+        }
+    }
+
+    // MARK: - Split
+
+    @ViewBuilder
+    private var canopyDaySplit: some View {
+        let split = isCanopyDayToday ? mealDistributionData : mealDistributionData(for: canopyDay)
+        if split.count > 1 {
+            CanopySectionTitle(title: "Where calories came from")
+            CanopyMealSplit(split: split)
+                .listRowSeparator(.hidden)
+        }
+    }
+}
+
+/// One bar divided by meal, with a legend.
+struct CanopyMealSplit: View {
+    let split: [(group: MealGroup, calories: Int)]
+
+    var body: some View {
+        let total = max(split.reduce(0) { $0 + $1.calories }, 1)
+        VStack(spacing: 14) {
+            GeometryReader { proxy in
+                let width = proxy.size.width - CGFloat(split.count - 1) * 3
+                HStack(spacing: 3) {
+                    ForEach(split, id: \.group.id) { part in
+                        Canopy.meal(part.group)
+                            .frame(width: max(width * CGFloat(part.calories) / CGFloat(total), 0))
+                    }
+                }
+            }
+            .frame(height: 12)
+            .clipShape(.capsule)
+            .accessibilityHidden(true)
+
+            VStack(spacing: 8) {
+                ForEach(split, id: \.group.id) { part in
+                    HStack(spacing: 10) {
+                        Circle().fill(Canopy.meal(part.group)).frame(width: 9, height: 9)
+                        Text(part.group.title)
+                        Spacer()
+                        Text("\(part.calories.formatted()) cal").foregroundStyle(Canopy.secondary)
+                        Text(Double(part.calories) / Double(total), format: .percent.precision(.fractionLength(0)))
+                            .frame(minWidth: 44, alignment: .trailing)
+                    }
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}

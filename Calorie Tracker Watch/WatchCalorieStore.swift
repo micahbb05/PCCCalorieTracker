@@ -114,7 +114,8 @@ final class WatchCalorieStore: ObservableObject {
     }
 
     var todaysCalories: Int {
-        entries.reduce(0) { $0 + $1.calories }
+        // The app can stay open past midnight with yesterday's entries still loaded.
+        entries.reduce(0) { $0 + (calendar.isDateInToday($1.createdAt) ? $1.calories : 0) }
     }
 
     var remainingCalories: Int {

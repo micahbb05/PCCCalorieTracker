@@ -1606,7 +1606,9 @@ struct IngredientPickerSheet: View {
                 servingUnit: servingUnit
             )
             let subtitle: String
-            if result.mode == .nutritionLabel {
+            if result.hasStatedMacros {
+                subtitle = "Macros from screenshot"
+            } else if result.mode == .nutritionLabel {
                 subtitle = "AI nutrition label"
             } else {
                 subtitle = item.sourceType == .real ? "AI photo web match" : "AI photo estimate"

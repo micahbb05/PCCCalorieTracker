@@ -94,7 +94,7 @@ struct HorizontalServeSlider: View {
 
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.08))
+                    .fill(AppTheme.contrast.opacity(0.08))
                     .frame(height: 16)
 
                 ForEach(Array(positions.enumerated()), id: \.offset) { _, pair in
@@ -102,7 +102,7 @@ struct HorizontalServeSlider: View {
                     let x = pair.1
                     let isMajor = abs((option * 10).truncatingRemainder(dividingBy: 1)) < 0.001 || abs(option - 1.0) < 0.001
                     Rectangle()
-                        .fill(Color.white.opacity(isMajor ? 0.55 : 0.28))
+                        .fill(AppTheme.contrast.opacity(isMajor ? 0.55 : 0.28))
                         .frame(width: 2, height: isMajor ? 28 : 18)
                         .position(x: x, y: proxy.size.height / 2)
                 }

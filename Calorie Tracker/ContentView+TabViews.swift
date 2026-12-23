@@ -129,47 +129,6 @@ extension ContentView {
                 guard aiMealTextFocused, newHeight > 0 else { return }
                 scheduleAITextCardScroll(using: proxy)
             }
-            .overlay {
-                if isAIFoodPhotoLoading || isAITextLoading {
-                    ZStack {
-                        Color.black.opacity(0.22)
-                            .ignoresSafeArea()
-
-                        VStack(spacing: 14) {
-                            ProgressView()
-                                .scaleEffect(1.15)
-                                .tint(.white)
-                            Text(isAITextLoading ? "Analyzing text…" : (aiFoodPhotoAnalyzingCount > 1 ? "Analyzing \(aiFoodPhotoAnalyzingCount) photos…" : "Analyzing photo…"))
-                                .font(.headline.weight(.medium))
-                                .foregroundStyle(.white)
-                        }
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 24)
-                        .background(
-                            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                        )
-                        .shadow(color: .black.opacity(0.25), radius: 24, x: 0, y: 12)
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                }
-            }
-            .alert("AI analysis failed", isPresented: Binding(
-                get: { aiFoodPhotoErrorMessage != nil || aiTextErrorMessage != nil },
-                set: {
-                    if !$0 {
-                        aiFoodPhotoErrorMessage = nil
-                        aiTextErrorMessage = nil
-                    }
-                }
-            )) {
-                Button("OK", role: .cancel) {
-                    aiFoodPhotoErrorMessage = nil
-                    aiTextErrorMessage = nil
-                }
-            } message: {
-                Text(aiFoodPhotoErrorMessage ?? aiTextErrorMessage ?? "Unknown error")
-            }
         }
     }
 

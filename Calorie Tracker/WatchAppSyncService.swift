@@ -33,6 +33,25 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
         let entries: [SharedSnapshotEntry]
     }
 
+    /// The watch adds these up to get calories eaten, so older items are combined rather than dropped.
+    static func entriesPayload(for entries: [MealEntry], limit: Int = 12) -> [[String: Any]] {
+        let sorted = entries.sorted { $0.createdAt > $1.createdAt }
+        func item(_ entry: MealEntry, name: String, calories: Int) -> [String: Any] {
+            [
+                "id": entry.id.uuidString,
+                "name": name,
+                "calories": calories,
+                "createdAt": entry.createdAt.timeIntervalSince1970
+            ]
+        }
+        guard sorted.count > limit else {
+            return sorted.map { item($0, name: $0.name, calories: $0.calories) }
+        }
+        let rest = sorted[(limit - 1)...]
+        return sorted.prefix(limit - 1).map { item($0, name: $0.name, calories: $0.calories) }
+            + [item(rest.first!, name: "Earlier today", calories: rest.reduce(0) { $0 + $1.calories })]
+    }
+
     private override init() {
         super.init()
         session?.delegate = self

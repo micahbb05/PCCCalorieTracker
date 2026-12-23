@@ -158,7 +158,7 @@ struct OnboardingFlowView: View {
             HStack(spacing: 8) {
                 ForEach(0..<pageCount, id: \.self) { index in
                     Capsule(style: .continuous)
-                        .fill(index <= currentPage ? accent.opacity(index == currentPage ? 1 : 0.42) : Color.white.opacity(0.12))
+                        .fill(index <= currentPage ? accent.opacity(index == currentPage ? 1 : 0.42) : AppTheme.contrast.opacity(0.12))
                         .frame(maxWidth: .infinity)
                         .frame(height: 5)
                         .animation(.easeInOut(duration: 0.2), value: currentPage)
@@ -364,10 +364,10 @@ struct OnboardingFlowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(isPrimary ? accent : Color.white.opacity(0.05))
+                    .fill(isPrimary ? accent : AppTheme.contrast.opacity(0.05))
                     .overlay(
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(isPrimary ? Color.clear : Color.white.opacity(0.08), lineWidth: 1)
+                            .stroke(isPrimary ? Color.clear : AppTheme.contrast.opacity(0.08), lineWidth: 1)
                     )
             )
             .contentShape(Rectangle())
@@ -476,10 +476,10 @@ struct OnboardingFlowView: View {
                 .padding(.horizontal, 16)
                 .background(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
+                        .fill(AppTheme.contrast.opacity(0.06))
                         .overlay(
                             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .stroke(focusedField == field ? accent : Color.white.opacity(0.09), lineWidth: 1.5)
+                                .stroke(focusedField == field ? accent : AppTheme.contrast.opacity(0.09), lineWidth: 1.5)
                         )
                 )
             Text(suffix)
@@ -577,10 +577,10 @@ struct OnboardingFlowView: View {
             .padding(14)
             .background(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(isSelected ? accent.opacity(0.10) : Color.white.opacity(0.05))
+                    .fill(isSelected ? accent.opacity(0.10) : AppTheme.contrast.opacity(0.05))
                     .overlay(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .stroke(isSelected ? accent.opacity(0.7) : Color.white.opacity(0.08), lineWidth: 1)
+                            .stroke(isSelected ? accent.opacity(0.7) : AppTheme.contrast.opacity(0.08), lineWidth: 1)
                     )
             )
             .contentShape(Rectangle())
@@ -613,7 +613,7 @@ struct OnboardingFlowView: View {
                     .frame(height: 52)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color.white.opacity(0.06))
+                            .fill(AppTheme.contrast.opacity(0.06))
                     )
 
                     Text("Needed to translate your weekly weight goal into a calorie target.")
@@ -631,7 +631,7 @@ struct OnboardingFlowView: View {
                     value: onboardingWeeklyPoundsBinding,
                     foreground: textPrimary,
                     secondary: textSecondary,
-                    surface: Color.white.opacity(0.06)
+                    surface: AppTheme.contrast.opacity(0.06)
                 )
 
                 Text("Negative loses weight, 0 maintains, and positive gains weight. Range: −2.00 to +2.00 lb/week.")
@@ -671,7 +671,7 @@ struct OnboardingFlowView: View {
             .padding(14)
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.white.opacity(0.05))
+                    .fill(AppTheme.contrast.opacity(0.05))
             )
 
             Text("Log food and weigh in 3–4 times per week. The app will replace this starting estimate with your observed expenditure.")
@@ -885,7 +885,7 @@ struct OnboardingFlowView: View {
                         .padding(.vertical, 14)
                         .background(
                             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .fill(Color.white.opacity(0.06))
+                                .fill(AppTheme.contrast.opacity(0.06))
                         )
                         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
@@ -1001,11 +1001,11 @@ struct OnboardingFlowView: View {
         .padding(18)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.white.opacity(0.04))
+                .fill(AppTheme.contrast.opacity(0.04))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                .stroke(AppTheme.contrast.opacity(0.06), lineWidth: 1)
         )
     }
 
@@ -1033,7 +1033,7 @@ struct OnboardingFlowView: View {
             .padding(.vertical, 8)
             .background(
                 Capsule(style: .continuous)
-                    .fill(isConnected ? Color(red: 0.13, green: 0.28, blue: 0.18) : Color.white.opacity(0.08))
+                    .fill(isConnected ? Color(red: 0.13, green: 0.28, blue: 0.18) : AppTheme.contrast.opacity(0.08))
             )
     }
 
@@ -1054,11 +1054,11 @@ struct OnboardingFlowView: View {
         .padding(.vertical, 10)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.white.opacity(0.05))
+                .fill(AppTheme.contrast.opacity(0.05))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.05), lineWidth: 1)
+                .stroke(AppTheme.contrast.opacity(0.05), lineWidth: 1)
         )
     }
 

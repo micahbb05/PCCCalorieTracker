@@ -136,16 +136,19 @@ struct ProfileGoalsView: View {
     let adaptiveCalorieTarget: Int
     let adaptiveProgressText: String
     @Binding var isCalorieBalancingEnabled: Bool
+    let isCalorieBalancingForCut: Bool
     let calorieBalanceRemainingCalories: Int
     let calorieBalanceDailyAdjustmentCalories: Int
-    let calorieBalanceWindowDays: Int
+    let calorieBalanceEstimatedDays: Int
     let calorieBalanceDroppedCalories: Int
+    let onAdjustCalorieBalance: (Int) -> Void
     let onResetCalorieBalance: () -> Void
     let onRequestHealthAccess: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("appThemeStyle") private var appThemeStyleRaw: String = AppThemeStyle.ember.rawValue
     @State private var isShowingSmartAdjustmentInfo = false
     @State private var isShowingCalorieBalanceResetConfirmation = false
+    @State private var isShowingCalorieBalanceAdjustment = false
     @State private var isShowingEnergyProfileEditor = false
     @State private var selectedEnergyProfileField: EnergyProfileField?
     @State private var weeklyRateText = ""
@@ -307,6 +310,13 @@ struct ProfileGoalsView: View {
                 burnedCaloriesToday: burnedCaloriesToday,
                 activeBurnedCaloriesToday: activeBurnedCaloriesToday,
                 isUsingHealthDerivedBMR: isUsingHealthDerivedBMR
+            )
+        }
+        .sheet(isPresented: $isShowingCalorieBalanceAdjustment) {
+            CalorieBalanceAdjustmentSheet(
+                balance: calorieBalanceRemainingCalories,
+                isBalancingEnabled: isCalorieBalancingEnabled,
+                onSave: onAdjustCalorieBalance
             )
         }
         .sheet(isPresented: $isShowingCalorieBalanceResetConfirmation) {
@@ -1117,10 +1127,29 @@ struct ProfileGoalsView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if calorieBalanceDroppedCalories != 0 {
-                Text("\(abs(calorieBalanceDroppedCalories)) cal dropped above the 150 cal/day cap.")
+                Text("\(abs(calorieBalanceDroppedCalories)) cal dropped above the \(CalorieBalanceState.maximumBalance) cal balance limit.")
                     .font(.caption)
                     .foregroundStyle(Color.red)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if calorieBalanceRemainingCalories != 0 {
+                Button {
+                    isShowingCalorieBalanceAdjustment = true
+                    Haptics.impact(.light)
+                } label: {
+                    Text("Adjust Balance")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(titleColor)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .fill(controlSurface.opacity(0.95))
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             Button {
@@ -1203,17 +1232,25 @@ struct ProfileGoalsView: View {
     private var calorieBalancingSummaryText: String {
         guard isCalorieBalancingEnabled else {
             if calorieBalanceRemainingCalories == 0 {
-                return "Off, but observing. Turn it on to smooth future over/under days."
+                return isCalorieBalancingForCut
+                    ? "Off, but observing. Turn it on to balance out calories you eat above what you burn."
+                    : "Off, but observing. Turn it on to smooth future over/under days."
             }
             return "Off, but observing. \(abs(calorieBalanceRemainingCalories)) saved calories are ready to smooth when enabled."
         }
 
         guard calorieBalanceRemainingCalories != 0 else {
-            return "On. No balance to adjust."
+            return isCalorieBalancingForCut
+                ? "On. Only calories you eat above what you burn get balanced out."
+                : "On. No balance to adjust."
+        }
+
+        guard calorieBalanceEstimatedDays > 0 else {
+            return "On. \(abs(calorieBalanceRemainingCalories)) cal tracked, too small to adjust your goal."
         }
 
         let direction = calorieBalanceDailyAdjustmentCalories > 0 ? "subtracting" : "adding"
-        return "\(direction.capitalized) \(abs(calorieBalanceDailyAdjustmentCalories)) cal/day for \(calorieBalanceWindowDays) days."
+        return "\(direction.capitalized) \(abs(calorieBalanceDailyAdjustmentCalories)) cal/day. About \(calorieBalanceEstimatedDays) \(calorieBalanceEstimatedDays == 1 ? "day" : "days") left."
     }
 
     private var nutrientGoalsSection: some View {
@@ -1374,7 +1411,7 @@ struct ProfileGoalsView: View {
     }
 }
 
-private struct SmartAdjustmentInfoView: View {
+struct SmartAdjustmentInfoView: View {
     let isCalibrationEnabled: Bool
     let calibrationOffsetCalories: Int
     let calibrationStatusText: String
@@ -1404,10 +1441,10 @@ private struct SmartAdjustmentInfoView: View {
     private var themeStyle: AppThemeStyle { AppThemeStyle(rawValue: appThemeStyleRaw) ?? .ember }
     private var surface: Color { AppTheme.cardSurface(for: themeStyle) }
     private var titleColor: Color {
-        themeStyle == .blueprint ? Color(red: 0.95, green: 0.96, blue: 0.98) : Color(red: 0.961, green: 0.941, blue: 0.902)
+        AppUI.isCanopy ? Canopy.ink : themeStyle == .blueprint ? Color(red: 0.95, green: 0.96, blue: 0.98) : Color(red: 0.961, green: 0.941, blue: 0.902)
     }
     private var secondaryTextColor: Color {
-        colorScheme == .dark ? AppTheme.secondaryText : Color(red: 0.45, green: 0.42, blue: 0.38)
+        AppUI.isCanopy ? Canopy.secondary : colorScheme == .dark ? AppTheme.secondaryText : Color(red: 0.45, green: 0.42, blue: 0.38)
     }
     private var appliedOffsetCalories: Int { isCalibrationEnabled ? calibrationOffsetCalories : 0 }
     private var calculatedTDEECalories: Int? { smartAdjustmentInsight.freshTDEECalories }
@@ -1430,6 +1467,59 @@ private struct SmartAdjustmentInfoView: View {
     }
 
     var body: some View {
+        if AppUI.isCanopy {
+            CanopySheet(closesWithDone: true) { canopyBody }
+        } else {
+            originalBody
+        }
+    }
+
+    private var canopyBody: some View {
+        CanopyScreen(title: "Smart adjustment", collapsedSubtitle: predictionTitle) {
+            VStack(spacing: 2) {
+                Text(signedCalories(projectedStepCalories))
+                    .font(.system(size: 46, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                Text(predictionTitle).foregroundStyle(Canopy.headSecondary)
+                Text("Next check: \(calibrationNextRunText)")
+                    .font(.footnote)
+                    .foregroundStyle(Canopy.headSecondary)
+                    .padding(.top, 6)
+            }
+            .accessibilityElement(children: .combine)
+        } rows: {
+            CanopySectionTitle(title: "What you burn, over 30 days")
+            if tdeeAnalyticsInsight.isAvailable {
+                canopyRow("Burned a day", calorieText(tdeeAnalyticsInsight.tdeeCalories) + " cal")
+                canopyRow("Eaten a day", calorieText(tdeeAnalyticsInsight.averageIntakeCalories) + " cal")
+                canopyRow("Recorded burn", calorieText(tdeeAnalyticsInsight.averageRecordedBurnCalories) + " cal")
+                canopyRow("Energy from weight change", signedCalorieText(tdeeAnalyticsInsight.dailyWeightEnergyCalories) + " cal")
+                canopyRow("Weight change", weightChange(tdeeAnalyticsInsight.weightChangePounds))
+                CanopySectionTitle(title: "Where it goes")
+                stackedSplitBar.listRowSeparator(.hidden)
+                ForEach(tdeeAnalyticsInsight.energyComponents) { splitRow($0) }
+            } else {
+                unavailableBlock(tdeeAnalyticsInsight.unavailableReason).listRowSeparator(.hidden)
+            }
+            CanopySectionTitle(title: "Adjustment")
+            canopyRow("Now", signedCalorieText(appliedOffsetCalories) + " cal")
+            canopyRow("Projected", signedCalorieText(projectedOffsetCalories) + " cal")
+            canopyRow("Off by this week", signedCalorieText(smartAdjustmentInsight.dailyErrorCalories) + " cal")
+            CanopySectionTitle(title: "Based on")
+            canopyRow("Days with food logged", "\(tdeeAnalyticsInsight.loggedIntakeDays) of \(tdeeAnalyticsInsight.windowDayCount)")
+            canopyRow("Days with calories burned", "\(tdeeAnalyticsInsight.loggedBurnDays) of \(tdeeAnalyticsInsight.windowDayCount)")
+            canopyRow("Weigh-ins", "\(tdeeAnalyticsInsight.weighInCount)")
+            canopyRow("Weigh-ins, last two weeks", "\(smartAdjustmentInsight.priorWeighInCount) and \(smartAdjustmentInsight.currentWeighInCount)")
+            canopyRow("Resting burn formula", bmrCalories == nil ? "--" : "Mifflin")
+        }
+    }
+
+    private func canopyRow(_ title: String, _ value: String) -> some View {
+        LabeledContent(title) { Text(value).monospacedDigit().foregroundStyle(Canopy.ink) }
+    }
+
+    private var originalBody: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {

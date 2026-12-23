@@ -4,32 +4,6 @@ import SwiftUI
 
 extension ContentView {
 
-    // MARK: - Share extension imports
-
-    /// Runs an item handed over by the share extension through the Smart Log photo / text flow.
-    /// With no id (app foregrounded without a deep link), picks up the newest pending import, if any.
-    func processSmartLogImport(id: String?) {
-        guard hasCompletedOnboarding, !isAIFoodPhotoLoading, !isAITextLoading else { return }
-        let item: SmartLogImportItem?
-        if let id {
-            item = SmartLogImportInbox.take(id: id) ?? SmartLogImportInbox.takeNewestPending()
-        } else {
-            item = SmartLogImportInbox.takeNewestPending()
-        }
-        guard let item else { return }
-        runSmartLogImport(item)
-    }
-
-    func runSmartLogImport(_ item: SmartLogImportItem) {
-        openAddDestination(.aiPhoto)
-        if !item.images.isEmpty {
-            analyzeAIFoodPhotos(item.images)
-        } else if let text = item.text {
-            aiMealTextInput = text
-            analyzeAITextMeal()
-        }
-    }
-
     // MARK: - Detected nutrition screenshot card
 
     var nutritionScreenshotSection: some View {

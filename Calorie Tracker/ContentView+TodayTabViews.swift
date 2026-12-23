@@ -348,6 +348,7 @@ extension ContentView {
     }
 
     func color(for mealGroup: MealGroup) -> Color {
+        if AppUI.isCanopy { return Canopy.meal(mealGroup) }
         if appThemeStyleRaw == AppThemeStyle.blueprint.rawValue {
             switch mealGroup {
             case .breakfast: return Color(red: 0.15, green: 0.83, blue: 0.55) // mint green

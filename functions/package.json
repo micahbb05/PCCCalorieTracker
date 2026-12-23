@@ -10,6 +10,7 @@
     "clean": "rm -rf lib",
     "deploy": "firebase deploy --only functions",
     "lint": "echo 'No lint configured'",
+    "test": "npm run build && firebase emulators:exec --only firestore --project demo-ai-jobs \"node --test test/*.test.mjs\"",
     "serve": "firebase emulators:start --only functions,firestore",
     "sync:once": "firebase functions:shell --project calorie-tracker-364e3"
   },

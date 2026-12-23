@@ -235,7 +235,7 @@ enum SmartLogAttachmentLoader {
             }
 
             let data = try Data(contentsOf: url)
-            if isPDFFile(url) || GeminiSmartLogChatService.mimeType(for: data) == "application/pdf" {
+            if isPDFFile(url) || SmartLogAttachmentType.mimeType(for: data) == "application/pdf" {
                 return PreparedSmartLogAttachment(data: data, mimeType: "application/pdf", previewData: nil)
             }
             return preparedImageAttachmentSync(from: data)
@@ -249,7 +249,7 @@ enum SmartLogAttachmentLoader {
         let previewImage = resizedImage(image, maxDimension: 160)
         return PreparedSmartLogAttachment(
             data: uploadData,
-            mimeType: GeminiSmartLogChatService.mimeType(for: uploadData),
+            mimeType: SmartLogAttachmentType.mimeType(for: uploadData),
             previewData: previewImage.jpegData(compressionQuality: 0.72)
         )
     }
@@ -294,152 +294,13 @@ extension SmartLogChatServicing {
     ) async throws -> SmartLogChatAnalysisResult {
         try await send(
             transcript: transcript,
-            attachments: imageData.map { SmartLogChatUploadAttachment(data: $0, mimeType: GeminiSmartLogChatService.mimeType(for: $0)) },
+            attachments: imageData.map { SmartLogChatUploadAttachment(data: $0, mimeType: SmartLogAttachmentType.mimeType(for: $0)) },
             portionMeasurementPreference: .preferWeight
         )
     }
 }
 
-final class GeminiSmartLogChatService: SmartLogChatServicing {
-    private let backendBaseURL: URL
-    private let session: URLSession
-
-    init(backendBaseURL: URL? = nil, session: URLSession = .shared) {
-        self.backendBaseURL = backendBaseURL ?? URL(string: "https://us-central1-calorie-tracker-364e3.cloudfunctions.net")!
-        self.session = session
-    }
-
-    func send(
-        transcript: [SmartLogChatMessage],
-        attachments: [SmartLogChatUploadAttachment],
-        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
-    ) async throws -> SmartLogChatAnalysisResult {
-        let messages = transcript.map { message -> [String: Any] in
-            [
-                "role": message.role.rawValue,
-                "text": message.text,
-                "imageCount": message.imageCount
-            ]
-        }
-        let uploadAttachments = attachments.map(Self.preparedUploadAttachment)
-        let images = uploadAttachments.map { attachment -> [String: Any] in
-            [
-                "imageBase64": attachment.data.base64EncodedString(),
-                "mimeType": attachment.mimeType
-            ]
-        }
-
-        let url = backendBaseURL.appendingPathComponent("analyzeFoodChat")
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        try await BackendRequestAuth.applyHeaders(to: &request)
-        let payload: [String: Any] = [
-            "messages": messages,
-            "images": images,
-            "portionMeasurementPreference": portionMeasurementPreference.rawValue
-        ]
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-
-        let backgroundTaskID = await MainActor.run {
-            UIApplication.shared.beginBackgroundTask(withName: "SmartLogChatAnalysis")
-        }
-        defer {
-            if backgroundTaskID != .invalid {
-                Task { @MainActor in
-                    UIApplication.shared.endBackgroundTask(backgroundTaskID)
-                }
-            }
-        }
-
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw AITextMealError.apiError("Invalid response")
-        }
-
-        if (200...299).contains(http.statusCode) {
-            return try JSONDecoder().decode(SmartLogChatAnalysisResult.self, from: data)
-        }
-
-        if http.statusCode == 404 {
-            return try await fallbackAnalyzeCurrentTurn(
-                transcript: transcript,
-                attachments: attachments,
-                portionMeasurementPreference: portionMeasurementPreference
-            )
-        }
-
-        if let errJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let message = errJson["error"] as? String,
-           !message.isEmpty {
-            throw AITextMealError.apiError(message)
-        }
-
-        throw AITextMealError.httpError(http.statusCode)
-    }
-
-    private func fallbackAnalyzeCurrentTurn(
-        transcript: [SmartLogChatMessage],
-        attachments: [SmartLogChatUploadAttachment],
-        portionMeasurementPreference: AIPortionMeasurementPreference
-    ) async throws -> SmartLogChatAnalysisResult {
-        if let firstImage = attachments.first(where: { $0.mimeType.hasPrefix("image/") })?.data {
-            let result = try await AIFoodPhotoService(backendBaseURL: backendBaseURL, session: session).analyze(
-                imageData: firstImage,
-                portionMeasurementPreference: portionMeasurementPreference
-            )
-            return SmartLogChatAnalysisResult(
-                responseText: "I drafted foods from the photo. Follow-up refinements need the chat backend deployment.",
-                items: result.items.map {
-                    SmartLogChatDraftItem(
-                        name: $0.name,
-                        brand: nil,
-                        servingAmount: $0.servingAmount,
-                        servingUnit: $0.servingUnit,
-                        servingItemsCount: $0.servingItemsCount,
-                        estimatedServings: $0.estimatedServings,
-                        estimatedItemCount: $0.estimatedItemCount,
-                        calories: $0.calories,
-                        protein: $0.protein,
-                    sourceType: $0.sourceType == .real ? .web : .photoEstimate,
-                        nutrients: $0.nutrients
-                    )
-                },
-                rawJson: result.rawJson
-            )
-        }
-
-        guard let latestUserText = transcript.last(where: { $0.role == .user })?.text,
-              !latestUserText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AITextMealError.apiError("Enter a message or attach a photo.")
-        }
-
-        let result = try await AITextMealService(backendBaseURL: backendBaseURL, session: session).analyze(
-            mealText: latestUserText,
-            portionMeasurementPreference: portionMeasurementPreference
-        )
-        return SmartLogChatAnalysisResult(
-            responseText: "I drafted foods from your message. Follow-up refinements need the chat backend deployment.",
-            items: result.items.map {
-                SmartLogChatDraftItem(
-                    name: $0.name,
-                    brand: $0.brand,
-                    servingAmount: $0.servingAmount,
-                    servingUnit: $0.servingUnit,
-                    servingItemsCount: $0.servingItemsCount,
-                    estimatedServings: $0.estimatedServings,
-                    estimatedItemCount: $0.estimatedItemCount,
-                    calories: $0.calories,
-                    protein: $0.protein,
-                    sourceType: SmartLogChatDraftItem.SourceType(rawValue: $0.sourceType.lowercased())
-                        ?? ($0.sourceType.lowercased() == "real" ? .web : .textEstimate),
-                    nutrients: $0.nutrients
-                )
-            },
-            rawJson: result.rawJson
-        )
-    }
-
+enum SmartLogAttachmentType {
     nonisolated static func mimeType(for data: Data) -> String {
         if data.count >= 4,
            data[0] == 0x25,
@@ -456,52 +317,6 @@ final class GeminiSmartLogChatService: SmartLogChatServicing {
             return "image/png"
         }
         return "image/jpeg"
-    }
-
-    private static func preparedUploadAttachment(_ attachment: SmartLogChatUploadAttachment) -> SmartLogChatUploadAttachment {
-        guard attachment.mimeType.hasPrefix("image/") else {
-            return attachment
-        }
-        return SmartLogChatUploadAttachment(
-            data: preparedUploadImageData(attachment.data),
-            mimeType: attachment.mimeType
-        )
-    }
-
-    private static func preparedUploadImageData(_ data: Data) -> Data {
-        let targetMaxBytes = 900_000
-        let maxDimension: CGFloat = 1600
-        guard data.count > targetMaxBytes,
-              let image = UIImage(data: data)
-        else {
-            return data
-        }
-
-        let size = image.size
-        let longestSide = max(size.width, size.height)
-        let scale = longestSide > maxDimension ? maxDimension / longestSide : 1
-        let targetSize = CGSize(width: max(1, size.width * scale), height: max(1, size.height * scale))
-
-        let resized: UIImage
-        if scale < 1 {
-            let renderer = UIGraphicsImageRenderer(size: targetSize)
-            resized = renderer.image { _ in
-                image.draw(in: CGRect(origin: .zero, size: targetSize))
-            }
-        } else {
-            resized = image
-        }
-
-        for quality in [0.78, 0.68, 0.58, 0.48] {
-            if let compressed = resized.jpegData(compressionQuality: quality),
-               compressed.count < data.count {
-                if compressed.count <= targetMaxBytes || quality == 0.48 {
-                    return compressed
-                }
-            }
-        }
-
-        return resized.jpegData(compressionQuality: 0.62) ?? data
     }
 }
 
@@ -762,13 +577,12 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         }
 
         let overview = context.map { CalorieLogQueryEngine(context: $0).overview() } ?? "No saved calorie log context is available."
-        let session = LanguageModelSession(
-            tools: [
-                SmartLogQuickAddSearchTool(context: context),
-                SmartLogRecentFoodSearchTool(context: context),
-                SmartLogUSDANutritionSearchTool()
-            ],
-            instructions: """
+        var tools: [any Tool] = [
+            SmartLogQuickAddSearchTool(context: context),
+            SmartLogRecentFoodSearchTool(context: context)
+        ]
+        if !AppUI.isCanopy { tools.append(SmartLogUSDANutritionSearchTool()) }
+        let instructions = """
         You create calorie tracker draft entries from chat context and local image observations.
         Work in phases: respect the detected route, use tools appropriate to that route, then return one reviewable draft.
         Route meanings:
@@ -789,6 +603,9 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         Portion unit preference: \(portionMeasurementPreference.promptInstruction)
         This is a draft for user confirmation, not medical advice.
         """
+        let session = LanguageModelSession(
+            tools: tools,
+            instructions: AppUI.isCanopy ? Self.withoutUSDA(instructions) : instructions
         )
 
         let response = try await session.respond(to: """
@@ -833,6 +650,17 @@ final class FoundationSmartLogChatService: SmartLogChatServicing {
         #else
         throw AITextMealError.apiError("Local Smart Log Chat is not enabled in this build.")
         #endif
+    }
+
+    /// Canopy has no USDA lookup, so its instructions must not point the model at one.
+    private static func withoutUSDA(_ instructions: String) -> String {
+        [
+            (" Use searchUSDANutrition for generic foods when an internet connection is available.", ""),
+            (" usda for searchUSDANutrition results,", ""),
+            ("saved/recent/USDA", "saved/recent"),
+            (" or USDA tools", ""),
+            ("then USDA, then estimate", "then estimate"),
+        ].reduce(instructions) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
     private static func classifyRoute(

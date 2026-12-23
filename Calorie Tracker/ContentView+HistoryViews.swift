@@ -636,76 +636,80 @@ extension ContentView {
         .pressableCardStyle()
         .disabled(isWeeklyInsightLoading)
         .sheet(isPresented: $isWeeklyInsightPresented) {
-            NavigationStack {
-                ZStack {
-                    LinearGradient(
-                        colors: [backgroundTop, backgroundBottom],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .ignoresSafeArea()
+            weeklyInsightSheet
+        }
+    }
 
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "sparkles")
-                                    .font(.title2.weight(.semibold))
-                                    .foregroundStyle(accent)
-                                Text("Weekly Insight")
-                                    .font(.system(size: 28, weight: .bold, design: .default))
-                                    .foregroundStyle(textPrimary)
+    var weeklyInsightSheet: some View {
+        NavigationStack {
+            ZStack {
+                LinearGradient(
+                    colors: [backgroundTop, backgroundBottom],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "sparkles")
+                                .font(.title2.weight(.semibold))
+                                .foregroundStyle(accent)
+                            Text("Weekly Insight")
+                                .font(.system(size: 28, weight: .bold, design: .default))
+                                .foregroundStyle(textPrimary)
+                        }
+
+                        let cachedFallbackInsight = weeklyInsightCachedText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let liveInsight = weeklyInsightText?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let displayInsight: String? = {
+                            if let liveInsight, !liveInsight.isEmpty {
+                                return liveInsight
                             }
+                            return cachedFallbackInsight.isEmpty ? nil : cachedFallbackInsight
+                        }()
 
-                            let cachedFallbackInsight = weeklyInsightCachedText.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let liveInsight = weeklyInsightText?.trimmingCharacters(in: .whitespacesAndNewlines)
-                            let displayInsight: String? = {
-                                if let liveInsight, !liveInsight.isEmpty {
-                                    return liveInsight
-                                }
-                                return cachedFallbackInsight.isEmpty ? nil : cachedFallbackInsight
-                            }()
+                        if let text = displayInsight {
+                            let sections = Self.splitWeeklyInsightIntoSections(text)
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Text(section.title)
+                                            .font(.system(size: 18, weight: .bold, design: .default))
+                                            .foregroundStyle(textPrimary)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
 
-                            if let text = displayInsight {
-                                let sections = Self.splitWeeklyInsightIntoSections(text)
-                                VStack(alignment: .leading, spacing: 12) {
-                                    ForEach(Array(sections.enumerated()), id: \.offset) { _, section in
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Text(section.title)
-                                                .font(.system(size: 18, weight: .bold, design: .default))
-                                                .foregroundStyle(textPrimary)
-                                                .multilineTextAlignment(.leading)
-                                                .fixedSize(horizontal: false, vertical: true)
-
-                                            weeklyInsightSectionBodyView(section.body)
-                                        }
+                                        weeklyInsightSectionBodyView(section.body)
                                     }
                                 }
-                            } else if let error = weeklyInsightErrorMessage {
-                                Text(error)
-                                    .font(.body)
-                                    .foregroundStyle(.red)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else {
-                                Text("No recent data to analyze yet. Log food, exercise, and weigh-ins to see insights here.")
-                                    .font(.body)
-                                    .foregroundStyle(textSecondary)
-                                    .multilineTextAlignment(.leading)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .fixedSize(horizontal: false, vertical: true)
                             }
+                        } else if let error = weeklyInsightErrorMessage {
+                            Text(error)
+                                .font(.body)
+                                .foregroundStyle(.red)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text("No recent data to analyze yet. Log food, exercise, and weigh-ins to see insights here.")
+                                .font(.body)
+                                .foregroundStyle(textSecondary)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(22)
                     }
+                    .padding(22)
                 }
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") {
-                            isWeeklyInsightPresented = false
-                        }
-                        .font(.body.weight(.semibold))
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") {
+                        isWeeklyInsightPresented = false
                     }
+                    .font(.body.weight(.semibold))
                 }
             }
         }

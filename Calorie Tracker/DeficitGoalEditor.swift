@@ -51,9 +51,9 @@ struct DeficitGoalEditor: View {
                 Button(action: { adjust(by: -50) }) {
                     Image(systemName: "minus")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(AppTheme.contrast.opacity(0.92))
                         .frame(width: 36, height: 36)
-                        .background(Circle().fill(Color.white.opacity(0.10)))
+                        .background(Circle().fill(AppTheme.contrast.opacity(0.10)))
                 }
                 .buttonStyle(.plain)
 
@@ -62,18 +62,18 @@ struct DeficitGoalEditor: View {
                     .multilineTextAlignment(.center)
                     .font(.title3.weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.96))
+                    .foregroundStyle(AppTheme.contrast.opacity(0.96))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
+                            .fill(AppTheme.contrast.opacity(0.05))
                     )
 
                 Button(action: { adjust(by: 50) }) {
                     Image(systemName: "plus")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(AppTheme.contrast.opacity(0.92))
                         .frame(width: 36, height: 36)
                         .background(Circle().fill(accent))
                 }
@@ -90,11 +90,11 @@ struct DeficitGoalEditor: View {
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.white.opacity(0.07))
+                .fill(AppTheme.contrast.opacity(0.07))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.white.opacity(0.09), lineWidth: 1)
+                .stroke(AppTheme.contrast.opacity(0.09), lineWidth: 1)
         )
     }
 

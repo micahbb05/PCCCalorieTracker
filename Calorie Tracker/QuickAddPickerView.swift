@@ -280,17 +280,20 @@ struct QuickAddPickerView: View {
 
     // Mirror MenuSheetView palette exactly so Quick Add cards match PCC menu cards.
     private var menuSurfaceSecondary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.fill }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.17, green: 0.19, blue: 0.25) : Color(red: 0.170, green: 0.143, blue: 0.114))
             : (isBlueprint ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.97, green: 0.96, blue: 0.94))
     }
 
     private var backgroundTop: Color {
-        colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
     }
 
     private var backgroundBottom: Color {
-        colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
     }
 
     var body: some View {
@@ -1164,11 +1167,11 @@ struct QuickAddPickerView: View {
                 } label: {
                     Image(systemName: "minus")
                         .font(.system(size: iconFontSize, weight: .bold))
-                        .foregroundStyle(.white.opacity(quantity(for: item.id) > 0 ? 0.92 : 0.35))
+                        .foregroundStyle(AppTheme.contrast.opacity(quantity(for: item.id) > 0 ? 0.92 : 0.35))
                         .frame(width: controlSize, height: controlSize)
                         .background(
                             Circle()
-                                .fill(Color.white.opacity(quantity(for: item.id) > 0 ? 0.10 : 0.05))
+                                .fill(AppTheme.contrast.opacity(quantity(for: item.id) > 0 ? 0.10 : 0.05))
                         )
                 }
                 .buttonStyle(.plain)
@@ -1197,7 +1200,7 @@ struct QuickAddPickerView: View {
             .padding(.vertical, controlVerticalPadding)
             .background(
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(compact ? 0.04 : 0.05))
+                    .fill(AppTheme.contrast.opacity(compact ? 0.04 : 0.05))
             )
         }
         .padding(.horizontal, compact ? 12 : 14)
@@ -2016,11 +2019,13 @@ struct QuickAddServingSheetView: View {
     @FocusState private var isServingAmountFieldFocused: Bool
 
     private var backgroundTop: Color {
-        colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92)
     }
 
     private var backgroundBottom: Color {
-        colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
+        if AppUI.isCanopy { return Canopy.background }
+        return colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
     }
 
     private var effectiveMultiplier: Double {

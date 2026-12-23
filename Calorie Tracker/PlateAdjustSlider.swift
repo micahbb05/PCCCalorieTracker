@@ -33,7 +33,7 @@ struct PlateAdjustSlider: View {
 
             ZStack(alignment: .leading) {
                 Capsule(style: .continuous)
-                    .fill(Color.white.opacity(0.08))
+                    .fill(AppTheme.contrast.opacity(0.08))
                     .frame(height: trackHeight)
                     .frame(maxWidth: .infinity)
                     .position(x: width / 2, y: trackY)
@@ -45,7 +45,7 @@ struct PlateAdjustSlider: View {
                     let isMajor = index % 10 == 0 || abs(option) < 0.0001
 
                     Rectangle()
-                        .fill(Color.white.opacity(isMajor ? 0.55 : 0.28))
+                        .fill(AppTheme.contrast.opacity(isMajor ? 0.55 : 0.28))
                         .frame(width: 2, height: isMajor ? 24 : 14)
                         .position(x: x, y: trackY)
                 }

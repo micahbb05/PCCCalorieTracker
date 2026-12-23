@@ -81,21 +81,14 @@ extension ContentView {
             Button {
                 analyzeAITextMeal()
             } label: {
-                if isAITextLoading {
-                    ProgressView()
-                        .tint(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                } else {
-                    Text("Analyze Description")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                }
+                Text("Analyze Description")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
             }
             .buttonStyle(.borderedProminent)
             .tint(accent)
-            .disabled(isAITextLoading || aiMealTextInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(aiMealTextInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
         }
         .padding(18)
@@ -152,7 +145,6 @@ extension ContentView {
                 )
             }
             .buttonStyle(.plain)
-            .disabled(isAIFoodPhotoLoading || isAITextLoading)
         }
         .padding(18)
         .cardStyle(surface: surfacePrimary, stroke: textSecondary.opacity(0.18))
@@ -212,7 +204,6 @@ extension ContentView {
             )
         }
         .buttonStyle(.plain)
-        .disabled(isAIFoodPhotoLoading || isAITextLoading)
     }
 
     var todayHistorySummary: some View {

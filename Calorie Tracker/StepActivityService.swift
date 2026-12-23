@@ -2,23 +2,27 @@ import Foundation
 import HealthKit
 import Combine
 
-/// Persisted by `StepActivityService` after every successful foreground query.
-/// Read by `BackgroundWidgetRefreshService` as a fallback when its own
-/// background HealthKit query fails, so the widget never shows 0-step calories.
+/// Last successful step reading, saved by the app and by background refresh. Lets either one start
+/// from the newest known steps when Health can't be read.
 struct CachedStepMetrics: Codable {
     let dayIdentifier: String
     let steps: Int
     let distanceMeters: Double
-}
 
-/// Persisted by `ContentView.syncCurrentDayGoalArchive()` after every foreground
-/// calorie computation. Read by `BackgroundWidgetRefreshService` as a hard floor
-/// so background runs can never write a goal/burned lower than what the foreground
-/// last computed — even if profile, workout, or step queries all fail in background.
-struct CachedCalorieModel: Codable {
-    let dayIdentifier: String
-    let goal: Int
-    let burned: Int
+    private static let key = "cachedTodayStepMetrics"
+
+    static func loadToday(defaults: UserDefaults = .standard) -> CachedStepMetrics? {
+        guard let raw = defaults.string(forKey: key),
+              let cached = try? JSONDecoder().decode(CachedStepMetrics.self, from: Data(raw.utf8)),
+              cached.dayIdentifier == CalorieModelEngine.dayIdentifier()
+        else { return nil }
+        return cached
+    }
+
+    func save(defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(String(decoding: data, as: UTF8.self), forKey: Self.key)
+    }
 }
 
 enum HealthKitStepMetricsLogic {
@@ -34,17 +38,24 @@ enum HealthKitStepMetricsLogic {
     }
 
     static func fetchTodayStepMetrics(healthStore: HKHealthStore, calendar: Calendar) async -> StepMetrics {
-        async let stepResult = todayQuantitySum(
+        let now = Date()
+        return await fetchStepMetrics(
+            in: DateInterval(start: calendar.startOfDay(for: now), end: now), healthStore: healthStore
+        )
+    }
+
+    static func fetchStepMetrics(in interval: DateInterval, healthStore: HKHealthStore) async -> StepMetrics {
+        async let stepResult = quantitySum(
             for: .stepCount,
             unit: .count(),
             healthStore: healthStore,
-            calendar: calendar
+            interval: interval
         )
-        async let distanceResult = todayQuantitySum(
+        async let distanceResult = quantitySum(
             for: .distanceWalkingRunning,
             unit: .meter(),
             healthStore: healthStore,
-            calendar: calendar
+            interval: interval
         )
 
         let resolvedStepResult = await stepResult
@@ -52,25 +63,33 @@ enum HealthKitStepMetricsLogic {
         let stepCount = max(Int(resolvedStepResult.value.rounded()), 0)
         let distanceMeters = resolvedDistanceResult.error == nil ? max(resolvedDistanceResult.value, 0) : 0
 
-        return StepMetrics(steps: stepCount, distanceMeters: distanceMeters, stepError: resolvedStepResult.error)
+        // Distance is optional, unless it failed because Health is locked.
+        let distanceError = resolvedDistanceResult.error.flatMap {
+            HealthKitReader.isTemporarilyUnavailable($0) ? $0 : nil
+        }
+        return StepMetrics(
+            steps: stepCount,
+            distanceMeters: distanceMeters,
+            stepError: resolvedStepResult.error ?? distanceError
+        )
     }
 
-    static func todayQuantitySum(
+    static func quantitySum(
         for identifier: HKQuantityTypeIdentifier,
         unit: HKUnit,
         healthStore: HKHealthStore,
-        calendar: Calendar
+        interval: DateInterval
     ) async -> QuantityQueryResult {
         guard let type = HKObjectType.quantityType(forIdentifier: identifier) else {
             return QuantityQueryResult(value: 0, error: nil)
         }
 
-        let startOfDay = calendar.startOfDay(for: Date())
-        let predicate = HKQuery.predicateForSamples(withStart: startOfDay, end: Date(), options: [])
+        let predicate = HKQuery.predicateForSamples(withStart: interval.start, end: interval.end, options: [])
 
         let statsResult: QuantityQueryResult = await withCheckedContinuation { continuation in
             let query = HKStatisticsQuery(quantityType: type, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, result, error in
-                if let error {
+                // "No data" is a normal answer early in the day, not a failure.
+                if let error, (error as? HKError)?.code != .errorNoData {
                     continuation.resume(returning: QuantityQueryResult(value: 0, error: error))
                     return
                 }
@@ -92,7 +111,7 @@ enum HealthKitStepMetricsLogic {
                 limit: HKObjectQueryNoLimit,
                 sortDescriptors: nil
             ) { _, samples, error in
-                if let error {
+                if let error, (error as? HKError)?.code != .errorNoData {
                     continuation.resume(returning: QuantityQueryResult(value: 0, error: error))
                     return
                 }
@@ -109,14 +128,6 @@ enum HealthKitStepMetricsLogic {
 
 @MainActor
 final class StepActivityService: ObservableObject {
-    private static let defaultWeightPounds = 170.0
-    private static let defaultHeightInches = 68.0
-    // Net walking-energy approximation used because BMR is already counted separately.
-    // Set to ACSM-style baseline for better average accuracy across users.
-    private static let netWalkingCaloriesPerKgPerKm = 0.50
-    private static let strideMultiplier = 0.415
-    private static let maxDistanceToStepEstimateMultiplier = 1.15
-
     enum AuthorizationState: Equatable {
         case unavailable
         case notDetermined
@@ -153,9 +164,9 @@ final class StepActivityService: ObservableObject {
     @Published private(set) var authorizationState: AuthorizationState
     @Published private(set) var todayStepCount: Int = 0
     @Published private(set) var todayDistanceMeters: Double = 0
-    /// Used to prevent switching the UI from archived burned totals
-    /// to "live" burned totals before initial step metrics have loaded.
-    @Published private(set) var hasLoadedFreshStepDataThisLaunch: Bool = false
+    /// Day the live step count was last read for. Until it is today, the UI uses saved totals.
+    @Published private(set) var freshDataDayIdentifier: String?
+    var hasFreshDataToday: Bool { freshDataDayIdentifier == CalorieModelEngine.dayIdentifier() }
     @Published private(set) var lastErrorMessage: String?
 
     private let healthStore = HKHealthStore()
@@ -167,32 +178,38 @@ final class StepActivityService: ObservableObject {
         centralCalendar.timeZone = .autoupdatingCurrent
         calendar = centralCalendar
         authorizationState = HKHealthStore.isHealthDataAvailable() ? .notDetermined : .unavailable
+        adoptCachedMetrics()
+    }
+
+    /// Drops steps left over from an earlier day and picks up any newer background reading.
+    private func adoptCachedMetrics() {
+        let cached = CachedStepMetrics.loadToday()
+        if !hasFreshDataToday {
+            todayStepCount = cached?.steps ?? 0
+            todayDistanceMeters = cached?.distanceMeters ?? 0
+        } else if let cached, cached.steps > todayStepCount {
+            todayStepCount = cached.steps
+            todayDistanceMeters = cached.distanceMeters
+        }
     }
 
     func estimatedCaloriesToday(profile: BMRProfile?) -> Int {
-        guard todayStepCount > 0 else {
-            return 0
-        }
-
-        let distanceKm = resolvedDistanceKm(profile: profile)
-        guard distanceKm > 0 else {
-            return 0
-        }
-
-        let weightKg = resolvedWeightKg(profile: profile)
-        return max(Int((weightKg * distanceKm * Self.netWalkingCaloriesPerKgPerKm).rounded()), 0)
+        CalorieModelEngine.stepCalories(
+            steps: todayStepCount, distanceMeters: todayDistanceMeters, profile: profile
+        )
     }
 
     func refreshIfAuthorized() {
         guard HKHealthStore.isHealthDataAvailable() else {
             authorizationState = .unavailable
-            hasLoadedFreshStepDataThisLaunch = true
+            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
             stopLiveUpdatesIfNeeded()
             todayStepCount = 0
             todayDistanceMeters = 0
             return
         }
 
+        adoptCachedMetrics()
         startLiveUpdatesIfNeeded()
         queryTodaySteps()
     }
@@ -224,11 +241,14 @@ final class StepActivityService: ObservableObject {
     }
 
     private func queryTodaySteps() {
+        let dayIdentifier = CalorieModelEngine.dayIdentifier()
         Task {
             let metrics = await HealthKitStepMetricsLogic.fetchTodayStepMetrics(
                 healthStore: healthStore,
                 calendar: calendar
             )
+            // A read that spans midnight describes the old day.
+            guard dayIdentifier == CalorieModelEngine.dayIdentifier() else { return }
             handleQueryResult(
                 stepCount: metrics.steps,
                 distanceMeters: metrics.distanceMeters,
@@ -238,6 +258,11 @@ final class StepActivityService: ObservableObject {
     }
 
     private func handleQueryResult(stepCount: Int, distanceMeters: Double, error: Error?) {
+        if let error, HealthKitReader.isTemporarilyUnavailable(error) {
+            // Phone is locked: keep the last known steps. Observers restart on the next refresh.
+            stopLiveUpdatesIfNeeded()
+            return
+        }
         if let error {
             lastErrorMessage = error.localizedDescription
             if let hkError = error as? HKError, hkError.code == .errorAuthorizationDenied {
@@ -250,7 +275,7 @@ final class StepActivityService: ObservableObject {
             stopLiveUpdatesIfNeeded()
             todayStepCount = 0
             todayDistanceMeters = 0
-            hasLoadedFreshStepDataThisLaunch = true
+            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
             return
         }
 
@@ -258,19 +283,11 @@ final class StepActivityService: ObservableObject {
         todayStepCount = max(stepCount, 0)
         todayDistanceMeters = max(distanceMeters, 0)
         authorizationState = .authorized
-        hasLoadedFreshStepDataThisLaunch = true
-        if stepCount > 0 {
-            cacheStepMetrics(steps: max(stepCount, 0), distanceMeters: max(distanceMeters, 0))
-        }
-    }
-
-    private func cacheStepMetrics(steps: Int, distanceMeters: Double) {
-        let components = calendar.dateComponents([.year, .month, .day], from: calendar.startOfDay(for: Date()))
-        let dayID = String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 1, components.day ?? 1)
-        let cached = CachedStepMetrics(dayIdentifier: dayID, steps: steps, distanceMeters: distanceMeters)
-        if let data = try? JSONEncoder().encode(cached) {
-            UserDefaults.standard.set(String(decoding: data, as: UTF8.self), forKey: "cachedTodayStepMetrics")
-        }
+        let dayIdentifier = CalorieModelEngine.dayIdentifier()
+        freshDataDayIdentifier = dayIdentifier
+        CachedStepMetrics(
+            dayIdentifier: dayIdentifier, steps: todayStepCount, distanceMeters: todayDistanceMeters
+        ).save()
     }
 
     private func startLiveUpdatesIfNeeded() {
@@ -309,40 +326,4 @@ final class StepActivityService: ObservableObject {
             healthStore.stop(query)
         }
     }
-
-    private func resolvedWeightKg(profile: BMRProfile?) -> Double {
-        let weightPounds = Double(profile?.weightPounds ?? 0)
-        let resolvedWeightPounds = weightPounds > 0 ? weightPounds : Self.defaultWeightPounds
-        return resolvedWeightPounds * 0.45359237
-    }
-
-    private func resolvedHeightMeters(profile: BMRProfile?) -> Double {
-        let feet = Double(profile?.heightFeet ?? 0)
-        let inches = Double(profile?.heightInches ?? 0)
-        let totalInches = feet > 0 || inches > 0 ? max((feet * 12) + inches, 0) : Self.defaultHeightInches
-        return totalInches * 0.0254
-    }
-
-    private func resolvedDistanceKm(profile: BMRProfile?) -> Double {
-        let strideMeters = estimatedStrideMeters(heightMeters: resolvedHeightMeters(profile: profile))
-        let estimatedDistanceMeters = Double(todayStepCount) * strideMeters
-        guard estimatedDistanceMeters > 0 else {
-            return 0
-        }
-
-        if todayDistanceMeters > 0 {
-            // Health distance can include workout edits/imports that are not backed by
-            // additional step samples. Keep step-calorie distance aligned to step count.
-            let maxPlausibleDistanceMeters = estimatedDistanceMeters * Self.maxDistanceToStepEstimateMultiplier
-            let cappedDistanceMeters = min(todayDistanceMeters, maxPlausibleDistanceMeters)
-            return max(cappedDistanceMeters / 1000, 0)
-        }
-
-        return estimatedDistanceMeters / 1000
-    }
-
-    private func estimatedStrideMeters(heightMeters: Double) -> Double {
-        max(heightMeters * Self.strideMultiplier, 0)
-    }
-
 }

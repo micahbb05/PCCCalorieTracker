@@ -37,22 +37,26 @@ struct PlateEstimateResultView: View {
     private var isBlueprint: Bool { appThemeStyleRaw == AppThemeStyle.blueprint.rawValue }
 
     private var surfacePrimary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.card }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.13, green: 0.15, blue: 0.20) : Color(red: 0.140, green: 0.118, blue: 0.094))
             : Color.white
     }
     private var surfaceSecondary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.fill }
+        return colorScheme == .dark
             ? AppTheme.inputSurface(for: isBlueprint ? .blueprint : .ember)
             : (isBlueprint ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.97, green: 0.96, blue: 0.94))
     }
     private var textPrimary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.ink }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.95, green: 0.96, blue: 0.98) : Color(red: 0.961, green: 0.941, blue: 0.902))
             : (isBlueprint ? Color(red: 0.10, green: 0.11, blue: 0.14) : Color(red: 0.12, green: 0.10, blue: 0.08))
     }
     private var textSecondary: Color {
-        colorScheme == .dark
+        if AppUI.isCanopy { return Canopy.secondary }
+        return colorScheme == .dark
             ? (isBlueprint ? Color(red: 0.78, green: 0.81, blue: 0.86) : Color(red: 0.62, green: 0.60, blue: 0.58))
             : (isBlueprint ? Color(red: 0.45, green: 0.47, blue: 0.52) : Color(red: 0.45, green: 0.42, blue: 0.38))
     }
@@ -94,8 +98,8 @@ struct PlateEstimateResultView: View {
         let hasLoggableItems = !itemsOnPlate.isEmpty
         let gradientBg = LinearGradient(
             colors: [
-                colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92),
-                colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
+                AppUI.isCanopy ? Canopy.background : colorScheme == .dark ? Color(red: 0.059, green: 0.051, blue: 0.039) : Color(red: 0.97, green: 0.95, blue: 0.92),
+                AppUI.isCanopy ? Canopy.background : colorScheme == .dark ? Color(red: 0.078, green: 0.063, blue: 0.039) : Color(red: 0.93, green: 0.90, blue: 0.86)
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -270,8 +274,8 @@ struct PlateEstimateResultView: View {
             ZStack {
                 LinearGradient(
                     colors: [
-                        colorScheme == .dark ? Color(red: 0.07, green: 0.08, blue: 0.12) : Color(red: 0.95, green: 0.97, blue: 0.99),
-                        colorScheme == .dark ? Color(red: 0.10, green: 0.11, blue: 0.17) : Color(red: 0.91, green: 0.94, blue: 0.98)
+                        AppUI.isCanopy ? Canopy.background : colorScheme == .dark ? Color(red: 0.07, green: 0.08, blue: 0.12) : Color(red: 0.95, green: 0.97, blue: 0.99),
+                        AppUI.isCanopy ? Canopy.background : colorScheme == .dark ? Color(red: 0.10, green: 0.11, blue: 0.17) : Color(red: 0.91, green: 0.94, blue: 0.98)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing

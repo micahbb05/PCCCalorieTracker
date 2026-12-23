@@ -62,7 +62,9 @@ final class HealthKitService: ObservableObject {
     @Published private(set) var profile: SyncedProfile?
     @Published private(set) var lastErrorMessage: String?
     @Published private(set) var isRefreshingHealthData: Bool = false
-    @Published private(set) var hasLoadedFreshHealthDataThisLaunch: Bool = false
+    /// Day that `todayWorkouts` was last read for. Older readings must not be used as today's.
+    @Published private(set) var freshDataDayIdentifier: String?
+    var hasFreshDataToday: Bool { freshDataDayIdentifier == CalorieModelEngine.dayIdentifier() }
 
     /// Today's workouts from Health, mapped to ExerciseEntry for calorie integration.
     @Published private(set) var todayWorkouts: [ExerciseEntry] = []
@@ -79,6 +81,8 @@ final class HealthKitService: ObservableObject {
         if !HKHealthStore.isHealthDataAvailable() {
             authorizationState = .unavailable
         } else {
+            // Start from the last known profile so BMR doesn't jump once Health responds.
+            profile = HealthKitReader.cachedProfile()
             Task {
                 await refreshIfPossible()
             }
@@ -94,6 +98,7 @@ final class HealthKitService: ObservableObject {
             profile = nil
             todayWorkouts = []
             reducedBodyMassHistory = []
+            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
             return
         }
 
@@ -102,16 +107,22 @@ final class HealthKitService: ObservableObject {
             authorizationState = (status == .unnecessary || hasAnyReadAuthorization) ? .connected : .notConnected
             guard authorizationState == .connected else {
                 profile = nil
+                HealthKitReader.cacheProfile(nil)
                 todayWorkouts = []
-                hasLoadedFreshHealthDataThisLaunch = true
+                freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
                 return
             }
-            await loadHealthData()
-            hasLoadedFreshHealthDataThisLaunch = true
+            let dayIdentifier = CalorieModelEngine.dayIdentifier()
+            try await loadHealthData()
+            // A read that spans midnight describes the old day; the next refresh covers the new one.
+            guard dayIdentifier == CalorieModelEngine.dayIdentifier() else { return }
+            freshDataDayIdentifier = dayIdentifier
+        } catch where HealthKitReader.isTemporarilyUnavailable(error) {
+            // Phone is locked: keep the last known values.
         } catch {
             lastErrorMessage = error.localizedDescription
             authorizationState = .notConnected
-            hasLoadedFreshHealthDataThisLaunch = true
+            freshDataDayIdentifier = CalorieModelEngine.dayIdentifier()
         }
     }
 
@@ -160,23 +171,26 @@ final class HealthKitService: ObservableObject {
         }
     }
 
-    private func loadHealthData() async {
-        let fetchedProfile = await fetchProfile()
-        async let fetchedWorkouts = fetchTodayWorkouts(profile: fetchedProfile?.bmrProfile)
+    private func loadHealthData() async throws {
+        let fetchedProfile = try await fetchProfile()
+        async let fetchedWorkouts = HealthKitReader.todayWorkouts(profile: fetchedProfile?.bmrProfile, store: healthStore)
         async let fetchedReducedBodyMassHistory = fetchReducedBodyMassHistory(days: 21)
 
-        let workouts = await fetchedWorkouts
+        let workouts = try await fetchedWorkouts
         let history = await fetchedReducedBodyMassHistory
 
-        profile = fetchedProfile
-        todayWorkouts = workouts
+        if profile != fetchedProfile { profile = fetchedProfile }
+        HealthKitReader.cacheProfile(fetchedProfile)
+        if todayWorkouts != workouts { todayWorkouts = workouts }
         reducedBodyMassHistory = history
         lastErrorMessage = nil
     }
 
     func refreshWorkouts() async {
         guard authorizationState == .connected else { return }
-        todayWorkouts = await fetchTodayWorkouts(profile: profile?.bmrProfile)
+        if let workouts = try? await HealthKitReader.todayWorkouts(profile: profile?.bmrProfile, store: healthStore) {
+            todayWorkouts = workouts
+        }
     }
 
     func fetchReducedBodyMassHistory(days: Int? = 21) async -> [HealthWeighInDay] {
@@ -255,85 +269,16 @@ final class HealthKitService: ObservableObject {
         }
     }
 
-    private func fetchTodayWorkouts(profile: BMRProfile?) async -> [ExerciseEntry] {
-        let workoutType = HKObjectType.workoutType()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let startOfToday = calendar.startOfDay(for: Date())
-        let predicate = HKQuery.predicateForSamples(withStart: startOfToday, end: Date(), options: .strictStartDate)
-
-        return await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(sampleType: workoutType, predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]) { _, samples, _ in
-                let workouts = (samples as? [HKWorkout]) ?? []
-                let entries = HealthKitWorkoutMapper.makeExerciseEntries(from: workouts, profile: profile)
-                continuation.resume(returning: entries)
-            }
-            healthStore.execute(query)
-        }
-    }
-
-    private func fetchProfile() async -> SyncedProfile? {
+    private func fetchProfile() async throws -> SyncedProfile? {
         do {
-            let sexObject = try healthStore.biologicalSex()
-            let dateOfBirth = try healthStore.dateOfBirthComponents()
-
-            guard
-                let sex = mapSex(sexObject.biologicalSex),
-                let birthDate = calendar.date(from: dateOfBirth)
-            else {
-                return nil
-            }
-
-            let age = max(calendar.dateComponents([.year], from: birthDate, to: Date()).year ?? 0, 0)
-            guard age > 0 else { return nil }
-
-            async let heightInches = latestQuantityValue(for: .height, unit: .inch())
-            async let weightPounds = latestQuantityValue(for: .bodyMass, unit: .pound())
-
-            guard
-                let totalHeightInches = await heightInches,
-                let weight = await weightPounds
-            else {
-                return nil
-            }
-
-            let roundedHeight = max(Int(totalHeightInches.rounded()), 0)
-            let roundedWeight = max(Int(weight.rounded()), 0)
-            guard roundedHeight > 0, roundedWeight > 0 else { return nil }
-
-            return SyncedProfile(
-                age: age,
-                sex: sex,
-                heightFeet: roundedHeight / 12,
-                heightInches: roundedHeight % 12,
-                weightPounds: roundedWeight
-            )
-        } catch {
+            return try await HealthKitReader.profile(store: healthStore)
+        } catch where !HealthKitReader.isTemporarilyUnavailable(error) {
             lastErrorMessage = error.localizedDescription
             return nil
         }
     }
 
-    private func latestQuantityValue(for identifier: HKQuantityTypeIdentifier, unit: HKUnit) async -> Double? {
-        guard let quantityType = HKObjectType.quantityType(forIdentifier: identifier) else {
-            return nil
-        }
-
-        let sortDescriptor = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
-        let predicate = HKQuery.predicateForSamples(withStart: nil, end: Date())
-
-        return await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(sampleType: quantityType, predicate: predicate, limit: 200, sortDescriptors: [sortDescriptor]) { _, samples, _ in
-                let quantitySamples = (samples as? [HKQuantitySample]) ?? []
-                let preferredSamples = Self.preferredIPhoneSamples(from: quantitySamples)
-                let value = preferredSamples.first?.quantity.doubleValue(for: unit)
-                continuation.resume(returning: value)
-            }
-            healthStore.execute(query)
-        }
-    }
-
-    nonisolated private static func preferredIPhoneSamples<T: HKSample>(from samples: [T]) -> [T] {
+    nonisolated static func preferredIPhoneSamples<T: HKSample>(from samples: [T]) -> [T] {
         let iPhoneSamples = samples.filter { isIPhoneSourceRevision($0.sourceRevision) }
         return iPhoneSamples.isEmpty ? samples : iPhoneSamples
     }
@@ -351,17 +296,6 @@ final class HealthKitService: ObservableObject {
         return false
     }
 
-    private func mapSex(_ sex: HKBiologicalSex) -> BMRSex? {
-        switch sex {
-        case .male:
-            return .male
-        case .female:
-            return .female
-        default:
-            return nil
-        }
-    }
-
     private func centralDayIdentifier(for date: Date) -> String {
         let startOfDay = calendar.startOfDay(for: date)
         let components = calendar.dateComponents([.year, .month, .day], from: startOfDay)
@@ -376,7 +310,7 @@ final class HealthKitService: ObservableObject {
         return minutes >= 180 && minutes <= 720
     }
 
-    private static var readTypes: Set<HKObjectType> {
+    static var readTypes: Set<HKObjectType> {
         var types: Set<HKObjectType> = []
 
         if let biologicalSex = HKObjectType.characteristicType(forIdentifier: .biologicalSex) {

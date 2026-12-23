@@ -1,226 +1,323 @@
 import Foundation
 import HealthKit
-import SwiftUI
+import UIKit
 
+/// Keeps the widget, the watch, and today's saved totals current while the app isn't on screen.
+///
+/// All math comes from `CalorieModelEngine`. This type only gathers inputs, and it never touches
+/// anything while the app is open, because the app then owns today's numbers.
 @MainActor
 final class BackgroundWidgetRefreshService {
     static let shared = BackgroundWidgetRefreshService()
 
-    private struct StoredState {
-        enum GoalType: String {
-            case deficit
-            case surplus
-            case fixed
-        }
-
-        let entries: [MealEntry]
-        let dailyEntryArchive: [String: [MealEntry]]
-        let exercisesByDay: [String: [ExerciseEntry]]
-        let dailyCalorieGoalArchive: [String: Int]
-        let dailyBurnedCalorieArchive: [String: Int]
-        let trackedNutrientKeys: [String]
-        let nutrientGoals: [String: Int]
-        let goalType: GoalType
-        let goalTypeByDay: [String: String]
-        let deficitCalories: Int
-        let surplusCalories: Int
-        let useWeekendDeficit: Bool
-        let weekendDeficitCalories: Int
-        let manualBMRCalories: Int
-        let calibrationState: CalibrationState
-        let calorieBalanceState: CalorieBalanceState
-        let planningMode: CaloriePlanningMode
-        let weightGoalState: WeightGoalState
+    struct StoredState {
+        var entries: [MealEntry] = []
+        var dailyEntryArchive: [String: [MealEntry]] = [:]
+        var exercisesByDay: [String: [ExerciseEntry]] = [:]
+        var goalArchive: [String: Int] = [:]
+        var burnedArchive: [String: Int] = [:]
+        var goalTypeByDay: [String: String] = [:]
+        var lastDayIdentifier = ""
+        var trackedNutrientKeys: [String] = ["g_protein"]
+        var nutrientGoals: [String: Int] = [:]
+        var goalType: ContentView.GoalType = .deficit
+        var deficitCalories = 500
+        var surplusCalories = 300
+        var weekendCalories: Int?
+        var fixedGoalCalories = 2000
+        var bmrSource: ContentView.BMRSource = .automatic
+        var manualBMRCalories = 1800
+        var calibrationState: CalibrationState = .default
+        var calorieBalanceState: CalorieBalanceState = .default
+        var planningMode: CaloriePlanningMode = .weightGoal
+        var weightGoalState: WeightGoalState = .default
+        var selectedAppIconChoiceRaw = AppIconChoice.standard.rawValue
     }
 
-    private struct StepMetrics {
+    /// Successful Health readings for today. Nil means Health couldn't be read.
+    struct Activity {
         let steps: Int
         let distanceMeters: Double
+        let workouts: [ExerciseEntry]
     }
-
-    private static let defaultWeightPounds = 170.0
-    private static let defaultHeightInches = 68.0
-    private static let netWalkingCaloriesPerKgPerKm = 0.50
-    private static let strideMultiplier = 0.415
-    private static let maxDistanceToStepEstimateMultiplier = 1.15
 
     private let healthStore = HKHealthStore()
     private let defaults = UserDefaults.standard
-    private let decoder = JSONDecoder()
 
     func refreshSnapshot() async -> Bool {
-        let state = loadState()
+        guard canRefresh else { return false }
 
-        let todayID = centralDayIdentifier(for: Date())
+        let dayIdentifier = CalorieModelEngine.dayIdentifier()
+        let localProfile: HealthKitService.SyncedProfile?
+        do {
+            localProfile = try await HealthKitReader.profile(store: healthStore)
+        } catch {
+            localProfile = HealthKitReader.cachedProfile()
+        }
+        let workouts = try? await HealthKitReader.todayWorkouts(profile: localProfile?.bmrProfile, store: healthStore)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        let steps = await HealthKitStepMetricsLogic.fetchTodayStepMetrics(healthStore: healthStore, calendar: calendar)
+        let hasHealthAccess = (try? await healthStore.statusForAuthorizationRequest(
+            toShare: [], read: HealthKitService.readTypes
+        )) == .unnecessary
 
-        // Match ContentView's "effective profile + effective workouts" strategy:
-        // - localHealthProfile may be nil on some devices/conditions
-        // - cloudSynced profile/workouts can provide fallback values
-        // - local workouts should still be mapped using the local profile (if nil, mapping uses nil),
-        //   but BMR/step-calorie estimation can use the effective (cloud) profile.
-        let localProfile = await fetchProfile()
-        let cloudSyncedBMRProfile = loadCloudSyncedBMRProfile()
-        let effectiveProfile = localProfile ?? cloudSyncedBMRProfile
+        let finishedDay = await finishedDayTotals(profile: localProfile)
 
-        // Map local workouts using localProfile (not effectiveProfile) to mirror ContentView.
-        let localHealthWorkouts = await fetchTodayWorkouts(profile: localProfile)
-        let cloudSyncedTodayWorkouts = loadCloudSyncedTodayWorkouts(for: todayID)
-        let effectiveHealthWorkouts = effectiveTodayHealthWorkouts(
-            todayID: todayID,
-            local: localHealthWorkouts,
-            synced: cloudSyncedTodayWorkouts
-        )
+        // Health reads take time. The app may have opened, or the day may have changed, meanwhile.
+        guard canRefresh, dayIdentifier == CalorieModelEngine.dayIdentifier() else { return false }
 
-        let stepMetrics = await fetchStepMetrics()
+        // Loaded only now, so food logged during the reads above isn't overwritten.
+        var state = loadState()
+        if let finishedDay {
+            save(state.goalArchive, day: finishedDay.day, finishedDay.goal, key: "dailyCalorieGoalArchiveData")
+            save(state.burnedArchive, day: finishedDay.day, finishedDay.burned, key: "dailyBurnedCalorieArchiveData")
+            state.goalArchive[finishedDay.day] = finishedDay.goal
+            state.burnedArchive[finishedDay.day] = finishedDay.burned
+        }
+        let profile = effectiveProfile(local: localProfile, bmrSource: state.bmrSource)
+        let usesSyncedSource = usesSyncedHealthSource()
 
-        // Activity is detected when steps or workouts are present. Positive activity
-        // still controls activityDetectedDayIdentifier; a separate 0-active baseline
-        // write below can seed today's archive when it does not exist yet.
-        let hasActivity = stepMetrics.steps > 0 || !effectiveHealthWorkouts.isEmpty
-
-        let snapshot = makeSnapshot(
-            from: state,
-            todayID: todayID,
-            profile: effectiveProfile,
-            healthWorkouts: effectiveHealthWorkouts,
-            stepMetrics: stepMetrics,
-            hasActivity: hasActivity
-        )
-
-        if WidgetSnapshotStore.load() == snapshot {
-            return false
+        var activity: Activity?
+        if !usesSyncedSource, steps.stepError == nil, let workouts {
+            let isToday = { (entry: ExerciseEntry) in
+                CalorieModelEngine.dayIdentifier(for: entry.createdAt) == dayIdentifier && entry.symbolName != "figure.walk"
+            }
+            let synced: [ExerciseEntry] = decode("syncedTodayWorkoutsData") ?? []
+            activity = Activity(
+                steps: steps.steps,
+                distanceMeters: steps.distanceMeters,
+                workouts: ContentView.effectiveWorkouts(
+                    local: workouts.filter(isToday),
+                    synced: synced.filter(isToday),
+                    usesSyncedSource: false,
+                    hasFreshLocalData: hasHealthAccess
+                )
+            )
+            CachedStepMetrics(
+                dayIdentifier: dayIdentifier, steps: steps.steps, distanceMeters: steps.distanceMeters
+            ).save(defaults: defaults)
         }
 
-        if hasActivity {
-            persistDailyTotals(goal: snapshot.goalCalories, burned: snapshot.burnedCalories, todayID: todayID)
-            defaults.set(todayID, forKey: "activityDetectedDayIdentifier")
-        } else if state.dailyCalorieGoalArchive[todayID] == nil || state.dailyBurnedCalorieArchive[todayID] == nil {
-            // NEW ZERO-ACTIVITY BASELINE MODEL:
-            // Old behavior taken out: background refresh with 0 activity only wrote
-            // the widget snapshot. If this is the first post-midnight run, persist
-            // the BMR-only baseline so the archive remains the source of truth.
-            persistDailyTotals(goal: snapshot.goalCalories, burned: snapshot.burnedCalories, todayID: todayID)
+        let snapshot = Self.makeSnapshot(state: state, today: dayIdentifier, profile: profile, activity: activity)
+        if activity != nil {
+            persistTotals(snapshot, state: state, dayIdentifier: dayIdentifier)
         }
+
+        let previous = WidgetSnapshotStore.load()
         WidgetSnapshotStore.save(snapshot)
-        WatchAppSyncService.shared.push(context: makeWatchSyncContext(from: snapshot, state: state))
-        return true
+        pushToWatch(snapshot, state: state, dayIdentifier: dayIdentifier, profile: profile)
+        return previous.map { !WidgetSnapshotStore.isEquivalentContent($0, snapshot) } ?? true
     }
 
-    private func makeSnapshot(
-        from state: StoredState,
-        todayID: String,
-        profile: BMRProfile?,
-        healthWorkouts: [ExerciseEntry],
-        stepMetrics: StepMetrics,
-        hasActivity: Bool
-    ) -> WidgetCalorieSnapshot {
-        let todayEntries = todayEntries(from: state, todayID: todayID)
-        let totalCalories = max(todayEntries.reduce(0) { $0 + $1.calories }, 0)
+    /// Final totals for a finished day the app hasn't closed out yet, including activity after the
+    /// last update. With these saved, the balance is right as soon as the app opens.
+    private func finishedDayTotals(
+        profile localProfile: HealthKitService.SyncedProfile?
+    ) async -> (day: String, goal: Int, burned: Int)? {
+        let state = loadState()
+        let day = state.lastDayIdentifier
+        guard !day.isEmpty, day < CalorieModelEngine.dayIdentifier(),
+              state.planningMode == .calorieBased, !usesSyncedHealthSource(),
+              let savedGoal = state.goalArchive[day], let savedBurned = state.burnedArchive[day]
+        else { return nil }
+        let profile = effectiveProfile(local: localProfile, bmrSource: state.bmrSource)
+        let offsets: [String: Int] = decode("dailyCalibrationOffsetArchiveData") ?? [:]
+        guard let fullDayBurned = try? await HealthKitReader.fullDayBurned(
+            on: day,
+            bmr: Self.resolvedBMR(state: state, profile: profile),
+            manualExercises: state.exercisesByDay[day] ?? [],
+            profile: profile,
+            calibrationOffset: offsets[day] ?? Self.calibrationOffset(state: state),
+            store: healthStore
+        ) else { return nil }
+        let goalType = state.goalTypeByDay[day].flatMap(ContentView.GoalType.init(rawValue:)) ?? state.goalType
+        let totals = CompletedDayCorrection.totals(
+            savedGoal: savedGoal, savedBurned: savedBurned, fullDayBurned: fullDayBurned, goalType: goalType
+        )
+        return (day, totals.goal, totals.burned)
+    }
 
-        let foregroundCache = loadCachedCalorieModelForToday()
-        let (safeGoal, burned): (Int, Int)
+    /// Saved data is unreadable before the first unlock after a restart, and looks like a fresh install.
+    private var canRefresh: Bool {
+        UIApplication.shared.applicationState == .background && defaults.bool(forKey: "hasCompletedOnboarding")
+    }
+
+    // MARK: Calculation
+
+    /// Pure, so tests can compare it with what the app shows.
+    static func makeSnapshot(
+        state: StoredState,
+        today: String,
+        profile: BMRProfile?,
+        activity: Activity?,
+        now: Date = Date()
+    ) -> WidgetCalorieSnapshot {
+        let bmr = resolvedBMR(state: state, profile: profile)
+        let settings = goalSettings(state: state, bmr: bmr, profile: profile)
+        let calibrationOffset = calibrationOffset(state: state)
+        let baselineBurned = max(bmr + calibrationOffset, 1)
+
+        let burned: Int
         if state.planningMode == .weightGoal {
-            let bmr = calculatedBMR(for: profile) ?? state.manualBMRCalories
-            let tdee = state.weightGoalState.estimatedTDEECalories
-                ?? AdaptiveWeightGoalEngine.initialTDEE(
-                    bmrCalories: bmr,
-                    activityLevel: state.weightGoalState.activityLevel
-                )
-            let trendWeight = state.weightGoalState.trendWeightPounds
-                ?? profile.map { Double($0.weightPounds) }
-                ?? Self.defaultWeightPounds
-            let weeklyChangePounds = state.weightGoalState.weeklyChangePounds
-                ?? state.weightGoalState.weeklyRateFraction * trendWeight
-            let baseGoal = AdaptiveWeightGoalEngine.suggestedCalories(
-                tdeeCalories: tdee,
-                trendWeightPounds: trendWeight,
-                requestedWeeklyChangePounds: weeklyChangePounds,
-                bmrCalories: bmr
-            )
-            safeGoal = max(
-                baseGoal - (state.calorieBalanceState.isEnabled ? state.calorieBalanceState.dailyAdjustmentCalories : 0),
-                1
-            )
-            burned = max(Int(tdee.rounded()), 1)
-        } else if hasActivity {
-            let manualExercises = state.exercisesByDay[todayID] ?? []
-            let allExercises = manualExercises + healthWorkouts
-            let activityCalories = estimatedActivityCalories(stepMetrics: stepMetrics, profile: profile)
-            let reclassifiedWalkingCalories = min(
-                allExercises.reduce(0) { $0 + requestedWalkingReclassification(for: $1, profile: profile) },
-                activityCalories
-            )
-            let effectiveActivityCalories = max(activityCalories - reclassifiedWalkingCalories, 0)
-            let exerciseCalories = allExercises.reduce(0) { $0 + $1.calories }
-            let calorieModel = dailyCalorieModel(
-                state: state,
-                dayIdentifier: todayID,
+            burned = settings.weightGoalTDEE
+        } else if let activity {
+            burned = CalorieModelEngine.burned(
+                bmr: bmr,
+                stepCalories: CalorieModelEngine.stepCalories(
+                    steps: activity.steps, distanceMeters: activity.distanceMeters, profile: profile
+                ),
+                exercises: (state.exercisesByDay[today] ?? []) + activity.workouts,
                 profile: profile,
-                exerciseCalories: exerciseCalories,
-                effectiveActivityCalories: effectiveActivityCalories
+                calibrationOffset: calibrationOffset
             )
-            safeGoal = max(calorieModel.goal, foregroundCache?.goal ?? 0, 1)
-            burned = max(calorieModel.burned, foregroundCache?.burned ?? 0, 0)
         } else {
-            // No activity from HealthKit — use the foreground cache written by the main
-            // app when it last had real data, falling back to today's archive, then BMR.
-            let bmr = calculatedBMR(for: profile) ?? state.manualBMRCalories
-            let fallbackBurned = foregroundCache?.burned ?? state.dailyBurnedCalorieArchive[todayID] ?? bmr
-            let fallbackGoal = foregroundCache?.goal ?? state.dailyCalorieGoalArchive[todayID] ?? max(bmr - deficitForDay(state: state, dayIdentifier: todayID), 1)
-            burned = max(fallbackBurned, 0)
-            safeGoal = max(fallbackGoal, 1)
+            burned = state.burnedArchive[today] ?? baselineBurned
         }
 
-        let nutrientTotals = nutrientTotals(from: todayEntries)
-        let trackedNutrients = state.trackedNutrientKeys
+        let balance = balance(for: today, state: state, settings: settings)
+        let goal = settings.goal(burned: burned, on: today, balance: balance)
+        let entries = entries(for: today, state: state)
+        let consumed = max(entries.reduce(0) { $0 + $1.calories }, 0)
+        let nextDay = CalorieModelEngine.nextDayBaseline(
+            after: today,
+            consumed: consumed,
+            goal: goal,
+            burned: burned,
+            baselineBurned: baselineBurned,
+            settings: settings,
+            balance: balance
+        )
+
+        return WidgetCalorieSnapshot(
+            updatedAt: now,
+            consumedCalories: consumed,
+            goalCalories: goal,
+            burnedCalories: burned,
+            caloriesLeft: max(goal - consumed, 0),
+            progress: Double(consumed) / Double(goal),
+            goalTypeRaw: settings.goalType.rawValue,
+            selectedAppIconChoiceRaw: state.selectedAppIconChoiceRaw,
+            trackedNutrients: trackedNutrients(entries: entries, state: state),
+            nextDayGoalCalories: nextDay?.goal,
+            nextDayBurnedCalories: nextDay?.burned
+        )
+    }
+
+    /// The saved balance only rolls forward when the app opens, so account for a finished day here.
+    private static func balance(
+        for today: String,
+        state: StoredState,
+        settings: CalorieModelEngine.GoalSettings
+    ) -> CalorieBalanceState {
+        var balance = state.calorieBalanceState
+        let lastDay = state.lastDayIdentifier
+        guard !lastDay.isEmpty, lastDay < today,
+              let goal = state.goalArchive[lastDay],
+              let burned = state.burnedArchive[lastDay] else { return balance }
+        let lastDayGoalType = state.planningMode == .weightGoal
+            ? settings.goalType
+            : state.goalTypeByDay[lastDay].flatMap(ContentView.GoalType.init(rawValue:)) ?? settings.goalType
+        balance.applyCompletedDay(
+            lastDay,
+            consumed: entries(for: lastDay, state: state).reduce(0) { $0 + $1.calories },
+            goal: goal,
+            burned: burned,
+            isCutting: lastDayGoalType == .deficit
+        )
+        return balance
+    }
+
+    private static func calibrationOffset(state: StoredState) -> Int {
+        state.planningMode == .calorieBased && state.calibrationState.isEnabled && state.goalType != .fixed
+            ? state.calibrationState.calibrationOffsetCalories
+            : 0
+    }
+
+    private static func resolvedBMR(state: StoredState, profile: BMRProfile?) -> Int {
+        state.bmrSource == .manual
+            ? state.manualBMRCalories
+            : CalorieModelEngine.bmr(for: profile) ?? state.manualBMRCalories
+    }
+
+    private static func goalSettings(
+        state: StoredState,
+        bmr: Int,
+        profile: BMRProfile?
+    ) -> CalorieModelEngine.GoalSettings {
+        let plan = CalorieModelEngine.weightGoalPlan(
+            state: state.weightGoalState, bmr: bmr, profileWeightPounds: profile?.weightPounds
+        )
+        return CalorieModelEngine.GoalSettings(
+            planningMode: state.planningMode,
+            goalType: state.planningMode == .weightGoal ? plan.goalType : state.goalType,
+            deficitCalories: state.deficitCalories,
+            surplusCalories: state.surplusCalories,
+            weekendCalories: state.weekendCalories,
+            fixedGoalCalories: state.fixedGoalCalories,
+            weightGoalTDEE: plan.tdee,
+            weightGoalCalories: plan.calories
+        )
+    }
+
+    private static func entries(for dayIdentifier: String, state: StoredState) -> [MealEntry] {
+        state.dailyEntryArchive[dayIdentifier] ?? state.entries.filter {
+            CalorieModelEngine.dayIdentifier(for: $0.createdAt) == dayIdentifier
+        }
+    }
+
+    private static func trackedNutrients(
+        entries: [MealEntry],
+        state: StoredState
+    ) -> [WidgetCalorieSnapshot.TrackedNutrient] {
+        state.trackedNutrientKeys
             .filter { !NutrientCatalog.nonTrackableKeys.contains($0.lowercased()) }
             .prefix(3)
-            .map { key -> WidgetCalorieSnapshot.TrackedNutrient in
+            .map { key in
                 let definition = NutrientCatalog.definition(for: key)
-                let total = max(nutrientTotals[key, default: 0], 0)
+                let total = max(entries.reduce(0) { $0 + ($1.nutrientValues[key] ?? 0) }, 0)
                 let goal = max(state.nutrientGoals[key] ?? definition.defaultGoal, 1)
-                let nutrientProgress = min(max(Double(total) / Double(goal), 0), 9.99)
                 return .init(
                     key: key,
                     name: definition.name,
                     unit: definition.unit,
                     total: total,
                     goal: goal,
-                    progress: nutrientProgress
+                    progress: min(Double(total) / Double(goal), 9.99)
                 )
             }
-
-        return WidgetCalorieSnapshot(
-            updatedAt: Date(),
-            consumedCalories: totalCalories,
-            goalCalories: safeGoal,
-            burnedCalories: burned,
-            caloriesLeft: max(safeGoal - totalCalories, 0),
-            progress: max(Double(totalCalories) / Double(safeGoal), 0),
-            goalTypeRaw: {
-                if state.planningMode == .weightGoal {
-                    let weeklyChange = state.weightGoalState.weeklyChangePounds
-                        ?? state.weightGoalState.weeklyRateFraction
-                            * max(state.weightGoalState.trendWeightPounds ?? Self.defaultWeightPounds, 1)
-                    if weeklyChange > 0.0001 { return "surplus" }
-                    if weeklyChange < -0.0001 { return "deficit" }
-                    return "fixed"
-                }
-                return state.goalType.rawValue
-            }(),
-            selectedAppIconChoiceRaw: defaults.string(forKey: "selectedAppIconChoice") ?? AppIconChoice.standard.rawValue,
-            trackedNutrients: Array(trackedNutrients)
-        )
     }
 
-    private func todayEntries(from state: StoredState, todayID: String) -> [MealEntry] {
-        if let archived = state.dailyEntryArchive[todayID] {
-            return archived
-        }
+    // MARK: Inputs
 
-        return state.entries.filter { entry in
-            centralDayIdentifier(for: entry.createdAt) == todayID
+    /// Mirrors `ContentView.effectiveHealthProfile`.
+    private func effectiveProfile(
+        local: HealthKitService.SyncedProfile?,
+        bmrSource: ContentView.BMRSource
+    ) -> BMRProfile? {
+        if bmrSource == .bodyDetails {
+            let manual = BMRProfile(
+                age: defaults.integer(forKey: "manualProfileAge"),
+                sex: BMRSex(rawValue: defaults.string(forKey: "manualProfileSexRaw") ?? "") ?? .male,
+                heightFeet: defaults.integer(forKey: "manualProfileHeightFeet"),
+                heightInches: defaults.integer(forKey: "manualProfileHeightInches"),
+                weightPounds: defaults.integer(forKey: "manualProfileWeightPounds")
+            )
+            if manual.isComplete { return manual }
         }
+        let synced: HealthKitService.SyncedProfile? = decode("syncedHealthProfileData")
+        if isCurrentDevicePrimaryHealthSource() {
+            return (local ?? synced)?.bmrProfile
+        }
+        return (synced ?? (primaryHealthSourceDeviceID().isEmpty ? local : nil))?.bmrProfile
+    }
+
+    /// Mirrors `ContentView.shouldUseSyncedPrimaryHealthSource`.
+    private func usesSyncedHealthSource() -> Bool {
+        if primaryHealthSourceDeviceID().isEmpty {
+            return currentCloudOriginDeviceType() != .iphone && syncedHealthSourceDeviceType() == .iphone
+        }
+        return !isCurrentDevicePrimaryHealthSource()
     }
 
     private func currentCloudOriginDeviceType() -> CloudSyncOriginDeviceType {
@@ -265,510 +362,80 @@ final class BackgroundWidgetRefreshService {
         return primaryID == currentHealthSourceDeviceID()
     }
 
-    private func loadCloudSyncedBMRProfile() -> BMRProfile? {
-        guard
-            let raw = defaults.string(forKey: "syncedHealthProfileData"),
-            !raw.isEmpty,
-            let data = raw.data(using: .utf8),
-            let decoded = try? decoder.decode(HealthKitService.SyncedProfile.self, from: data)
-        else {
-            return nil
+    private func loadState() -> StoredState {
+        // Fallbacks match the `@AppStorage` defaults in ContentView, which aren't stored until changed.
+        func int(_ key: String, _ fallback: Int, _ range: ClosedRange<Int>) -> Int {
+            min(max((defaults.object(forKey: key) as? NSNumber)?.intValue ?? fallback, range.lowerBound), range.upperBound)
         }
-        return decoded.bmrProfile
+        func raw<T: RawRepresentable>(_ key: String, _ fallback: T) -> T where T.RawValue == String {
+            defaults.string(forKey: key).flatMap(T.init(rawValue:)) ?? fallback
+        }
+
+        var state = StoredState()
+        state.entries = decode("mealEntriesData") ?? []
+        state.dailyEntryArchive = decode("dailyEntryArchiveData") ?? [:]
+        state.exercisesByDay = decode("dailyExerciseArchiveData") ?? [:]
+        state.goalArchive = decode("dailyCalorieGoalArchiveData") ?? [:]
+        state.burnedArchive = decode("dailyBurnedCalorieArchiveData") ?? [:]
+        state.goalTypeByDay = decode("dailyGoalTypeArchiveData") ?? [:]
+        state.lastDayIdentifier = defaults.string(forKey: "lastCentralDayIdentifier") ?? ""
+        state.trackedNutrientKeys = decode("trackedNutrientsData") ?? state.trackedNutrientKeys
+        state.nutrientGoals = decode("nutrientGoalsData") ?? [:]
+        state.goalType = raw("goalTypeRaw", state.goalType)
+        state.deficitCalories = int("deficitCalories", state.deficitCalories, 0...2500)
+        state.surplusCalories = int("surplusCalories", state.surplusCalories, 0...2500)
+        state.weekendCalories = defaults.bool(forKey: "useWeekendDeficit")
+            ? int("weekendDeficitCalories", 0, 0...2500)
+            : nil
+        state.fixedGoalCalories = int("fixedGoalCalories", state.fixedGoalCalories, 1...6000)
+        state.bmrSource = raw("bmrSourceRaw", state.bmrSource)
+        state.manualBMRCalories = int("manualBMRCalories", state.manualBMRCalories, 800...4000)
+        state.calibrationState = decode("calibrationStateData") ?? .default
+        state.calorieBalanceState = decode("calorieBalanceStateData") ?? .default
+        state.planningMode = raw("caloriePlanningModeRaw", state.planningMode)
+        state.weightGoalState = decode("weightGoalStateData") ?? .default
+        state.selectedAppIconChoiceRaw = defaults.string(forKey: "selectedAppIconChoice") ?? state.selectedAppIconChoiceRaw
+        return state
     }
 
-    private func loadCloudSyncedTodayWorkouts(for todayID: String) -> [ExerciseEntry] {
-        guard
-            let raw = defaults.string(forKey: "syncedTodayWorkoutsData"),
-            !raw.isEmpty,
-            let data = raw.data(using: .utf8),
-            let decoded = try? decoder.decode([ExerciseEntry].self, from: data)
-        else {
-            return []
-        }
-
-        return decoded.filter { entry in
-            centralDayIdentifier(for: entry.createdAt) == todayID
-        }
+    private func decode<T: Decodable>(_ key: String) -> T? {
+        guard let stored = defaults.string(forKey: key), !stored.isEmpty else { return nil }
+        return try? JSONDecoder().decode(T.self, from: Data(stored.utf8))
     }
 
-    private func effectiveTodayHealthWorkouts(
-        todayID: String,
-        local: [ExerciseEntry],
-        synced: [ExerciseEntry]
-    ) -> [ExerciseEntry] {
-        // Filter local as a safety net (even though fetchTodayWorkouts queries only today).
-        // Walking workouts are counted via steps only, so skip them (matches ContentView).
-        let localFiltered = local.filter { entry in
-            centralDayIdentifier(for: entry.createdAt) == todayID && entry.symbolName != "figure.walk"
-        }
-        let syncedFiltered = synced.filter { $0.symbolName != "figure.walk" }
+    // MARK: Outputs
 
-        if isCurrentDevicePrimaryHealthSource() {
-            if localFiltered.isEmpty {
-                return syncedFiltered
-            }
-            if syncedFiltered.isEmpty {
-                return localFiltered
-            }
-            return mergedWorkoutEntries(primary: localFiltered, secondary: syncedFiltered)
-        }
-
-        let shouldUseSyncedPrimaryHealthSource = primaryHealthSourceDeviceID().isEmpty
-            ? (
-                !syncedHealthSourceDeviceID().isEmpty
-                    ? syncedHealthSourceDeviceID() != currentHealthSourceDeviceID()
-                    : (currentCloudOriginDeviceType() != .iphone && syncedHealthSourceDeviceType() == .iphone)
-            )
-            : !isCurrentDevicePrimaryHealthSource()
-
-        if shouldUseSyncedPrimaryHealthSource {
-            return syncedFiltered
-        }
-
-        if localFiltered.isEmpty {
-            return syncedFiltered
-        }
-        if syncedFiltered.isEmpty {
-            return localFiltered
-        }
-        return mergedWorkoutEntries(primary: localFiltered, secondary: syncedFiltered)
+    private func persistTotals(_ snapshot: WidgetCalorieSnapshot, state: StoredState, dayIdentifier: String) {
+        save(state.goalArchive, day: dayIdentifier, snapshot.goalCalories, key: "dailyCalorieGoalArchiveData")
+        save(state.burnedArchive, day: dayIdentifier, snapshot.burnedCalories, key: "dailyBurnedCalorieArchiveData")
     }
 
-    private func mergedWorkoutEntries(primary: [ExerciseEntry], secondary: [ExerciseEntry]) -> [ExerciseEntry] {
-        var mergedByKey: [String: ExerciseEntry] = [:]
-
-        for entry in (primary + secondary) {
-            let key = workoutMergeKey(for: entry)
-            guard let existing = mergedByKey[key] else {
-                mergedByKey[key] = entry
-                continue
-            }
-
-            // Keep the duplicate that preserves the larger step-overlap reclassification.
-            if entry.reclassifiedWalkingCalories > existing.reclassifiedWalkingCalories {
-                mergedByKey[key] = entry
-            }
-        }
-
-        return mergedByKey.values.sorted(by: { $0.createdAt > $1.createdAt })
+    private func save(_ archive: [String: Int], day: String, _ value: Int, key: String) {
+        // An archive that exists but didn't decode must not be replaced with a single day.
+        if archive.isEmpty, !(defaults.string(forKey: key) ?? "").isEmpty,
+           (decode(key) as [String: Int]?) == nil { return }
+        guard archive[day] != value else { return }
+        var updated = archive
+        updated[day] = value
+        guard let data = try? JSONEncoder().encode(updated) else { return }
+        defaults.set(String(decoding: data, as: UTF8.self), forKey: key)
     }
 
-    private func workoutMergeKey(for entry: ExerciseEntry) -> String {
-        let roundedTimestamp = Int(entry.createdAt.timeIntervalSince1970.rounded())
-        let distanceBucket = Int(((entry.distanceMiles ?? 0) * 100).rounded())
-        let name = (entry.customName ?? "")
-            .lowercased()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(entry.exerciseType.rawValue)|\(name)|\(entry.durationMinutes)|\(entry.calories)|\(distanceBucket)|\(roundedTimestamp)"
-    }
-
-    private func requestedWalkingReclassification(for entry: ExerciseEntry, profile: BMRProfile?) -> Int {
-        guard entry.exerciseType == .running else {
-            return max(entry.reclassifiedWalkingCalories, 0)
-        }
-
-        let weightPounds = profile?.weightPounds ?? Int(Self.defaultWeightPounds.rounded())
-        let inferredWalkingEquivalent = ExerciseCalorieService.walkingEquivalentCalories(
-            type: .running,
-            durationMinutes: entry.durationMinutes,
-            distanceMiles: entry.distanceMiles,
-            weightPounds: weightPounds
-        )
-        return max(entry.reclassifiedWalkingCalories, inferredWalkingEquivalent)
-    }
-
-    private func makeWatchSyncContext(from snapshot: WidgetCalorieSnapshot, state: StoredState) -> [String: Any] {
-        let todayEntries = state.entries
-            .filter { Calendar.autoupdatingCurrent.isDateInToday($0.createdAt) }
-            .sorted(by: { $0.createdAt > $1.createdAt })
-            .prefix(12)
-            .map { entry in
-                [
-                    "id": entry.id.uuidString,
-                    "name": entry.name,
-                    "calories": max(entry.calories, 0),
-                    "createdAt": entry.createdAt.timeIntervalSince1970
-                ] as [String: Any]
-            }
-
-        return [
-            "goalCalories": max(snapshot.goalCalories, 1),
-            "activityCalories": max(snapshot.burnedCalories, 0),
-            "currentMealTitle": "Lunch",
-            "goalTypeRaw": snapshot.goalTypeRaw,
-            "selectedAppIconChoiceRaw": snapshot.selectedAppIconChoiceRaw,
-            "venueMenuItems": [String: [String]](),
-            "entries": todayEntries
-        ]
-    }
-
-    private func persistDailyTotals(goal: Int, burned: Int, todayID: String) {
-        // NEW ZERO-ACTIVITY BASELINE MODEL:
-        // Old behavior taken out: this was only called after activity existed. It now
-        // also seeds a missing today archive with the first 0-active baseline.
-        var goalArchive: [String: Int] = decodeStringBackedJSON(forKey: "dailyCalorieGoalArchiveData", fallback: [:])
-        goalArchive[todayID] = max(goal, 1)
-        if let encodedGoals = try? JSONEncoder().encode(goalArchive) {
-            defaults.set(String(decoding: encodedGoals, as: UTF8.self), forKey: "dailyCalorieGoalArchiveData")
-        }
-
-        var burnedArchive: [String: Int] = decodeStringBackedJSON(forKey: "dailyBurnedCalorieArchiveData", fallback: [:])
-        burnedArchive[todayID] = max(burned, 1)
-        if let encodedBurned = try? JSONEncoder().encode(burnedArchive) {
-            defaults.set(String(decoding: encodedBurned, as: UTF8.self), forKey: "dailyBurnedCalorieArchiveData")
-        }
-    }
-
-    private func dailyCalorieModel(
+    private func pushToWatch(
+        _ snapshot: WidgetCalorieSnapshot,
         state: StoredState,
         dayIdentifier: String,
-        profile: BMRProfile?,
-        exerciseCalories: Int,
-        effectiveActivityCalories: Int
-    ) -> (burned: Int, goal: Int) {
-        let bmr = calculatedBMR(for: profile) ?? state.manualBMRCalories
-        let burnedBaseline = max(bmr + exerciseCalories + effectiveActivityCalories, 1)
-        let offset = state.calibrationState.isEnabled ? state.calibrationState.calibrationOffsetCalories : 0
-        let burned = max(burnedBaseline + offset, 1)
-
-        let dayGoalType = goalTypeForDay(state: state, dayIdentifier: dayIdentifier)
-        let amount = deficitForDay(state: state, dayIdentifier: dayIdentifier)
-        let goal: Int
-        if dayGoalType == .surplus {
-            goal = max(burned + amount, 1)
-        } else {
-            goal = max(burned - amount, 1)
-        }
-        return (burned: burned, goal: goal)
-    }
-
-    private func goalTypeForDay(state: StoredState, dayIdentifier: String) -> StoredState.GoalType {
-        let todayID = centralDayIdentifier(for: Date())
-        if dayIdentifier == todayID {
-            return state.goalType
-        }
-        if let raw = state.goalTypeByDay[dayIdentifier], let parsed = StoredState.GoalType(rawValue: raw) {
-            return parsed
-        }
-        return state.goalType
-    }
-
-    private func deficitForDay(state: StoredState, dayIdentifier: String) -> Int {
-        let normalizedDeficit = min(max(state.deficitCalories, 0), 2500)
-        let normalizedSurplus = min(max(state.surplusCalories, 0), 2500)
-        let normalizedWeekendDeficit = min(max(state.weekendDeficitCalories, 0), 2500)
-        let resolvedGoalType = goalTypeForDay(state: state, dayIdentifier: dayIdentifier)
-
-        guard state.useWeekendDeficit else {
-            return resolvedGoalType == .surplus ? normalizedSurplus : normalizedDeficit
-        }
-
-        guard let date = date(fromCentralDayIdentifier: dayIdentifier) else {
-            return resolvedGoalType == .surplus ? normalizedSurplus : normalizedDeficit
-        }
-
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let weekday = calendar.component(.weekday, from: date)
-        let isWeekend = weekday == 1 || weekday == 7
-        if isWeekend {
-            return normalizedWeekendDeficit
-        }
-        return resolvedGoalType == .surplus ? normalizedSurplus : normalizedDeficit
-    }
-
-    private func nutrientTotals(from entries: [MealEntry]) -> [String: Int] {
-        entries.reduce(into: [:]) { partialResult, entry in
-            for (key, value) in entry.nutrientValues {
-                partialResult[key, default: 0] += value
-            }
-        }
-    }
-
-    private func estimatedActivityCalories(stepMetrics: StepMetrics, profile: BMRProfile?) -> Int {
-        guard stepMetrics.steps > 0 else {
-            return 0
-        }
-
-        let distanceKm: Double = {
-            let strideMeters = estimatedStrideMeters(heightMeters: resolvedHeightMeters(profile: profile))
-            let estimatedDistanceMeters = Double(stepMetrics.steps) * strideMeters
-            guard estimatedDistanceMeters > 0 else { return 0 }
-
-            if stepMetrics.distanceMeters > 0 {
-                let maxPlausibleDistanceMeters = estimatedDistanceMeters * Self.maxDistanceToStepEstimateMultiplier
-                let cappedDistanceMeters = min(stepMetrics.distanceMeters, maxPlausibleDistanceMeters)
-                return max(cappedDistanceMeters / 1000, 0)
-            }
-
-            return max(estimatedDistanceMeters / 1000, 0)
-        }()
-        guard distanceKm > 0 else {
-            return 0
-        }
-
-        let weightKg = resolvedWeightKg(profile: profile)
-        return max(Int((weightKg * distanceKm * Self.netWalkingCaloriesPerKgPerKm).rounded()), 0)
-    }
-
-    private func resolvedWeightKg(profile: BMRProfile?) -> Double {
-        let weightPounds = Double(profile?.weightPounds ?? 0)
-        let resolved = weightPounds > 0 ? weightPounds : Self.defaultWeightPounds
-        return resolved * 0.45359237
-    }
-
-    private func resolvedHeightMeters(profile: BMRProfile?) -> Double {
-        let feet = Double(profile?.heightFeet ?? 0)
-        let inches = Double(profile?.heightInches ?? 0)
-        let totalInches = (feet > 0 || inches > 0) ? max((feet * 12) + inches, 0) : Self.defaultHeightInches
-        return totalInches * 0.0254
-    }
-
-    private func estimatedStrideMeters(heightMeters: Double) -> Double {
-        max(heightMeters * Self.strideMultiplier, 0)
-    }
-
-    private func calculatedBMR(for profile: BMRProfile?) -> Int? {
-        guard let profile, profile.isComplete else { return nil }
-        let weightKg = Double(profile.weightPounds) * 0.45359237
-        let totalInches = (profile.heightFeet * 12) + profile.heightInches
-        let heightCm = Double(totalInches) * 2.54
-        let sexConstant = profile.sex == .male ? 5.0 : -161.0
-        let raw = (10.0 * weightKg) + (6.25 * heightCm) - (5.0 * Double(profile.age)) + sexConstant
-        return max(Int(raw.rounded()), 800)
-    }
-
-    private func centralDayIdentifier(for date: Date) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let startOfDay = calendar.startOfDay(for: date)
-        let components = calendar.dateComponents([.year, .month, .day], from: startOfDay)
-        return String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 1, components.day ?? 1)
-    }
-
-    private func date(fromCentralDayIdentifier identifier: String) -> Date? {
-        let parts = identifier.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let components = DateComponents(timeZone: calendar.timeZone, year: parts[0], month: parts[1], day: parts[2])
-        return calendar.date(from: components)
-    }
-
-    private func loadState() -> StoredState {
-        let entries: [MealEntry] = decodeStringBackedJSON(forKey: "mealEntriesData", fallback: [])
-        let dailyEntryArchive: [String: [MealEntry]] = decodeStringBackedJSON(forKey: "dailyEntryArchiveData", fallback: [:])
-        let exercisesByDay: [String: [ExerciseEntry]] = decodeStringBackedJSON(forKey: "dailyExerciseArchiveData", fallback: [:])
-        let dailyCalorieGoalArchive: [String: Int] = decodeStringBackedJSON(forKey: "dailyCalorieGoalArchiveData", fallback: [:])
-        let dailyBurnedCalorieArchive: [String: Int] = decodeStringBackedJSON(forKey: "dailyBurnedCalorieArchiveData", fallback: [:])
-        let trackedNutrientKeys: [String] = decodeStringBackedJSON(forKey: "trackedNutrientsData", fallback: ["g_protein"])
-        let nutrientGoals: [String: Int] = decodeStringBackedJSON(forKey: "nutrientGoalsData", fallback: [:])
-        let goalTypeByDay: [String: String] = decodeStringBackedJSON(forKey: "dailyGoalTypeArchiveData", fallback: [:])
-        let calibrationState: CalibrationState = decodeStringBackedJSON(forKey: "calibrationStateData", fallback: .default)
-        let calorieBalanceState: CalorieBalanceState = decodeStringBackedJSON(forKey: "calorieBalanceStateData", fallback: .default)
-        let planningModeRaw = defaults.string(forKey: "caloriePlanningModeRaw") ?? CaloriePlanningMode.calorieBased.rawValue
-        let planningMode = CaloriePlanningMode(rawValue: planningModeRaw) ?? .calorieBased
-        let weightGoalState: WeightGoalState = decodeStringBackedJSON(forKey: "weightGoalStateData", fallback: .default)
-
-        let goalTypeRaw = defaults.string(forKey: "goalTypeRaw") ?? "deficit"
-        let goalType = StoredState.GoalType(rawValue: goalTypeRaw) ?? .deficit
-        let deficitCalories = defaults.integer(forKey: "deficitCalories")
-        let surplusCalories = defaults.integer(forKey: "surplusCalories")
-        let useWeekendDeficit = defaults.bool(forKey: "useWeekendDeficit")
-        let weekendDeficitCalories = defaults.integer(forKey: "weekendDeficitCalories")
-        let manualBMRCalories = min(max(defaults.integer(forKey: "manualBMRCalories"), 800), 4000)
-
-        return StoredState(
-            entries: entries,
-            dailyEntryArchive: dailyEntryArchive,
-            exercisesByDay: exercisesByDay,
-            dailyCalorieGoalArchive: dailyCalorieGoalArchive,
-            dailyBurnedCalorieArchive: dailyBurnedCalorieArchive,
-            trackedNutrientKeys: trackedNutrientKeys,
-            nutrientGoals: nutrientGoals,
-            goalType: goalType,
-            goalTypeByDay: goalTypeByDay,
-            deficitCalories: deficitCalories,
-            surplusCalories: surplusCalories,
-            useWeekendDeficit: useWeekendDeficit,
-            weekendDeficitCalories: weekendDeficitCalories,
-            manualBMRCalories: manualBMRCalories,
-            calibrationState: calibrationState,
-            calorieBalanceState: calorieBalanceState,
-            planningMode: planningMode,
-            weightGoalState: weightGoalState
-        )
-    }
-
-    private func decodeStringBackedJSON<T: Decodable>(forKey key: String, fallback: T) -> T {
-        guard
-            let stored = defaults.string(forKey: key),
-            !stored.isEmpty,
-            let data = stored.data(using: .utf8),
-            let decoded = try? decoder.decode(T.self, from: data)
-        else {
-            return fallback
-        }
-        return decoded
-    }
-
-    private func fetchProfile() async -> BMRProfile? {
-        guard HKHealthStore.isHealthDataAvailable() else {
-            return nil
-        }
-
-        do {
-            let sexObject = try healthStore.biologicalSex()
-            let dateOfBirth = try healthStore.dateOfBirthComponents()
-
-            guard
-                let sex = mapSex(sexObject.biologicalSex),
-                let birthDate = Calendar.autoupdatingCurrent.date(from: dateOfBirth)
-            else {
-                return nil
-            }
-
-            let age = max(Calendar.autoupdatingCurrent.dateComponents([.year], from: birthDate, to: Date()).year ?? 0, 0)
-            guard age > 0 else { return nil }
-
-            async let heightInches = latestQuantityValue(for: .height, unit: .inch())
-            async let weightPounds = latestQuantityValue(for: .bodyMass, unit: .pound())
-
-            guard
-                let totalHeightInches = await heightInches,
-                let weight = await weightPounds
-            else {
-                return nil
-            }
-
-            let roundedHeight = max(Int(totalHeightInches.rounded()), 0)
-            let roundedWeight = max(Int(weight.rounded()), 0)
-            guard roundedHeight > 0, roundedWeight > 0 else {
-                return nil
-            }
-
-            return BMRProfile(
-                age: age,
-                sex: sex,
-                heightFeet: roundedHeight / 12,
-                heightInches: roundedHeight % 12,
-                weightPounds: roundedWeight
-            )
-        } catch {
-            return nil
-        }
-    }
-
-    private func latestQuantityValue(for identifier: HKQuantityTypeIdentifier, unit: HKUnit) async -> Double? {
-        guard let quantityType = HKObjectType.quantityType(forIdentifier: identifier) else {
-            return nil
-        }
-        let sortDescriptor = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
-        let predicate = HKQuery.predicateForSamples(withStart: nil, end: Date())
-
-        return await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(sampleType: quantityType, predicate: predicate, limit: 1, sortDescriptors: [sortDescriptor]) { _, samples, _ in
-                let value = (samples?.first as? HKQuantitySample)?.quantity.doubleValue(for: unit)
-                continuation.resume(returning: value)
-            }
-            healthStore.execute(query)
-        }
-    }
-
-    private func mapSex(_ sex: HKBiologicalSex) -> BMRSex? {
-        switch sex {
-        case .male:
-            return .male
-        case .female:
-            return .female
-        default:
-            return nil
-        }
-    }
-
-    private func fetchTodayWorkouts(profile: BMRProfile?) async -> [ExerciseEntry] {
-        let workoutType = HKObjectType.workoutType()
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let startOfToday = calendar.startOfDay(for: Date())
-        let predicate = HKQuery.predicateForSamples(withStart: startOfToday, end: Date(), options: .strictStartDate)
-
-        return await withCheckedContinuation { continuation in
-            let query = HKSampleQuery(
-                sampleType: workoutType,
-                predicate: predicate,
-                limit: HKObjectQueryNoLimit,
-                sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)]
-            ) { _, samples, _ in
-                let workouts = (samples as? [HKWorkout]) ?? []
-                let entries = HealthKitWorkoutMapper.makeExerciseEntries(from: workouts, profile: profile)
-                continuation.resume(returning: entries)
-            }
-            healthStore.execute(query)
-        }
-    }
-
-    nonisolated private static func preferredIPhoneSamples<T: HKSample>(from samples: [T]) -> [T] {
-        let iPhoneSamples = samples.filter { isIPhoneSourceRevision($0.sourceRevision) }
-        return iPhoneSamples.isEmpty ? samples : iPhoneSamples
-    }
-
-    nonisolated private static func isIPhoneSourceRevision(_ sourceRevision: HKSourceRevision) -> Bool {
-        if let productType = sourceRevision.productType?.lowercased(), productType.contains("iphone") {
-            return true
-        }
-        if sourceRevision.source.name.lowercased().contains("iphone") {
-            return true
-        }
-        if sourceRevision.source.bundleIdentifier.lowercased().contains("iphone") {
-            return true
-        }
-        return false
-    }
-
-    private func fetchStepMetrics() async -> StepMetrics {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let metrics = await HealthKitStepMetricsLogic.fetchTodayStepMetrics(
-            healthStore: healthStore,
-            calendar: calendar
-        )
-
-        if metrics.stepError == nil {
-            return StepMetrics(steps: metrics.steps, distanceMeters: metrics.distanceMeters)
-        }
-
-        // Background HealthKit query failed — fall back to the last step count the
-        // foreground app successfully cached so the widget doesn't show 0-step calories.
-        if let cached = loadCachedStepMetricsForToday() {
-            return cached
-        }
-        return StepMetrics(steps: 0, distanceMeters: 0)
-    }
-
-    private func loadCachedStepMetricsForToday() -> StepMetrics? {
-        guard
-            let raw = defaults.string(forKey: "cachedTodayStepMetrics"),
-            let data = raw.data(using: .utf8),
-            let cached = try? decoder.decode(CachedStepMetrics.self, from: data),
-            cached.dayIdentifier == centralDayIdentifier(for: Date())
-        else {
-            return nil
-        }
-        return StepMetrics(steps: cached.steps, distanceMeters: cached.distanceMeters)
-    }
-
-    private func loadCachedCalorieModelForToday() -> CachedCalorieModel? {
-        guard
-            let raw = defaults.string(forKey: "cachedTodayCalorieModel"),
-            let data = raw.data(using: .utf8),
-            let cached = try? decoder.decode(CachedCalorieModel.self, from: data),
-            cached.dayIdentifier == centralDayIdentifier(for: Date())
-        else {
-            return nil
-        }
-        return cached
+        profile: BMRProfile?
+    ) {
+        // The menu is left out: the watch keeps the one it already has.
+        WatchAppSyncService.shared.push(context: [
+            "goalCalories": snapshot.goalCalories,
+            "activityCalories": max(snapshot.burnedCalories - Self.resolvedBMR(state: state, profile: profile), 0),
+            "currentMealTitle": NutrisliceMenuService().currentMenuType().title,
+            "goalTypeRaw": snapshot.goalTypeRaw,
+            "selectedAppIconChoiceRaw": snapshot.selectedAppIconChoiceRaw,
+            "entries": WatchAppSyncService.entriesPayload(for: Self.entries(for: dayIdentifier, state: state))
+        ])
     }
 }
 
@@ -810,5 +477,7 @@ final class HealthKitBackgroundObserver {
         }
         healthStore.execute(query)
         observerQueries.append(query)
+        // Wakes the app when new activity is recorded, so the widget stays current without opening it.
+        healthStore.enableBackgroundDelivery(for: sampleType, frequency: .hourly) { _, _ in }
     }
 }

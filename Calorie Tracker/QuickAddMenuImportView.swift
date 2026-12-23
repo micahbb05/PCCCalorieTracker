@@ -323,7 +323,7 @@ struct QuickAddMenuImportView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "plus")
                         .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.96))
+                        .foregroundStyle(AppTheme.contrast.opacity(0.96))
                         .frame(width: 26, height: 26)
                         .background(
                             Circle()
@@ -333,7 +333,7 @@ struct QuickAddMenuImportView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 7)
                 .background(
-                    Capsule(style: .continuous).fill(Color.white.opacity(0.04))
+                    Capsule(style: .continuous).fill(AppTheme.contrast.opacity(0.04))
                 )
             }
             .padding(.horizontal, 12)

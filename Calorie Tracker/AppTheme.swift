@@ -36,8 +36,12 @@ enum AppThemeStyle: String, CaseIterable, Identifiable {
 }
 
 enum AppTheme {
+    /// Translucent fills and labels that sit on a neutral surface. White in the original, dark-only interface.
+    static var contrast: Color { AppUI.isCanopy ? Canopy.ink : .white }
+
     static func accent(for style: AppThemeStyle) -> Color {
-        style == .ember
+        if AppUI.isCanopy { return Canopy.accent }
+        return style == .ember
             ? Color(red: 0.722, green: 0.573, blue: 0.290)   // #B8924A — matches website amber
             : Color(red: 0.20, green: 0.50, blue: 0.98)
     }
@@ -47,7 +51,8 @@ enum AppTheme {
     }
 
     static func neutral(for style: AppThemeStyle) -> Color {
-        style == .ember
+        if AppUI.isCanopy { return Canopy.secondary }
+        return style == .ember
             ? Color(red: 0.58, green: 0.61, blue: 0.65)
             : Color(red: 0.62, green: 0.68, blue: 0.76)
     }
@@ -59,7 +64,8 @@ enum AppTheme {
 
     // Higher-contrast secondary text for readability on dark cards/backgrounds.
     static var secondaryText: Color {
-        AppThemeStyle.active == .ember
+        if AppUI.isCanopy { return Canopy.secondary }
+        return AppThemeStyle.active == .ember
             ? Color(red: 0.66, green: 0.69, blue: 0.73)
             : Color(red: 0.78, green: 0.81, blue: 0.86)
     }
@@ -77,13 +83,15 @@ enum AppTheme {
     }
 
     static func surfaceBase(for style: AppThemeStyle) -> Color {
-        style == .ember
+        if AppUI.isCanopy { return Canopy.card }
+        return style == .ember
             ? Color(red: 0.136, green: 0.116, blue: 0.098) // warm charcoal
             : Color(red: 0.13, green: 0.15, blue: 0.20)
     }
 
     static func surfaceElevated(for style: AppThemeStyle) -> Color {
-        style == .ember
+        if AppUI.isCanopy { return Canopy.card }
+        return style == .ember
             ? Color(red: 0.176, green: 0.137, blue: 0.119) // slight red-brown lift
             : Color(red: 0.17, green: 0.19, blue: 0.25)
     }
@@ -95,19 +103,22 @@ enum AppTheme {
     }
 
     static func inputSurface(for style: AppThemeStyle) -> Color {
-        style == .ember
+        if AppUI.isCanopy { return Canopy.fill }
+        return style == .ember
             ? Color(red: 0.157, green: 0.146, blue: 0.135) // cooler brown-gray
             : Color(red: 0.15, green: 0.18, blue: 0.24)
     }
 
     static func divider(for style: AppThemeStyle) -> Color {
-        style == .ember
+        if AppUI.isCanopy { return Canopy.line }
+        return style == .ember
             ? Color(red: 0.42, green: 0.38, blue: 0.34)
             : Color(red: 0.42, green: 0.46, blue: 0.54)
     }
 
     static func inactiveFill(for style: AppThemeStyle) -> Color {
-        style == .ember
+        if AppUI.isCanopy { return Canopy.fill }
+        return style == .ember
             ? Color(red: 0.25, green: 0.22, blue: 0.20)
             : Color(red: 0.22, green: 0.25, blue: 0.32)
     }
@@ -125,7 +136,8 @@ enum AppTheme {
     }
 
     static var sheetBackgroundGradient: [Color] {
-        AppThemeStyle.active == .ember
+        if AppUI.isCanopy { return [Canopy.background, Canopy.background] }
+        return AppThemeStyle.active == .ember
             ? [Color(red: 0.039, green: 0.031, blue: 0.020),
                Color(red: 0.051, green: 0.039, blue: 0.024),
                Color(red: 0.031, green: 0.024, blue: 0.016)]

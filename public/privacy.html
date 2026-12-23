@@ -300,7 +300,7 @@
   <div class="page-wrap">
     <span class="page-label">Legal</span>
     <h1 class="page-title">Privacy Policy</h1>
-    <p class="page-meta">Last updated: July 29, 2026</p>
+    <p class="page-meta">Last updated: December 22, 2026</p>
 
     <p class="page-intro">Calorie Tracker is designed with privacy in mind. This policy explains what data is processed by the app, where it is stored, and which third-party services are used for specific features.</p>
 
@@ -372,44 +372,35 @@
         <li><strong>PCC Dining Nutrislice API</strong> — menu data is fetched from Nutrislice endpoints</li>
         <li><strong>Google Gemini (via backend)</strong> — for AI plate estimates and food/label analysis, the app sends image data and selected food-item context to backend endpoints that call Gemini</li>
         <li><strong>Apple CloudKit (private database)</strong> — used for app-state sync when iCloud is available</li>
-        <li><strong>OpenAI ChatGPT (optional connection)</strong> — if you connect ChatGPT, recent meal, quick-add, recipe, weight, and goal data is mirrored through Firebase so ChatGPT can log food, save reusable foods and recipes, and summarize recent history</li>
       </ul>
-      <p>The app does not require creating an in-app account. For AI analysis requests, the backend does not store submitted image files as part of normal operation.</p>
+      <p>The app does not require creating an in-app account. So that AI analysis can finish while the app is closed, the backend temporarily stores what you submit (photos, files, or text). It is deleted as soon as the analysis finishes, and leftovers from interrupted requests are removed automatically after about a day. Results are deleted once the app has collected them, and uncollected results are removed automatically after about three days.</p>
     </div>
 
     <div class="rule"></div>
 
     <div class="policy-section">
-      <h2>7. Optional ChatGPT Connection</h2>
-      <p>ChatGPT integration is optional. If you choose to connect it, the app creates a lightweight mirror identity and pairing code. The Firebase backend stores a server-side mirror of the data needed for ChatGPT features, including recent meal entries, saved quick-add foods, saved recipes, weight logs, and goal context.</p>
-      <p>You can revoke ChatGPT access from the app settings. Revoking access disables ChatGPT tokens for the mirror account. The app continues to work locally and with iCloud sync even if ChatGPT access is not connected or is revoked.</p>
-    </div>
-
-    <div class="rule"></div>
-
-    <div class="policy-section">
-      <h2>8. Analytics &amp; Tracking</h2>
+      <h2>7. Analytics &amp; Tracking</h2>
       <p>The app does not include third-party advertising SDKs and does not sell personal data. We use limited operational logging in backend services — such as request status codes and error diagnostics — to keep features reliable.</p>
     </div>
 
     <div class="rule"></div>
 
     <div class="policy-section">
-      <h2>9. Children</h2>
+      <h2>8. Children</h2>
       <p>The app is not directed at children under 13. We do not knowingly collect personal information from children.</p>
     </div>
 
     <div class="rule"></div>
 
     <div class="policy-section">
-      <h2>10. Changes to This Policy</h2>
+      <h2>9. Changes to This Policy</h2>
       <p>We may update this Privacy Policy from time to time. The "Last updated" date at the top reflects the most recent version. Continued use of the app after changes constitutes acceptance of the updated policy.</p>
     </div>
 
     <div class="rule"></div>
 
     <div class="policy-section">
-      <h2>11. Contact</h2>
+      <h2>10. Contact</h2>
       <p>For questions about this Privacy Policy or the app's data practices, contact the developer through the app's listed support channel.</p>
     </div>
   </div>

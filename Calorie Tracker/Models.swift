@@ -704,7 +704,6 @@ struct CalibrationState: Codable, Equatable {
 struct CalorieBalanceState: Codable, Equatable {
     var isEnabled: Bool
     var remainingBalanceCalories: Int
-    var activeWindowDays: Int
     var lastAppliedDayIdentifier: String?
     var droppedBalanceCalories: Int
     var lastObservedDayIdentifier: String?
@@ -713,7 +712,6 @@ struct CalorieBalanceState: Codable, Equatable {
     static let `default` = CalorieBalanceState(
         isEnabled: false,
         remainingBalanceCalories: 0,
-        activeWindowDays: 7,
         lastAppliedDayIdentifier: nil,
         droppedBalanceCalories: 0,
         lastObservedDayIdentifier: nil,
@@ -723,7 +721,6 @@ struct CalorieBalanceState: Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case isEnabled
         case remainingBalanceCalories
-        case activeWindowDays
         case lastAppliedDayIdentifier
         case droppedBalanceCalories
         case lastObservedDayIdentifier
@@ -733,7 +730,6 @@ struct CalorieBalanceState: Codable, Equatable {
     init(
         isEnabled: Bool,
         remainingBalanceCalories: Int,
-        activeWindowDays: Int,
         lastAppliedDayIdentifier: String?,
         droppedBalanceCalories: Int,
         lastObservedDayIdentifier: String?,
@@ -741,7 +737,6 @@ struct CalorieBalanceState: Codable, Equatable {
     ) {
         self.isEnabled = isEnabled
         self.remainingBalanceCalories = remainingBalanceCalories
-        self.activeWindowDays = activeWindowDays
         self.lastAppliedDayIdentifier = lastAppliedDayIdentifier
         self.droppedBalanceCalories = droppedBalanceCalories
         self.lastObservedDayIdentifier = lastObservedDayIdentifier
@@ -752,7 +747,6 @@ struct CalorieBalanceState: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false
         remainingBalanceCalories = try container.decodeIfPresent(Int.self, forKey: .remainingBalanceCalories) ?? 0
-        activeWindowDays = try container.decodeIfPresent(Int.self, forKey: .activeWindowDays) ?? 7
         lastAppliedDayIdentifier = try container.decodeIfPresent(String.self, forKey: .lastAppliedDayIdentifier)
         droppedBalanceCalories = try container.decodeIfPresent(Int.self, forKey: .droppedBalanceCalories) ?? 0
         lastObservedDayIdentifier = try container.decodeIfPresent(String.self, forKey: .lastObservedDayIdentifier)
@@ -760,40 +754,57 @@ struct CalorieBalanceState: Codable, Equatable {
     }
 
     var dailyAdjustmentCalories: Int {
-        Self.dailyAdjustment(for: remainingBalanceCalories, windowDays: activeWindowDays)
+        Self.dailyAdjustment(for: remainingBalanceCalories)
     }
 
-    var displayWindowDays: Int {
-        activeWindowDays.clamped(to: 7...14)
+    var estimatedDaysRemaining: Int {
+        Self.estimatedDays(for: remainingBalanceCalories)
     }
 
     var hasActiveBalance: Bool {
         remainingBalanceCalories != 0
     }
 
-    static func dailyAdjustment(for balance: Int, windowDays: Int) -> Int {
-        guard balance != 0 else { return 0 }
-        let days = max(windowDays, 1)
-        return Int((Double(balance) / Double(days)).rounded())
+    static let minimumDailyAdjustment = 50
+    static let maximumDailyAdjustment = 100
+    static let maximumBalance = 2_100
+
+    /// A seventh of the balance, held between the daily minimum and maximum so it gets paid off
+    /// instead of shrinking forever. Balances under the minimum are tracked but not acted on.
+    static func dailyAdjustment(for balance: Int) -> Int {
+        guard abs(balance) >= minimumDailyAdjustment else { return 0 }
+        let seventh = Int((Double(abs(balance)) / 7).rounded())
+        let amount = seventh.clamped(to: minimumDailyAdjustment...maximumDailyAdjustment)
+        return balance > 0 ? amount : -amount
     }
 
-    static func resolvedWindowDays(for balance: Int) -> Int {
-        let sevenDayAdjustment = abs(dailyAdjustment(for: balance, windowDays: 7))
-        if sevenDayAdjustment <= 100 { return 7 }
-
-        let tenDayAdjustment = abs(dailyAdjustment(for: balance, windowDays: 10))
-        if tenDayAdjustment <= 100 { return 10 }
-
-        return 14
+    /// Days of adjustment left if every goal is hit exactly.
+    static func estimatedDays(for balance: Int) -> Int {
+        var remaining = balance
+        var days = 0
+        while true {
+            let adjustment = dailyAdjustment(for: remaining)
+            guard adjustment != 0 else { return days }
+            remaining -= adjustment
+            days += 1
+        }
     }
 
-    static func cappedBalance(_ balance: Int, for windowDays: Int) -> (balance: Int, dropped: Int) {
-        guard windowDays >= 14 else { return (balance, 0) }
+    /// Calories a completed day adds to the balance. On a cut, only calories eaten above
+    /// burned count: a smaller deficit than planned (or a bigger one) is never balanced.
+    static func completedDayContribution(consumed: Int, goal: Int, burned: Int, isCutting: Bool) -> Int {
+        isCutting ? max(consumed - burned, 0) : consumed - goal
+    }
 
-        let maxBalance = 150 * 14
-        if abs(balance) <= maxBalance { return (balance, 0) }
+    /// Balance after a completed day, before capping. A cut never carries a
+    /// credit, since undereating isn't balanced.
+    static func proposedBalance(remaining: Int, appliedAdjustment: Int, contribution: Int, isCutting: Bool) -> Int {
+        let carried = remaining - appliedAdjustment
+        return (isCutting ? max(carried, 0) : carried) + contribution
+    }
 
-        let capped = balance > 0 ? maxBalance : -maxBalance
+    static func cappedBalance(_ balance: Int) -> (balance: Int, dropped: Int) {
+        let capped = balance.clamped(to: -maximumBalance...maximumBalance)
         return (capped, balance - capped)
     }
 }

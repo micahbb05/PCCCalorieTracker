@@ -116,6 +116,17 @@
 		FCCE98E1B53528D993D3A116 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = "Calorie Tracker Watch/Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5A4E00112F80000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Share" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AIJobCore.swift,
+				SharedImageFingerprint.swift,
+			);
+			target = 5A4E00062F80000100A8457B /* Calorie Tracker Share */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5A4E00022F80000100A8457B /* Calorie Tracker Share */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -124,6 +135,9 @@
 		};
 		7587F51E2F5209DE00A8457B /* Calorie Tracker */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5A4E00112F80000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Share" target */,
+			);
 			path = "Calorie Tracker";
 			sourceTree = "<group>";
 		};
@@ -1027,6 +1041,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
@@ -1045,6 +1060,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Calorie Tracker.app/Calorie Tracker";
 				TEST_TARGET_NAME = "Calorie Tracker";
 			};
 			name = Debug;
@@ -1053,6 +1069,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
@@ -1071,6 +1088,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Calorie Tracker.app/Calorie Tracker";
 				TEST_TARGET_NAME = "Calorie Tracker";
 			};
 			name = Release;

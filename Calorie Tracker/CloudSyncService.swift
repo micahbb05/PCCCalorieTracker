@@ -69,9 +69,6 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     let syncedHealthSourceDeviceID: String?
     let primaryHealthSourceDeviceID: String?
     let primaryHealthSourceDeviceTypeRaw: String?
-    let chatGPTMirrorUserId: String?
-    let chatGPTMirrorDeviceSecret: String?
-    let chatGPTMirrorConnectionRevoked: Bool?
     let caloriePlanningModeRaw: String?
     let weightGoalStateData: String?
     let bmrSourceRaw: String?

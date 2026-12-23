@@ -27,6 +27,7 @@ final class NutritionScreenshotDetector: ObservableObject {
     private let maxRememberedIdentifiers = 300
     private var scanTask: Task<Void, Never>?
     private var pendingAssetIdentifiers: [String] = []
+    private var pendingFingerprints: [SharedImageFingerprint] = []
 
     static var isEnabled: Bool {
         UserDefaults.standard.bool(forKey: enabledDefaultsKey)
@@ -58,26 +59,32 @@ final class NutritionScreenshotDetector: ObservableObject {
         let assets = recentScreenshotBatch(excluding: handled)
         guard !assets.isEmpty else { return }
 
-        var matchedIDs: [String] = []
-        var matchedImages: [Data] = []
+        var matches: [(id: String, data: Data, fingerprint: SharedImageFingerprint?)] = []
         var checkedIDs: [String] = []
         for asset in assets {
             guard let data = await Self.imageData(for: asset) else { continue }
             checkedIDs.append(asset.localIdentifier)
             let text = await Self.recognizedText(in: data)
             if NutritionTextScorer.looksLikeNutritionInfo(text) {
-                matchedIDs.append(asset.localIdentifier)
-                matchedImages.append(data)
+                matches.append((asset.localIdentifier, data, SharedImageFingerprint(imageData: data)))
             }
         }
 
+        // Checked after the loop so a share that arrived during text recognition counts too.
+        matches.removeAll { match in
+            match.fingerprint.map(RecentlySharedImages.contains) ?? false
+        }
+        let matchedIDs = matches.map(\.id)
+        let matchedImages = matches.map(\.data)
+
         guard !matchedImages.isEmpty else {
-            // Nothing nutrition-related: remember them so they are not re-checked on every open.
+            // Nothing nutrition-related, or already shared to Smart Log: remember them so they are not re-checked on every open.
             markHandled(checkedIDs)
             return
         }
 
         pendingAssetIdentifiers = matchedIDs
+        pendingFingerprints = matches.compactMap(\.fingerprint)
         let thumbnail = Self.thumbnail(from: matchedImages[0])
         state = .analyzing(thumbnail: thumbnail, imageCount: matchedImages.count)
         // Non-matching screenshots in the batch are done; matches are marked when the card is acted on.
@@ -113,7 +120,20 @@ final class NutritionScreenshotDetector: ObservableObject {
     func dismiss() {
         markHandled(pendingAssetIdentifiers)
         pendingAssetIdentifiers = []
+        pendingFingerprints = []
         state = .idle
+    }
+
+    /// Call when images arrive through the share sheet, so their photo library copies are not offered again.
+    func noteSharedFingerprints(_ fingerprints: [SharedImageFingerprint]) {
+        RecentlySharedImages.record(fingerprints)
+        // The screenshot may already be on the card from an earlier open.
+        if isActive,
+           !pendingFingerprints.isEmpty,
+           pendingFingerprints.count == pendingAssetIdentifiers.count,
+           pendingFingerprints.allSatisfy(RecentlySharedImages.contains) {
+            dismiss()
+        }
     }
 
     // MARK: - Photo library

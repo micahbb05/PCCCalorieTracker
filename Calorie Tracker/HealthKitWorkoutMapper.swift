@@ -101,7 +101,8 @@ struct HealthKitWorkoutMapper {
         }()
 
         return ExerciseEntry(
-            id: UUID(),
+            // Stable across reads, so re-reading the same workout isn't seen as a change.
+            id: workout.uuid,
             exerciseType: presentation.exerciseType,
             customName: presentation.name,
             symbolName: presentation.symbolName,

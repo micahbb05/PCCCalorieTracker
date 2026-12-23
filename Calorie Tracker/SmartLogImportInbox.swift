@@ -1,13 +1,11 @@
 import Foundation
 
-/// Items handed to the app from outside (the share extension) to run through Smart Log.
+/// The queue older versions of the share extension filled. Shares are `AIJob`s now; the app only empties
+/// what is left here after an update.
 ///
 /// On-disk layout, inside the shared app group container:
 ///   SmartLogImports/<id>/manifest.json
 ///   SmartLogImports/<id>/image-0.jpg …
-///
-/// The share extension keeps its own copy of the manifest type and writer
-/// (`Calorie Tracker Share/SmartLogShareInboxWriter.swift`); keep the two in sync.
 struct SmartLogImportManifest: Codable, Equatable {
     static let currentVersion = 1
 
@@ -28,8 +26,6 @@ struct SmartLogImportItem: Equatable {
 enum SmartLogImportInbox {
     static let appGroupIdentifier = "group.Micah.Calorie-Tracker"
     static let directoryName = "SmartLogImports"
-    /// Imports older than this are dropped instead of opening a stale Smart Log run.
-    static let maxAge: TimeInterval = 6 * 60 * 60
 
     static var directoryURL: URL? {
         FileManager.default
@@ -37,37 +33,26 @@ enum SmartLogImportInbox {
             .appendingPathComponent(directoryName, isDirectory: true)
     }
 
-    /// Loads an import and removes it from disk so it is only ever processed once.
-    static func take(id: String) -> SmartLogImportItem? {
-        guard let directoryURL, isSafeIdentifier(id) else { return nil }
-        let itemURL = directoryURL.appendingPathComponent(id, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: itemURL) }
-        return load(itemURL: itemURL)
-    }
-
-    /// Takes the newest pending import, discarding any older or stale ones.
-    static func takeNewestPending() -> SmartLogImportItem? {
-        guard let directoryURL,
+    /// Every queued import, oldest first. Leaves them on disk; call `remove(ids:)` once they are processed.
+    static func pendingItems(in directory: URL? = directoryURL) -> [SmartLogImportItem] {
+        guard let directory,
               let itemURLs = try? FileManager.default.contentsOfDirectory(
-                at: directoryURL,
+                at: directory,
                 includingPropertiesForKeys: nil,
                 options: [.skipsHiddenFiles]
-              ),
-              !itemURLs.isEmpty else {
-            return nil
+              ) else {
+            return []
         }
+        return itemURLs
+            .compactMap(load(itemURL:))
+            .sorted { $0.createdAt < $1.createdAt }
+    }
 
-        let items = itemURLs.compactMap { url -> (URL, SmartLogImportItem)? in
-            guard let item = load(itemURL: url) else { return nil }
-            return (url, item)
+    static func remove(ids: [String], in directory: URL? = directoryURL) {
+        guard let directory else { return }
+        for id in ids where isSafeIdentifier(id) {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(id, isDirectory: true))
         }
-        for url in itemURLs {
-            try? FileManager.default.removeItem(at: url)
-        }
-        return items
-            .map(\.1)
-            .filter { Date().timeIntervalSince($0.createdAt) <= maxAge }
-            .max { $0.createdAt < $1.createdAt }
     }
 
     private static func load(itemURL: URL) -> SmartLogImportItem? {
@@ -79,16 +64,16 @@ enum SmartLogImportInbox {
 
         let images = manifest.imageFileNames
             .filter(isSafeIdentifier)
-            .prefix(AIFoodPhotoService.maxImagesPerRequest)
             .compactMap { try? Data(contentsOf: itemURL.appendingPathComponent($0)) }
         let text = manifest.text?.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanedText = (text?.isEmpty ?? true) ? nil : text
 
         guard !images.isEmpty || cleanedText != nil else { return nil }
-        return SmartLogImportItem(id: manifest.id, createdAt: manifest.createdAt, text: cleanedText, images: images)
+        // The folder name is what `remove(ids:)` deletes, so use it as the id.
+        return SmartLogImportItem(id: itemURL.lastPathComponent, createdAt: manifest.createdAt, text: cleanedText, images: images)
     }
 
-    /// Ids and file names come from a URL / manifest; refuse anything that could escape the inbox folder.
+    /// File names come from a manifest; refuse anything that could escape the inbox folder.
     private static func isSafeIdentifier(_ value: String) -> Bool {
         !value.isEmpty
             && !value.contains("/")

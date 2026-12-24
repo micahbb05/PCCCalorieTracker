@@ -389,7 +389,7 @@ struct CanopyRecipeView: View {
         let item = ingredient.wrappedValue
         let calories = "\(item.loggedCalories.formatted()) cal"
         return CanopyStackingRow(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Button { beginCorrecting(item) } label: {
                     Text(item.name)
                         .foregroundStyle(Canopy.ink)
@@ -400,7 +400,7 @@ struct CanopyRecipeView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(item.name), \(calories)")
                 .accessibilityHint("Changes its calories and nutrients")
-                CanopyStackingRow(spacing: 12) {
+                CanopyStackingRow(spacing: 10) {
                     Button { beginCorrecting(item) } label: {
                         Text(calories)
                             .monospacedDigit()
@@ -449,18 +449,21 @@ struct CanopyRecipeView: View {
 
     private func swapButton(_ item: RecipeIngredient) -> some View {
         Button { beginSwap(item) } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "arrow.left.arrow.right").font(.caption.weight(.medium))
-                Text("Swap")
+            HStack(spacing: 4) {
+                Image(systemName: "arrow.left.arrow.right").font(.caption2.weight(.semibold))
+                Text("Swap").font(.footnote.weight(.medium))
             }
-            // Gray, so the amount stands out as the thing to change.
-            .foregroundStyle(Canopy.secondary)
+            // Not blue, so the amount stands out. The pill sets it apart from the calories.
+            .foregroundStyle(Canopy.ink)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(Canopy.fill, in: .capsule)
             // Easier to tap than it looks, mostly downward so it stays off the name.
-            .padding(EdgeInsets(top: 10, leading: 8, bottom: 14, trailing: 16))
+            .padding(EdgeInsets(top: 8, leading: 6, bottom: 12, trailing: 12))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .padding(EdgeInsets(top: -10, leading: -8, bottom: -14, trailing: -16))
+        .padding(EdgeInsets(top: -8, leading: -6, bottom: -12, trailing: -12))
         .accessibilityLabel("Swap \(item.name)")
     }
 

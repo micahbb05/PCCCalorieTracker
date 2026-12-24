@@ -36,6 +36,12 @@ enum CalorieModelEngine {
         return dayIdentifier(for: next)
     }
 
+    static func dayIdentifier(before identifier: String) -> String? {
+        guard let day = date(fromDayIdentifier: identifier),
+              let previous = calendar.date(byAdding: .day, value: -1, to: day) else { return nil }
+        return dayIdentifier(for: previous)
+    }
+
     static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
@@ -138,10 +144,22 @@ enum CalorieModelEngine {
         var weightGoalTDEE: Int
         var weightGoalCalories: Int
         var saveUp: SaveUpPlan?
+        var breakPlan: BreakPlan?
+
+        /// A fixed goal doesn't follow what is burned, so there is nothing to take a break from.
+        func isOnBreak(on identifier: String) -> Bool {
+            guard planningMode == .weightGoal || goalType != .fixed else { return false }
+            return breakPlan?.contains(identifier) == true
+        }
+
+        /// A break counts as maintaining: a surplus of zero.
+        func goalType(on identifier: String) -> ContentView.GoalType {
+            isOnBreak(on: identifier) ? .surplus : goalType
+        }
 
         /// Planned deficit or surplus for a day.
         func plannedAmount(on identifier: String) -> Int {
-            guard goalType != .fixed else { return 0 }
+            guard goalType != .fixed, !isOnBreak(on: identifier) else { return 0 }
             if let weekendCalories,
                let date = CalorieModelEngine.date(fromDayIdentifier: identifier),
                GoalDays.contains(weekendDays, CalorieModelEngine.calendar.component(.weekday, from: date)) {
@@ -151,7 +169,11 @@ enum CalorieModelEngine {
         }
 
         func goal(burned: Int, on identifier: String, balance: CalorieBalanceState) -> Int {
-            let adjustment = (balance.isEnabled ? balance.dailyAdjustmentCalories : 0) - (saveUp?.change(on: identifier) ?? 0)
+            let saving = saveUp?.change(on: identifier) ?? 0
+            if isOnBreak(on: identifier) {
+                return max((planningMode == .weightGoal ? weightGoalTDEE : burned) + saving, 1)
+            }
+            let adjustment = (balance.isEnabled ? balance.dailyAdjustmentCalories : 0) - saving
             if planningMode == .weightGoal {
                 return max(weightGoalCalories - adjustment, 1)
             }
@@ -205,7 +227,8 @@ enum CalorieModelEngine {
         guard let nextDay = dayIdentifier(after: identifier) else { return nil }
         var nextBalance = balance
         nextBalance.applyCompletedDay(
-            identifier, consumed: consumed, goal: goal, burned: burned, isCutting: settings.goalType == .deficit
+            identifier, consumed: consumed, goal: goal, burned: burned, isCutting: settings.goalType == .deficit,
+            isPaused: settings.isOnBreak(on: identifier)
         )
         let nextBurned = settings.planningMode == .weightGoal ? settings.weightGoalTDEE : baselineBurned
         return (settings.goal(burned: nextBurned, on: nextDay, balance: nextBalance), nextBurned)
@@ -221,9 +244,16 @@ extension CalorieBalanceState {
         consumed: Int,
         goal: Int,
         burned: Int,
-        isCutting: Bool
+        isCutting: Bool,
+        isPaused: Bool = false
     ) -> Bool {
         if let lastObservedDayIdentifier, lastObservedDayIdentifier >= identifier { return false }
+        if isPaused {
+            // A day on a break neither adds to the balance nor pays any of it off.
+            lastObservedDayIdentifier = identifier
+            lastObservedDifferenceCalories = 0
+            return true
+        }
 
         let contribution = Self.completedDayContribution(
             consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
@@ -246,8 +276,10 @@ extension CalorieBalanceState {
 
     /// Counts the last finished day again after its food changed. Days before it are already part of
     /// a balance that has been paid down since, so they are left alone.
-    mutating func recountLastDay(_ identifier: String, consumed: Int, goal: Int, burned: Int, isCutting: Bool) {
-        guard lastObservedDayIdentifier == identifier else { return }
+    mutating func recountLastDay(
+        _ identifier: String, consumed: Int, goal: Int, burned: Int, isCutting: Bool, isPaused: Bool = false
+    ) {
+        guard lastObservedDayIdentifier == identifier, !isPaused else { return }
         let contribution = Self.completedDayContribution(
             consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
         )
@@ -311,12 +343,13 @@ struct CompletedDayCorrection: Codable, Equatable {
         consumed: Int,
         goal: Int,
         burned: Int,
-        isCutting: Bool
+        isCutting: Bool,
+        isPaused: Bool = false
     ) -> CalorieBalanceState {
         guard current == balanceAfter else { return current }
         var corrected = balanceBefore
         corrected.applyCompletedDay(
-            dayIdentifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+            dayIdentifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting, isPaused: isPaused
         )
         return corrected
     }

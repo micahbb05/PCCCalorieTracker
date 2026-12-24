@@ -50,13 +50,6 @@ struct FoodResolutionResult: Equatable {
     }
 }
 
-struct LoggedFoodIntentResult: Equatable {
-    let entry: MealEntry
-    let matchedFoodName: String
-    let confidence: FoodResolutionResult.Confidence
-    let source: FoodResolutionCandidate.Source
-}
-
 struct FoodResolutionService {
     private let foundationMatcher = FoundationFoodMatcher()
 
@@ -295,44 +288,47 @@ struct FoodLoggingService {
         self.calendar = calendar
     }
 
-    func logResolvedFood(_ resolved: FoodResolutionResult, at date: Date = Date()) throws -> LoggedFoodIntentResult {
-        // Saving over a history that can't be read would lose it. Opening the app repairs it.
+    /// The food log, or an error when saving over it would lose something. Opening the app repairs it.
+    private func readableArchive() throws -> [String: [MealEntry]] {
+        // Before the first unlock after a restart, everything reads as empty.
+        guard defaults.bool(forKey: "hasCompletedOnboarding") else { throw ShortcutLogError.unreadableHistory }
         let raw = defaults.string(forKey: DayArchive.foodKey) ?? ""
         let reading = DayArchive.read(raw, as: MealEntry.self)
         guard raw.isEmpty || reading?.isDamaged == false else { throw ShortcutLogError.unreadableHistory }
-        var archive = reading?.days ?? [:]
-        var quickAdds = loadQuickAddFoods()
-        let food = resolved.candidate.food
-        let multiplier = max(resolved.multiplier, 0.01)
-        let entry = MealEntry(
-            id: UUID(),
-            name: food.name,
-            calories: Int((Double(food.calories) * multiplier).rounded()),
-            nutrientValues: food.nutrientValues.mapValues { Int((Double($0) * multiplier).rounded()) },
-            loggedCount: nil,
-            servingAmount: resolved.requestedAmount ?? food.servingAmount,
-            servingUnit: resolved.requestedUnit ?? food.servingUnit,
-            createdAt: date,
-            mealGroup: resolved.requestedMealGroup ?? MealGroup.suggested(for: date, archive: archive, calendar: calendar)
-        )
+        return reading?.days ?? [:]
+    }
 
-        let day = dayIdentifier(for: date)
-        archive[day, default: []].append(entry)
+    /// The same foods and usual amounts the plus tab has.
+    func foods() throws -> [CanopyFood] {
+        let history = try readableArchive().values.flatMap { $0 }.sorted { $0.createdAt > $1.createdAt }
+        return CanopyFoodLibrary.gather(recipes: loadRecipes(), saved: loadQuickAddFoods(), history: history).foods
+    }
+
+    @discardableResult
+    func log(_ portion: CanopyPortion, to meal: MealGroup?, at date: Date = Date()) throws -> MealEntry {
+        var archive = try readableArchive()
+        let entry = portion.entry(
+            meal: meal ?? MealGroup.suggested(for: date, archive: archive, calendar: calendar),
+            date: date,
+            timeZoneOffset: TimeZone.autoupdatingCurrent.secondsFromGMT(for: date)
+        )
+        archive[dayIdentifier(for: date), default: []].append(entry)
         saveDailyEntryArchive(archive)
 
-        if resolved.candidate.source == .quickAdd,
-           let index = quickAdds.firstIndex(where: { $0.id == food.id }) {
-            quickAdds[index] = quickAdds[index].withLastUsedAt(date)
-            saveQuickAddFoods(quickAdds)
+        if case let .saved(id) = portion.food.origin {
+            var quickAdds = loadQuickAddFoods()
+            if let index = quickAdds.firstIndex(where: { $0.id == id }) {
+                quickAdds[index] = quickAdds[index].withLastUsedAt(date)
+                saveQuickAddFoods(quickAdds)
+            }
         }
         ShortcutLogSignal.send(defaults: defaults)
+        return entry
+    }
 
-        return LoggedFoodIntentResult(
-            entry: entry,
-            matchedFoodName: food.name,
-            confidence: resolved.confidence,
-            source: resolved.candidate.source
-        )
+    func loadRecipes() -> [Recipe] {
+        guard let json = defaults.string(forKey: "recipesData") else { return [] }
+        return (try? JSONDecoder().decode([Recipe].self, from: Data(json.utf8))) ?? []
     }
 
     func loadQuickAddFoods() -> [QuickAddFood] {

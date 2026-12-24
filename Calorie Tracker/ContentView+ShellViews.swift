@@ -267,7 +267,7 @@ extension ContentView {
             appChrome
                 // Keep the floating tab bar fixed when keyboard appears.
                 .ignoresSafeArea(.keyboard, edges: .bottom)
-                .sheet(item: $recipeImport) { request in
+                .canopySheet(item: $recipeImport) { request in
                     RecipeImportView(request: request, load: importedRecipe) { recipe in
                         RecipeEditorSheet(
                             recipe: recipe,
@@ -338,7 +338,7 @@ extension ContentView {
             .sheet(isPresented: $isUSDASearchPresented) {
                 usdaSearchSheet
             }
-            .sheet(item: $foodReviewItem, onDismiss: {
+            .canopySheet(item: $foodReviewItem, onDismiss: {
                 guard foodReviewItem == nil else { return }
                 resetFoodReviewState()
                 cancelAIJobReview()
@@ -371,14 +371,14 @@ extension ContentView {
                     historyDayDetailSheet(summary: summary)
                 }
             }
-            .sheet(item: $editingEntry) { entry in
+            .canopySheet(item: $editingEntry) { entry in
                 if AppUI.isCanopy {
                     AnyView(canopyEditEntry(entry))
                 } else {
                     editEntrySheet(entry: entry)
                 }
             }
-            .sheet(item: $foodLogEntryPickerContext) { context in
+            .canopySheet(item: $foodLogEntryPickerContext) { context in
                 if AppUI.isCanopy {
                     AnyView(canopyEntryPicker(context))
                 } else {

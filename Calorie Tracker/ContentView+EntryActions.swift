@@ -559,7 +559,8 @@ extension ContentView {
             servingAmount: product.servingAmount,
             servingUnit: product.servingUnit,
             entrySource: .barcode,
-            displayedNutrientKeys: nil
+            displayedNutrientKeys: nil,
+            servingDescription: product.servingDescription
         )
         )
     }
@@ -1042,7 +1043,9 @@ extension ContentView {
         }
     }
 
-    func isCountBasedServingUnit(_ unit: String) -> Bool {
+    func isCountBasedServingUnit(_ unit: String) -> Bool { Self.isCountBasedServingUnit(unit) }
+
+    static func isCountBasedServingUnit(_ unit: String) -> Bool {
         let normalizedUnit = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let countUnits: Set<String> = [
             "piece", "pieces",

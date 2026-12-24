@@ -1,28 +1,37 @@
 import Foundation
 
-/// Eating a little less for some days to eat more on one of them.
+/// Eating a little less on some days to eat more on others.
 struct SaveUpPlan: Codable, Equatable {
     nonisolated static let key = "saveUpPlanData"
     static let step = 50
+    /// How far ahead a day can be picked, and how long after the last one can still cover it.
     static let furthestDay = 7
+    static let mostEach = 700
 
-    /// The day the calories are for.
-    let day: String
-    /// What each day before it gives up.
+    /// The days the calories are for, in order. Each gets the same.
+    let days: [String]
+    /// What each other day gives up, before or after.
     let saved: [String: Int]
 
     var total: Int { saved.values.reduce(0, +) }
+    var each: Int { days.isEmpty ? 0 : total / days.count }
 
     /// What the plan adds to or takes off a day's goal.
     func change(on identifier: String) -> Int {
-        identifier == day ? total : -(saved[identifier] ?? 0)
+        days.contains(identifier) ? each : -(saved[identifier] ?? 0)
     }
 
-    func isActive(on today: String) -> Bool { today <= day && total > 0 }
+    /// Until the last day has been eaten on and paid for.
+    func isActive(on today: String) -> Bool {
+        total > 0 && today <= max(days.last ?? "", saved.keys.max() ?? "")
+    }
 
-    init(day: String, saved: [String: Int]) {
-        self.day = day
-        self.saved = saved.filter { $0.key < day && $0.value > 0 }
+    /// The first day has come, so what it gets can't be changed any more.
+    func hasBegun(on today: String) -> Bool { days.first.map { $0 <= today } ?? false }
+
+    init(days: [String], saved: [String: Int]) {
+        self.days = Set(days).sorted()
+        self.saved = days.isEmpty ? [:] : saved.filter { !days.contains($0.key) && $0.value > 0 }
     }
 
     init?(data: String?) {
@@ -31,27 +40,53 @@ struct SaveUpPlan: Codable, Equatable {
         self = plan
     }
 
-    /// Spreads a total over the days left before `day`. Days already gone keep what they gave up.
-    /// A small total uses only the last days, since a few calories a day aren't worth following.
-    init(total: Int, for day: String, from today: String, changing old: SaveUpPlan? = nil) {
-        let kept = Self.kept(from: old, today: today)
-        let days = Self.days(from: today, to: day)
-        let left = total - kept.values.reduce(0, +)
-        var saved = kept
-        if left > 0, !days.isEmpty {
-            let count = min(max(left / CalorieBalanceState.minimumDailyAdjustment, 1), days.count)
-            for (index, day) in days.suffix(count).enumerated() {
-                saved[day] = left / count + (index < left % count ? 1 : 0)
-            }
-        }
-        self.init(day: day, saved: saved)
+    private enum CodingKeys: String, CodingKey { case day, days, saved }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Plans used to be for a single day.
+        let days = try container.decodeIfPresent([String].self, forKey: .days) ?? [container.decode(String.self, forKey: .day)]
+        self.init(days: days, saved: try container.decode([String: Int].self, forKey: .saved))
     }
 
-    /// What can be saved by `day`: at most 100 calories a day, and never less than was saved already.
-    static func range(for day: String, from today: String, changing old: SaveUpPlan? = nil) -> ClosedRange<Int> {
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        // A device that hasn't been updated still looks for one day.
+        try container.encodeIfPresent(days.first, forKey: .day)
+        try container.encode(days, forKey: .days)
+        try container.encode(saved, forKey: .saved)
+    }
+
+    /// Spreads the calories over the days before the last one picked. Days after it only join when those can't cover it.
+    /// Days already gone keep what they gave up.
+    /// A small total uses only the last days, since a few calories a day aren't worth following.
+    init(each: Int, for days: [String], from today: String, changing old: SaveUpPlan? = nil) {
+        let kept = Self.kept(from: old, today: today)
+        let (before, after) = Self.openDays(around: days, from: today)
+        let left = each * days.count - kept.values.reduce(0, +)
+        var saved = kept
+        if left > 0 {
+            let most = CalorieBalanceState.maximumDailyAdjustment
+            let needed = (left + most - 1) / most
+            let used = needed <= before.count
+                ? Array(before.suffix(max(left / CalorieBalanceState.minimumDailyAdjustment, 1)))
+                : before + after.prefix(needed - before.count)
+            for (index, day) in used.enumerated() {
+                saved[day] = left / used.count + (index < left % used.count ? 1 : 0)
+            }
+        }
+        self.init(days: days, saved: saved)
+    }
+
+    /// What each day can get: no day gives up more than 100, and never less than was saved already.
+    static func range(for days: [String], from today: String, changing old: SaveUpPlan? = nil) -> ClosedRange<Int> {
+        guard !days.isEmpty else { return 0...0 }
         let kept = kept(from: old, today: today).values.reduce(0, +)
-        let most = (kept + days(from: today, to: day).count * CalorieBalanceState.maximumDailyAdjustment) / step * step
-        let least = max((kept + step - 1) / step * step, 2 * step)
+        let open = openDays(around: days, from: today)
+        let possible = kept + (open.before.count + open.after.count) * CalorieBalanceState.maximumDailyAdjustment
+        let most = min(possible / days.count / step * step, mostEach)
+        let perDay = (kept + days.count - 1) / days.count
+        let least = max((perDay + step - 1) / step * step, days.count == 1 ? 2 * step : step)
         return min(least, most)...most
     }
 
@@ -60,15 +95,17 @@ struct SaveUpPlan: Codable, Equatable {
         return old.saved.filter { $0.key < today }
     }
 
-    /// The days that can give something up: today until the day before.
-    static func days(from today: String, to day: String) -> [String] {
-        var days: [String] = []
-        var next = today
-        while next < day, days.count < 31 {
-            days.append(next)
-            guard let following = CalorieModelEngine.dayIdentifier(after: next) else { break }
-            next = following
-        }
+    /// The days that can give something up: those from today to the last day picked, and the week after it.
+    private static func openDays(around days: [String], from today: String) -> (before: [String], after: [String]) {
+        guard let last = days.max() else { return ([], []) }
+        let before = identifiers(from: today, count: 31).prefix { $0 < last }.filter { !days.contains($0) }
+        return (before, Array(identifiers(from: last, count: furthestDay + 1).dropFirst()))
+    }
+
+    /// Days in a row, starting with the one given.
+    static func identifiers(from first: String, count: Int) -> [String] {
+        var days = [first]
+        while days.count < count, let next = CalorieModelEngine.dayIdentifier(after: days[days.count - 1]) { days.append(next) }
         return days
     }
 }

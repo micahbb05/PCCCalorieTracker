@@ -527,7 +527,9 @@ struct RecipeEditorSheet: View {
             servingAmount: customServingAmount,
             servingUnit: customServingUnit,
             createdAt: existingRecipe?.createdAt ?? now,
-            lastUsedAt: existingRecipe?.lastUsedAt ?? now
+            lastUsedAt: existingRecipe?.lastUsedAt ?? now,
+            steps: existingRecipe?.steps,
+            link: existingRecipe?.link
         )
         onSave(saved)
         Haptics.impact(.medium)

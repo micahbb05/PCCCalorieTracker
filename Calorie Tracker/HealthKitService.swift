@@ -182,7 +182,7 @@ final class HealthKitService: ObservableObject {
         await refreshIfPossible()
     }
 
-    nonisolated private static func save(pounds: Double, at date: Date, in healthStore: HKHealthStore, readTypes: Set<HKObjectType>) async throws {
+    nonisolated static func save(pounds: Double, at date: Date, in healthStore: HKHealthStore, readTypes: Set<HKObjectType>) async throws {
         guard HKHealthStore.isHealthDataAvailable(),
               let type = HKObjectType.quantityType(forIdentifier: .bodyMass) else { throw WeightError.unavailable }
         if healthStore.authorizationStatus(for: type) == .notDetermined {

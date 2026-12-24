@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Save up for several days</title>
+<meta name="claude:search" content="Interactive mockup of an iPhone calorie tracker screen for saving calories toward more than one day. Tap several weekdays, set the extra calories for each, and see the cost spread over the days before and after. Blue and white app screen in a phone frame.">
+<style>
+:root{color-scheme:light dark;--page:light-dark(#c9d8f5,#0b1122);--pink:light-dark(#172548,#eef3ff);--head:light-dark(#1a2b58,#1b2747);--bg:light-dark(#fff,#11141b);--ink:light-dark(#131a2b,#f1f4fa);--mut:light-dark(#5c6578,#a0a9bb);--line:light-dark(#e6e9f0,#272d39);--fill:light-dark(#f1f4f9,#222835);--btn:light-dark(#1a2b58,#3b66d6);--blue:light-dark(#2a5bd0,#82a8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--pink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+main{max-width:960px;margin:auto;padding:40px 16px 56px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,390px);gap:56px;align-items:center}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;letter-spacing:-1.4px;margin:0 0 16px}
+h2{font-size:18px;margin:26px 0 4px}p{margin:0;max-width:44ch}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}:focus-visible{outline:3px solid #699bf7;outline-offset:2px}
+.try{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.try button{min-height:44px;padding:8px 18px;border-radius:22px;background:var(--bg);color:var(--ink);font-weight:600;font-size:16px}
+.phone{height:812px;display:flex;flex-direction:column;position:relative;border-radius:50px;overflow:hidden;background:var(--head);color:var(--ink);box-shadow:0 0 0 5px #131a2b,0 0 0 7px #8f9ab0,0 24px 48px #17254840;letter-spacing:-.3px;line-height:1.3;font-variant-numeric:tabular-nums}
+.bar{height:104px;padding:52px 20px 0;color:#fff;font-weight:600;text-align:center;flex:none}
+.hero{padding:0 20px 22px;color:#b9c6e6;text-align:center}
+.big{font-size:60px;font-weight:600;line-height:1.1;letter-spacing:-2px;color:#fff}
+.bars{height:104px;display:flex;align-items:flex-end;gap:6px;margin-top:18px}
+.bars i{flex:1;border-radius:6px 6px 3px 3px;background:#9cc0ff;transition:height .25s}
+.names{display:flex;gap:6px;font-size:13px;margin-top:6px}.names span{flex:1}.names b{color:#fff}
+.paper{flex:1;background:var(--bg);border-radius:28px 28px 0 0;padding:20px}
+.t{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;margin-bottom:10px}.t span{font-weight:400;font-size:15px;color:var(--mut)}
+.days{display:flex;gap:6px;margin-bottom:24px}
+.days button{flex:1;height:44px;border-radius:12px;background:var(--fill);font-size:15px}
+.days [aria-pressed=true]{background:var(--btn);color:#fff;font-weight:600}
+.step{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.step b{font-size:42px;font-weight:600;letter-spacing:-1.5px;line-height:1.1}
+.step button{width:46px;height:46px;border-radius:50%;background:var(--fill);color:var(--blue);font-size:25px;line-height:1}
+.row{display:flex;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px solid var(--line)}.row s{color:var(--mut);margin-right:7px}.row b{font-weight:600}[hidden]{display:none!important}.names span{overflow:visible;white-space:nowrap}
+.go{position:absolute;left:20px;right:20px;bottom:24px;height:52px;border-radius:27px;background:var(--btn);color:#fff;font-weight:600}
+@media(max-width:760px){main{grid-template-columns:minmax(0,390px);justify-content:center;gap:28px;padding-top:28px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div>
+<h1>Save up for several days</h1>
+<p>Tap more than one day. Each one gets the same extra calories. The days before save what they can, and if that isn't enough, the days after cover the rest.</p>
+<h2>Try it</h2>
+<div class="try" id="try"></div>
+<h2>What stays the same</h2>
+<p>No day gives up more than 100 calories. With enough time before, the days after aren't touched at all.</p>
+</div>
+<div class="phone">
+<div class="bar">Save up</div>
+<div class="hero" aria-live="polite"><div class="big" id="less"></div><div id="cap"></div><div class="bars" id="bars" aria-hidden="true"></div><div class="names" id="names" aria-hidden="true"></div></div>
+<div class="paper">
+<div class="t">Days<span id="count"></span></div>
+<div class="days" id="days"></div>
+<div class="t">Extra calories<span id="each"></span></div>
+<div class="step"><button id="minus" aria-label="Less">−</button><b id="amount"></b><button id="plus" aria-label="More">+</button></div>
+<div class="row"><span>Today's goal</span><span id="goal"></span></div>
+<div class="row"><span id="who"></span><b id="gain"></b></div>
+<div class="row" id="late"><span id="when"></span><b id="pay"></b></div>
+</div>
+<button class="go" id="go"></button>
+</div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),short=['Thu','Fri','Sat','Sun','Mon','Tue','Wed','Thu'],long=['Thursday','Friday','Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday'];
+const presets=[['One day',[2],200],['This weekend',[2,3],300],['New Year\'s Eve and the day before',[6,7],300],['Starting tomorrow',[1,2,3],200]];
+let s={days:[2,3],each:300,saved:false};
+const after=7,free=d=>Array.from({length:d.at(-1)+after+1},(_,i)=>i).filter(i=>!d.includes(i));
+const most=d=>Math.min(500,Math.floor(free(d).length*100/d.length/50)*50);
+const list=a=>a.length<2?a[0]:a.slice(0,-1).join(', ')+' and '+a.at(-1);
+function set(days,each){s={days:[...days].sort((a,b)=>a-b),each,saved:false};s.each=Math.max(50,Math.min(each,most(s.days)));draw()}
+function draw(){
+ const {days,each}=s,first=days[0],last=days.at(-1),total=each*days.length;
+ // Days before the last pick go first. Days after join only when those can't cover it at 100 each.
+ const open=free(days),before=open.filter(i=>i<last),later=open.filter(i=>i>last),need=Math.ceil(total/100);
+ const used=need<=before.length?before.slice(-Math.min(Math.max(Math.floor(total/50),1),before.length)):[...before,...later.slice(0,need-before.length)];
+ const n=used.length,save=i=>{const k=used.indexOf(i);return k<0?0:Math.floor(total/n)+(k<total%n?1:0)},today=save(0);
+ const b=used.filter(i=>i<last).length,a=n-b,end=Math.max(last,used.at(-1)),cols=Array.from({length:end+1},(_,i)=>i),day=i=>short[i%7],plural=(k,w)=>k+' '+(k===1?'day':'days')+' '+w;
+ $('less').textContent=save(used[0]);$('cap').textContent=n===1?'fewer calories '+(today?'today':'on '+long[used[0]%7]):a?`fewer calories a day, ${plural(b,'before')} and ${a} after`:`fewer calories a day for ${n} days`;
+ $('bars').innerHTML=cols.map(i=>{const on=days.includes(i),v=save(i);return `<i style="height:${on?100:Math.max(v/100*50,4)}%;opacity:${on||(i===0&&v)?1:v?.5:.2}"></i>`}).join('');
+ $('names').innerHTML=cols.map(i=>{const t=end>7?day(i)[0]:i?day(i):'Today';return `<span>${!i||days.includes(i)?`<b>${t}</b>`:t}</span>`}).join('');
+ $('late').hidden=!a;if(a){const l=used.slice(b);$('when').textContent=a===1?long[l[0]%7]+' after':`${day(l[0])} to ${day(l.at(-1))} after`;$('pay').textContent='− '+save(l[0])+(a>1?' a day':'')}
+ $('count').textContent=days.length>1?days.length+' picked':'';
+ $('days').innerHTML=short.slice(1).map((d,k)=>{const i=k+1,on=days.includes(i),next=on?days.filter(x=>x!==i):[...days,i];return `<button data-i="${i}" aria-label="${long[i]}" aria-pressed="${on}" ${next.length?'':'disabled style="opacity:1"'}>${d}</button>`}).join('');
+ $('each').textContent=days.length>1?`each day, ${total} in all`:'';
+ $('amount').textContent=each;$('minus').disabled=each<=(days.length>1?50:100);$('plus').disabled=each>=most(days);
+ $('goal').innerHTML=today?`<s>2,050</s><b>${(2050-today).toLocaleString('en-US')}</b>`:'<b>2,050</b>';
+ $('who').textContent=days.length>3?'Those days':list(days.map(i=>days.length>1?short[i]:long[i]));$('gain').textContent='+ '+each+(days.length>1?' each':'');
+ $('go').textContent=s.saved?'Saved':`Save up ${total} for ${days.length>1?days.length+' days':long[first]}`;
+}
+$('try').innerHTML=presets.map((p,i)=>`<button data-p="${i}">${p[0]}</button>`).join('');
+$('try').onclick=e=>{const p=presets[e.target.dataset.p];if(p)set(p[1],p[2])};
+$('days').onclick=e=>{const i=+e.target.dataset.i;if(!i)return;const on=s.days.includes(i);set(on?s.days.filter(x=>x!==i):[...s.days,i],s.each);$('days').querySelector(`[data-i="${i}"]`)?.focus()};
+$('minus').onclick=()=>set(s.days,s.each-50);$('plus').onclick=()=>set(s.days,s.each+50);
+$('go').onclick=()=>{s.saved=true;draw()};
+const start=d=>{if(d?.days)s=d;draw()};
+window.claude?.hot?.snapshot?.(()=>s);window.claude?.hot?.ready?window.claude.hot.ready(start):start();
+}
+</script>
+</body>
+</html>

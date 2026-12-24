@@ -333,11 +333,16 @@ private struct CanopyPickedList: View {
                 amount: portion.amount,
                 unit: portion.food.servingUnit,
                 caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
-                recent: portion.food.recentAmounts,
                 requiresConfirmation: true,
                 look: .quiet,
                 onDraft: { amount in
                     amountDraft?.portion = amount.map { CanopyPortion(portion.food, amount: $0) }
+                },
+                servingSize: portion.food.servingAmount,
+                servingCount: portion.food.servingCount,
+                onChangeUnit: !portion.food.isNew ? nil : { change in
+                    guard let index = picked.firstIndex(where: { $0.id == portion.id }) else { return }
+                    withAnimation(.snappy) { picked[index].changeUnit(change) }
                 }
             ) { amount in
                 guard let index = picked.firstIndex(where: { $0.id == portion.id }) else { return }

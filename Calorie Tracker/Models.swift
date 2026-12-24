@@ -191,7 +191,7 @@ struct MealEntry: Identifiable, Codable, Equatable {
                 .lowercased()
             return normalizedUnit.isEmpty ? nil : normalizedUnit
         }()
-        self.loggedRecipe = loggedRecipe
+        self.loggedRecipe = loggedRecipe?.withoutSteps
         self.createdAt = createdAt
         self.mealGroup = mealGroup
         self.timeZoneOffset = timeZoneOffset

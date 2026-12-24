@@ -7,6 +7,7 @@ var ExtensionPreprocessingJS = {
     ).filter(function (text) { return /recipe/i.test(text) && text.length < 500000; });
     parameters.completionFunction({
       title: document.title,
+      url: location.href,
       selection: String(window.getSelection() || ""),
       structured: structured,
       text: document.body ? document.body.innerText.slice(0, 400000) : ""

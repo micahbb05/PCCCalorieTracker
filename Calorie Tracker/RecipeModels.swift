@@ -58,6 +58,10 @@ struct Recipe: Identifiable, Codable, Equatable {
     var servingUnit: String
     let createdAt: Date
     var lastUsedAt: Date
+    /// How to make it, when it came from a page that says.
+    var steps: [String]?
+    /// The page it came from.
+    var link: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -67,6 +71,8 @@ struct Recipe: Identifiable, Codable, Equatable {
         case servingUnit
         case createdAt
         case lastUsedAt
+        case steps
+        case link
     }
 
     var totalCalories: Int {
@@ -90,7 +96,9 @@ struct Recipe: Identifiable, Codable, Equatable {
         servingAmount: Double = 1.0,
         servingUnit: String = "serving",
         createdAt: Date = Date(),
-        lastUsedAt: Date? = nil
+        lastUsedAt: Date? = nil,
+        steps: [String]? = nil,
+        link: String? = nil
     ) {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Unnamed Recipe" : name
@@ -100,6 +108,8 @@ struct Recipe: Identifiable, Codable, Equatable {
         self.servingUnit = normalizedServingUnit.isEmpty ? "serving" : normalizedServingUnit
         self.createdAt = createdAt
         self.lastUsedAt = lastUsedAt ?? createdAt
+        self.steps = steps
+        self.link = link
     }
 
     init(from decoder: Decoder) throws {
@@ -114,6 +124,9 @@ struct Recipe: Identifiable, Codable, Equatable {
         servingUnit = normalizedServingUnit.isEmpty ? "serving" : normalizedServingUnit
         createdAt = try container.decode(Date.self, forKey: .createdAt)
         lastUsedAt = try container.decode(Date.self, forKey: .lastUsedAt)
+        // Never a reason to lose the recipe.
+        steps = (try? container.decodeIfPresent([String].self, forKey: .steps)) ?? nil
+        link = (try? container.decodeIfPresent(String.self, forKey: .link)) ?? nil
     }
 
     func withLastUsedAt(_ date: Date) -> Recipe {
@@ -124,9 +137,21 @@ struct Recipe: Identifiable, Codable, Equatable {
             servingAmount: servingAmount,
             servingUnit: servingUnit,
             createdAt: createdAt,
-            lastUsedAt: date
+            lastUsedAt: date,
+            steps: steps,
+            link: link
         )
     }
+
+    /// What a logged entry keeps. The steps stay with the saved recipe, so the food log doesn't repeat them.
+    var withoutSteps: Recipe {
+        var copy = self
+        (copy.steps, copy.link) = (nil, nil)
+        return copy
+    }
+
+    /// The page it came from, if it can be opened.
+    var page: URL? { link.flatMap(URL.init(string:)).flatMap { RecipePage.isWebLink($0) ? $0 : nil } }
 }
 
 extension Array where Element == RecipeIngredient {

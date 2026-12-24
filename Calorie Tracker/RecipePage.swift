@@ -9,12 +9,15 @@ nonisolated struct RecipePage: Sendable, Equatable {
     static let maxLength = 20_000
 
     let text: String
+    /// How to make it. Empty when the page doesn't say in a way that can be read.
+    var steps: [String] = []
+    var link: String?
 
     /// A page as it is in Safari, which includes what only appears after it loads or signs in.
     /// - Parameter structured: The page's JSON-LD blocks.
     init?(title: String, structured: [String], pageText: String) {
         if let recipe = structured.lazy.compactMap(Self.recipe(inJSON:)).first {
-            text = recipe
+            (text, steps) = recipe
         } else {
             guard let words = Self.excerpt(pageText) else { return nil }
             text = "\(title)\n\(words)"
@@ -39,7 +42,9 @@ nonisolated struct RecipePage: Sendable, Equatable {
         request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await session.data(for: request),
               let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 8_000_000 else { return nil }
-        return RecipePage(html: String(decoding: data, as: UTF8.self))
+        var page = RecipePage(html: String(decoding: data, as: UTF8.self))
+        page?.link = (http.url ?? secure).absoluteString
+        return page
     }
 
     /// The link in shared text that is nothing but a link.
@@ -55,7 +60,7 @@ nonisolated struct RecipePage: Sendable, Equatable {
 
     // MARK: - What the site says about its recipe
 
-    private static func recipe(inJSON json: String) -> String? {
+    private static func recipe(inJSON json: String) -> (text: String, steps: [String])? {
         guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed),
               let recipe = recipe(in: object, depth: 0) else { return nil }
         let ingredients = strings(recipe["recipeIngredient"] ?? recipe["ingredients"])
@@ -69,7 +74,35 @@ nonisolated struct RecipePage: Sendable, Equatable {
             calories.map { "Calories per serving: \($0)" } ?? "",
             "Ingredients:",
         ] + ingredients.map { "- \($0)" }
-        return String(lines.filter { !$0.isEmpty }.joined(separator: "\n").prefix(maxLength))
+        let text = String(lines.filter { !$0.isEmpty }.joined(separator: "\n").prefix(maxLength))
+        return (text, Array(steps(recipe["recipeInstructions"], depth: 0).prefix(60)))
+    }
+
+    /// Instructions come as one text, a list of texts, a list of steps, or sections that each hold steps.
+    private static func steps(_ value: Any?, depth: Int) -> [String] {
+        guard depth < 6 else { return [] }
+        switch value {
+        case let text as String:
+            return text
+                .replacingOccurrences(of: "(?i)<br\\s*/?>|</(p|li|div|h[1-6])>", with: "\n", options: .regularExpression)
+                .split(whereSeparator: \.isNewline)
+                // The steps are numbered when they are shown.
+                .map { plain(String($0)).replacingOccurrences(of: "^(?i:step\\s+)?\\d{1,2}\\s*[.):]\\s+", with: "", options: .regularExpression) }
+                .filter { !$0.isEmpty }
+                .map { String($0.prefix(1_500)) }
+        case let list as [Any]:
+            return list.flatMap { steps($0, depth: depth + 1) }
+        case let item as [String: Any]:
+            if let inner = item["itemListElement"] {
+                let inner = steps(inner, depth: depth + 1)
+                if !inner.isEmpty { return inner }
+            }
+            // One step, so it stays whole even when it has more than one line.
+            let whole = steps(item["text"] ?? item["name"], depth: depth + 1).joined(separator: " ")
+            return whole.isEmpty ? [] : [whole]
+        default:
+            return []
+        }
     }
 
     /// Recipes can be nested in lists and graphs with the rest of the page.

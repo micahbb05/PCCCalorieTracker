@@ -199,7 +199,11 @@ extension ContentView {
             count: canopySharedAmount(food),
             serving: canopyServing(of: food),
             calories: food.calories,
-            onEdit: { editCanopyFood(food) }
+            onEdit: { editCanopyFood(food) },
+            // A recipe keeps the unit its page is in.
+            onChangeUnit: food.primaryEntry.flatMap { entry in
+                entry.loggedRecipe == nil ? { changeCanopyUnit(of: entry, $0) } : nil
+            }
         ) { amount in
             if let entry = food.primaryEntry { changeCanopyAmount(of: entry, to: amount) }
         }
@@ -357,6 +361,8 @@ struct CanopyLoggedFoodRow: View {
     let serving: Serving?
     let calories: Int
     let onEdit: () -> Void
+    /// Nil when the unit can't be changed.
+    var onChangeUnit: ((CanopyUnitChange) -> Void)?
     let onAmount: (Double) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -395,7 +401,8 @@ struct CanopyLoggedFoodRow: View {
                 unit: serving.unit,
                 caloriesPerUnit: serving.calories / max(serving.amount, 0.01),
                 requiresConfirmation: true,
-                look: .beside
+                look: .beside,
+                onChangeUnit: onChangeUnit
             ) { if $0 != serving.amount { onAmount($0) } }
         } else if let count {
             editing(Text(count).font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary))

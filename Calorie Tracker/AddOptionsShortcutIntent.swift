@@ -2,6 +2,7 @@
 
 import AppIntents
 import Foundation
+import HealthKit
 
 enum MealGroupAppEnum: String, AppEnum {
     case automatic
@@ -279,7 +280,7 @@ struct OpenCalorieTrackerDestinationIntent: AppIntent {
 
 struct LogFoodIntent: AppIntent {
     static var title: LocalizedStringResource = "Log Food"
-    static var description = IntentDescription("Logs food by matching your saved Quick Add foods first.")
+    static var description = IntentDescription("Logs a saved food, a recipe or something you've eaten before.")
     static var openAppWhenRun = false
     static var parameterSummary: some ParameterSummary {
         Summary("Log \(\.$foodDescription)")
@@ -299,38 +300,21 @@ struct LogFoodIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let logging = FoodLoggingService()
-        let quickAdds = logging.loadQuickAddFoods()
-        let recentEntries = logging.loadDailyEntryArchive().values.flatMap { $0 }
         let request = FoodResolutionRequest(
-            query: foodDescription,
-            amount: amount,
-            unit: unit.storageValue,
-            mealGroup: meal.mealGroup
+            query: foodDescription, amount: amount, unit: unit.storageValue, mealGroup: meal.mealGroup
         )
-
-        guard let resolved = await FoodResolutionService().resolve(
-            request: request,
-            quickAddFoods: quickAdds,
-            recentEntries: recentEntries
-        ) else {
-            AddOptionsShortcutRouter.requestPendingFoodReview(foodDescription)
-            return .result(dialog: "I could not find a close saved match for \(foodDescription). Open Calorie Tracker to search or review it.")
+        let reply = try await SpokenFoodLogger.log(request) { names in
+            try await $foodDescription.requestDisambiguation(among: names, dialog: "Which one?")
+        } confirm: { question in
+            try await requestConfirmation(actionName: .log, dialog: IntentDialog(stringLiteral: question))
         }
-
-        guard resolved.shouldAutoLog else {
-            AddOptionsShortcutRouter.requestPendingFoodReview(foodDescription)
-            return .result(dialog: "I found \(resolved.candidate.food.name), but the match is \(resolved.confidence.rawValue) confidence. Open Calorie Tracker to confirm before logging.")
-        }
-
-        let result = try logging.logResolvedFood(resolved)
-        return .result(dialog: "Logged \(result.entry.name), \(result.entry.calories) calories.")
+        return .result(dialog: IntentDialog(stringLiteral: reply))
     }
 }
 
 struct LogSpokenFoodIntent: AppIntent {
     static var title: LocalizedStringResource = "Log Spoken Food"
-    static var description = IntentDescription("Logs dictated food by matching saved Quick Add foods first.")
+    static var description = IntentDescription("Logs a saved food, a recipe or something you've eaten before.")
     static var openAppWhenRun = false
     static var parameterSummary: some ParameterSummary {
         Summary("Log \(\.$food)")
@@ -344,30 +328,15 @@ struct LogSpokenFoodIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let logging = FoodLoggingService()
-        let quickAdds = logging.loadQuickAddFoods()
-        let recentEntries = logging.loadDailyEntryArchive().values.flatMap { $0 }
-        let request = FoodResolutionRequest(
-            query: food.spokenText,
-            mealGroup: meal.mealGroup
-        )
-
-        guard let resolved = await FoodResolutionService().resolve(
-            request: request,
-            quickAddFoods: quickAdds,
-            recentEntries: recentEntries
-        ) else {
-            AddOptionsShortcutRouter.requestPendingFoodReview(food.spokenText)
-            return .result(dialog: "I could not find a close saved match for \(food.spokenText). Open Calorie Tracker to search or review it.")
+        let request = FoodResolutionRequest(query: food.spokenText, mealGroup: meal.mealGroup)
+        let reply = try await SpokenFoodLogger.log(request) { names in
+            try await $food.requestDisambiguation(
+                among: names.map { SpokenFoodLogEntity(spokenText: $0) }, dialog: "Which one?"
+            ).spokenText
+        } confirm: { question in
+            try await requestConfirmation(actionName: .log, dialog: IntentDialog(stringLiteral: question))
         }
-
-        guard resolved.shouldAutoLog else {
-            AddOptionsShortcutRouter.requestPendingFoodReview(food.spokenText)
-            return .result(dialog: "I found \(resolved.candidate.food.name), but the match is \(resolved.confidence.rawValue) confidence. Open Calorie Tracker to confirm before logging.")
-        }
-
-        let result = try logging.logResolvedFood(resolved)
-        return .result(dialog: "Logged \(result.entry.name), \(result.entry.calories) calories.")
+        return .result(dialog: IntentDialog(stringLiteral: reply))
     }
 }
 
@@ -387,41 +356,14 @@ struct LogQuickAddFoodIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let logging = FoodLoggingService()
-        guard let quickAdd = logging.loadQuickAddFoods().first(where: { $0.id == food.id }) else {
-            return .result(dialog: "I could not find that Quick Add food.")
+        let match = try FoodLoggingService().foods().first {
+            if case .saved(food.id) = $0.origin { true } else { false }
         }
-
-        let candidate = FoodResolutionCandidate(
-            id: quickAdd.id,
-            source: .quickAdd,
-            food: quickAdd,
-            score: 1,
-            reason: "selected quick add"
+        guard let match else { return .result(dialog: "I could not find that Quick Add food.") }
+        let reply = try await SpokenFoodLogger.log(
+            match, amount: amount ?? food.requestedAmount, unit: unit.storageValue ?? food.requestedUnit, meal: nil
         )
-        let resolved = FoodResolutionResult(
-            candidate: candidate,
-            confidence: .high,
-            requestedAmount: amount ?? food.requestedAmount,
-            requestedUnit: unit.storageValue ?? food.requestedUnit,
-            requestedMealGroup: nil,
-            multiplier: (amount ?? food.requestedAmount).map { requested in
-                let normalizedUnit = FoodResolutionService.normalizedUnit(unit.storageValue ?? food.requestedUnit ?? quickAdd.servingUnit)
-                let savedUnit = FoodResolutionService.normalizedUnit(quickAdd.servingUnit)
-                if normalizedUnit == savedUnit {
-                    return requested / max(quickAdd.servingAmount, 0.01)
-                }
-                if normalizedUnit == "g", savedUnit == "oz" {
-                    return requested / max(quickAdd.servingAmount * 28.3495, 0.01)
-                }
-                if normalizedUnit == "oz", savedUnit == "g" {
-                    return (requested * 28.3495) / max(quickAdd.servingAmount, 0.01)
-                }
-                return 1
-            } ?? 1
-        )
-        let result = try logging.logResolvedFood(resolved)
-        return .result(dialog: "Logged \(result.entry.name), \(result.entry.calories) calories.")
+        return .result(dialog: IntentDialog(stringLiteral: reply))
     }
 }
 
@@ -465,6 +407,53 @@ struct AskTodayStatusIntent: AppIntent {
         let calories = entries.reduce(0) { $0 + $1.calories }
         let protein = entries.reduce(0) { $0 + $1.protein }
         return .result(dialog: "You have logged \(calories) calories and \(protein) grams of protein today.")
+    }
+}
+
+struct AskCaloriesLeftIntent: AppIntent {
+    static var title: LocalizedStringResource = "Calories Left"
+    static var description = IntentDescription("Answers how many calories and how much protein you have left today.")
+    static var openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let today = await BackgroundWidgetRefreshService.shared.currentSnapshot()
+        return .result(dialog: IntentDialog(stringLiteral: SpokenFoodLogger.left(in: today)))
+    }
+}
+
+struct LogWeightIntent: AppIntent {
+    static var title: LocalizedStringResource = "Log Weight"
+    static var description = IntentDescription("Saves your weight in pounds to Apple Health.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Pounds", requestValueDialog: "What do you weigh?")
+    var pounds: Double
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let weight = (pounds * 10).rounded() / 10
+        let text = weight.formatted(.number.precision(.fractionLength(0...1)))
+        guard HealthKitService.weightRange.contains(weight) else {
+            return .result(dialog: "\(text) pounds doesn't look right, so I didn't log it.")
+        }
+        // A misheard number is usually far from the last weigh-in.
+        let saved = UserDefaults.standard.string(forKey: "healthWeighInsData") ?? ""
+        let weighIns = (try? JSONDecoder().decode([HealthWeighInDay].self, from: Data(saved.utf8))) ?? []
+        if let last = weighIns.max(by: { $0.dayIdentifier < $1.dayIdentifier })?.representativePounds,
+           abs(weight - last) > last * 0.08 {
+            try await requestConfirmation(actionName: .log, dialog: "Did you say \(text) pounds?")
+        }
+        do {
+            try await HealthKitService.save(
+                pounds: weight, at: Date(), in: HKHealthStore(), readTypes: HealthKitService.readTypes
+            )
+        } catch let error as HealthKitService.WeightError {
+            return .result(dialog: IntentDialog(stringLiteral: error.errorDescription ?? "That wasn't logged."))
+        } catch {
+            return .result(dialog: "That wasn't logged. Open Calorie Tracker and log it there.")
+        }
+        return .result(dialog: "Logged \(text) pounds.")
     }
 }
 
@@ -600,6 +589,27 @@ struct CalorieTrackerShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Today",
             systemImageName: "flame"
+        )
+
+        AppShortcut(
+            intent: AskCaloriesLeftIntent(),
+            phrases: [
+                "How many calories do I have left in \(.applicationName)",
+                "How many calories are left in \(.applicationName)",
+                "What do I have left today in \(.applicationName)"
+            ],
+            shortTitle: "Calories Left",
+            systemImageName: "gauge.with.needle"
+        )
+
+        AppShortcut(
+            intent: LogWeightIntent(),
+            phrases: [
+                "Log my weight in \(.applicationName)",
+                "Record my weight in \(.applicationName)"
+            ],
+            shortTitle: "Log Weight",
+            systemImageName: "scalemass.fill"
         )
 
         AppShortcut(

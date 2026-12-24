@@ -149,7 +149,7 @@ struct CanopyWeekReview: View {
             NavigationLink { writeUp() } label: { CanopyRow("Full write-up", symbol: "sparkles") }
                 .padding(.top, 8)
         }
-        .sheet(item: $sheet) { sheet in
+        .canopySheet(item: $sheet) { sheet in
             switch sheet {
             case .weekendGoal: weekendGoal()
             case .proteinFoods: CanopyProteinFoods(portions: CanopyWeek.proteinFoods(foods()))

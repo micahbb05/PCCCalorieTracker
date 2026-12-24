@@ -73,7 +73,8 @@ private struct CanopyRoundGlass: LabelStyle {
 struct CanopyPickRow: View {
     let food: CanopyFood
     @Binding var picked: [CanopyPortion]
-    var allowsZero = false
+    /// Picking for a recipe, where any food can be in any unit, or none of it.
+    var isIngredient = false
     /// Search allows two, to tell similar foods apart.
     var nameLines = 1
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
@@ -101,7 +102,7 @@ struct CanopyPickRow: View {
                             .font(.body.weight(isPicked ? .semibold : .medium))
                             .foregroundStyle(isPicked ? Canopy.accent : Canopy.ink)
                             .lineLimit(typeSize.isAccessibilitySize ? nil : nameLines)
-                        if isNew, let brand = food.source, !brand.isEmpty {
+                        if food.isNew, let brand = food.source, !brand.isEmpty {
                             Text(brand)
                                 .font(.subheadline)
                                 .foregroundStyle(Canopy.secondary)
@@ -144,13 +145,21 @@ struct CanopyPickRow: View {
                     // A picked food may have been typed in another unit than this row's.
                     unit: portion.food.servingUnit,
                     caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
-                    allowsZero: allowsZero,
-                    recent: portion.food.recentAmounts,
+                    allowsZero: isIngredient,
                     requiresConfirmation: true,
                     look: isPicked ? .capsule : .quiet,
-                    showsCalories: isPicked || isNew || food.hasTypedAmount,
+                    showsCalories: isPicked || food.isNew || food.hasTypedAmount,
                     onDraft: { amount in
                         amountDraft?.portion = amount.map { CanopyPortion(portion.food, amount: $0) }
+                    },
+                    servingSize: portion.food.servingAmount,
+                    servingCount: portion.food.servingCount,
+                    onChangeUnit: !(isIngredient ? portion.food.recipe == nil : portion.food.isNew) ? nil : { change in
+                        var changed = portion
+                        changed.changeUnit(change)
+                        withAnimation(.snappy) {
+                            if let index { picked[index] = changed } else { picked.append(changed) }
+                        }
                     }
                 ) { amount in
                     withAnimation(.snappy) {
@@ -169,14 +178,6 @@ struct CanopyPickRow: View {
                 .padding(.vertical, 1)
                 .background(Canopy.background)
         )
-    }
-
-    /// Not one of your own foods, so its brand and calories are news.
-    private var isNew: Bool {
-        switch food.origin {
-        case .packaged, .estimate: true
-        case .saved, .recipe, .logged: false
-        }
     }
 
     private var opensRecipe: Bool { onOpenRecipe != nil && food.recipe != nil }
@@ -206,7 +207,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     let common: CanopyCommonSearch
     let ai: CanopyAISearch
     @Binding var picked: [CanopyPortion]
-    var allowsZero = false
+    var isIngredient = false
     let onAskAI: () -> Void
     var onOpenRecipe: ((Recipe) -> Void)?
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
@@ -267,7 +268,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     private func row(_ food: CanopyFood) -> some View {
-        CanopyPickRow(food: food, picked: $picked, allowsZero: allowsZero, nameLines: 2, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
+        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, nameLines: 2, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
     }
 
     private func waiting(_ text: String) -> some View {

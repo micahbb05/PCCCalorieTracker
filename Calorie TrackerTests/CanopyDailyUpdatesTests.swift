@@ -1,0 +1,189 @@
+import XCTest
+@testable import Calorie_Tracker
+
+@MainActor
+final class CanopyDailyUpdatesTests: XCTestCase {
+    private let first = "2026-12-24", last = "2026-12-30", after = "2026-12-31"
+
+    // MARK: - Take a break
+
+    private func settings(_ change: (inout CalorieModelEngine.GoalSettings) -> Void = { _ in }) -> CalorieModelEngine.GoalSettings {
+        var settings = CalorieModelEngine.GoalSettings(
+            planningMode: .calorieBased, goalType: .deficit, deficitCalories: 400, surplusCalories: 300,
+            fixedGoalCalories: 2000, weightGoalTDEE: 2500, weightGoalCalories: 2000
+        )
+        settings.breakPlan = BreakPlan(firstDay: first, lastDay: last)
+        change(&settings)
+        return settings
+    }
+
+    private func balance(_ remaining: Int) -> CalorieBalanceState {
+        var balance = CalorieBalanceState.default
+        balance.isEnabled = true
+        balance.remainingBalanceCalories = remaining
+        return balance
+    }
+
+    func testABreakIsWhatYouBurnAndTheGoalReturnsAfter() {
+        let plan = settings()
+        XCTAssertEqual(plan.goal(burned: 2600, on: first, balance: balance(700)), 2600)
+        XCTAssertEqual(plan.goal(burned: 2600, on: last, balance: balance(700)), 2600)
+        XCTAssertEqual(plan.goal(burned: 2600, on: after, balance: balance(0)), 2200)
+        XCTAssertEqual(plan.goalType(on: first), .surplus)
+        XCTAssertEqual(plan.goalType(on: after), .deficit)
+        XCTAssertEqual(plan.plannedAmount(on: first), 0)
+
+        let weighIns = settings { $0.planningMode = .weightGoal }
+        XCTAssertEqual(weighIns.goal(burned: 2500, on: first, balance: balance(700)), 2500)
+        XCTAssertEqual(weighIns.goal(burned: 2500, on: after, balance: balance(0)), 2000)
+
+        let fixed = settings { $0.goalType = .fixed }
+        XCTAssertEqual(fixed.goal(burned: 2600, on: first, balance: balance(0)), 2000)
+    }
+
+    func testABreakLeavesTheBalanceAlone() {
+        var state = balance(700)
+        XCTAssertTrue(state.applyCompletedDay(first, consumed: 4000, goal: 2600, burned: 2600, isCutting: false, isPaused: true))
+        XCTAssertEqual(state.remainingBalanceCalories, 700)
+        XCTAssertFalse(state.applyCompletedDay(first, consumed: 4000, goal: 2600, burned: 2600, isCutting: true))
+        state.recountLastDay(first, consumed: 1000, goal: 2600, burned: 2600, isCutting: false, isPaused: true)
+        XCTAssertEqual(state.remainingBalanceCalories, 700)
+    }
+
+    func testTheWidgetGoesBackTheDayAfter() {
+        let next = CalorieModelEngine.nextDayBaseline(
+            after: last, consumed: 1000, goal: 2600, burned: 2600, baselineBurned: 1900, settings: settings(), balance: balance(0)
+        )
+        XCTAssertEqual(next?.goal, 1500)
+    }
+
+    func testEndingAndExtendingABreak() throws {
+        let plan = BreakPlan(until: last, from: first)
+        XCTAssertNil(plan.ended(on: first))
+        XCTAssertEqual(plan.ended(on: "2026-12-26"), BreakPlan(firstDay: first, lastDay: "2026-12-25"))
+        XCTAssertEqual(BreakPlan(until: "2027-01-02", from: "2026-12-26", changing: plan), BreakPlan(firstDay: first, lastDay: "2027-01-02"))
+        // Long over, so this is a new one.
+        XCTAssertEqual(BreakPlan(until: "2027-01-12", from: "2027-01-10", changing: plan).firstDay, "2027-01-10")
+        XCTAssertEqual(BreakPlan(data: try XCTUnwrap(StableJSON.string(plan))), plan)
+        XCTAssertNil(BreakPlan(data: ""))
+    }
+
+    // MARK: - Recipe steps
+
+    private func page(_ instructions: String) -> RecipePage? {
+        RecipePage(html: """
+        <script type="application/ld+json">{"@type":"Recipe","name":"Chili","recipeIngredient":["1 lb beef"],"recipeInstructions":\(instructions)}</script>
+        """)
+    }
+
+    func testStepsInEveryFormSitesUse() {
+        XCTAssertEqual(page(#"["Brown the beef.","Simmer."]"#)?.steps, ["Brown the beef.", "Simmer."])
+        XCTAssertEqual(page(#""1. Brown the beef.\n2. Simmer.""#)?.steps, ["Brown the beef.", "Simmer."])
+        XCTAssertEqual(page(#""<p>Brown the beef.</p><p>Simmer.</p>""#)?.steps, ["Brown the beef.", "Simmer."])
+        XCTAssertEqual(page(#"""
+        [{"@type":"HowToSection","name":"Start","itemListElement":[{"@type":"HowToStep","text":"Brown the beef."}]},
+         {"@type":"HowToStep","name":"Simmer","text":"Simmer &frac12; hour."}]
+        """#)?.steps, ["Brown the beef.", "Simmer ½ hour."])
+        XCTAssertEqual(page("null")?.steps, [])
+    }
+
+    func testStepsStayWithTheSavedRecipeOnly() throws {
+        let recipe = Recipe(name: "Chili", steps: ["Simmer."], link: "https://example.com/chili")
+        let decoded = try JSONDecoder().decode(Recipe.self, from: JSONEncoder().encode(recipe))
+        XCTAssertEqual(decoded.steps, ["Simmer."])
+        XCTAssertEqual(decoded.page?.absoluteString, "https://example.com/chili")
+        XCTAssertEqual(recipe.scaled(by: 2).steps, ["Simmer."])
+        XCTAssertEqual(recipe.withLastUsedAt(Date()).link, recipe.link)
+        XCTAssertEqual(recipe.duplicated(besides: [recipe]).steps, ["Simmer."])
+        XCTAssertNil(recipe.entry(meal: .dinner, date: Date(), timeZoneOffset: nil).loggedRecipe?.steps)
+        XCTAssertNil(Recipe(name: "Chili", link: "javascript:alert(1)").page)
+    }
+
+    func testRecipesSavedBeforeStepsStillOpen() throws {
+        let json = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Chili","ingredients":[],"createdAt":0,"lastUsedAt":0}"#
+        let recipe = try JSONDecoder().decode(Recipe.self, from: Data(json.utf8))
+        XCTAssertNil(recipe.steps)
+        XCTAssertNil(recipe.page)
+    }
+
+    // MARK: - Siri
+
+    private func food(_ name: String, _ calories: Int = 100, amount: Double = 1, unit: String = "serving") -> CanopyFood {
+        CanopyFood(name: name, calories: calories, nutrients: [:], servingAmount: amount, servingUnit: unit, origin: .logged(nil))
+    }
+
+    private func answer(_ query: String, _ names: String...) -> String {
+        switch SpokenFoodMatcher(foods: names.map { food($0) }).answer(for: query) {
+        case let .found(food): "found \(food.name)"
+        case let .unsure(food): "unsure \(food.name)"
+        case let .which(foods): "which " + foods.map(\.name).sorted().joined(separator: ", ")
+        case .none: "none"
+        }
+    }
+
+    func testSiriLogsAClearMatchAndAsksAboutTheRest() {
+        XCTAssertEqual(answer("chicken rice bowl", "Chicken Rice Bowl", "Chicken Burrito"), "found Chicken Rice Bowl")
+        XCTAssertEqual(answer("chicken", "Chicken", "Chicken Rice Bowl"), "found Chicken")
+        XCTAssertEqual(answer("eggs", "Egg", "Egg Sandwich"), "found Egg")
+        XCTAssertEqual(answer("cottage cheese", "2% Cottage Cheese"), "found 2% Cottage Cheese")
+        XCTAssertEqual(answer("cottage cheese", "2% Cottage Cheese", "4% Cottage Cheese"), "which 2% Cottage Cheese, 4% Cottage Cheese")
+        XCTAssertEqual(answer("rice", "Chicken Rice Bowl"), "unsure Chicken Rice Bowl")
+        XCTAssertEqual(answer("lasagna", "Chicken Rice Bowl"), "none")
+    }
+
+    func testSiriAmounts() {
+        let chicken = food("Chicken", 200, amount: 4, unit: "oz")
+        XCTAssertEqual(chicken.portion(amount: 2, unit: nil)?.calories, 400)
+        XCTAssertEqual(chicken.portion(amount: 2, unit: "serving")?.calories, 400)
+        XCTAssertEqual(chicken.portion(amount: 8, unit: "ounces")?.calories, 400)
+        XCTAssertEqual(chicken.portion(amount: 113.398, unit: "g")?.calories, 200)
+        XCTAssertNil(chicken.portion(amount: 1, unit: "cup"))
+        XCTAssertEqual(food("Rice", 130, amount: 100, unit: "g").portion(amount: 150, unit: nil)?.calories, 195)
+        XCTAssertEqual(food("Bread", 80, amount: 1, unit: "slice").portion(amount: 2, unit: nil)?.calories, 160)
+
+        // A new recipe that serves four starts at one serving, and one made by weight has no serving yet.
+        let beef = RecipeIngredient(name: "Beef", baseCalories: 800, baseNutrients: [:], baseServingAmount: 16, servingUnit: "oz")
+        XCTAssertEqual(CanopyFood(Recipe(name: "Chili", ingredients: [beef], servingAmount: 4)).portion(amount: nil, unit: nil)?.calories, 200)
+        XCTAssertNil(CanopyFood(Recipe(name: "Chili", ingredients: [beef], servingAmount: 454, servingUnit: "g")).portion(amount: 2, unit: "serving"))
+    }
+
+    func testFoodsOfferWhatWasEatenLast() {
+        let beef = RecipeIngredient(name: "Beef", baseCalories: 800, baseNutrients: [:], baseServingAmount: 16, servingUnit: "oz")
+        let old = Recipe(name: "Chili", ingredients: [beef], servingAmount: 4)
+        let new = Recipe(name: "Chili", ingredients: [beef], servingAmount: 4)
+        let unused = Recipe(name: "Stew", ingredients: [beef], servingAmount: 4)
+        let entry = CanopyPortion(CanopyFood(old), amount: 2).entry(meal: .dinner, date: Date(), timeZoneOffset: nil)
+
+        let (foods, byName) = CanopyFoodLibrary.gather(recipes: [new, old, unused], saved: [], history: [entry])
+        // Two recipes share the name, so it is the one that was logged.
+        XCTAssertEqual(byName["chili"]?.id, "recipe-\(old.id)")
+        XCTAssertEqual(byName["chili"]?.usualAmount, 2)
+        XCTAssertEqual(foods.first { $0.name == "Chili" }?.isNewRecipe, false)
+        XCTAssertEqual(foods.first { $0.name == "Stew" }?.isNewRecipe, true)
+    }
+
+    func testSiriHearsTheAmountInTheSentence() {
+        let matcher = SpokenFoodMatcher(foods: [food("Eggs"), food("7 Up"), food("2% Milk")])
+        func taken(_ query: String) -> FoodResolutionRequest {
+            SpokenFoodLogger.amountTaken(from: FoodResolutionRequest(query: query), for: matcher)
+        }
+        XCTAssertEqual(taken("I had 2 eggs").amount, 2)
+        XCTAssertEqual(taken("I had 2 eggs").query, "eggs")
+        XCTAssertNil(taken("7 up").amount)
+        XCTAssertNil(taken("2 percent milk").amount)
+        XCTAssertEqual(taken("150 grams of rice").amount, 150)
+    }
+
+    func testSiriSaysWhatIsLeft() {
+        func today(eaten: Int, protein: Int) -> WidgetCalorieSnapshot {
+            WidgetCalorieSnapshot(
+                updatedAt: Date(), consumedCalories: eaten, goalCalories: 2000, burnedCalories: 2400, caloriesLeft: max(2000 - eaten, 0),
+                progress: 0, goalTypeRaw: "deficit", selectedAppIconChoiceRaw: "standard",
+                trackedNutrients: [.init(key: "g_protein", name: "Protein", unit: "g", total: protein, goal: 150, progress: 0)]
+            )
+        }
+        XCTAssertEqual(SpokenFoodLogger.left(in: today(eaten: 1154, protein: 88)), "You have 846 calories and 62 grams of protein left today.")
+        XCTAssertEqual(SpokenFoodLogger.left(in: today(eaten: 1500, protein: 160)), "You have 500 calories left today, and you've reached your protein goal.")
+        XCTAssertEqual(SpokenFoodLogger.caloriesLeft(in: today(eaten: 2040, protein: 0)), "You're 40 over your goal.")
+    }
+}

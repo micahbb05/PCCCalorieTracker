@@ -9,36 +9,79 @@ final class CanopyFreshUpdatesTests: XCTestCase {
 
     private let monday = "2026-12-21", friday = "2026-12-25"
 
+    private func plan(_ each: Int, _ days: [String], from today: String? = nil, changing old: SaveUpPlan? = nil) -> SaveUpPlan {
+        SaveUpPlan(each: each, for: days, from: today ?? monday, changing: old)
+    }
+
     func testSavingUpIsSpreadOverTheDaysBeforeAndAddsUp() {
-        let plan = SaveUpPlan(total: 350, for: friday, from: monday)
+        let plan = plan(350, [friday])
         XCTAssertEqual(plan.total, 350)
         XCTAssertEqual(plan.saved.count, 4)
         XCTAssertEqual(plan.change(on: friday), 350)
         XCTAssertEqual(plan.change(on: monday), -88)
         XCTAssertEqual(plan.change(on: "2026-12-26"), 0)
-        XCTAssertEqual(SaveUpPlan.range(for: friday, from: monday), 100...400)
     }
 
     func testSmallTotalUsesOnlyTheLastDays() {
-        let plan = SaveUpPlan(total: 100, for: friday, from: monday)
-        XCTAssertEqual(plan.saved, ["2026-12-23": 50, "2026-12-24": 50])
+        XCTAssertEqual(plan(100, [friday]).saved, ["2026-12-23": 50, "2026-12-24": 50])
+    }
+
+    func testDaysAfterCoverWhatTheDaysBeforeCannot() {
+        let saturday = "2026-12-26", sunday = "2026-12-27"
+        let plan = plan(300, [sunday, saturday], from: "2026-12-24")
+        XCTAssertEqual(plan.days, [saturday, sunday])
+        XCTAssertEqual(plan.saved, [
+            "2026-12-24": 100, "2026-12-25": 100, "2026-12-28": 100, "2026-12-29": 100, "2026-12-30": 100, "2026-12-31": 100,
+        ])
+        XCTAssertEqual(plan.change(on: sunday), 300)
+        XCTAssertTrue(plan.isActive(on: "2026-12-31"))
+        XCTAssertFalse(plan.isActive(on: "2027-01-01"))
+        XCTAssertFalse(plan.hasBegun(on: friday))
+        XCTAssertTrue(plan.hasBegun(on: saturday))
+    }
+
+    /// Every choice of days, at every amount offered.
+    func testEveryPlanAddsUpWithNoDayGivingUpTooMuch() {
+        let choices = Array(SaveUpPlan.identifiers(from: monday, count: 8).dropFirst())
+        for mask in 1..<128 {
+            let days = choices.indices.filter { mask >> $0 & 1 == 1 }.map { choices[$0] }
+            let range = SaveUpPlan.range(for: days, from: monday)
+            XCTAssertGreaterThanOrEqual(range.lowerBound, 50)
+            for each in stride(from: range.lowerBound, through: range.upperBound, by: SaveUpPlan.step) {
+                let plan = plan(each, days)
+                XCTAssertEqual(plan.each, each)
+                XCTAssertEqual(plan.total, each * days.count)
+                XCTAssertLessThanOrEqual(plan.saved.values.max() ?? 0, 100)
+                XCTAssertTrue(plan.saved.keys.allSatisfy { $0 >= monday && !days.contains($0) })
+            }
+        }
     }
 
     func testChangingAPlanKeepsWhatWasSaved() {
-        let old = SaveUpPlan(total: 400, for: friday, from: monday)
-        let new = SaveUpPlan(total: 300, for: friday, from: "2026-12-23", changing: old)
+        let old = plan(400, [friday]), wednesday = "2026-12-23"
+        let new = plan(300, [friday], from: wednesday, changing: old)
         XCTAssertEqual(new.saved["2026-12-21"], 100)
         XCTAssertEqual(new.saved["2026-12-22"], 100)
         XCTAssertEqual(new.total, 300)
-        XCTAssertEqual(SaveUpPlan.range(for: friday, from: "2026-12-23", changing: old).lowerBound, 200)
+        XCTAssertEqual(SaveUpPlan.range(for: [friday], from: wednesday, changing: old).lowerBound, 200)
+        XCTAssertEqual(SaveUpPlan.range(for: [friday, "2026-12-26"], from: wednesday, changing: old).lowerBound, 100)
     }
 
-    func testPlanEndsAfterItsDayAndSurvivesStorage() throws {
-        let plan = SaveUpPlan(total: 400, for: friday, from: monday)
-        XCTAssertTrue(plan.isActive(on: friday))
-        XCTAssertFalse(plan.isActive(on: "2026-12-26"))
+    func testNoDaysIsNoPlan() {
+        let none = plan(300, [])
+        XCTAssertEqual(none.total, 0)
+        XCTAssertFalse(none.isActive(on: monday))
+        XCTAssertEqual(SaveUpPlan.range(for: [], from: monday), 0...0)
+    }
+
+    func testPlanSurvivesStorageAndOldPlansStillOpen() throws {
+        let plan = plan(300, [friday, "2026-12-26"])
         XCTAssertEqual(SaveUpPlan(data: String(decoding: try JSONEncoder().encode(plan), as: UTF8.self)), plan)
         XCTAssertNil(SaveUpPlan(data: ""))
+        let old = SaveUpPlan(data: #"{"day":"2026-12-25","saved":{"2026-12-23":100,"2026-12-24":100}}"#)
+        XCTAssertEqual(old, SaveUpPlan(days: [friday], saved: ["2026-12-23": 100, "2026-12-24": 100]))
+        XCTAssertEqual(old?.change(on: friday), 200)
+        XCTAssertEqual(old?.isActive(on: "2026-12-26"), false)
     }
 
     private func settings(_ change: (inout CalorieModelEngine.GoalSettings) -> Void) -> CalorieModelEngine.GoalSettings {
@@ -51,7 +94,7 @@ final class CanopyFreshUpdatesTests: XCTestCase {
     }
 
     func testGoalFollowsThePlanAndTheChosenDays() {
-        let plan = SaveUpPlan(total: 400, for: friday, from: monday)
+        let plan = plan(400, [friday])
         let saving = settings { $0.saveUp = plan }
         var balance = CalorieBalanceState.default
         balance.isEnabled = false

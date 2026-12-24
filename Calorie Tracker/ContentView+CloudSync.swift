@@ -417,7 +417,8 @@ extension ContentView {
                 : AdjustmentLedger.combinedData(primary.adjustmentLedgerData, secondary.adjustmentLedgerData),
             nutrientGoalHistoryData: NutrientGoalHistory.combinedData(primary.nutrientGoalHistoryData, secondary.nutrientGoalHistoryData),
             differentGoalDays: primary.differentGoalDays ?? secondary.differentGoalDays,
-            saveUpPlanData: primary.saveUpPlanData ?? secondary.saveUpPlanData
+            saveUpPlanData: primary.saveUpPlanData ?? secondary.saveUpPlanData,
+            breakPlanData: primary.breakPlanData ?? secondary.breakPlanData
         )
     }
 
@@ -762,6 +763,7 @@ extension ContentView {
         ) ?? ""
         differentGoalDays = payload.differentGoalDays ?? differentGoalDays
         storedSaveUpPlanData = payload.saveUpPlanData ?? storedSaveUpPlanData
+        storedBreakPlanData = payload.breakPlanData ?? storedBreakPlanData
         cloudSyncLocalModifiedAt = updatedAt
         if let ledger = payload.adjustmentLedgerData {
             UserDefaults.standard.set(ledger, forKey: AdjustmentLedger.syncedKey)
@@ -895,7 +897,8 @@ extension ContentView {
             ),
             nutrientGoalHistoryData: storedNutrientGoalHistoryData.isEmpty ? nil : storedNutrientGoalHistoryData,
             differentGoalDays: differentGoalDays,
-            saveUpPlanData: storedSaveUpPlanData
+            saveUpPlanData: storedSaveUpPlanData,
+            breakPlanData: storedBreakPlanData
         )
     }
 

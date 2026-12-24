@@ -37,6 +37,9 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
     var foodNames: [String]?
     /// The result is a recipe to save, even if it came from a photo. `foodNames` has its name.
     var isRecipe: Bool?
+    /// How to make the recipe and the page it came from. Kept here because the server only works out ingredients.
+    var recipeSteps: [String]?
+    var recipeLink: String?
     /// The user added details after sending this. The text itself is in the request.
     var hasAddedDetails: Bool?
     /// Set on shares until the app has noted them, so screenshot detection doesn't offer the same picture.

@@ -65,6 +65,10 @@ struct CalorieChatContextProvider {
             return nil
         }
 
+        // On a break the goal is what is burned, a surplus of zero.
+        let isOnBreak = defaults.string(forKey: "goalTypeRaw") != "fixed"
+            && BreakPlan(data: defaults.string(forKey: BreakPlan.key))?.contains(todayID) == true
+
         return CalorieChatContext(
             generatedAt: now,
             timeZoneIdentifier: timeZone.identifier,
@@ -73,11 +77,11 @@ struct CalorieChatContextProvider {
             lastDayIdentifier: days.last?.dayIdentifier,
             goals: CalorieChatContext.GoalSnapshot(
                 caloriePlanningMode: defaults.string(forKey: "caloriePlanningModeRaw") ?? CaloriePlanningMode.weightGoal.rawValue,
-                goalType: defaults.string(forKey: "goalTypeRaw") ?? "deficit",
+                goalType: isOnBreak ? "surplus" : defaults.string(forKey: "goalTypeRaw") ?? "deficit",
                 currentCalorieGoal: calorieGoalsByDay[todayID] ?? fixedGoal,
                 currentBurnedCalories: burnedByDay[todayID] ?? manualBMR,
                 deficitCalories: defaults.integer(forKey: "deficitCalories").nonZeroFallback(500),
-                surplusCalories: defaults.integer(forKey: "surplusCalories").nonZeroFallback(300),
+                surplusCalories: isOnBreak ? 0 : defaults.integer(forKey: "surplusCalories").nonZeroFallback(300),
                 fixedGoalCalories: fixedGoal,
                 manualBMRCalories: manualBMR,
                 proteinGoalGrams: nutrientGoals["g_protein"] ?? defaults.integer(forKey: "proteinGoal").nonZeroFallback(150),

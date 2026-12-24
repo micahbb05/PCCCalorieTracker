@@ -46,6 +46,7 @@ struct CanopyState {
         case weekends
         case balance
         case saveUp
+        case takeBreak
         case adjustment
         case burned
 
@@ -120,7 +121,7 @@ extension ContentView {
         }
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
-        .sheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
+        .canopySheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
     }
 
     /// Tapping Today while on a past day returns to today.

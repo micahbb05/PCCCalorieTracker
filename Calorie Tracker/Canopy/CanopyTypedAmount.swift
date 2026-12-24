@@ -140,7 +140,6 @@ struct CanopyTypedAmount: Equatable {
                 food.usualAmount = max(amount * ratio, 0.01)
             } else {
                 food.servingAmount = max(food.servingAmount / ratio, 0.0001)
-                food.recentAmounts = food.recentAmounts.map { ($0 / ratio * 100).rounded() / 100 }
                 food.servingUnit = typedUnit
                 food.usualAmount = max(amount, 0.01)
             }

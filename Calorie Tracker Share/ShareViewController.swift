@@ -120,6 +120,8 @@ final class ShareViewController: UIViewController {
         var job = AIJob(kind: !images.isEmpty ? .photo : recipe != nil ? .recipe : .text, origin: .share, imageCount: images.count)
         if let recipe {
             fields["recipeText"] = recipe.text
+            job.recipeSteps = recipe.steps.isEmpty ? nil : recipe.steps
+            job.recipeLink = recipe.link
         } else if images.isEmpty {
             fields["mealText"] = text
         } else {
@@ -201,12 +203,15 @@ final class ShareViewController: UIViewController {
                 let found = (item as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
                 continuation.resume(returning: found.map { found in
                     let selection = (found["selection"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    var recipe = RecipePage(
+                        title: found["title"] as? String ?? "",
+                        structured: found["structured"] as? [String] ?? [],
+                        pageText: found["text"] as? String ?? ""
+                    )
+                    recipe?.link = (found["url"] as? String).flatMap(URL.init(string:))
+                        .flatMap { RecipePage.isWebLink($0) ? $0.absoluteString : nil }
                     return SharedPage(
-                        recipe: RecipePage(
-                            title: found["title"] as? String ?? "",
-                            structured: found["structured"] as? [String] ?? [],
-                            pageText: found["text"] as? String ?? ""
-                        ),
+                        recipe: recipe,
                         selection: selection.isEmpty ? nil : selection
                     )
                 })

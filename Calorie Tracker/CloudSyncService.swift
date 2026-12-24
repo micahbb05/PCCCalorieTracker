@@ -89,6 +89,8 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     var differentGoalDays: Int?
     /// Empty when nothing is being saved up, and nil from older versions.
     var saveUpPlanData: String?
+    /// Empty when there has been no break, and nil from older versions.
+    var breakPlanData: String?
 }
 
 enum CloudSyncOriginDeviceType: String, Codable, Sendable {

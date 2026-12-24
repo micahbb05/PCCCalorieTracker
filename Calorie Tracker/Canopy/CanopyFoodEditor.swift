@@ -25,6 +25,8 @@ struct CanopyFoodEditor: View {
     let nutrients: [NutrientDefinition]
     /// False when the amount only describes the numbers typed below it, as for a new food.
     let amountScales: Bool
+    /// False when logging one of your own foods, which keeps the unit it was saved in.
+    let changesUnit: Bool
     /// Runs the action. The meal is nil when the screen doesn't ask for one.
     let onDone: (CanopyPortion, MealGroup?) -> Void
     var onSaveFood: ((CanopyPortion) -> Void)?
@@ -51,6 +53,7 @@ struct CanopyFoodEditor: View {
         action: Action,
         nutrients: [NutrientDefinition],
         amountScales: Bool = true,
+        changesUnit: Bool = true,
         onSaveFood: ((CanopyPortion) -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
         onAddDetails: ((String, CanopyPortion) -> Void)? = nil,
@@ -60,6 +63,7 @@ struct CanopyFoodEditor: View {
         self.action = action
         self.nutrients = nutrients
         self.amountScales = amountScales
+        self.changesUnit = changesUnit
         self.onSaveFood = onSaveFood
         self.onDelete = onDelete
         self.onAddDetails = onAddDetails
@@ -137,7 +141,9 @@ struct CanopyFoodEditor: View {
                         amount: portion.amount,
                         unit: servingUnit,
                         caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
-                        recent: portion.food.recentAmounts
+                        servingSize: portion.food.servingAmount,
+                        servingCount: portion.food.servingCount,
+                        onChangeUnit: changesUnit ? { change in withAnimation(.snappy) { portion.changeUnit(change) } } : nil
                     ) { new in
                         withAnimation(.snappy) { portion.amount = new }
                     }
@@ -630,5 +636,17 @@ struct CanopySheet<Content: View>: View {
 
     private func close() {
         if let onClose { onClose() } else { dismiss() }
+    }
+}
+
+extension View {
+    /// A sheet that starts over for each item. SwiftUI keeps the old page's state when another item is opened
+    /// while the sheet is still sliding away, which showed the recipe opened before instead of the one tapped.
+    func canopySheet<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        sheet(item: item, onDismiss: onDismiss) { content($0).id($0.id) }
     }
 }

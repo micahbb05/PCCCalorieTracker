@@ -26,6 +26,7 @@ final class BackgroundWidgetRefreshService {
         var weekendCalories: Int?
         var weekendDays = GoalDays.weekend
         var saveUp: SaveUpPlan?
+        var breakPlan: BreakPlan?
         var fixedGoalCalories = 2000
         var bmrSource: ContentView.BMRSource = .automatic
         var manualBMRCalories = 1800
@@ -111,6 +112,19 @@ final class BackgroundWidgetRefreshService {
         WidgetSnapshotStore.save(snapshot)
         pushToWatch(snapshot, state: state, dayIdentifier: dayIdentifier, profile: profile)
         return previous.map { !WidgetSnapshotStore.isEquivalentContent($0, snapshot) } ?? true
+    }
+
+    /// Today for Siri: read again from Health when it can be, or from what was saved last.
+    func currentSnapshot() async -> WidgetCalorieSnapshot {
+        if await refreshSnapshot(), let saved = WidgetSnapshotStore.load(),
+           CalorieModelEngine.dayIdentifier(for: saved.updatedAt) == CalorieModelEngine.dayIdentifier() { return saved }
+        let state = loadState()
+        return Self.makeSnapshot(
+            state: state,
+            today: CalorieModelEngine.dayIdentifier(),
+            profile: effectiveProfile(local: HealthKitReader.cachedProfile(), bmrSource: state.bmrSource),
+            activity: nil
+        )
     }
 
     /// Final totals for a finished day the app hasn't closed out yet, including activity after the
@@ -202,7 +216,7 @@ final class BackgroundWidgetRefreshService {
             burnedCalories: burned,
             caloriesLeft: max(goal - consumed, 0),
             progress: Double(consumed) / Double(goal),
-            goalTypeRaw: settings.goalType.rawValue,
+            goalTypeRaw: settings.goalType(on: today).rawValue,
             selectedAppIconChoiceRaw: state.selectedAppIconChoiceRaw,
             trackedNutrients: trackedNutrients(entries: entries, state: state),
             nextDayGoalCalories: nextDay?.goal,
@@ -229,7 +243,8 @@ final class BackgroundWidgetRefreshService {
             consumed: entries(for: lastDay, state: state).reduce(0) { $0 + $1.calories },
             goal: goal,
             burned: burned,
-            isCutting: lastDayGoalType == .deficit
+            isCutting: lastDayGoalType == .deficit,
+            isPaused: settings.isOnBreak(on: lastDay)
         )
         return balance
     }
@@ -269,7 +284,8 @@ final class BackgroundWidgetRefreshService {
             fixedGoalCalories: state.fixedGoalCalories,
             weightGoalTDEE: plan.tdee,
             weightGoalCalories: plan.calories,
-            saveUp: state.saveUp
+            saveUp: state.saveUp,
+            breakPlan: state.breakPlan
         )
     }
 
@@ -402,6 +418,7 @@ final class BackgroundWidgetRefreshService {
             : nil
         state.weekendDays = int(GoalDays.key, GoalDays.weekend, 0...GoalDays.everyDay)
         state.saveUp = decode(SaveUpPlan.key)
+        state.breakPlan = decode(BreakPlan.key)
         state.fixedGoalCalories = int("fixedGoalCalories", state.fixedGoalCalories, 1...6000)
         state.bmrSource = raw("bmrSourceRaw", state.bmrSource)
         state.manualBMRCalories = int("manualBMRCalories", state.manualBMRCalories, 800...4000)

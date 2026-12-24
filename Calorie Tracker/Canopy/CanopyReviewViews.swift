@@ -69,7 +69,9 @@ struct CanopyEstimateView: View {
                         name: portion.food.name,
                         amount: portion.amount,
                         unit: portion.food.servingUnit,
-                        caloriesPerUnit: portion.food.calories / portion.food.servingAmount
+                        caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
+                        servingSize: portion.food.servingAmount,
+                        onChangeUnit: { change in withAnimation(.snappy) { portion.changeUnit(change) } }
                     ) { new in withAnimation(.snappy) { portion.amount = new } }
                     .layoutPriority(1)
                 }
@@ -111,7 +113,7 @@ struct CanopyEstimateView: View {
             CanopyMainButton(title: "Log \(calories.formatted()) cal to \(meal.title.lowercased())") { onLog(portions, meal) }
                 .disabled(portions.isEmpty)
         }
-        .sheet(item: $editing) { portion in
+        .canopySheet(item: $editing) { portion in
             CanopySheet {
                 CanopyFoodEditor(
                     title: "Edit food",

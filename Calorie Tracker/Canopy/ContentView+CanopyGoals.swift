@@ -25,7 +25,7 @@ extension ContentView {
             }
             canopyKeyboardDone
         }
-        .sheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
+        .canopySheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
     }
 
     @ToolbarContentBuilder
@@ -94,7 +94,7 @@ extension ContentView {
             canopyHeaderFigure("You burn", burned.formatted())
             if planned != 0 { canopyHeaderFigure(planned < 0 ? "To lose" : "To gain", canopySigned(planned)) }
             if balancing != 0 { canopyHeaderFigure("Balancing", canopySigned(balancing)) }
-            if saving != 0 { canopyHeaderFigure(saving < 0 ? "Saving up" : "Saved up", canopySigned(saving)) }
+            if saving != 0 { canopyHeaderFigure(saving > 0 ? "Saved up" : saveUpPlan?.hasBegun(on: todayDayIdentifier) == true ? "Paying back" : "Saving up", canopySigned(saving)) }
         }
     }
 
@@ -265,10 +265,13 @@ extension ContentView {
             .canopySegmented()
             .controlSize(.large)
             .sensoryFeedback(.selection, trigger: direction)
+            .disabled(breakPlan != nil)
             .listRowSeparator(.hidden)
         }
         Group {
-            if basis == .fixed {
+            if let breakPlan {
+                canopyBreakNote(breakPlan)
+            } else if basis == .fixed {
                 CanopyGoalAmount(
                     title: "Calories each day", unit: "calories every day",
                     value: canopyCalories($storedFixedGoalCalories) { canopyBasis == .fixed },
@@ -305,7 +308,7 @@ extension ContentView {
                 )
             }
         }
-        .id("\(basis) \(direction)")
+        .id("\(basis) \(direction) \(breakPlan != nil)")
         .listRowSeparator(.hidden)
         if basis == .weighIns, weightGoalState.estimateConfidence == .starting {
             Picker("Activity level", selection: canopyWeightGoal.activityLevel) {
@@ -376,6 +379,8 @@ extension ContentView {
                     onSave: setSaveUpPlan
                 )
             }
+        case .takeBreak:
+            canopyBreakSheet
         case .adjustment:
             canopyGoalSheet("Smart adjustment", detents: [.medium, .large]) { canopySmartAdjustment }
                 .sheet(isPresented: $canopy.isShowingAdjustmentInfo) { canopyAdjustmentInfo }
@@ -467,7 +472,14 @@ extension ContentView {
         }
         if basis != .fixed {
             canopyGoalRow("Balance out over days", canopyBalanceSummary, opens: .balance)
-            canopyGoalRow("Save up for a day", canopySaveUpSummary, opens: .saveUp)
+                .disabled(breakPlan != nil)
+            canopyGoalRow("Save up", canopySaveUpSummary, opens: .saveUp)
+            // Maintaining is already eating what you burn.
+            if breakPlan != nil || canopyDirection != .maintain {
+                canopyGoalRow(
+                    "Take a break", breakPlan.map { "Until \(CanopyBreakPage.day($0.lastDay))" } ?? "Off", opens: .takeBreak
+                )
+            }
         }
         if basis == .burned {
             canopyGoalRow("Smart adjustment", calibrationState.isEnabled ? "On" : "Off", opens: .adjustment)
@@ -477,12 +489,16 @@ extension ContentView {
 
     private var canopySaveUpSummary: String {
         guard let plan = saveUpPlan else { return "Off" }
-        let day = plan.day == todayDayIdentifier ? "today" : "for \(CanopySaveUpPage.weekday(plan.day, .abbreviated))"
-        return "\(plan.total.formatted()) \(day)"
+        let change = plan.change(on: todayDayIdentifier)
+        // Once it has begun, what matters is today's part.
+        if plan.hasBegun(on: todayDayIdentifier) { return change == 0 ? "On" : "\(abs(change).formatted()) \(change > 0 ? "more" : "less") today" }
+        let days = plan.days.count == 1 ? CanopySaveUpPage.weekday(plan.days[0], .abbreviated) : "\(plan.days.count) days"
+        return "\(plan.total.formatted()) for \(days)"
     }
 
     private var canopyBalanceSummary: String {
         guard calorieBalanceState.isEnabled else { return "Off" }
+        if breakPlan != nil { return "Paused" }
         let daily = calorieBalanceDailyAdjustmentCalories
         guard daily != 0 else { return "On" }
         return "\(abs(daily)) \(daily > 0 ? "less" : "more") a day"
@@ -594,7 +610,7 @@ extension ContentView {
 
     // MARK: - Saving up
 
-    /// Nil once its day has passed, and for a fixed goal, which nothing changes.
+    /// Nil once its days have passed and are paid for, and for a fixed goal, which nothing changes.
     var saveUpPlan: SaveUpPlan? {
         guard caloriePlanningMode == .weightGoal || goalType != .fixed,
               let plan = SaveUpPlan(data: storedSaveUpPlanData), plan.isActive(on: todayDayIdentifier) else { return nil }
@@ -603,6 +619,66 @@ extension ContentView {
 
     private func setSaveUpPlan(_ plan: SaveUpPlan?) {
         storedSaveUpPlanData = plan.flatMap { StableJSON.string($0) } ?? ""
+        refreshTodayCalorieArchiveAfterBalanceChange()
+        pushWatchSnapshot()
+    }
+
+    // MARK: - Taking a break
+
+    private var canopyBreakSheet: some View {
+        var settings = calorieGoalSettings
+        settings.breakPlan = BreakPlan(firstDay: todayDayIdentifier, lastDay: todayDayIdentifier)
+        let burned = burnedCaloriesToday
+        let goal = settings.goal(burned: burned, on: todayDayIdentifier, balance: calorieBalanceState)
+        return CanopySheet(closesWithDone: true) {
+            CanopyBreakPage(
+                plan: breakPlan,
+                goal: shouldDeferCalorieDisplay ? nil : goal,
+                isBurn: goal == burned,
+                today: todayDayIdentifier,
+                usualGoal: { canopyUsualGoal(on: $0, "burned") },
+                onSave: setBreakPlan
+            )
+        }
+    }
+
+    private func canopyBreakNote(_ plan: BreakPlan) -> some View {
+        let next = CalorieModelEngine.dayIdentifier(after: plan.lastDay) ?? plan.lastDay
+        return VStack(spacing: 8) {
+            Image(systemName: "pause.circle.fill")
+                .font(.largeTitle)
+                .foregroundStyle(Canopy.accent)
+                .accessibilityHidden(true)
+            Text("On a break until \(CanopyBreakPage.day(plan.lastDay, weekday: true))")
+                .font(.headline)
+                .foregroundStyle(Canopy.ink)
+            Text("Then back to \(canopyUsualGoal(on: next, "what you burn")).")
+                .font(.subheadline)
+                .foregroundStyle(Canopy.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The goal without a break, such as "400 below burned" or "losing 1 lb a week".
+    private func canopyUsualGoal(on day: String, _ burned: String) -> String {
+        if caloriePlanningMode == .weightGoal {
+            let change = canopyWeeklyChange.wrappedValue
+            guard abs(change) >= 0.001 else { return burned }
+            let pounds = abs(change).formatted(.number.precision(.fractionLength(0...2)))
+            return "\(change < 0 ? "losing" : "gaining") \(pounds) lb a week"
+        }
+        var settings = calorieGoalSettings
+        settings.breakPlan = nil
+        let amount = settings.plannedAmount(on: day)
+        guard amount != 0 else { return burned }
+        return "\(amount.formatted()) \(goalType == .surplus ? "above" : "below") \(burned)"
+    }
+
+    private func setBreakPlan(_ plan: BreakPlan?) {
+        storedBreakPlanData = plan.flatMap { StableJSON.string($0) } ?? ""
         refreshTodayCalorieArchiveAfterBalanceChange()
         pushWatchSnapshot()
     }

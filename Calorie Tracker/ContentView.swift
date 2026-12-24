@@ -62,6 +62,8 @@ struct ContentView: View {
         let entrySource: EntrySource
         let displayedNutrientKeys: [String]?
         let quickAddID: UUID?
+        /// The serving as the package words it, such as "1 slice (21 g)".
+        let servingDescription: String?
 
         var isCountBased: Bool {
             let u = servingUnit.trimmingCharacters(in: .whitespaces).lowercased()
@@ -116,8 +118,10 @@ struct ContentView: View {
             servingUnit: String,
             entrySource: EntrySource,
             displayedNutrientKeys: [String]?,
-            quickAddID: UUID? = nil
+            quickAddID: UUID? = nil,
+            servingDescription: String? = nil
         ) {
+            self.servingDescription = servingDescription
             self.id = id
             self.name = name
             self.subtitle = subtitle
@@ -524,6 +528,7 @@ struct ContentView: View {
     @AppStorage("useWeekendDeficit") var useWeekendDeficit: Bool = false
     @AppStorage(GoalDays.key) var differentGoalDays: Int = GoalDays.weekend
     @AppStorage(SaveUpPlan.key) var storedSaveUpPlanData: String = ""
+    @AppStorage(BreakPlan.key) var storedBreakPlanData: String = ""
     @AppStorage("weekendDeficitCalories") var storedWeekendDeficitCalories: Int = 0
     @AppStorage("goalTypeRaw") var goalTypeRaw: String = GoalType.deficit.rawValue
     @AppStorage("caloriePlanningModeRaw") var caloriePlanningModeRaw: String = CaloriePlanningMode.weightGoal.rawValue

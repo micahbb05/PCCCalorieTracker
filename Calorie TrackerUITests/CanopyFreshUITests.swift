@@ -114,13 +114,33 @@ final class CanopyFreshUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch()
         tap(app.buttons["Goals"].firstMatch)
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Save up for a day'")).firstMatch
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save up'")).firstMatch
         for _ in 0..<4 where !row.isHittable { app.swipeUp() }
         picture("fresh-goals")
         tap(row)
         picture("fresh-save-up")
-        app.navigationBars.buttons.firstMatch.tap()
-        let days = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Some days'")).firstMatch
+        // The one picked to start with is the last. Turned off, there is nothing to save up for.
+        let choices = (1...7).map { offset in
+            app.buttons[Calendar.current.date(byAdding: .day, value: offset, to: Date())!.formatted(.dateTime.weekday(.wide))].firstMatch
+        }
+        let save = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save up' AND label CONTAINS ' for '")).firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        choices[6].tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5))
+        picture("save-up-none")
+        choices[1].tap()
+        choices[2].tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        picture("save-up-two")
+        save.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'for 2 days'")).firstMatch.waitForExistence(timeout: 5))
+        picture("save-up-saved")
+        // Stopped, so the next run starts without a plan.
+        tap(row)
+        tap(app.buttons["Stop saving up"].firstMatch)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Save up' AND label CONTAINS 'Off'")).firstMatch.waitForExistence(timeout: 5))
+        // "Weekends" when an earlier run left it on.
+        let days = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Some days' OR label BEGINSWITH 'Weekends'")).firstMatch
         tap(days)
         let toggle = app.switches.firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
@@ -149,5 +169,24 @@ final class CanopyFreshUITests: XCTestCase {
         // 150 of yogurt and 350 of oats, in 4 servings.
         XCTAssertTrue(app.staticTexts["125"].firstMatch.waitForExistence(timeout: 5))
         picture("fresh-recipe-corrected")
+    }
+
+    /// A saved food keeps its unit while it's logged, but as an ingredient it can be in any.
+    @MainActor
+    func testUnitChangesForIngredientsNotSavedFoods() {
+        continueAfterFailure = false
+        let app = launch()
+        tap(app.buttons["Add"].firstMatch)
+        tap(app.buttons["Saved"].firstMatch)
+        tap(app.buttons["Serving of Greek Yogurt"].firstMatch)
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Change unit"].exists)
+        picture("unit-saved-food")
+        tap(app.buttons["Done"].firstMatch)
+        tap(app.buttons["Recipes"].firstMatch)
+        tap(app.buttons["Overnight Oats"].firstMatch)
+        tap(app.buttons["Serving of Oats"].firstMatch)
+        XCTAssertTrue(app.buttons["Change unit"].firstMatch.waitForExistence(timeout: 5))
+        picture("unit-ingredient")
     }
 }

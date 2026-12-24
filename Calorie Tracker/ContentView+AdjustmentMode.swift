@@ -134,7 +134,8 @@ extension ContentView {
             consumed: dailyCalories(for: identifier),
             goal: totals?.goal ?? calorieGoalForDay(identifier),
             burned: totals?.burned ?? burnedCaloriesForDay(identifier),
-            isCutting: isCutting
+            isCutting: isCutting,
+            isPaused: isOnBreak(identifier)
         )
         updateAdjustmentLedger { $0.otherBalance = after }
         return (before, after)
@@ -155,10 +156,14 @@ extension ContentView {
         if let pending, let before = pending.otherBefore, let after = pending.otherAfter, after == balance {
             balance = CompletedDayCorrection(dayIdentifier: identifier, balanceBefore: before, balanceAfter: after)
                 .correctedBalance(
-                    current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+                    current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
+                    isPaused: isOnBreak(identifier)
                 )
         } else {
-            balance.recountLastDay(identifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting)
+            balance.recountLastDay(
+                identifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
+                isPaused: isOnBreak(identifier)
+            )
         }
         updateAdjustmentLedger { $0.otherBalance = balance }
         return balance

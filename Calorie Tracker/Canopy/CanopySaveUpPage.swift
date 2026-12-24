@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Save up for a day: a little less until then, and all of it on the day.
+/// Save up: a little less on the days around the ones picked, and all of it on those.
 struct CanopySaveUpPage: View {
     /// The plan being followed, if there is one.
     let plan: SaveUpPlan?
@@ -9,7 +9,9 @@ struct CanopySaveUpPage: View {
     let today: String
     let onSave: (SaveUpPlan?) -> Void
 
-    @State private var day: String
+    /// In order. Empty when every day has been turned off.
+    @State private var days: [String]
+    /// What each of them gets.
     @State private var amount: Int
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
@@ -19,44 +21,42 @@ struct CanopySaveUpPage: View {
         self.plainGoal = plainGoal
         self.today = today
         self.onSave = onSave
-        let day = plan?.day ?? Self.choices(from: today).last ?? today
-        _day = State(initialValue: day)
-        _amount = State(initialValue: plan?.total ?? min(500, SaveUpPlan.range(for: day, from: today).upperBound))
+        let days = plan?.days ?? Self.choices(from: today).suffix(1)
+        _days = State(initialValue: days)
+        _amount = State(initialValue: plan?.each ?? min(500, SaveUpPlan.range(for: days, from: today).upperBound))
     }
 
     private static func choices(from today: String) -> [String] {
-        var days: [String] = []
-        while days.count < SaveUpPlan.furthestDay, let next = CalorieModelEngine.dayIdentifier(after: days.last ?? today) {
-            days.append(next)
-        }
-        return days
+        Array(SaveUpPlan.identifiers(from: today, count: SaveUpPlan.furthestDay + 1).dropFirst())
     }
 
-    /// The day itself has come, so there is nothing left to choose.
-    private var isTheDay: Bool { plan?.day == today }
-    private var range: ClosedRange<Int> { SaveUpPlan.range(for: day, from: today, changing: plan) }
-    private var hasChanges: Bool { plan.map { $0.day != day || $0.total != amount } ?? true }
+    /// The first day has come, so there is nothing left to choose.
+    private var hasBegun: Bool { plan?.hasBegun(on: today) ?? false }
+    private var range: ClosedRange<Int> { SaveUpPlan.range(for: days, from: today, changing: plan) }
+    private var hasChanges: Bool { plan.map { $0.days != days || $0.each != amount } ?? true }
     private var shown: SaveUpPlan {
         if let plan, !hasChanges { return plan }
-        return SaveUpPlan(total: amount, for: day, from: today, changing: plan)
+        return SaveUpPlan(each: amount, for: days, from: today, changing: plan)
     }
 
     var body: some View {
         let shown = shown
-        CanopyScreen(title: "Save up for a day") {
+        CanopyScreen(title: "Save up") {
             header(shown)
         } rows: {
-            if !isTheDay {
-                CanopySectionTitle(title: "Day")
+            if !hasBegun {
+                CanopySectionTitle(title: "Days", detail: days.count > 1 ? "\(days.count) picked" : nil)
                 dayChoices.listRowSeparator(.hidden)
-                CanopySectionTitle(title: "Extra calories")
+                CanopySectionTitle(title: "Extra calories", detail: days.count > 1 ? "each day, \((amount * days.count).formatted()) in all" : nil)
                 stepper.listRowSeparator(.hidden)
             }
             goalRow(shown)
-            if !isTheDay {
-                CanopyRow(title: "\(name(day, .wide))'s goal", value: "+ \(amount.formatted())")
+            let coming = days.filter { $0 > today }
+            if !coming.isEmpty {
+                CanopyRow(title: title(of: coming), value: "+ \(shown.each.formatted())" + (coming.count > 1 ? " each" : ""))
                     .frame(minHeight: 30)
             }
+            afterRow(shown)
             if plan != nil {
                 Button("Stop saving up", role: .destructive) {
                     onSave(nil)
@@ -71,8 +71,8 @@ struct CanopySaveUpPage: View {
         }
         .animation(.snappy, value: shown)
         .safeAreaBar(edge: .bottom) {
-            if hasChanges, !isTheDay {
-                CanopyMainButton(title: "Save up \(amount.formatted()) for \(name(day, .wide))") {
+            if hasChanges, !hasBegun, !days.isEmpty {
+                CanopyMainButton(title: "Save up \((amount * days.count).formatted()) for \(days.count == 1 ? name(days[0], .wide) : "\(days.count) days")") {
                     onSave(shown)
                     Haptics.notification(.success)
                     dismiss()
@@ -84,8 +84,9 @@ struct CanopySaveUpPage: View {
     // MARK: - Header
 
     private func header(_ shown: SaveUpPlan) -> some View {
+        let isTheDay = shown.days.contains(today)
         let left = shown.saved.filter { $0.key >= today }
-        let number = isTheDay ? shown.total : left.values.max() ?? 0
+        let number = isTheDay ? shown.each : left.values.max() ?? 0
         return VStack(spacing: 20) {
             VStack(spacing: 2) {
                 Text(number.formatted())
@@ -93,53 +94,50 @@ struct CanopySaveUpPage: View {
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .contentTransition(.numericText(value: Double(number)))
-                Text(caption(left))
+                Text(isTheDay ? "more calories today, saved up" : caption(left, shown))
                     .foregroundStyle(Canopy.headSecondary)
                     .multilineTextAlignment(.center)
             }
             .accessibilityElement(children: .combine)
-            if !isTheDay {
-                VStack(spacing: 8) {
-                    bars(shown).frame(height: 100)
-                    HStack {
-                        Text("Today").fontWeight(.semibold).foregroundStyle(.white)
-                        Spacer()
-                        Text(name(shown.day, .abbreviated)).foregroundStyle(Canopy.headSecondary)
-                    }
-                    .font(.footnote)
-                }
-                .accessibilityHidden(true)
-            }
+            bars(shown).accessibilityHidden(true)
         }
     }
 
-    private func caption(_ left: [String: Int]) -> String {
-        if isTheDay { return "more calories today, saved up" }
+    private func caption(_ left: [String: Int], _ shown: SaveUpPlan) -> String {
+        guard let last = shown.days.last else { return "pick the days you want more on" }
         guard let first = left.keys.min() else { return "nothing left to save" }
         if left.count == 1 { return first == today ? "fewer calories today" : "fewer calories on \(name(first, .wide))" }
+        let after = left.keys.count { $0 > last }, before = left.count - after
+        if after > 0, before > 0 { return "fewer calories a day, \(before) \(before == 1 ? "day" : "days") before and \(after) after" }
         return "fewer calories a day for \(left.count) days" + (first == today ? "" : ", from \(name(first, .wide))")
     }
 
-    /// A bar for each day until then. The day itself is the tall one.
+    /// A bar for each day of the plan still to come. The days it's for are the tall ones.
     private func bars(_ shown: SaveUpPlan) -> some View {
-        let days = SaveUpPlan.days(from: today, to: shown.day)
-        return GeometryReader { proxy in
-            HStack(alignment: .bottom, spacing: 6) {
-                ForEach(days, id: \.self) { day in
-                    let share = Double(shown.saved[day] ?? 0) / Double(CalorieBalanceState.maximumDailyAdjustment)
-                    bar.fill(share > 0 ? Canopy.arc.opacity(day == today ? 1 : 0.5) : Canopy.headTrack)
-                        .frame(height: max(proxy.size.height * 0.5 * share, 4))
+        let last = max(shown.days.last ?? "", shown.saved.keys.max() ?? "")
+        let columns = SaveUpPlan.identifiers(from: today, count: 31).prefix { $0 <= last }
+        let all = columns.isEmpty ? SaveUpPlan.identifiers(from: today, count: SaveUpPlan.furthestDay + 1) : Array(columns)
+        return HStack(alignment: .bottom, spacing: all.count > 10 ? 4 : 6) {
+            ForEach(all, id: \.self) { day in
+                let isPicked = shown.days.contains(day)
+                let share = Double(shown.saved[day] ?? 0) / Double(CalorieBalanceState.maximumDailyAdjustment)
+                VStack(spacing: 8) {
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 6, bottomLeadingRadius: 3, bottomTrailingRadius: 3, topTrailingRadius: 6, style: .continuous
+                    )
+                    .fill(isPicked ? Canopy.arc : share > 0 ? Canopy.arc.opacity(day == today ? 1 : 0.5) : Canopy.headTrack)
+                    .frame(height: isPicked ? 100 : max(50 * share, 4))
+                    .frame(height: 100, alignment: .bottom)
+                    Text(all.count > SaveUpPlan.furthestDay + 1 ? name(day, .narrow) : day == today ? "Today" : name(day, .abbreviated))
+                        .font(.footnote.weight(isPicked || day == today ? .semibold : .regular))
+                        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                        .foregroundStyle(isPicked || day == today ? .white : Canopy.headSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
-                bar.fill(Canopy.arc)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxHeight: .infinity, alignment: .bottom)
         }
-    }
-
-    private var bar: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            topLeadingRadius: 6, bottomLeadingRadius: 3, bottomTrailingRadius: 3, topTrailingRadius: 6, style: .continuous
-        )
     }
 
     // MARK: - Rows
@@ -155,11 +153,11 @@ struct CanopySaveUpPage: View {
     }
 
     private func dayButton(_ choice: String) -> some View {
-        let isOn = choice == day
+        let isOn = days.contains(choice)
         return Button {
-            day = choice
-            let range = SaveUpPlan.range(for: choice, from: today, changing: plan)
-            amount = min(max(amount, range.lowerBound), range.upperBound)
+            days = isOn ? days.filter { $0 != choice } : (days + [choice]).sorted()
+            // With no days left, the amount waits for the next one picked.
+            if !days.isEmpty { amount = min(max(amount, range.lowerBound), range.upperBound) }
         } label: {
             Text(name(choice, .abbreviated))
                 .font(.subheadline.weight(isOn ? .semibold : .regular))
@@ -182,7 +180,7 @@ struct CanopySaveUpPage: View {
             Text(amount.formatted())
                 .canopyBigNumber(42)
                 .monospacedDigit()
-                .foregroundStyle(Canopy.ink)
+                .foregroundStyle(days.isEmpty ? Canopy.secondary : Canopy.ink)
                 .contentTransition(.numericText(value: Double(amount)))
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("Extra calories")
@@ -204,7 +202,7 @@ struct CanopySaveUpPage: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .buttonRepeatBehavior(.enabled)
-        .disabled(label == "Less" ? amount <= range.lowerBound : amount >= range.upperBound)
+        .disabled(days.isEmpty || (label == "Less" ? amount <= range.lowerBound : amount >= range.upperBound))
         .accessibilityLabel("\(label), extra calories")
     }
 
@@ -227,6 +225,27 @@ struct CanopySaveUpPage: View {
         .monospacedDigit()
         .frame(minHeight: 30)
         .accessibilityElement(children: .combine)
+    }
+
+    private func title(of days: [String]) -> String {
+        switch days.count {
+        case 1: "\(name(days[0], .wide))'s goal"
+        case 2, 3: days.map { name($0, .abbreviated) }.formatted(.list(type: .and))
+        default: "Those days"
+        }
+    }
+
+    /// What is still to be paid for once the last day is over.
+    @ViewBuilder
+    private func afterRow(_ shown: SaveUpPlan) -> some View {
+        let after = shown.saved.keys.filter { $0 > (shown.days.last ?? "") && $0 > today }.sorted()
+        if let first = after.first, let last = after.last, !shown.days.isEmpty {
+            CanopyRow(
+                title: after.count == 1 ? "\(name(first, .wide)) after" : "\(name(first, .abbreviated)) to \(name(last, .abbreviated)) after",
+                value: "− \(shown.saved[first] ?? 0)" + (after.count > 1 ? " a day" : "")
+            )
+            .frame(minHeight: 30)
+        }
     }
 
     private func name(_ identifier: String, _ width: Date.FormatStyle.Symbol.Weekday) -> String {

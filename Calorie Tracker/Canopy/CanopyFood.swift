@@ -18,10 +18,12 @@ struct CanopyFood: Identifiable {
     var nutrients: [String: Double]
     var servingAmount: Double
     var servingUnit: String
+    /// What the package calls `servingAmount`, such as 1 slice.
+    var servingCount: CanopyServingCount?
     /// The amount offered first: what was eaten last time, or the serving itself.
     var usualAmount: Double
-    /// Other amounts logged lately, newest first.
-    var recentAmounts: [Double] = []
+    /// Logged before, so the usual amount is what was eaten.
+    var wasEaten = false
     /// The usual amount is the one typed in search.
     var hasTypedAmount = false
     /// Nutrients AI worked out because the food didn't list them.
@@ -106,6 +108,14 @@ struct CanopyFood: Identifiable {
         estimatedNutrients = ingredient.estimatedNutrients
     }
 
+    /// Not one of your own foods, so its brand and calories are news, and its unit can still be chosen.
+    var isNew: Bool {
+        switch origin {
+        case .packaged, .estimate: true
+        case .saved, .recipe, .logged: false
+        }
+    }
+
     /// Nil unless this is a recipe, saved or logged before.
     var recipe: Recipe? {
         switch origin {
@@ -156,6 +166,43 @@ struct CanopyPortion: Identifiable {
 
     /// The recipe with every ingredient scaled to this amount, so it can still be edited after logging.
     var recipe: Recipe? { food.recipe?.scaled(by: scale) }
+
+    /// The one place Canopy turns a portion into a log entry, in the format both interfaces share.
+    func entry(meal: MealGroup, id: UUID = UUID(), date: Date, timeZoneOffset: Int?) -> MealEntry {
+        if let recipe { return recipe.entry(meal: meal, id: id, date: date, timeZoneOffset: timeZoneOffset) }
+        let unit = food.servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let count = ContentView.isCountBasedServingUnit(unit) ? ContentView.inferredLoggedItemCount(from: amount) : 1
+        var entry = MealEntry(
+            id: id,
+            name: food.name,
+            calories: calories,
+            nutrientValues: nutrients,
+            loggedCount: count > 1 ? count : nil,
+            servingAmount: amount,
+            servingUnit: unit.isEmpty ? "serving" : unit,
+            createdAt: date,
+            mealGroup: meal,
+            timeZoneOffset: timeZoneOffset,
+            exactNutrition: exactNutrition
+        )
+        entry.estimatedNutrients = food.estimatedNutrients
+        return entry
+    }
+}
+
+extension Recipe {
+    func entry(meal: MealGroup, id: UUID = UUID(), date: Date, timeZoneOffset: Int?) -> MealEntry {
+        MealEntry(
+            id: id,
+            name: name,
+            calories: totalCalories,
+            nutrientValues: totalNutrients,
+            loggedRecipe: self,
+            createdAt: date,
+            mealGroup: meal,
+            timeZoneOffset: timeZoneOffset
+        )
+    }
 }
 
 extension Recipe {
@@ -175,7 +222,7 @@ extension Recipe {
             copyName = "\(name) copy \(number)"
             number += 1
         }
-        return Recipe(name: copyName, ingredients: ingredients.map { $0.withNewID() }, servingAmount: servingAmount, servingUnit: servingUnit)
+        return Recipe(name: copyName, ingredients: ingredients.map { $0.withNewID() }, servingAmount: servingAmount, servingUnit: servingUnit, steps: steps, link: link)
     }
 
     func scaled(by scale: Double) -> Recipe {
@@ -321,6 +368,54 @@ struct CanopyFoodLibrary {
     /// Distinct logged foods, newest first.
     var recent: [CanopyFood] = []
     var suggestions: [MealGroup: [CanopyFood]] = [:]
+
+    /// Every food that can be logged, most recent first, each with the amount eaten last time.
+    /// - Parameter history: Past entries, newest first.
+    static func gather(recipes: [Recipe], saved: [QuickAddFood], history: [MealEntry]) -> (foods: [CanopyFood], byName: [String: CanopyFood]) {
+        func key(_ name: String) -> String { name.lowercased() }
+        let byName = Dictionary(grouping: history) { key($0.name) }
+
+        /// Offers the amount eaten last time, when it was logged in the same unit.
+        func withHistory(_ food: CanopyFood) -> CanopyFood {
+            var food = food
+            let unit = CanopyUnit(food.servingUnit).label(for: 2)
+            for entry in (byName[key(food.name)] ?? []).prefix(30) {
+                let amount = entry.loggedRecipe?.servingAmount ?? entry.servingAmount
+                let entryUnit = entry.loggedRecipe?.servingUnit ?? entry.servingUnit
+                guard let amount, amount > 0, let entryUnit, CanopyUnit(entryUnit).label(for: 2) == unit else { continue }
+                // Skip entries whose calories don't fit this food, such as an older version of it.
+                let expected = food.calories * amount / food.servingAmount
+                guard abs(Double(entry.calories) - expected) <= max(expected * 0.25, 15) else { continue }
+                food.usualAmount = amount
+                food.wasEaten = true
+                break
+            }
+            return food
+        }
+
+        var dated: [(food: CanopyFood, date: Date)] = []
+        var foodByName: [String: CanopyFood] = [:]
+        func add(_ food: CanopyFood, _ date: Date) {
+            let food = withHistory(food)
+            dated.append((food, date))
+            if foodByName[key(food.name)] == nil { foodByName[key(food.name)] = food }
+        }
+        func lastUse(_ name: String, _ date: Date) -> Date { max(date, byName[key(name)]?.first?.createdAt ?? .distantPast) }
+
+        for recipe in recipes { add(CanopyFood(recipe), lastUse(recipe.name, recipe.lastUsedAt)) }
+        for item in saved { add(CanopyFood(item), lastUse(item.name, item.lastUsedAt)) }
+        for (name, logged) in byName where foodByName[name] == nil {
+            guard let entry = logged.first else { continue }
+            add(CanopyFood(entry, id: "logged-\(name)"), entry.createdAt)
+        }
+        // Two recipes can share a name. The one offered again is the one that was logged.
+        for (name, logged) in byName {
+            guard let id = logged.first?.loggedRecipe?.id,
+                  let food = dated.first(where: { $0.food.id == "recipe-\(id)" })?.food, key(food.name) == name else { continue }
+            foodByName[name] = food
+        }
+        return (dated.sorted { $0.date > $1.date }.map(\.food), foodByName)
+    }
 
     /// Foods for the text typed so far, best first. Foods that only match by allowing for a typo come last.
     static func matches(_ foods: [CanopyFood], query: String) -> [CanopyFood] {

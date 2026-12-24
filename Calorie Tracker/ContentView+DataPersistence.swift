@@ -98,15 +98,15 @@ extension ContentView {
     }
 
     func applyCalorieBalanceForCompletedDay(_ identifier: String) {
-        // The goal type archive doesn't track weight-goal mode, so use its current direction there.
-        let dayGoalType = goalTypeForDay(caloriePlanningMode == .weightGoal ? todayDayIdentifier : identifier)
+        let dayGoalType = finishedGoalType(identifier)
         let balanceBefore = calorieBalanceState
         let didApply = calorieBalanceState.applyCompletedDay(
             identifier,
             consumed: dailyCalories(for: identifier),
             goal: calorieGoalForDay(identifier),
             burned: burnedCaloriesForDay(identifier),
-            isCutting: dayGoalType == .deficit
+            isCutting: dayGoalType == .deficit,
+            isPaused: isOnBreak(identifier)
         )
         // The two methods can count a day at different times, because synced balances only replace one of them.
         let other = applyOtherBalance(for: identifier, balanceBefore: balanceBefore, isCutting: dayGoalType == .deficit)
@@ -123,7 +123,7 @@ extension ContentView {
     /// Food added to or removed from a finished day changes what it left to balance.
     func recountCalorieBalance(afterChanging identifier: String) {
         guard calorieBalanceState.lastObservedDayIdentifier == identifier else { return }
-        let dayGoalType = goalTypeForDay(caloriePlanningMode == .weightGoal ? todayDayIdentifier : identifier)
+        let dayGoalType = finishedGoalType(identifier)
         let consumed = dailyCalories(for: identifier)
         let goal = calorieGoalForDay(identifier)
         let burned = burnedCaloriesForDay(identifier)
@@ -135,7 +135,8 @@ extension ContentView {
         if let pending, pending.balanceAfter == balance {
             // Still waiting on Health's final burn, so keep the correction matching the new balance.
             calorieBalanceState = pending.correctedBalance(
-                current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+                current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
+                isPaused: isOnBreak(identifier)
             )
             CompletedDayCorrection(
                 dayIdentifier: identifier, balanceBefore: pending.balanceBefore, balanceAfter: calorieBalanceState,
@@ -143,7 +144,8 @@ extension ContentView {
             ).save()
         } else {
             calorieBalanceState.recountLastDay(
-                identifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+                identifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
+                isPaused: isOnBreak(identifier)
             )
         }
         guard calorieBalanceState != balance else { return }
@@ -223,7 +225,8 @@ extension ContentView {
             consumed: dailyCalories(for: day),
             goal: totals.goal,
             burned: totals.burned,
-            isCutting: dayGoalType == .deficit
+            isCutting: dayGoalType == .deficit,
+            isPaused: isOnBreak(day)
         )
         saveCalorieBalanceState()
     }
@@ -490,7 +493,9 @@ extension ContentView {
         }
     }
 
-    func inferredLoggedItemCount(from amount: Double) -> Int {
+    func inferredLoggedItemCount(from amount: Double) -> Int { Self.inferredLoggedItemCount(from: amount) }
+
+    static func inferredLoggedItemCount(from amount: Double) -> Int {
         let rounded = Int(amount.rounded())
         guard rounded > 1 else { return 1 }
         guard abs(amount - Double(rounded)) <= 0.05 else { return 1 }

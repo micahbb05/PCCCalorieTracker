@@ -101,7 +101,8 @@ extension ContentView {
     private func reviewAIJobs(_ jobs: [AIJob]) {
         guard let first = jobs.first else { return }
         if first.isRecipe == true {
-            guard let recipe = aiJobs.result(ImportedRecipe.Response.self, for: first.id)?.recipe.recipe else { return }
+            guard var recipe = aiJobs.result(ImportedRecipe.Response.self, for: first.id)?.recipe.recipe else { return }
+            (recipe.steps, recipe.link) = (first.recipeSteps, first.recipeLink)
             Haptics.selection()
             openRecipeImport(RecipeImportRequest(recipe: recipe, jobID: first.id))
             return

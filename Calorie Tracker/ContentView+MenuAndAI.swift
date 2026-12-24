@@ -202,9 +202,7 @@ extension ContentView {
             dailyBurnedCalorieArchive[lastCentralDayIdentifier] = burnedCaloriesForDay(lastCentralDayIdentifier)
             dailyCalorieGoalArchive[lastCentralDayIdentifier] = calorieGoalForDay(lastCentralDayIdentifier)
             // A weight plan has its own direction, apart from the calorie goal setting.
-            dailyGoalTypeArchive[lastCentralDayIdentifier] = goalTypeForDay(
-                caloriePlanningMode == .weightGoal ? currentCentralDay : lastCentralDayIdentifier
-            ).rawValue
+            dailyGoalTypeArchive[lastCentralDayIdentifier] = finishedGoalType(lastCentralDayIdentifier).rawValue
             // Traveling west can move the date back; that day isn't finished, so don't balance it.
             if lastCentralDayIdentifier < currentCentralDay {
                 reconcileAdjustmentDay(lastCentralDayIdentifier)

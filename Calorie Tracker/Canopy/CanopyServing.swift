@@ -54,6 +54,19 @@ struct CanopyUnit {
         return amount.rounded(.up) - 1
     }
 
+    /// The nearest amount a kitchen scale would show: whole grams, or tenths of an ounce. Other units stay exact.
+    func measurable(_ amount: Double) -> Double {
+        let perUnit: Double
+        switch name.replacingOccurrences(of: ".", with: "") {
+        case "g", "gram", "grams", "grms", "mg", "milligram", "milligrams",
+             "ml", "milliliter", "milliliters", "millilitre", "millilitres": perUnit = 1
+        case "oz", "ounce", "ounces", "fl oz", "floz", "fluid ounce", "fluid ounces": perUnit = 10
+        default: return amount
+        }
+        guard amount > 0 else { return amount }
+        return max((amount * perUnit).rounded(), 1) / perUnit
+    }
+
     func accepts(_ amount: Double) -> Bool {
         amount > 0 || (allowsZero && amount == 0)
     }
@@ -110,17 +123,29 @@ struct CanopyServingButton: View {
     /// Calories in one unit.
     let caloriesPerUnit: Double
     var allowsZero = false
-    var recent: [Double] = []
     var requiresConfirmation = false
     var look = Look.capsule
     /// Puts the calories after the amount.
     var showsCalories = false
     /// Follows the amount while the sheet is open, and gets nil when it closes.
     var onDraft: (Double?) -> Void = { _ in }
+    /// One serving in `unit`, to start from when the unit is changed. The amount itself when nil.
+    var servingSize: Double?
+    /// What the package calls that serving.
+    var servingCount: CanopyServingCount?
+    /// Takes the place of `onChange` when the unit was changed too. Nil when it can't be.
+    var onChangeUnit: ((CanopyUnitChange) -> Void)?
     let onChange: (Double) -> Void
 
     @State private var isOpen = false
     @State private var draft: Double = 1
+    /// The unit being used in the sheet, and how many of it are in one `unit`.
+    @State private var draftUnit = ""
+    @State private var ratio: Double = 1
+    /// As the sheet opened, so nothing jumps while it closes on a changed food.
+    @State private var opened = (caloriesPerUnit: 0.0, amount: 0.0, servingSize: 1.0)
+    @State private var isChangingUnit = false
+    @State private var isDone = false
     @State private var isZeroTyped = false
     /// The calories are being set, and the amount follows them.
     @State private var isByCalories = false
@@ -130,14 +155,22 @@ struct CanopyServingButton: View {
 
     private var calories: Int { Int((caloriesPerUnit * amount).rounded()) }
     private var isQuiet: Bool { look != .capsule }
-    private var draftCalories: Int { isZeroTyped ? 0 : Int((caloriesPerUnit * draft).rounded()) }
+    /// Calories in one of the unit being used in the sheet.
+    private var draftCaloriesPerUnit: Double { opened.caloriesPerUnit / ratio }
+    private var draftCalories: Int { isZeroTyped ? 0 : Int((draftCaloriesPerUnit * draft).rounded()) }
 
-    private var openAmount: Double? { isOpen ? (isZeroTyped ? 0 : draft) : nil }
+    /// In `unit`, whatever unit the sheet shows.
+    private var openAmount: Double? { isOpen ? (isZeroTyped ? 0 : draft / ratio) : nil }
 
     var body: some View {
         let unitInfo = CanopyUnit(unit)
         Button {
             draft = amount
+            draftUnit = unit
+            ratio = 1
+            opened = (caloriesPerUnit, amount, servingSize ?? amount)
+            isChangingUnit = false
+            isDone = false
             isByCalories = false
             isOpen = true
         } label: {
@@ -171,15 +204,17 @@ struct CanopyServingButton: View {
                     ScrollView { sheetControls.padding(.top, 26) }
                         .scrollBounceBehavior(.basedOnSize)
                         .safeAreaInset(edge: .bottom) {
-                            doneButton
-                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                                .padding(.vertical, 12)
+                            if !isChangingUnit {
+                                doneButton
+                                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                                    .padding(.vertical, 12)
+                            }
                         }
                         .presentationDetents([.large])
                 } else {
                     VStack(spacing: 18) {
                         sheetControls
-                        doneButton
+                        if !isChangingUnit { doneButton }
                     }
                     .padding(.top, 26)
                     .padding(.bottom, 12)
@@ -195,11 +230,48 @@ struct CanopyServingButton: View {
         .onDisappear { if isOpen { onDraft(nil) } }
         .onChange(of: isOpen) { _, open in
             // Existing ingredient and review editors still save edits on swipe.
-            if !requiresConfirmation, !open, draft != amount { onChange(draft) }
+            if !requiresConfirmation, !open, !isDone, draft != opened.amount || draftUnit != unit { save() }
         }
     }
 
+    private func save() {
+        if draftUnit != unit, let onChangeUnit {
+            onChangeUnit(CanopyUnitChange(unit: draftUnit, ratio: ratio, amount: draft))
+        } else {
+            onChange(draft)
+        }
+    }
+
+    @ViewBuilder
     private var sheetControls: some View {
+        if isChangingUnit {
+            CanopyUnitControl(
+                name: name,
+                calories: draftCalories,
+                options: CanopyUnitOptions(amount: draft, unit: draftUnit, servingSize: opened.servingSize * ratio, count: servingCount),
+                original: draftUnit == unit ? nil : (unit, (draft / ratio * 100).rounded() / 100),
+                onBack: { isChangingUnit = false },
+                onUse: useUnit
+            )
+        } else {
+            amountControls
+        }
+    }
+
+    /// The same food under another name, so its calories stay.
+    private func useUnit(_ amount: Double, _ newUnit: String) {
+        if newUnit == unit {
+            draft /= ratio
+            ratio = 1
+        } else {
+            ratio *= amount / draft
+            draft = amount
+        }
+        draftUnit = newUnit
+        isChangingUnit = false
+    }
+
+    private var amountControls: some View {
         VStack(spacing: 18) {
             VStack(spacing: 2) {
                 Text(name)
@@ -207,9 +279,9 @@ struct CanopyServingButton: View {
                     .foregroundStyle(Canopy.secondary)
                     .canopyCentered()
                     .canopyLineLimit(1)
-                if caloriesPerUnit > 0 {
+                if opened.caloriesPerUnit > 0 {
                     Button(action: switchWhatIsSet) {
-                        other(isByCalories ? CanopyUnit(unit).text(isZeroTyped ? 0 : draft) : "\(draftCalories.formatted()) cal")
+                        other(isByCalories ? CanopyUnit(draftUnit).text(isZeroTyped ? 0 : draft) : "\(draftCalories.formatted()) cal")
                             .foregroundStyle(Canopy.accent)
                             // Easier to hit, without moving anything.
                             .contentShape(.rect.inset(by: -12))
@@ -224,16 +296,24 @@ struct CanopyServingButton: View {
                 if isByCalories {
                     CanopyAmountControl(
                         amount: Binding(get: { typedCalories }, set: setCalories), unit: "cal", allowsZero: allowsZero,
-                        recent: recentCalories, startsTyping: true, isZeroTyped: $isZeroTyped
+                        startsTyping: true, isZeroTyped: $isZeroTyped
                     )
                 } else {
                     CanopyAmountControl(
-                        amount: $draft, unit: unit, allowsZero: allowsZero, recent: recent,
-                        startsTyping: CanopyUnit(unit).opensKeyboard, isZeroTyped: $isZeroTyped
+                        amount: $draft, unit: draftUnit, allowsZero: allowsZero,
+                        startsTyping: CanopyUnit(draftUnit).opensKeyboard, isZeroTyped: $isZeroTyped
                     )
                 }
             }
             .padding(.horizontal, 20)
+            if onChangeUnit != nil, !isByCalories {
+                Button("Change unit") { isChangingUnit = true }
+                    .fontWeight(.medium)
+                    .foregroundStyle(Canopy.accent)
+                    .contentShape(.rect.inset(by: -12))
+                    .canopyTap(.plain)
+                    .disabled(isZeroTyped || draft <= 0)
+            }
         }
     }
 
@@ -246,24 +326,20 @@ struct CanopyServingButton: View {
             .canopyCentered()
     }
 
-    private var recentCalories: [Double] {
-        recent.map { ($0 * caloriesPerUnit).rounded() }.reduce(into: []) { if $1 > 0, !$0.contains($1) { $0.append($1) } }
-    }
-
     private func switchWhatIsSet() {
-        if !isByCalories { typedCalories = max((caloriesPerUnit * draft).rounded(), draft > 0 ? 1 : 0) }
+        if !isByCalories { typedCalories = max((draftCaloriesPerUnit * draft).rounded(), draft > 0 ? 1 : 0) }
         isByCalories.toggle()
     }
 
-    /// The amount is kept exact, so the calories stay the number that was set.
     private func setCalories(_ calories: Double) {
         typedCalories = calories
-        draft = calories / caloriesPerUnit
+        draft = CanopyUnit(draftUnit).measurable(calories / draftCaloriesPerUnit)
     }
 
     private var doneButton: some View {
         Button {
-            onChange(draft)
+            save()
+            isDone = true
             isOpen = false
         } label: {
             Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity)
@@ -276,13 +352,12 @@ struct CanopyServingButton: View {
     }
 }
 
-/// Minus, a number you can type over, plus, a ruler to drag, and the amounts used before.
+/// Minus, a number you can type over, plus, and a ruler to drag.
 struct CanopyAmountControl: View {
     @Binding var amount: Double
     let unit: String
     var allowsZero = false
-    var recent: [Double] = []
-    /// Amounts always offered, instead of recent ones.
+    /// Amounts to pick with one tap, for exercise. Servings don't have any.
     var common: [Double] = []
     /// Opens the keyboard as soon as the control appears.
     var startsTyping = false
@@ -293,7 +368,6 @@ struct CanopyAmountControl: View {
 
     @State private var text = ""
     /// Fixed while the control is up, so nothing moves or resizes as the amount changes.
-    @State private var choices: [Double] = []
     @State private var bottom: Double = 0
     @State private var top: Double = 0
     @State private var selecting: Task<Void, Never>?
@@ -330,9 +404,9 @@ struct CanopyAmountControl: View {
                 first: Int((bottom / info.mark).rounded()), lowest: info.lowestMark
             )
                 .id("\(info.name) \(top)")
-            if !choices.isEmpty {
+            if !common.isEmpty {
                 CanopyStackingRow(spacing: 8, stackedAlignment: .center, stackedSpacing: 10) {
-                    ForEach(choices, id: \.self) { value in
+                    ForEach(common, id: \.self) { value in
                         Button(info.text(value)) {
                             isTyping = false
                             amount = value
@@ -355,7 +429,6 @@ struct CanopyAmountControl: View {
             } else {
                 top = amount * 1.5
             }
-            choices = common.isEmpty ? Array(recent.filter { abs($0 - amount) > 0.001 }.prefix(3)) : common
             if startsTyping { isTyping = true }
         }
         .onChange(of: amount) { _, new in

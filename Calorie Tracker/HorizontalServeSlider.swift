@@ -34,12 +34,14 @@ func inflectServingUnitToken(
     if invariant.contains(lower) { return lower }
 
     if isSingular {
+        if lower.hasSuffix("ss") { return lower }
         if lower.hasSuffix("ies"), lower.count > 3 { return String(lower.dropLast(3) + "y") }
-        if lower.hasSuffix("ses"), lower.count > 3 { return String(lower.dropLast(2)) }
+        if ["ses", "ches", "shes", "xes"].contains(where: lower.hasSuffix), lower.count > 4 { return String(lower.dropLast(2)) }
         if lower.hasSuffix("s"), lower.count > 1 { return String(lower.dropLast()) }
         return lower
     }
 
+    if lower.hasSuffix("ss") { return lower + "es" }
     if lower.hasSuffix("s") { return lower }
     if lower.hasSuffix("y"), lower.count > 1 { return String(lower.dropLast() + "ies") }
     if lower.hasSuffix("ch") || lower.hasSuffix("sh") || lower.hasSuffix("x") || lower.hasSuffix("z") {

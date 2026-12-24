@@ -102,6 +102,7 @@ extension ContentView {
 
     func goalTypeForDay(_ identifier: String) -> GoalType {
         if identifier == todayDayIdentifier {
+            if breakPlan != nil { return .surplus }
             if caloriePlanningMode == .weightGoal {
                 let weeklyChange = resolvedWeeklyWeightGoalPounds(
                     referenceWeight: weightGoalState.trendWeightPounds
@@ -117,11 +118,26 @@ extension ContentView {
         if let raw = dailyGoalTypeArchive[identifier], let type = GoalType(rawValue: raw) {
             return type
         }
-        return goalType
+        return isOnBreak(identifier) ? .surplus : goalType
+    }
+
+    /// Which way a finished day counts in the balance. The goal type archive doesn't track weight-goal mode,
+    /// so its current direction is used there.
+    func finishedGoalType(_ identifier: String) -> GoalType {
+        caloriePlanningMode == .weightGoal ? calorieGoalSettings.goalType(on: identifier) : goalTypeForDay(identifier)
+    }
+
+    func isOnBreak(_ identifier: String) -> Bool { calorieGoalSettings.isOnBreak(on: identifier) }
+
+    /// The break today is part of.
+    var breakPlan: BreakPlan? {
+        guard caloriePlanningMode == .weightGoal || goalType != .fixed,
+              let plan = BreakPlan(data: storedBreakPlanData), plan.contains(todayDayIdentifier) else { return nil }
+        return plan
     }
 
     func deficitForDay(_ identifier: String) -> Int {
-        if goalTypeForDay(identifier) == .fixed {
+        if goalTypeForDay(identifier) == .fixed || isOnBreak(identifier) {
             return 0
         }
         guard useWeekendDeficit else {

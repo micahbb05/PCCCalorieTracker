@@ -188,7 +188,8 @@ extension ContentView {
             fixedGoalCalories: fixedGoalCalories,
             weightGoalTDEE: weightGoal.tdee,
             weightGoalCalories: weightGoal.calories,
-            saveUp: SaveUpPlan(data: storedSaveUpPlanData)
+            saveUp: SaveUpPlan(data: storedSaveUpPlanData),
+            breakPlan: BreakPlan(data: storedBreakPlanData)
         )
     }
 
@@ -274,7 +275,7 @@ extension ContentView {
     var calibrationOffsetCalories: Int { calibrationState.calibrationOffsetCalories }
     var calorieBalanceDailyAdjustmentCalories: Int {
         guard calorieBalanceState.isEnabled else { return 0 }
-        guard caloriePlanningMode == .weightGoal || goalType != .fixed else { return 0 }
+        guard caloriePlanningMode == .weightGoal || goalType != .fixed, breakPlan == nil else { return 0 }
         return calorieBalanceState.dailyAdjustmentCalories
     }
 

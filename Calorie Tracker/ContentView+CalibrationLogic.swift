@@ -313,10 +313,12 @@ extension ContentView {
         calibrationEvaluationTask?.cancel()
         calibrationEvaluationTask = Task(priority: .utility) {
             let reducedWeights = await healthKitService.fetchReducedBodyMassHistory(days: 56)
+            let history = await adjustmentHistory()
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 lastCalibrationEvaluationAt = Date()
                 keepRecentWeighIns(reducedWeights)
+                applyAdjustmentHistory(history)
                 evaluateWeeklyCalibrationIfNeeded(referenceDate: Date())
                 evaluateAdaptiveWeightGoal(referenceDate: Date())
             }

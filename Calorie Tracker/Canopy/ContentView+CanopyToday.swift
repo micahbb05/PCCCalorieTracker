@@ -177,9 +177,27 @@ extension ContentView {
         Haptics.selection()
     }
 
+    /// Two logs of 3 pieces are 6 pieces. Nil when the amounts can't be added, such as a cup and 40 g.
+    static func canopyTotalAmount(of entries: [MealEntry]) -> (amount: Double, unit: String)? {
+        var total = 0.0
+        var unit: String?
+        for entry in entries {
+            guard let amount = entry.servingAmount ?? entry.loggedRecipe?.servingAmount,
+                  let entryUnit = entry.servingAmount == nil ? entry.loggedRecipe?.servingUnit : entry.servingUnit
+            else { return nil }
+            if let unit, CanopyUnit(unit).label(for: 2) != CanopyUnit(entryUnit).label(for: 2) { return nil }
+            unit = unit ?? entryUnit
+            total += amount
+        }
+        return unit.map { (total, $0) }
+    }
+
+    func canopyTimesLogged(_ count: Int) -> String { count == 1 ? "Logged once" : "Logged \(count) times" }
+
     private func canopyFoodAmount(_ food: FoodLogDisplayEntry) -> String? {
         if food.servingCount > 1 {
-            return "\(food.displayCount) servings"
+            guard let total = Self.canopyTotalAmount(of: food.entries) else { return canopyTimesLogged(food.servingCount) }
+            return CanopyUnit(total.unit).text(total.amount)
         }
         if let amount = food.primaryEntry?.servingAmount, let unit = food.primaryEntry?.servingUnit {
             return formattedDisplayServingWithUnit(amount, unit: unit)

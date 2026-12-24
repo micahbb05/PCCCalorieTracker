@@ -23,6 +23,7 @@ struct CanopyRecipeView: View {
     /// What it makes follows the ingredients until it's set by hand.
     @State private var isServingAutomatic: Bool
     @State private var showsServing = false
+    @State private var isZeroTyped = false
     @State private var isAdding = false
     @State private var replacing: RecipeIngredient?
     @State private var shareItem: ShareImage?
@@ -152,7 +153,7 @@ struct CanopyRecipeView: View {
                 onDone(finished, meal)
                 dismiss()
             }
-            .disabled(recipe.ingredients.isEmpty || (isEditing && name.trimmingCharacters(in: .whitespaces).isEmpty))
+            .disabled(isZeroTyped || recipe.ingredients.isEmpty || (isEditing && name.trimmingCharacters(in: .whitespaces).isEmpty))
         }
         .toolbar {
             if let onEditSaved {
@@ -232,7 +233,8 @@ struct CanopyRecipeView: View {
                         isServingAutomatic = false
                     }
                 ),
-                unit: recipe.servingUnit
+                unit: recipe.servingUnit,
+                isZeroTyped: $isZeroTyped
             )
             .listRowSeparator(.hidden)
             LabeledContent("Unit") {

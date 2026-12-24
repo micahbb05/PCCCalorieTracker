@@ -30,7 +30,9 @@ extension ContentView {
             await bootstrapCloudSync(trigger: .launch)
         }
         applyCentralTimeTransitions(forceMenuReload: false)
+        if adjustmentLedger.estimate?.day != todayDayIdentifier { refreshLearnedBurn() }
         correctCompletedDayIfNeeded()
+        resetSyncBaseline()
         syncInputFieldsToTrackedNutrients()
         AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
         stepActivityService.refreshIfAuthorized()

@@ -78,17 +78,12 @@ extension ContentView {
         }
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                do {
-                    exportShareURL = try Self.makeUserDataExportFileURL()
-                    exportErrorMessage = nil
-                    isShowingExportShareSheet = true
-                } catch {
-                    exportErrorMessage = "The export couldn't be created. Try again."
-                }
+                exportUserData()
             } label: {
-                CanopySettingLink(title: "Export data", symbol: "square.and.arrow.up")
+                CanopySettingLink(title: isPreparingExport ? "Preparing…" : "Export data", symbol: "square.and.arrow.up")
             }
             .canopyTap(.plain)
+            .disabled(isPreparingExport)
             if let exportErrorMessage {
                 Text(exportErrorMessage).font(.subheadline).foregroundStyle(.red)
             }

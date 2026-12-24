@@ -57,11 +57,13 @@ extension ContentView {
             .onAppear(perform: handleOnAppear)
             .onChange(of: entries) { _, _ in
                 syncCurrentEntriesToArchive()
+                recordEntryChanges()
                 syncSmartMealReminders()
                 pushWatchSnapshot()
             }
             .onChange(of: exercises) { _, _ in
                 syncCurrentEntriesToArchive()
+                recordExerciseChanges()
                 syncCurrentDayGoalArchive()
                 pushWatchSnapshot()
             }
@@ -182,6 +184,7 @@ extension ContentView {
         AnyView(rootConditionalContent)
             .onChange(of: recipes) { _, _ in
                 saveRecipes()
+                recordRecipeChanges()
             }
     }
 
@@ -199,6 +202,7 @@ extension ContentView {
             }
             .onChange(of: quickAddFoods) { _, _ in
                 saveQuickAddFoods()
+                recordSavedFoodChanges()
             }
             .onChange(of: selectedAppIconChoiceRaw) { _, newValue in
                 AppIconManager.apply(AppIconChoice(rawValue: newValue) ?? .standard, themeRaw: appThemeStyleRaw)

@@ -1,5 +1,6 @@
 // Calorie Tracker 2026
 
+import HealthKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -182,20 +183,14 @@ extension ContentView {
                                 .overlay(Color.white.opacity(0.08))
 
                             Button {
-                                do {
-                                    exportShareURL = try Self.makeUserDataExportFileURL()
-                                    isShowingExportShareSheet = true
-                                    exportErrorMessage = nil
-                                } catch {
-                                    exportErrorMessage = "Couldn’t generate export. Please try again."
-                                }
+                                exportUserData()
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "square.and.arrow.up")
                                         .symbolRenderingMode(.monochrome)
                                         .foregroundStyle(textPrimary)
                                         .frame(width: 20)
-                                    Text("Export Data")
+                                    Text(isPreparingExport ? "Preparing…" : "Export Data")
                                         .foregroundStyle(textPrimary)
                                     Spacer()
                                 }
@@ -203,6 +198,7 @@ extension ContentView {
                                 .padding(.vertical, 16)
                             }
                             .buttonStyle(.plain)
+                            .disabled(isPreparingExport)
                             .sheet(isPresented: $isShowingExportShareSheet, onDismiss: {
                                 exportShareURL = nil
                             }) {
@@ -283,8 +279,13 @@ extension ContentView {
         let days: [DaySummary]
         let meals: [MealLog]
         let exercises: [ExerciseLog]
+        /// Every Apple Health workout since food logging began. Nil when Health couldn't be read.
+        let healthWorkouts: [HealthWorkoutLog]?
+        /// Each day's burned calories and goal under both smart adjustment methods, and which one was in use.
+        let adjustmentMethods: AdjustmentLedger
         let weighIns: [WeighInLog]
         let quickAddFoods: [QuickAddFood]
+        let recipes: [Recipe]
         let analysis: Analysis
 
         struct AppInfo: Codable {
@@ -320,6 +321,16 @@ extension ContentView {
             let exerciseCalories: Int?
             let nutrientTotals: [String: Int]?
             let weighInPounds: Double?
+            /// Smart adjustment included in `caloriesBurned`, on days it was saved.
+            var smartAdjustmentCalories: Int? = nil
+            var steps: Int? = nil
+            var distanceMeters: Double? = nil
+            /// Worked out again now from the day's steps and weight, before overlap with runs is removed.
+            var stepCalories: Int? = nil
+            /// Worked out again now from the day's weight and current age and height.
+            var restingCalories: Int? = nil
+            /// Health workouts that count toward calories burned.
+            var healthWorkoutCalories: Int? = nil
         }
 
         struct MealLog: Codable {
@@ -344,6 +355,22 @@ extension ContentView {
             let durationMinutes: Int
             let distanceMiles: Double?
             let calories: Int
+        }
+
+        struct HealthWorkoutLog: Codable {
+            let dayIdentifier: String
+            let startedAt: Date
+            let activity: String
+            let durationSeconds: Int
+            let distanceMiles: Double?
+            /// Calories the app gives this workout.
+            let calories: Int
+            /// Calories saved in Health with the workout.
+            let healthCalories: Int?
+            /// Walking calories inside a run, which the app takes back out of step calories.
+            let overlappingStepCalories: Int
+            /// False for walks, which count as steps, and for copies of another workout.
+            let countsTowardBurned: Bool
         }
 
         struct WeighInLog: Codable {
@@ -379,7 +406,7 @@ extension ContentView {
                 let isEnabled: Bool
                 /// Current calibration offset value (may differ from values used for past archived days).
                 let calibrationOffsetCalories: Int
-                /// Historical per-day offsets are not archived, so exact baseline reconstruction for older days may be approximate.
+                /// True when any day has `smartAdjustmentCalories`; days before those were saved have none.
                 let historicalCalibrationOffsetByDayAvailable: Bool
                 let burnedBaselineReconstructionExact: Bool
                 let appliedWeekCount: Int
@@ -509,27 +536,121 @@ extension ContentView {
         }
     }
 
+    func exportUserData() {
+        guard !isPreparingExport else { return }
+        isPreparingExport = true
+        exportErrorMessage = nil
+        Task { @MainActor in
+            defer { isPreparingExport = false }
+            do {
+                exportShareURL = try await makeUserDataExportFileURL()
+                isShowingExportShareSheet = true
+            } catch where HealthKitReader.isTemporarilyUnavailable(error) {
+                exportErrorMessage = "Health can't be read while your phone is locked. Try again."
+            } catch {
+                exportErrorMessage = "The export couldn't be created. Try again."
+            }
+        }
+    }
+
+    /// Adds each day's activity from Health to `days`, and returns every workout in that time.
+    /// Nil when Health can't be used on this device; throws if it's only locked.
     @MainActor
-    static func makeUserDataExportFileURL() throws -> URL {
+    private func addHealthActivity(
+        to days: inout [UserDataExportPayloadV2.DaySummary]
+    ) async throws -> [UserDataExportPayloadV2.HealthWorkoutLog]? {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let firstDay = days.first(where: { $0.caloriesConsumed != nil })?.dayIdentifier,
+              let start = CalorieModelEngine.interval(ofDay: firstDay)?.start else { return nil }
+        let store = HKHealthStore()
+        let interval = DateInterval(start: start, end: max(Date(), start))
+        let steps: [String: Double]
+        let distances: [String: Double]
+        let workouts: [HKWorkout]
+        do {
+            steps = try await HealthKitReader.dailyTotals(for: .stepCount, unit: .count(), in: interval, store: store)
+            distances = try await HealthKitReader.dailyTotals(
+                for: .distanceWalkingRunning, unit: .meter(), in: interval, store: store
+            )
+            workouts = try await HealthKitReader.rawWorkouts(in: interval, store: store)
+        } catch where !HealthKitReader.isTemporarilyUnavailable(error) {
+            return nil
+        }
+
+        let workoutsByDay = Dictionary(grouping: workouts) { CalorieModelEngine.dayIdentifier(for: $0.startDate) }
+        var logs: [UserDataExportPayloadV2.HealthWorkoutLog] = []
+        // Each day uses the last weight known by then, as the app did at the time.
+        var pounds = days.first(where: { $0.dayIdentifier >= firstDay && $0.weighInPounds != nil })?.weighInPounds
+        for index in days.indices {
+            let day = days[index].dayIdentifier
+            pounds = days[index].weighInPounds ?? pounds
+            guard day >= firstDay else { continue }
+            var profile = resolvedBMRProfile
+            if let pounds { profile?.weightPounds = Int(pounds.rounded()) }
+
+            let dayWorkouts = workoutsByDay[day] ?? []
+            let counted = HealthKitWorkoutMapper.makeExerciseEntries(from: dayWorkouts, profile: profile)
+            let countedIDs = Set(counted.map(\.id))
+            for workout in dayWorkouts {
+                let entry = HealthKitWorkoutMapper.makeExerciseEntry(from: workout, profile: profile)
+                logs.append(.init(
+                    dayIdentifier: day,
+                    startedAt: workout.startDate,
+                    activity: entry.displayTitle,
+                    durationSeconds: Int(workout.duration.rounded()),
+                    distanceMiles: entry.distanceMiles,
+                    calories: entry.calories,
+                    healthCalories: workout.totalEnergyBurned.map { Int($0.doubleValue(for: .kilocalorie()).rounded()) },
+                    overlappingStepCalories: entry.reclassifiedWalkingCalories,
+                    countsTowardBurned: countedIDs.contains(entry.id)
+                ))
+            }
+
+            days[index].healthWorkoutCalories = counted.reduce(0) { $0 + $1.calories }
+            days[index].restingCalories = bmrSource == .manual
+                ? manualBMRCalories
+                : CalorieModelEngine.bmr(for: profile) ?? manualBMRCalories
+            if let count = steps[day] {
+                let meters = distances[day] ?? 0
+                days[index].steps = Int(count.rounded())
+                days[index].distanceMeters = meters.rounded()
+                days[index].stepCalories = CalorieModelEngine.stepCalories(
+                    steps: Int(count.rounded()), distanceMeters: meters, profile: profile
+                )
+            }
+        }
+        return logs.sorted { $0.startedAt > $1.startedAt }
+    }
+
+    @MainActor
+    func makeUserDataExportFileURL() async throws -> URL {
         let bundle = Bundle.main
         let bundleID = bundle.bundleIdentifier ?? "unknown"
         let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
 
         let snapshot = PersistentAppStateStore.shared.exportSnapshot(defaults: .standard)
-        let decoded = decodeSnapshotForAI(snapshot)
+        let decoded = Self.decodeSnapshotForAI(snapshot, hasDailyOffsets: !dailyCalibrationOffsetArchive.isEmpty)
+        var days = decoded.days
+        for index in days.indices {
+            days[index].smartAdjustmentCalories = dailyCalibrationOffsetArchive[days[index].dayIdentifier]
+        }
+        let healthWorkouts = try await addHealthActivity(to: &days)
 
         let payload = UserDataExportPayloadV2(
-            schema: "calorie-tracker-export/v3",
+            schema: "calorie-tracker-export/v5",
             exportedAt: Date(),
             app: .init(bundleID: bundleID, version: version, build: build),
             settings: decoded.settings,
             totals: decoded.totals,
-            days: decoded.days,
+            days: days,
             meals: decoded.meals,
             exercises: decoded.exercises,
+            healthWorkouts: healthWorkouts,
+            adjustmentMethods: adjustmentLedger,
             weighIns: decoded.weighIns,
             quickAddFoods: decoded.quickAddFoods,
+            recipes: snapshot.flatMap { Self.decodeJSONString($0.recipesData) } ?? [],
             analysis: decoded.analysis
         )
 
@@ -555,7 +676,8 @@ extension ContentView {
 
     @MainActor
     static func decodeSnapshotForAI(
-        _ snapshot: PersistentAppStateSnapshot?
+        _ snapshot: PersistentAppStateSnapshot?,
+        hasDailyOffsets: Bool
     ) -> (
         settings: UserDataExportPayloadV2.Settings,
         totals: UserDataExportPayloadV2.Totals,
@@ -774,7 +896,7 @@ extension ContentView {
             smartAdjustment: .init(
                 isEnabled: calibration.isEnabled,
                 calibrationOffsetCalories: calibration.calibrationOffsetCalories,
-                historicalCalibrationOffsetByDayAvailable: false,
+                historicalCalibrationOffsetByDayAvailable: hasDailyOffsets,
                 burnedBaselineReconstructionExact: calibration.appliedWeekCount == 0,
                 appliedWeekCount: calibration.appliedWeekCount,
                 lastAppliedWeekID: calibration.lastAppliedWeekID,

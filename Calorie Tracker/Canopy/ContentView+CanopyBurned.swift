@@ -38,7 +38,8 @@ extension ContentView {
             )
             if effectiveCalibrationOffset != 0 {
                 CanopyRow(
-                    "Smart adjustment", subtitle: "From your weigh-ins",
+                    "Smart adjustment",
+                    subtitle: adjustmentLedger.mode == .learned ? "From your food, weight, and activity" : "From your weigh-ins",
                     value: "\(effectiveCalibrationOffset < 0 ? "−" : "+")\(abs(effectiveCalibrationOffset).formatted())",
                     symbol: "slider.horizontal.3"
                 )
@@ -145,7 +146,7 @@ extension ContentView {
             canopyDetailBox("Height, inches", "in", $storedManualProfileHeightInches, width: 48)
         }
         canopyDetailField("Weight", "lb", $storedManualProfileWeightPounds)
-        if let problem = canopyBodyDetailsProblem {
+        if let problem = manualBodyProfile.problem {
             Text(problem)
                 .font(.subheadline)
                 .foregroundStyle(.red)
@@ -176,15 +177,6 @@ extension ContentView {
                 .accessibilityLabel(label)
             if !unit.isEmpty { Text(unit).foregroundStyle(Canopy.secondary) }
         }
-    }
-
-    private var canopyBodyDetailsProblem: String? {
-        if !(13...100).contains(storedManualProfileAge) { return "Enter an age from 13 to 100." }
-        if !(3...8).contains(storedManualProfileHeightFeet) || !(0...11).contains(storedManualProfileHeightInches) {
-            return "Enter a height from 3 ft to 8 ft 11 in."
-        }
-        if !(60...700).contains(storedManualProfileWeightPounds) { return "Enter a weight from 60 to 700 lb." }
-        return nil
     }
 
     private func fillCanopyBodyDetails() {

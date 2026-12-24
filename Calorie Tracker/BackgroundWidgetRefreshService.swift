@@ -28,6 +28,7 @@ final class BackgroundWidgetRefreshService {
         var bmrSource: ContentView.BMRSource = .automatic
         var manualBMRCalories = 1800
         var calibrationState: CalibrationState = .default
+        var adjustmentLedger = AdjustmentLedger()
         var calorieBalanceState: CalorieBalanceState = .default
         var planningMode: CaloriePlanningMode = .weightGoal
         var weightGoalState: WeightGoalState = .default
@@ -123,12 +124,15 @@ final class BackgroundWidgetRefreshService {
         else { return nil }
         let profile = effectiveProfile(local: localProfile, bmrSource: state.bmrSource)
         let offsets: [String: Int] = decode("dailyCalibrationOffsetArchiveData") ?? [:]
+        let savedAdjustment = state.adjustmentLedger.mode == .learned
+            ? state.adjustmentLedger.days[day]?.learned?.adjustment
+            : offsets[day].map { BurnAdjustment(base: $0) }
         guard let fullDayBurned = try? await HealthKitReader.fullDayBurned(
             on: day,
             bmr: Self.resolvedBMR(state: state, profile: profile),
             manualExercises: state.exercisesByDay[day] ?? [],
             profile: profile,
-            calibrationOffset: offsets[day] ?? Self.calibrationOffset(state: state),
+            adjustment: savedAdjustment ?? Self.burnAdjustment(state: state),
             store: healthStore
         ) else { return nil }
         let goalType = state.goalTypeByDay[day].flatMap(ContentView.GoalType.init(rawValue:)) ?? state.goalType
@@ -155,8 +159,8 @@ final class BackgroundWidgetRefreshService {
     ) -> WidgetCalorieSnapshot {
         let bmr = resolvedBMR(state: state, profile: profile)
         let settings = goalSettings(state: state, bmr: bmr, profile: profile)
-        let calibrationOffset = calibrationOffset(state: state)
-        let baselineBurned = max(bmr + calibrationOffset, 1)
+        let adjustment = burnAdjustment(state: state)
+        let baselineBurned = adjustment.burned(formula: bmr, resting: bmr)
 
         let burned: Int
         if state.planningMode == .weightGoal {
@@ -169,7 +173,7 @@ final class BackgroundWidgetRefreshService {
                 ),
                 exercises: (state.exercisesByDay[today] ?? []) + activity.workouts,
                 profile: profile,
-                calibrationOffset: calibrationOffset
+                adjustment: adjustment
             )
         } else {
             burned = state.burnedArchive[today] ?? baselineBurned
@@ -228,10 +232,15 @@ final class BackgroundWidgetRefreshService {
         return balance
     }
 
-    private static func calibrationOffset(state: StoredState) -> Int {
-        state.planningMode == .calorieBased && state.calibrationState.isEnabled && state.goalType != .fixed
-            ? state.calibrationState.calibrationOffsetCalories
-            : 0
+    /// Mirrors `ContentView.burnAdjustment`.
+    private static func burnAdjustment(state: StoredState) -> BurnAdjustment {
+        guard state.planningMode == .calorieBased, state.calibrationState.isEnabled, state.goalType != .fixed else {
+            return .none
+        }
+        if state.adjustmentLedger.mode == .learned, let learned = state.adjustmentLedger.learnedAdjustment {
+            return learned
+        }
+        return BurnAdjustment(base: state.calibrationState.calibrationOffsetCalories)
     }
 
     private static func resolvedBMR(state: StoredState, profile: BMRProfile?) -> Int {
@@ -303,7 +312,7 @@ final class BackgroundWidgetRefreshService {
                 heightInches: defaults.integer(forKey: "manualProfileHeightInches"),
                 weightPounds: defaults.integer(forKey: "manualProfileWeightPounds")
             )
-            if manual.isComplete { return manual }
+            if manual.problem == nil { return manual }
         }
         let synced: HealthKitService.SyncedProfile? = decode("syncedHealthProfileData")
         if isCurrentDevicePrimaryHealthSource() {
@@ -391,6 +400,7 @@ final class BackgroundWidgetRefreshService {
         state.bmrSource = raw("bmrSourceRaw", state.bmrSource)
         state.manualBMRCalories = int("manualBMRCalories", state.manualBMRCalories, 800...4000)
         state.calibrationState = decode("calibrationStateData") ?? .default
+        state.adjustmentLedger = .load(defaults: defaults)
         state.calorieBalanceState = decode("calorieBalanceStateData") ?? .default
         state.planningMode = raw("caloriePlanningModeRaw", state.planningMode)
         state.weightGoalState = decode("weightGoalStateData") ?? .default

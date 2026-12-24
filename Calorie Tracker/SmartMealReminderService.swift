@@ -12,22 +12,26 @@ typealias StoredVenueMenuSignatureCache = [DiningVenue: [NutrisliceMenuService.M
 
 final class SmartMealReminderService {
     static let shared = SmartMealReminderService()
-    private let remindableMealGroups: [MealGroup] = MealGroup.logDisplayOrder.filter { $0 != .snack }
+    private static let remindableMealGroups: [MealGroup] = MealGroup.logDisplayOrder.filter { $0 != .snack }
 
-    private struct ReminderTarget {
+    struct ReminderTarget: Equatable {
         let mealGroup: MealGroup
-        let expectedMinutes: Int
+        let dayIdentifier: String
         let fireDate: Date
     }
 
     private let notificationCenter = UNUserNotificationCenter.current()
     private let notificationPrefix = "smart-meal-reminder."
     private let deliveredReminderDaysDefaultsKey = "smartMealReminderDeliveredDaysByMealGroup"
-    private let lookbackDays = 14
-    private let minimumLoggedDays = 4
-    private let minimumFrequency = 0.30
-    private let reminderDelayMinutes = 45
-    private let catchUpDelaySeconds: TimeInterval = 90
+    private let scheduledDatesDefaultsKey = "smartMealReminderScheduledDates"
+    private static let lookbackDays = 14
+    private static let minimumLoggedDays = 4
+    private static let minimumFrequency = 0.30
+    private static let reminderDelayMinutes = 45
+    private static let catchUpDelaySeconds: TimeInterval = 90
+    /// Reminders only change while the app runs, so the days after today are set ahead. They stop after this
+    /// many days without opening it.
+    static let daysAhead = 6
     private let minimumLeadTimeSeconds: TimeInterval = 60
 
     private init() {}
@@ -61,9 +65,8 @@ final class SmartMealReminderService {
         dailyEntryArchive: [String: [MealEntry]],
         todayDayIdentifier: String
     ) {
-        let allIDs = MealGroup.allCases.map(notificationID(for:))
         guard enabled else {
-            cancelNotificationRequests(ids: allIDs, includeDelivered: true)
+            cancelReminders(includeDelivered: true)
             return
         }
 
@@ -79,36 +82,52 @@ final class SmartMealReminderService {
             }
 
             guard isAuthorized else {
-                self.cancelNotificationRequests(ids: allIDs, includeDelivered: true)
+                self.cancelReminders(includeDelivered: true)
                 return
             }
 
             self.notificationCenter.getDeliveredNotifications { notifications in
-                let deliveredTodayGroups = self.deliveredReminderGroups(
-                    from: notifications,
-                    calendar: calendar,
-                    todayDayIdentifier: todayDayIdentifier
-                )
-                let targets = self.buildReminderTargets(
-                    now: now,
-                    calendar: calendar,
-                    dailyEntryArchive: dailyEntryArchive,
-                    todayDayIdentifier: todayDayIdentifier,
-                    alreadyDeliveredGroups: deliveredTodayGroups
-                )
+                self.notificationCenter.getPendingNotificationRequests { pending in
+                    let delivered = self.deliveredReminderGroups(
+                        from: notifications,
+                        now: now,
+                        calendar: calendar,
+                        todayDayIdentifier: todayDayIdentifier
+                    )
+                    let targets = Self.reminderTargets(
+                        now: now,
+                        calendar: calendar,
+                        dailyEntryArchive: dailyEntryArchive,
+                        todayDayIdentifier: todayDayIdentifier,
+                        deliveredToday: delivered
+                    )
 
-                self.cancelNotificationRequests(ids: allIDs)
-                for target in targets {
-                    self.scheduleNotification(for: target)
+                    self.notificationCenter.removePendingNotificationRequests(
+                        withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(self.notificationPrefix) }
+                    )
+                    for target in targets { self.scheduleNotification(for: target) }
+                    UserDefaults.standard.set(
+                        Dictionary(uniqueKeysWithValues: targets.map { (self.notificationID(for: $0), $0.fireDate) }),
+                        forKey: self.scheduledDatesDefaultsKey
+                    )
                 }
             }
         }
     }
 
-    private func cancelNotificationRequests(ids: [String], includeDelivered: Bool = false) {
-        notificationCenter.removePendingNotificationRequests(withIdentifiers: ids)
+    private func cancelReminders(includeDelivered: Bool) {
+        UserDefaults.standard.removeObject(forKey: scheduledDatesDefaultsKey)
+        notificationCenter.getPendingNotificationRequests { pending in
+            self.notificationCenter.removePendingNotificationRequests(
+                withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(self.notificationPrefix) }
+            )
+        }
         guard includeDelivered else { return }
-        notificationCenter.removeDeliveredNotifications(withIdentifiers: ids)
+        notificationCenter.getDeliveredNotifications { delivered in
+            self.notificationCenter.removeDeliveredNotifications(
+                withIdentifiers: delivered.map(\.request.identifier).filter { $0.hasPrefix(self.notificationPrefix) }
+            )
+        }
     }
 
     private func scheduleNotification(for target: ReminderTarget) {
@@ -120,72 +139,57 @@ final class SmartMealReminderService {
         let fireTimeInterval = max(target.fireDate.timeIntervalSinceNow, minimumLeadTimeSeconds)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: fireTimeInterval, repeats: false)
         let request = UNNotificationRequest(
-            identifier: notificationID(for: target.mealGroup),
+            identifier: notificationID(for: target),
             content: content,
             trigger: trigger
         )
         notificationCenter.add(request)
     }
 
-    private func buildReminderTargets(
+    /// Today's remaining reminders and those for the next few days.
+    static func reminderTargets(
         now: Date,
         calendar: Calendar,
         dailyEntryArchive: [String: [MealEntry]],
         todayDayIdentifier: String,
-        alreadyDeliveredGroups: Set<MealGroup>
+        deliveredToday: Set<MealGroup>
     ) -> [ReminderTarget] {
-        let todayEntries = dailyEntryArchive[todayDayIdentifier] ?? []
-        let loggedTodayGroups = Set(todayEntries.map(\.mealGroup))
-        let storedDeliveredGroups = reminderGroupsDelivered(on: todayDayIdentifier)
-        let blockedGroups = loggedTodayGroups
-            .union(alreadyDeliveredGroups)
-            .union(storedDeliveredGroups)
-
+        let loggedToday = Set((dailyEntryArchive[todayDayIdentifier] ?? []).map(\.mealGroup))
         let historyByGroup = historicalFirstLogMinutesByMealGroup(
             now: now,
             calendar: calendar,
             dailyEntryArchive: dailyEntryArchive
         )
         let startOfToday = calendar.startOfDay(for: now)
-        guard
-            let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday),
-            let latestReminderTime = calendar.date(byAdding: .minute, value: -15, to: startOfTomorrow)
-        else {
-            return []
-        }
 
         var targets: [ReminderTarget] = []
         for group in remindableMealGroups {
-            guard !blockedGroups.contains(group) else { continue }
             guard let sampleTimes = historyByGroup[group], qualifiesAsUsual(sampleTimes) else { continue }
+            let minutes = min(median(sampleTimes) + reminderDelayMinutes, 23 * 60 + 45)
 
-            let expectedMinutes = median(sampleTimes)
-            let triggerMinutes = min(expectedMinutes + reminderDelayMinutes, 23 * 60 + 45)
+            for offset in 0...daysAhead {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: startOfToday),
+                      let usual = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day)
+                else { continue }
 
-            guard let baselineDate = calendar.date(byAdding: .minute, value: triggerMinutes, to: startOfToday) else {
-                continue
+                var fireDate = usual
+                if offset == 0 {
+                    guard !loggedToday.contains(group), !deliveredToday.contains(group) else { continue }
+                    if usual <= now {
+                        guard let latest = calendar.date(bySettingHour: 23, minute: 45, second: 0, of: day), now < latest
+                        else { continue }
+                        fireDate = now.addingTimeInterval(catchUpDelaySeconds)
+                    }
+                }
+                targets.append(ReminderTarget(
+                    mealGroup: group, dayIdentifier: dayID(for: day, calendar: calendar), fireDate: fireDate
+                ))
             }
-
-            let fireDate: Date
-            if baselineDate <= now {
-                guard now < latestReminderTime else { continue }
-                fireDate = now.addingTimeInterval(catchUpDelaySeconds)
-            } else {
-                fireDate = baselineDate
-            }
-
-            targets.append(
-                ReminderTarget(
-                    mealGroup: group,
-                    expectedMinutes: expectedMinutes,
-                    fireDate: fireDate
-                )
-            )
         }
         return targets.sorted { $0.fireDate < $1.fireDate }
     }
 
-    private func historicalFirstLogMinutesByMealGroup(
+    private static func historicalFirstLogMinutesByMealGroup(
         now: Date,
         calendar: Calendar,
         dailyEntryArchive: [String: [MealEntry]]
@@ -216,46 +220,36 @@ final class SmartMealReminderService {
         return historyByGroup
     }
 
-    private func qualifiesAsUsual(_ sampleTimes: [Int]) -> Bool {
+    private static func qualifiesAsUsual(_ sampleTimes: [Int]) -> Bool {
         guard sampleTimes.count >= minimumLoggedDays else { return false }
         let frequency = Double(sampleTimes.count) / Double(lookbackDays)
         return frequency >= minimumFrequency
     }
 
-    private func notificationID(for mealGroup: MealGroup) -> String {
-        notificationPrefix + mealGroup.rawValue
+    private func notificationID(for target: ReminderTarget) -> String {
+        "\(notificationPrefix)\(target.mealGroup.rawValue).\(target.dayIdentifier)"
     }
 
+    /// Meals already reminded about today. iOS forgets a notification once it is tapped or cleared, so one whose
+    /// time has passed counts too.
     private func deliveredReminderGroups(
         from notifications: [UNNotification],
+        now: Date,
         calendar: Calendar,
         todayDayIdentifier: String
     ) -> Set<MealGroup> {
         var storedDays = storedDeliveredReminderDaysByGroup()
+        let scheduled = UserDefaults.standard.dictionary(forKey: scheduledDatesDefaultsKey) as? [String: Date] ?? [:]
+        let sent = notifications.map { ($0.request.identifier, $0.date) } + scheduled.filter { $0.value <= now }.map { ($0.key, $0.value) }
 
-        for notification in notifications {
-            let identifier = notification.request.identifier
+        for (identifier, date) in sent {
             guard let mealGroup = mealGroup(forNotificationID: identifier) else { continue }
-            storedDays[mealGroup.rawValue] = dayID(for: notification.date, calendar: calendar)
+            let day = Self.dayID(for: date, calendar: calendar)
+            storedDays[mealGroup.rawValue] = max(day, storedDays[mealGroup.rawValue] ?? "")
         }
 
         saveDeliveredReminderDaysByGroup(storedDays)
-
-        return Set(
-            storedDays.compactMap { rawValue, dayIdentifier in
-                guard dayIdentifier == todayDayIdentifier else { return nil }
-                return MealGroup(rawValue: rawValue)
-            }
-        )
-    }
-
-    private func reminderGroupsDelivered(on dayIdentifier: String) -> Set<MealGroup> {
-        Set(
-            storedDeliveredReminderDaysByGroup().compactMap { rawValue, storedDayIdentifier in
-                guard storedDayIdentifier == dayIdentifier else { return nil }
-                return MealGroup(rawValue: rawValue)
-            }
-        )
+        return Set(storedDays.filter { $0.value == todayDayIdentifier }.keys.compactMap(MealGroup.init(rawValue:)))
     }
 
     private func storedDeliveredReminderDaysByGroup() -> [String: String] {
@@ -268,11 +262,12 @@ final class SmartMealReminderService {
 
     private func mealGroup(forNotificationID identifier: String) -> MealGroup? {
         guard identifier.hasPrefix(notificationPrefix) else { return nil }
-        let rawValue = String(identifier.dropFirst(notificationPrefix.count))
-        return MealGroup(rawValue: rawValue)
+        // The day follows the meal: "lunch.2026-12-24".
+        let rawValue = identifier.dropFirst(notificationPrefix.count).prefix { $0 != "." }
+        return MealGroup(rawValue: String(rawValue))
     }
 
-    private func dayID(for date: Date, calendar: Calendar) -> String {
+    private static func dayID(for date: Date, calendar: Calendar) -> String {
         let startOfDay = calendar.startOfDay(for: date)
         let components = calendar.dateComponents([.year, .month, .day], from: startOfDay)
         return String(
@@ -283,12 +278,12 @@ final class SmartMealReminderService {
         )
     }
 
-    private func minutesIntoDay(_ date: Date, calendar: Calendar) -> Int {
+    private static func minutesIntoDay(_ date: Date, calendar: Calendar) -> Int {
         let components = calendar.dateComponents([.hour, .minute], from: date)
         return (components.hour ?? 0) * 60 + (components.minute ?? 0)
     }
 
-    private func median(_ values: [Int]) -> Int {
+    private static func median(_ values: [Int]) -> Int {
         guard !values.isEmpty else { return 0 }
         let sorted = values.sorted()
         let middle = sorted.count / 2
@@ -297,24 +292,4 @@ final class SmartMealReminderService {
         }
         return sorted[middle]
     }
-
-    private func displayTime(for minutes: Int) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .autoupdatingCurrent
-        let normalizedMinutes = max(0, min(minutes, 23 * 60 + 59))
-        let hour = normalizedMinutes / 60
-        let minute = normalizedMinutes % 60
-        let components = DateComponents(year: 2026, month: 1, day: 1, hour: hour, minute: minute)
-        guard let date = calendar.date(from: components) else {
-            return "your usual time"
-        }
-
-        let formatter = DateFormatter()
-        formatter.locale = .autoupdatingCurrent
-        formatter.timeZone = .autoupdatingCurrent
-        formatter.timeStyle = .short
-        formatter.dateStyle = .none
-        return formatter.string(from: date)
-    }
-
 }

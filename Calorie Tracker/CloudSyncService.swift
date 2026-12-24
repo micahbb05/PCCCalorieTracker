@@ -78,6 +78,9 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     let manualProfileHeightFeet: Int?
     let manualProfileHeightInches: Int?
     let manualProfileWeightPounds: Int?
+    let recipesData: String?
+    /// What was edited or deleted, and when. See `SyncMerge`.
+    let syncMarksData: String?
 }
 
 enum CloudSyncOriginDeviceType: String, Codable, Sendable {
@@ -193,61 +196,56 @@ actor AppCloudSyncService {
 #endif
     }
 
-    func fetchEnvelope() async throws -> CloudSyncEnvelope? {
+    /// Reads the synced data and saves what `makeEnvelope` returns for it, or nothing when that is nil. If another
+    /// device saves in between, its data is read and combined again rather than overwritten.
+    func update(
+        replacingUnreadable: Bool = false,
+        _ makeEnvelope: @MainActor @Sendable (CloudSyncEnvelope?) throws -> CloudSyncEnvelope?
+    ) async throws {
         _ = try await requireCloudAccountAvailable()
 
-        do {
-            let record = try await fetchRecord()
-            guard
-                let asset = record[assetFieldName] as? CKAsset,
-                let fileURL = asset.fileURL
-            else {
-                throw AppCloudSyncError.missingPayloadAsset
-            }
-
-            let data = try Data(contentsOf: fileURL)
-            do {
-                return try JSONDecoder().decode(CloudSyncEnvelope.self, from: data)
-            } catch {
-                throw AppCloudSyncError.invalidPayload
-            }
-        } catch let error as CKError where error.code == .unknownItem {
-            return nil
-        }
-    }
-
-    func saveEnvelope(_ envelope: CloudSyncEnvelope) async throws {
-        _ = try await requireCloudAccountAvailable()
-
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cloud-sync-\(UUID().uuidString).json")
-        let data = try JSONEncoder().encode(envelope)
-        try data.write(to: tempURL, options: .atomic)
-
-        defer {
-            try? FileManager.default.removeItem(at: tempURL)
-        }
-
-        let record: CKRecord
-        do {
-            record = try await fetchRecord()
-        } catch let error as CKError where error.code == .unknownItem {
-            record = CKRecord(recordType: recordType, recordID: recordID)
-        }
-
-        var attemptsRemaining = 2
-        var workingRecord = record
+        var attemptsRemaining = 3
         while true {
-            workingRecord[assetFieldName] = CKAsset(fileURL: tempURL)
-            workingRecord[updatedAtFieldName] = envelope.updatedAt as NSNumber
+            var record = CKRecord(recordType: recordType, recordID: recordID)
+            var current: CloudSyncEnvelope?
+            do {
+                record = try await fetchRecord()
+                do {
+                    current = try envelope(in: record)
+                } catch let error as AppCloudSyncError {
+                    guard replacingUnreadable else { throw error }
+                }
+            } catch let error as CKError where error.code == .unknownItem {
+                // Nothing has been synced yet, so the new record is saved.
+            }
+
+            guard let envelope = try await makeEnvelope(current) else { return }
+
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("cloud-sync-\(UUID().uuidString).json")
+            try JSONEncoder().encode(envelope).write(to: tempURL, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: tempURL) }
+            record[assetFieldName] = CKAsset(fileURL: tempURL)
+            record[updatedAtFieldName] = envelope.updatedAt as NSNumber
 
             do {
-                _ = try await saveRecord(workingRecord)
+                _ = try await saveRecord(record)
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attemptsRemaining > 0 {
                 attemptsRemaining -= 1
-                workingRecord = try await fetchRecord()
             }
+        }
+    }
+
+    private func envelope(in record: CKRecord) throws -> CloudSyncEnvelope {
+        guard let fileURL = (record[assetFieldName] as? CKAsset)?.fileURL else {
+            throw AppCloudSyncError.missingPayloadAsset
+        }
+        let data = try Data(contentsOf: fileURL)
+        do {
+            return try JSONDecoder().decode(CloudSyncEnvelope.self, from: data)
+        } catch {
+            throw AppCloudSyncError.invalidPayload
         }
     }
 

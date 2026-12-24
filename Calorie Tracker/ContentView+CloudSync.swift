@@ -129,12 +129,11 @@ extension ContentView {
         // This also runs after data arrives from iCloud, which must not be sent straight back. A waiting
         // upload still has to be replaced, even when the newest change undid the one it carries.
         guard cloudSyncUploadTask != nil || newPayload != cloudSyncStatus.lastSyncedPayload else { return }
-        scheduleCloudSyncUpload(for: newPayload)
+        scheduleCloudSyncUpload()
     }
 
-    func scheduleCloudSyncUpload(for payload: CloudSyncPayload) {
-        let timestamp = Date().timeIntervalSince1970
-        cloudSyncLocalModifiedAt = timestamp
+    func scheduleCloudSyncUpload() {
+        cloudSyncLocalModifiedAt = Date().timeIntervalSince1970
         cloudSyncUploadTask?.cancel()
         cloudSyncStatus.isInFlight = true
         setCloudSyncStatus(
@@ -149,38 +148,136 @@ extension ContentView {
                 return
             }
             guard !Task.isCancelled else { return }
+            // From here on the upload reads the live data, so a later change starts its own.
+            cloudSyncUploadTask = nil
             do {
-                try await AppCloudSyncService.shared.saveEnvelope(
-                    CloudSyncEnvelope(
-                        updatedAt: timestamp,
-                        payload: payload,
-                        storageVersion: Self.cloudSyncStorageVersion,
-                        originDeviceType: currentCloudOriginDeviceType,
-                        originDeviceID: currentHealthSourceDeviceID
-                    )
+                try await AppCloudSyncService.shared.update(replacingUnreadable: true) { cloud in
+                    combineWithCloud(cloud, isUploadingChange: true)
+                }
+                cloudSyncStatus.isInFlight = cloudSyncUploadTask != nil
+                setCloudSyncStatus(
+                    level: .synced,
+                    title: "iCloud sync is working",
+                    detail: "Your latest changes were uploaded to iCloud.",
+                    markSuccessAt: Date()
                 )
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    cloudSyncUploadTask = nil
-                    cloudSyncStatus.lastSyncedPayload = payload
-                    cloudSyncStatus.isInFlight = false
-                    setCloudSyncStatus(
-                        level: .synced,
-                        title: "iCloud sync is working",
-                        detail: "Your latest changes were uploaded to iCloud.",
-                        markSuccessAt: Date(timeIntervalSince1970: timestamp)
-                    )
-                }
             } catch {
-                // Replaced by a newer upload, which reports its own result.
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    cloudSyncUploadTask = nil
-                    cloudSyncStatus.isInFlight = false
-                    updateCloudSyncStatusAfterFailure(error)
-                }
+                cloudSyncStatus.lastSyncedPayload = nil
+                cloudSyncStatus.isInFlight = cloudSyncUploadTask != nil
+                updateCloudSyncStatusAfterFailure(error)
             }
         }
+    }
+
+    /// Brings in what other devices saved and returns what iCloud should now hold, or nil when it already does.
+    func combineWithCloud(_ cloud: CloudSyncEnvelope?, isUploadingChange: Bool) -> CloudSyncEnvelope? {
+        let localUpdatedAt = cloudSyncLocalModifiedAt
+        let localDeviceType = currentCloudOriginDeviceType
+        let localDeviceID = currentHealthSourceDeviceID
+        let now = max(localUpdatedAt, Date().timeIntervalSince1970)
+
+        func envelope(_ payload: CloudSyncPayload) -> CloudSyncEnvelope {
+            cloudSyncLocalModifiedAt = now
+            cloudSyncStatus.lastSyncedPayload = payload
+            return CloudSyncEnvelope(
+                updatedAt: now,
+                payload: payload,
+                storageVersion: Self.cloudSyncStorageVersion,
+                originDeviceType: localDeviceType,
+                originDeviceID: localDeviceID
+            )
+        }
+
+        guard let cloud else {
+            ensureExplicitPrimaryHealthSourceForNewCloudAccount()
+            return envelope(cloudSyncPayload)
+        }
+
+        let localPayload = cloudSyncPayload
+        let mergedPayload: CloudSyncPayload
+        if cloud.payload == localPayload || (isUploadingChange && cloud.payload == cloudSyncStatus.lastSyncedPayload) {
+            // Merging decodes the whole history, so skip it when no other device has saved anything.
+            mergedPayload = localPayload
+        } else {
+            // A change just made here is newer than anything saved before it, whatever the other clock says.
+            let cloudIsNewer = !isUploadingChange && cloud.updatedAt > localUpdatedAt
+            mergedPayload = mergedCloudSyncPayload(
+                primary: cloudIsNewer ? cloud.payload : localPayload,
+                secondary: cloudIsNewer ? localPayload : cloud.payload,
+                primaryDeviceType: cloudIsNewer ? cloud.originDeviceType : localDeviceType,
+                secondaryDeviceType: cloudIsNewer ? localDeviceType : cloud.originDeviceType,
+                primaryDeviceID: cloudIsNewer ? cloud.originDeviceID : localDeviceID,
+                secondaryDeviceID: cloudIsNewer ? localDeviceID : cloud.originDeviceID
+            )
+        }
+
+        let mergedUpdatedAt = max(localUpdatedAt, cloud.updatedAt)
+        cloudSyncStatus.lastSyncedPayload = mergedPayload
+        if mergedPayload != localPayload {
+            applyCloudSyncPayload(mergedPayload, updatedAt: mergedUpdatedAt)
+        } else if mergedUpdatedAt > localUpdatedAt {
+            cloudSyncLocalModifiedAt = mergedUpdatedAt
+        }
+
+        // Which device uploaded last doesn't matter: uploading only to change that made two
+        // devices answer each other's uploads forever.
+        guard cloud.payload != mergedPayload || cloud.storageVersion < Self.cloudSyncStorageVersion else { return nil }
+        return envelope(mergedPayload)
+    }
+
+    // MARK: - Recording changes
+
+    /// Call after loading, so what was just read isn't recorded as a change made here.
+    func resetSyncBaseline() {
+        syncBaseline.entries = entries
+        syncBaseline.exercises = exercises
+        syncBaseline.savedFoods = quickAddFoods
+        syncBaseline.recipes = recipes
+    }
+
+    /// Call after today's lists are archived: at midnight they empty because their items moved to the finished day.
+    func recordEntryChanges() {
+        let old = syncBaseline.entries
+        syncBaseline.entries = entries
+        recordSyncChanges(from: old, to: entries, isSame: ==) { id in
+            dailyEntryArchive.values.contains { $0.contains { $0.id == id } }
+        }
+    }
+
+    func recordExerciseChanges() {
+        let old = syncBaseline.exercises
+        syncBaseline.exercises = exercises
+        recordSyncChanges(from: old, to: exercises, isSame: ==) { id in
+            dailyExerciseArchive.values.contains { $0.contains { $0.id == id } }
+        }
+    }
+
+    func recordSavedFoodChanges() {
+        let old = syncBaseline.savedFoods
+        syncBaseline.savedFoods = quickAddFoods
+        // Logging a food isn't an edit, and must not beat one made on another device.
+        recordSyncChanges(from: old, to: quickAddFoods, isSame: { $0.withLastUsedAt($1.lastUsedAt) == $1 })
+    }
+
+    func recordRecipeChanges() {
+        let old = syncBaseline.recipes
+        syncBaseline.recipes = recipes
+        recordSyncChanges(from: old, to: recipes, isSame: { $0.withLastUsedAt($1.lastUsedAt) == $1 })
+    }
+
+    func recordSyncChanges<Item: Identifiable & Equatable>(
+        from old: [Item],
+        to new: [Item],
+        isSame: (Item, Item) -> Bool,
+        isMoved: (UUID) -> Bool = { _ in false }
+    ) where Item.ID == UUID {
+        guard old != new else { return }
+        let marks = SyncMerge.marks(from: storedSyncMarksData)
+        let updated = SyncMerge.marks(
+            marks, recording: old, to: new, at: Date().timeIntervalSince1970, isMoved: isMoved, isSame: isSame
+        )
+        guard updated != marks, let json = StableJSON.string(updated) else { return }
+        storedSyncMarksData = json
     }
 
     func mergedCloudSyncPayload(
@@ -212,15 +309,22 @@ extension ContentView {
             preferredSecondaryDayIdentifiers = []
         }
 
+        let primaryMarks = SyncMerge.marks(from: primary.syncMarksData)
+        let secondaryMarks = SyncMerge.marks(from: secondary.syncMarksData)
+        let mergedMarks = SyncMerge.merged(primaryMarks, secondaryMarks)
         let mergedEntryArchiveData = mergedMealEntryArchiveData(
             primaryData: primary.dailyEntryArchiveData,
             secondaryData: secondary.dailyEntryArchiveData,
-            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers,
+            primaryMarks: primaryMarks,
+            secondaryMarks: secondaryMarks
         )
         let mergedExerciseArchiveData = mergedExerciseArchiveData(
             primaryData: primary.dailyExerciseArchiveData,
             secondaryData: secondary.dailyExerciseArchiveData,
-            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers,
+            primaryMarks: primaryMarks,
+            secondaryMarks: secondaryMarks
         )
         let mergedGoalArchiveData = mergedIntegerArchiveData(
             primaryData: primary.dailyCalorieGoalArchiveData,
@@ -274,7 +378,9 @@ extension ContentView {
             dailyExerciseArchiveData: mergedExerciseArchiveData,
             venueMenusData: preferredNonEmptyString(primary.venueMenusData, fallback: secondary.venueMenusData),
             venueMenuSignaturesData: preferredNonEmptyString(primary.venueMenuSignaturesData, fallback: secondary.venueMenuSignaturesData),
-            quickAddFoodsData: preferredNonEmptyString(primary.quickAddFoodsData, fallback: secondary.quickAddFoodsData),
+            quickAddFoodsData: mergedListData(
+                primary.quickAddFoodsData, secondary.quickAddFoodsData, primaryMarks: primaryMarks, secondaryMarks: secondaryMarks
+            ) { (food: QuickAddFood, other: QuickAddFood) in food.withLastUsedAt(max(food.lastUsedAt, other.lastUsedAt)) } ?? "",
             useAIBaseServings: primary.useAIBaseServings,
             aiPortionMeasurementPreferenceRaw: primary.aiPortionMeasurementPreferenceRaw,
             calibrationStateData: preferredNonEmptyString(primary.calibrationStateData, fallback: secondary.calibrationStateData),
@@ -300,7 +406,11 @@ extension ContentView {
             manualProfileSexRaw: preferredNonEmptyString(primary.manualProfileSexRaw, fallback: secondary.manualProfileSexRaw),
             manualProfileHeightFeet: primary.manualProfileHeightFeet ?? secondary.manualProfileHeightFeet,
             manualProfileHeightInches: primary.manualProfileHeightInches ?? secondary.manualProfileHeightInches,
-            manualProfileWeightPounds: primary.manualProfileWeightPounds ?? secondary.manualProfileWeightPounds
+            manualProfileWeightPounds: primary.manualProfileWeightPounds ?? secondary.manualProfileWeightPounds,
+            recipesData: mergedListData(
+                primary.recipesData, secondary.recipesData, primaryMarks: primaryMarks, secondaryMarks: secondaryMarks
+            ) { (recipe: Recipe, other: Recipe) in recipe.withLastUsedAt(max(recipe.lastUsedAt, other.lastUsedAt)) },
+            syncMarksData: mergedMarks.isEmpty ? nil : StableJSON.string(mergedMarks)
         )
     }
 
@@ -312,6 +422,24 @@ extension ContentView {
         return CalorieBalanceState.moreCurrent(primary: primary, secondary: secondary) == primary
             ? primaryData
             : secondaryData
+    }
+
+    /// Combines two saved lists. A list that is missing or can't be read, as from an older version, leaves the other as it is.
+    func mergedListData<Item: Codable & Identifiable>(
+        _ primaryData: String?,
+        _ secondaryData: String?,
+        primaryMarks: SyncMerge.Marks,
+        secondaryMarks: SyncMerge.Marks,
+        combine: (Item, Item) -> Item
+    ) -> String? where Item.ID == UUID {
+        guard let primaryData, let primary = decodedArchive(primaryData, as: [Item].self) else {
+            return preferredNonEmptyString(secondaryData, fallback: primaryData)
+        }
+        let secondary = secondaryData.flatMap { decodedArchive($0, as: [Item].self) } ?? []
+        let merged = SyncMerge.items(
+            preferred: primary, other: secondary, preferredMarks: primaryMarks, otherMarks: secondaryMarks, combine: combine
+        )
+        return encodedArchive(merged, fallback: primaryData)
     }
 
     func preferredNonEmptyString(_ primary: String?, fallback: String?) -> String? {
@@ -368,23 +496,44 @@ extension ContentView {
     func mergedMealEntryArchiveData(
         primaryData: String,
         secondaryData: String,
-        preferSecondaryDayIdentifiers: Set<String>
+        preferSecondaryDayIdentifiers: Set<String>,
+        primaryMarks: SyncMerge.Marks = [:],
+        secondaryMarks: SyncMerge.Marks = [:]
     ) -> String {
+        mergedDayArchiveData(
+            primaryData, secondaryData, preferSecondaryDayIdentifiers: preferSecondaryDayIdentifiers,
+            primaryMarks: primaryMarks, secondaryMarks: secondaryMarks
+        ) { (_, entries: [MealEntry]) in entries.sorted { $0.createdAt > $1.createdAt } }
+    }
+
+    private func mergedDayArchiveData<Item: Codable & Identifiable>(
+        _ primaryData: String,
+        _ secondaryData: String,
+        preferSecondaryDayIdentifiers: Set<String>,
+        primaryMarks: SyncMerge.Marks,
+        secondaryMarks: SyncMerge.Marks,
+        arrange: (_ preferred: [Item], _ merged: [Item]) -> [Item]
+    ) -> String where Item.ID == UUID {
         guard
-            let primaryArchive = decodedArchive(primaryData, as: [String: [MealEntry]].self),
-            let secondaryArchive = decodedArchive(secondaryData, as: [String: [MealEntry]].self)
+            let primaryArchive = decodedArchive(primaryData, as: [String: [Item]].self),
+            let secondaryArchive = decodedArchive(secondaryData, as: [String: [Item]].self)
         else {
-            return primaryData
+            return preferredNonEmptyString(primaryData, fallback: secondaryData)
         }
 
-        var merged = secondaryArchive
-        for (dayIdentifier, primaryEntries) in primaryArchive {
-            let secondaryEntries = secondaryArchive[dayIdentifier] ?? []
-            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
-                ? mergedMealEntries(primary: primaryEntries, secondary: secondaryEntries)
-                : mergedMealEntries(primary: secondaryEntries, secondary: primaryEntries)
+        var merged: [String: [Item]] = [:]
+        for day in Set(primaryArchive.keys).union(secondaryArchive.keys) {
+            let primary = primaryArchive[day] ?? []
+            let secondary = secondaryArchive[day] ?? []
+            let prefersSecondary = preferSecondaryDayIdentifiers.contains(day)
+            let preferred = prefersSecondary ? secondary : primary
+            merged[day] = arrange(preferred, SyncMerge.items(
+                preferred: preferred,
+                other: prefersSecondary ? primary : secondary,
+                preferredMarks: prefersSecondary ? secondaryMarks : primaryMarks,
+                otherMarks: prefersSecondary ? primaryMarks : secondaryMarks
+            ))
         }
-
         return encodedArchive(merged, fallback: primaryData)
     }
 
@@ -399,24 +548,18 @@ extension ContentView {
     func mergedExerciseArchiveData(
         primaryData: String,
         secondaryData: String,
-        preferSecondaryDayIdentifiers: Set<String>
+        preferSecondaryDayIdentifiers: Set<String>,
+        primaryMarks: SyncMerge.Marks = [:],
+        secondaryMarks: SyncMerge.Marks = [:]
     ) -> String {
-        guard
-            let primaryArchive = decodedArchive(primaryData, as: [String: [ExerciseEntry]].self),
-            let secondaryArchive = decodedArchive(secondaryData, as: [String: [ExerciseEntry]].self)
-        else {
-            return primaryData
+        mergedDayArchiveData(
+            primaryData, secondaryData, preferSecondaryDayIdentifiers: preferSecondaryDayIdentifiers,
+            primaryMarks: primaryMarks, secondaryMarks: secondaryMarks
+        ) { (preferred: [ExerciseEntry], merged: [ExerciseEntry]) in
+            // Both devices can hold the same workout under different ids; the preferred copy is kept.
+            let ids = Set(preferred.map(\.id))
+            return mergedExerciseEntriesForCloud(primary: merged, secondary: merged.filter { ids.contains($0.id) })
         }
-
-        var merged = secondaryArchive
-        for (dayIdentifier, primaryEntries) in primaryArchive {
-            let secondaryEntries = secondaryArchive[dayIdentifier] ?? []
-            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
-                ? mergedExerciseEntriesForCloud(primary: primaryEntries, secondary: secondaryEntries)
-                : mergedExerciseEntriesForCloud(primary: secondaryEntries, secondary: primaryEntries)
-        }
-
-        return encodedArchive(merged, fallback: primaryData)
     }
 
     func mergedIntegerArchiveData(
@@ -488,19 +631,6 @@ extension ContentView {
         StableJSON.string(value) ?? fallback
     }
 
-    func mergedMealEntries(primary: [MealEntry], secondary: [MealEntry]) -> [MealEntry] {
-        var seen = Set<UUID>()
-        var merged: [MealEntry] = []
-
-        for entry in (secondary + primary).sorted(by: { $0.createdAt > $1.createdAt }) {
-            guard !seen.contains(entry.id) else { continue }
-            seen.insert(entry.id)
-            merged.append(entry)
-        }
-
-        return merged
-    }
-
     func mergedExerciseEntriesForCloud(primary: [ExerciseEntry], secondary: [ExerciseEntry]) -> [ExerciseEntry] {
         var seenIDs = Set<UUID>()
         var mergedByKey: [String: ExerciseEntry] = [:]
@@ -546,92 +676,18 @@ extension ContentView {
             subscriptionWarning = "Sync can still work, but CloudKit background pushes may be delayed on this device."
         }
 
-        let localUpdatedAt = cloudSyncLocalModifiedAt
-        let localDeviceType = currentCloudOriginDeviceType
-
         do {
-            if let cloudEnvelope = try await AppCloudSyncService.shared.fetchEnvelope() {
-                let localPayload = cloudSyncPayload
-                let cloudIsNewer = cloudEnvelope.updatedAt > localUpdatedAt
-                let primaryPayload = cloudIsNewer ? cloudEnvelope.payload : localPayload
-                let secondaryPayload = cloudIsNewer ? localPayload : cloudEnvelope.payload
-                let primaryDeviceType = cloudIsNewer ? cloudEnvelope.originDeviceType : localDeviceType
-                let secondaryDeviceType = cloudIsNewer ? localDeviceType : cloudEnvelope.originDeviceType
-                let localDeviceID = currentHealthSourceDeviceID
-                let primaryDeviceID = cloudIsNewer ? cloudEnvelope.originDeviceID : localDeviceID
-                let secondaryDeviceID = cloudIsNewer ? localDeviceID : cloudEnvelope.originDeviceID
-                // Merging decodes the whole history, so skip it when there is nothing to merge.
-                let mergedPayload = cloudEnvelope.payload == localPayload ? localPayload : mergedCloudSyncPayload(
-                    primary: primaryPayload,
-                    secondary: secondaryPayload,
-                    primaryDeviceType: primaryDeviceType,
-                    secondaryDeviceType: secondaryDeviceType,
-                    primaryDeviceID: primaryDeviceID,
-                    secondaryDeviceID: secondaryDeviceID
-                )
-                let mergedUpdatedAt = max(localUpdatedAt, cloudEnvelope.updatedAt)
-
-                if mergedPayload != localPayload {
-                    cloudSyncStatus.lastSyncedPayload = mergedPayload
-                    await MainActor.run {
-                        applyCloudSyncPayload(mergedPayload, updatedAt: mergedUpdatedAt)
-                    }
-                } else if mergedUpdatedAt > localUpdatedAt {
-                    cloudSyncLocalModifiedAt = mergedUpdatedAt
-                }
-
-                // Which device uploaded last doesn't matter: uploading only to change that made two
-                // devices answer each other's uploads forever.
-                if cloudEnvelope.payload != mergedPayload
-                    || cloudEnvelope.storageVersion < Self.cloudSyncStorageVersion {
-                    let timestamp = max(localUpdatedAt, Date().timeIntervalSince1970)
-                    cloudSyncLocalModifiedAt = timestamp
-                    try await AppCloudSyncService.shared.saveEnvelope(
-                        CloudSyncEnvelope(
-                            updatedAt: timestamp,
-                            payload: mergedPayload,
-                            storageVersion: Self.cloudSyncStorageVersion,
-                            originDeviceType: localDeviceType,
-                            originDeviceID: currentHealthSourceDeviceID
-                        )
-                    )
-                }
-                cloudSyncStatus.lastSyncedPayload = mergedPayload
-                setCloudSyncStatus(
-                    level: .synced,
-                    title: "iCloud sync is working",
-                    detail: cloudSyncSuccessDetail(
-                        for: trigger,
-                        fallbackDetail: subscriptionWarning
-                    ),
-                    markSuccessAt: Date(timeIntervalSince1970: mergedUpdatedAt)
-                )
-            } else {
-                ensureExplicitPrimaryHealthSourceForNewCloudAccount()
-                let localPayload = cloudSyncPayload
-                let timestamp = max(localUpdatedAt, Date().timeIntervalSince1970)
-                cloudSyncLocalModifiedAt = timestamp
-                try await AppCloudSyncService.shared.saveEnvelope(
-                    CloudSyncEnvelope(
-                        updatedAt: timestamp,
-                        payload: localPayload,
-                        storageVersion: Self.cloudSyncStorageVersion,
-                        originDeviceType: localDeviceType,
-                        originDeviceID: currentHealthSourceDeviceID
-                    )
-                )
-                cloudSyncStatus.lastSyncedPayload = localPayload
-                setCloudSyncStatus(
-                    level: .synced,
-                    title: "iCloud sync is working",
-                    detail: cloudSyncSuccessDetail(
-                        for: trigger,
-                        fallbackDetail: subscriptionWarning
-                    ),
-                    markSuccessAt: Date(timeIntervalSince1970: timestamp)
-                )
+            try await AppCloudSyncService.shared.update { cloud in
+                combineWithCloud(cloud, isUploadingChange: false)
             }
+            setCloudSyncStatus(
+                level: .synced,
+                title: "iCloud sync is working",
+                detail: cloudSyncSuccessDetail(for: trigger, fallbackDetail: subscriptionWarning),
+                markSuccessAt: Date()
+            )
         } catch {
+            cloudSyncStatus.lastSyncedPayload = nil
             updateCloudSyncStatusAfterFailure(error)
         }
     }
@@ -639,6 +695,8 @@ extension ContentView {
     @MainActor
     func applyCloudSyncPayload(_ payload: CloudSyncPayload, updatedAt: Double) {
         isApplyingCloudSync = true
+        let balanceBefore = calorieBalanceState
+        let lastDayBefore = lastCentralDayIdentifier
 
         // Going through setup again on one device neither opens it on the others nor gets cut short by them.
         if payload.hasCompletedOnboarding, !canopy.setup.isReplay { hasCompletedOnboarding = true }
@@ -685,6 +743,8 @@ extension ContentView {
         storedManualProfileHeightFeet = payload.manualProfileHeightFeet ?? storedManualProfileHeightFeet
         storedManualProfileHeightInches = payload.manualProfileHeightInches ?? storedManualProfileHeightInches
         storedManualProfileWeightPounds = payload.manualProfileWeightPounds ?? storedManualProfileWeightPounds
+        storedRecipesData = payload.recipesData ?? storedRecipesData
+        storedSyncMarksData = payload.syncMarksData ?? ""
         cloudSyncLocalModifiedAt = updatedAt
 
         loadTrackingPreferences()
@@ -693,8 +753,10 @@ extension ContentView {
         loadCalibrationState()
         loadWeightGoalState()
         loadDailyEntryArchive()
+        restoreAdjustmentMode(balanceBefore: balanceBefore, before: lastDayBefore)
         loadHealthWeighIns()
         loadQuickAddFoods()
+        loadRecipes()
         loadCloudSyncedHealthState()
         loadVenueMenus()
         selectedMenuType = menuService.currentMenuType()
@@ -703,6 +765,7 @@ extension ContentView {
         AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
         syncCurrentDayGoalArchive()
         persistStateSnapshot()
+        resetSyncBaseline()
 
         isApplyingCloudSync = false
     }
@@ -798,7 +861,9 @@ extension ContentView {
             manualProfileSexRaw: storedManualProfileSexRaw,
             manualProfileHeightFeet: storedManualProfileHeightFeet,
             manualProfileHeightInches: storedManualProfileHeightInches,
-            manualProfileWeightPounds: storedManualProfileWeightPounds
+            manualProfileWeightPounds: storedManualProfileWeightPounds,
+            recipesData: storedRecipesData.isEmpty ? nil : storedRecipesData,
+            syncMarksData: storedSyncMarksData.isEmpty ? nil : storedSyncMarksData
         )
     }
 
@@ -897,13 +962,13 @@ extension ContentView {
 
         syncCurrentDayGoalArchive()
         persistStateSnapshot()
-        scheduleCloudSyncUpload(for: cloudSyncPayload)
+        scheduleCloudSyncUpload()
 
         Task {
             await requestUnifiedHealthAccessAndRefresh()
             await MainActor.run {
                 syncCurrentDayGoalArchive()
-                scheduleCloudSyncUpload(for: cloudSyncPayload)
+                scheduleCloudSyncUpload()
             }
         }
     }

@@ -36,6 +36,7 @@ struct CanopyFoodEditor: View {
     @State private var meal: MealGroup?
     @State private var hasSaved = false
     @State private var showsServing = false
+    @State private var isZeroTyped = false
     @State private var isAddingDetails = false
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
@@ -188,7 +189,7 @@ struct CanopyFoodEditor: View {
                 onDone(portion, meal)
                 dismiss()
             }
-            .disabled(!hasNutrition)
+            .disabled(!hasNutrition || isZeroTyped)
         }
         .sheet(isPresented: $isAddingDetails) {
             AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, portion) }
@@ -284,7 +285,8 @@ struct CanopyFoodEditor: View {
                     get: { portion.food.servingAmount },
                     set: { portion.setServingSize($0, keepingOneServing: true) }
                 ),
-                unit: servingUnit
+                unit: servingUnit,
+                isZeroTyped: $isZeroTyped
             )
             .listRowSeparator(.hidden)
             unitRow

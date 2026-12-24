@@ -13,7 +13,7 @@ extension ContentView {
     }
 
     var effectiveHealthProfile: HealthKitService.SyncedProfile? {
-        if bmrSource == .bodyDetails, manualBodyProfile.isComplete {
+        if bmrSource == .bodyDetails, manualBodyProfile.problem == nil {
             return HealthKitService.SyncedProfile(
                 age: manualBodyProfile.age,
                 sex: manualBodyProfile.sex,
@@ -51,7 +51,7 @@ extension ContentView {
     }
 
     var isUsingManualBodyProfile: Bool {
-        bmrSource == .bodyDetails && manualBodyProfile.isComplete
+        bmrSource == .bodyDetails && manualBodyProfile.problem == nil
     }
 
     var isUsingSyncedHealthFallback: Bool {
@@ -105,9 +105,6 @@ extension ContentView {
     var resolvedBMRCalories: Int {
         if bmrSource == .manual {
             return manualBMRCalories
-        }
-        if bmrSource == .bodyDetails {
-            return CalorieModelEngine.bmr(for: manualBodyProfile) ?? manualBMRCalories
         }
         return CalorieModelEngine.bmr(for: resolvedBMRProfile) ?? manualBMRCalories
     }
@@ -179,12 +176,6 @@ extension ContentView {
         return manual + health
     }
 
-    var effectiveCalibrationOffset: Int {
-        caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed
-            ? calibrationState.calibrationOffsetCalories
-            : 0
-    }
-
     var calorieGoalSettings: CalorieModelEngine.GoalSettings {
         let weightGoal = weightGoalPlan
         return CalorieModelEngine.GoalSettings(
@@ -218,7 +209,7 @@ extension ContentView {
                 stepCalories: activityCaloriesToday,
                 exercises: exercises + effectiveTodayHealthWorkouts,
                 profile: resolvedBMRProfile,
-                calibrationOffset: effectiveCalibrationOffset
+                adjustment: burnAdjustment
             )
             burnedBaseline = calorieBasedBurnedBaselineToday
         }

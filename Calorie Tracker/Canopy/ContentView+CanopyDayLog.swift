@@ -26,7 +26,8 @@ extension ContentView {
     /// Today's list saves itself when it changes; a past day is saved here.
     private func changeCanopyFood(on day: String, _ change: (inout [MealEntry]) -> Void) {
         if isDayRolloverPending { applyCentralTimeTransitions(forceMenuReload: false) }
-        var logged = canopyEntries(on: day)
+        let before = canopyEntries(on: day)
+        var logged = before
         change(&logged)
         withAnimation(.snappy) {
             if day == todayDayIdentifier {
@@ -38,6 +39,7 @@ extension ContentView {
         guard day != todayDayIdentifier else { return }
         canopy.pastEdits += 1
         saveDailyEntryArchive()
+        recordSyncChanges(from: before, to: logged, isSame: ==)
         recountCalorieBalance(afterChanging: day)
     }
 

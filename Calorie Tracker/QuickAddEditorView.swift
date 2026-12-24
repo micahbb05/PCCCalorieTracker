@@ -65,6 +65,8 @@ struct QuickAddEditorView: View {
     @State private var isBarcodeScannerPresented = false
     @State private var hasScannedBarcodeInCurrentSheet = false
     @State private var isBarcodeLookupInFlight = false
+    /// Closing the scanner replaces this, which drops the lookup it started.
+    @State private var barcodeLookupID = UUID()
     @State private var barcodeLookupError: String?
     @State private var isUSDASearchPresented = false
     @State private var usdaSearchText = ""
@@ -497,6 +499,8 @@ struct QuickAddEditorView: View {
                 )
             }
             .sheet(isPresented: $isBarcodeScannerPresented, onDismiss: {
+                barcodeLookupID = UUID()
+                isBarcodeLookupInFlight = false
                 hasScannedBarcodeInCurrentSheet = false
             }) {
                 quickAddBarcodeScannerSheet
@@ -699,9 +703,12 @@ struct QuickAddEditorView: View {
         hasScannedBarcodeInCurrentSheet = true
         isBarcodeLookupInFlight = true
         barcodeLookupError = nil
+        let lookupID = UUID()
+        barcodeLookupID = lookupID
 
         do {
             let product = try await openFoodFactsService.fetchProduct(for: barcode)
+            guard barcodeLookupID == lookupID else { return }
             applyImportedFood(
                 name: product.name,
                 calories: product.calories,
@@ -714,6 +721,7 @@ struct QuickAddEditorView: View {
             isBarcodeScannerPresented = false
             Haptics.notification(.success)
         } catch {
+            guard barcodeLookupID == lookupID else { return }
             isBarcodeLookupInFlight = false
             hasScannedBarcodeInCurrentSheet = false
             barcodeLookupError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription

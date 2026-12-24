@@ -16,15 +16,16 @@ struct CanopyUnit {
         self.allowsZero = allowsZero
         name = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         switch name {
-        case "oz", "ounce", "ounces", "fl oz": (mark, nudge, top) = (0.25, 0.5, 40)
-        case "g", "gram", "grams", "grms", "ml": (mark, nudge, top) = (5, 10, 1500)
-        case "lb", "lbs", "kg", "l": (mark, nudge, top) = (0.05, 0.25, 10)
+        case "oz", "oz.", "ounce", "ounces", "fl oz", "fl oz.", "floz", "fluid ounce", "fluid ounces": (mark, nudge, top) = (0.25, 0.5, 40)
+        case "g", "gram", "grams", "grms", "mg", "milligram", "milligrams",
+             "ml", "milliliter", "milliliters", "millilitre", "millilitres":
+            (mark, nudge, top) = (5, 10, 1500)
+        case "lb", "lbs", "pound", "pounds", "kg", "kilogram", "kilograms", "l", "liter", "liters", "litre", "litres":
+            (mark, nudge, top) = (0.05, 0.25, 10)
         case "cal": (mark, nudge, top) = (5, 25, 2000)
         case "min": (mark, nudge, top) = (1, 5, 300)
         case "mi": (mark, nudge, top) = (0.1, 0.5, 60)
-        case "cup", "cups", "tbsp", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons",
-             "pound", "pounds", "kilogram", "kilograms", "liter", "liters", "milliliter", "milliliters",
-             "fluid ounce", "fluid ounces", "fl oz.", "oz.", "mg", "pt", "qt", "gal":
+        case "cup", "cups", "tbsp", "tablespoon", "tablespoons", "tsp", "teaspoon", "teaspoons", "pt", "qt", "gal":
             (mark, nudge, top) = (0.25, 0.5, 24)
         default: (mark, nudge, top) = (0.25, nil, 24)
         }
@@ -90,6 +91,7 @@ struct CanopyServingButton: View {
 
     @State private var isOpen = false
     @State private var draft: Double = 1
+    @State private var isZeroTyped = false
     @State private var sheetHeight: CGFloat = 290
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -163,7 +165,7 @@ struct CanopyServingButton: View {
                     .foregroundStyle(Canopy.secondary)
                     .canopyCentered()
                     .canopyLineLimit(1)
-                Text("\(Int((caloriesPerUnit * draft).rounded()).formatted()) cal")
+                Text("\(isZeroTyped ? "0" : Int((caloriesPerUnit * draft).rounded()).formatted()) cal")
                     .font(.headline)
                     .monospacedDigit()
                     .foregroundStyle(Canopy.ink)
@@ -171,7 +173,7 @@ struct CanopyServingButton: View {
             }
             CanopyAmountControl(
                 amount: $draft, unit: unit, allowsZero: allowsZero, recent: recent,
-                startsTyping: CanopyUnit(unit).opensKeyboard
+                startsTyping: CanopyUnit(unit).opensKeyboard, isZeroTyped: $isZeroTyped
             )
             .padding(.horizontal, 20)
         }
@@ -187,6 +189,7 @@ struct CanopyServingButton: View {
         .canopyTap(.glassProminent)
         .tint(Canopy.button)
         .controlSize(.large)
+        .disabled(isZeroTyped)
         .padding(.horizontal, 20)
     }
 }
@@ -201,6 +204,8 @@ struct CanopyAmountControl: View {
     var common: [Double] = []
     /// Opens the keyboard as soon as the control appears.
     var startsTyping = false
+    /// True while the field shows a zero that can't be used, so the screen doesn't act on the amount before it.
+    var isZeroTyped: Binding<Bool> = .constant(false)
 
     @State private var text = ""
     /// Fixed while the control is up, so nothing moves or resizes as the amount changes.
@@ -267,8 +272,11 @@ struct CanopyAmountControl: View {
             if isTyping { selectNumber() }
         }
         .onChange(of: text) { _, new in
-            if let value = parsed(new), info.accepts(value), value != amount { amount = min(value, 100_000) }
+            let value = parsed(new)
+            isZeroTyped.wrappedValue = value.map { !info.accepts($0) } ?? false
+            if let value, info.accepts(value), value != amount { amount = min(value, 100_000) }
         }
+        .onDisappear { isZeroTyped.wrappedValue = false }
         .onChange(of: isTyping) { _, typing in
             if typing {
                 selectNumber()

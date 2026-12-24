@@ -91,12 +91,12 @@ enum CalorieModelEngine {
         stepCalories: Int,
         exercises: [ExerciseEntry],
         profile: BMRProfile?,
-        calibrationOffset: Int
+        adjustment: BurnAdjustment
     ) -> Int {
         let reclassified = reclassifiedWalkingCalories(exercises: exercises, stepCalories: stepCalories, profile: profile)
         let exerciseCalories = exercises.reduce(0) { $0 + $1.calories }
         let baseline = max(bmr + max(stepCalories - reclassified, 0) + exerciseCalories, 1)
-        return max(baseline + calibrationOffset, 1)
+        return adjustment.burned(formula: baseline, resting: bmr)
     }
 
     // MARK: Goal
@@ -248,6 +248,9 @@ struct CompletedDayCorrection: Codable, Equatable {
     let dayIdentifier: String
     let balanceBefore: CalorieBalanceState
     let balanceAfter: CalorieBalanceState
+    /// The same, for the adjustment method that isn't in use.
+    var otherBefore: CalorieBalanceState?
+    var otherAfter: CalorieBalanceState?
 
     private static let key = "pendingCompletedDayCorrection"
 

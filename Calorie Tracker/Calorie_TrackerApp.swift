@@ -68,6 +68,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         AIJobManager.shared.handleBackgroundEvents(identifier: identifier, completion: completionHandler)
     }
 
+    /// A cooking timer also rings while the app is open. Everything else stays quiet then, as before.
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler(CanopyCooking.isTimer(notification: notification.request.identifier) ? [.banner, .list, .sound] : [])
+    }
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,

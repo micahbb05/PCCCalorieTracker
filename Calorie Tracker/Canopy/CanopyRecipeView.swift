@@ -234,7 +234,7 @@ struct CanopyRecipeView: View {
             }
         }
         .sheet(isPresented: $showsSteps) {
-            CanopySheet(closesWithDone: true) { CanopyRecipeSteps(steps: method.steps ?? [], page: method.page) }
+            CanopySheet(closesWithDone: true) { CanopyRecipeSteps(recipe: cookedRecipe, steps: method.steps ?? [], page: method.page) }
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $isAdding) {
@@ -271,6 +271,25 @@ struct CanopyRecipeView: View {
     /// Whichever has the steps or the page it came from.
     private var method: Recipe { recipe.steps == nil && recipe.link == nil ? howTo ?? recipe : recipe }
 
+    /// All of what the recipe makes, with the swaps made here, whatever amount is being logged.
+    private var cookedRecipe: Recipe {
+        var whole = recipe
+        switch mode {
+        case .edit: break
+        case .log:
+            guard let savedRecipe else { return howTo ?? recipe }
+            let part = originalRecipe.servingAmount / savedRecipe.servingAmount * portion
+            guard part > 0 else { return savedRecipe }
+            whole = recipe.scaled(by: 1 / part)
+            whole.servingAmount = savedRecipe.servingAmount
+            whole.servingUnit = savedRecipe.servingUnit
+        // A logged recipe is what was eaten; the steps make the saved one.
+        case .entry: whole = howTo ?? recipe
+        }
+        whole.name = name
+        return whole
+    }
+
     @ViewBuilder
     private var howToRow: some View {
         if let steps = method.steps, !steps.isEmpty {
@@ -278,7 +297,7 @@ struct CanopyRecipeView: View {
                 Haptics.impact(.light)
                 showsSteps = true
             } label: {
-                CanopyRow("How to make it", value: "\(steps.count) step\(steps.count == 1 ? "" : "s")", symbol: "book", showsChevron: true)
+                CanopyRecipeStepsRow(recipe: cookedRecipe.id, steps: steps)
             }
             .canopyTap(.plain)
         } else if let page = method.page {

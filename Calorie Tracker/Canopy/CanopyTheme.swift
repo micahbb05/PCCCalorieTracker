@@ -315,6 +315,8 @@ struct CanopyRow<Icon: View>: View {
     var subtitle: String?
     var value: String?
     var showsChevron = false
+    /// In place of the value, for a number that changes by itself.
+    var liveValue: Text?
     @ViewBuilder let icon: Icon
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -361,7 +363,12 @@ struct CanopyRow<Icon: View>: View {
 
     @ViewBuilder
     private var number: some View {
-        if let value {
+        if let liveValue {
+            liveValue
+                .font(.body)
+                .monospacedDigit()
+                .multilineTextAlignment(.trailing)
+        } else if let value {
             Text(value)
                 .font(.body)
                 .monospacedDigit()

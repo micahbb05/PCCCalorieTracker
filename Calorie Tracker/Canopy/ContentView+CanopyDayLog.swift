@@ -285,7 +285,8 @@ extension ContentView {
         withAnimation(.snappy) { canopy.undo = undo }
         AccessibilityNotification.Announcement("\(text). Undo is available.").post()
         Task {
-            try? await Task.sleep(for: .seconds(6))
+            // VoiceOver needs longer to read it out and reach the button.
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 8 : 3))
             guard canopy.undo?.id == undo.id else { return }
             withAnimation(.snappy) { canopy.undo = nil }
         }
@@ -299,13 +300,13 @@ extension ContentView {
 }
 
 extension MealEntry {
-    /// Says what changed: the new amount, or the food when more than that is different. Nil when nothing is.
+    /// Says what changed: the new amount, or the food when more than that is different. Nil when the calories and
+    /// nutrients are the same, as after picking another meal, since that is easy to change back.
     func canopyChange(from old: MealEntry) -> String? {
         let isSame = name == old.name && mealGroup == old.mealGroup
         let nutrients = nutrientValues.filter { $0.value > 0 }, oldNutrients = old.nutrientValues.filter { $0.value > 0 }
         let (amount, unit) = canopyServing, (oldAmount, oldUnit) = old.canopyServing
-        if isSame, calories == old.calories, nutrients == oldNutrients, amount == oldAmount, unit == oldUnit,
-           loggedRecipe == old.loggedRecipe { return nil }
+        if calories == old.calories, nutrients == oldNutrients { return nil }
         if isSame, let amount, let unit, let oldAmount, unit == oldUnit, amount != oldAmount,
            abs(Double(calories) - Double(old.calories) * amount / oldAmount) <= amount / oldAmount + 1 {
             return "Changed to \(CanopyUnit(unit).text(amount))"

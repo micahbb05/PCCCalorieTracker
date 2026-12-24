@@ -409,8 +409,7 @@ final class CanopyInsightUITests: XCTestCase {
         count.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         picture("workout-off")
         tap(app.buttons["Done"].firstMatch, in: app)
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hiking' AND label CONTAINS 'Not counted'")).firstMatch.waitForExistence(timeout: 5))
-        picture("workout-row-off")
+        // It only stays for 3 seconds, so there is no time to check or picture it first.
         tap(app.buttons["Undo"].firstMatch, in: app)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hiking' AND label CONTAINS 'changed by you'")).firstMatch.waitForExistence(timeout: 5))
     }

@@ -139,8 +139,9 @@ final class CanopyPickedUpdatesTests: XCTestCase {
         XCTAssertNil(entry(130, 100).canopyChange(from: old))
         XCTAssertEqual(entry(20, 15).canopyChange(from: old), "Changed to 15 g")
         XCTAssertEqual(entry(90, 15).canopyChange(from: old), "Changed Rice")
-        XCTAssertEqual(entry(130, 100, meal: .dinner).canopyChange(from: old), "Changed Rice")
-        XCTAssertEqual(entry(130, 100, name: "Brown rice").canopyChange(from: old), "Changed Brown rice")
+        XCTAssertNil(entry(130, 100, meal: .dinner).canopyChange(from: old))
+        XCTAssertNil(entry(130, 100, name: "Brown rice").canopyChange(from: old))
+        XCTAssertEqual(entry(90, 100, meal: .dinner).canopyChange(from: old), "Changed Rice")
     }
 
     // MARK: Watch

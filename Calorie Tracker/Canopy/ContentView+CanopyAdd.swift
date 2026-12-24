@@ -2,11 +2,14 @@ import SwiftUI
 
 extension ContentView {
 
+    /// Below zero when over the goal, and nil while the goal is still loading.
+    private var canopyCaloriesLeft: Int? { displayedCalorieGoal.map { $0 - totalCalories } }
+
     // MARK: - Plus tab
 
     var canopyAdd: some View {
         CanopyAddView(
-            caloriesLeft: displayedCalorieGoal.map { $0 - totalCalories },
+            caloriesLeft: canopyCaloriesLeft,
             calorieGoal: calorieGoal,
             caloriesEaten: totalCalories,
             caloriesBurned: burnedCaloriesToday,
@@ -463,6 +466,15 @@ extension ContentView {
                 )
             }
         }
+        .environment(\.canopyCaloriesLeft, canopyLogsToday(sheet) ? canopyCaloriesLeft : nil)
+    }
+
+    private func canopyLogsToday(_ sheet: CanopyState.Sheet) -> Bool {
+        switch sheet {
+        case .manual, .review, .logRecipe: true
+        case let .addToDay(day): day == todayDayIdentifier
+        case .savedFood, .recipe: false
+        }
     }
 
     private func canopySaveAction(for food: CanopyFood) -> ((CanopyPortion) -> Void)? {
@@ -550,6 +562,7 @@ extension ContentView {
                 foodReviewItem = nil
             }
         }
+        .environment(\.canopyCaloriesLeft, canopyCaloriesLeft)
     }
 
     func canopyEstimateReview(
@@ -579,6 +592,7 @@ extension ContentView {
                 clear()
             }
         }
+        .environment(\.canopyCaloriesLeft, canopyCaloriesLeft)
     }
 
     /// Several servings of the same food share a row on Today; this picks one to edit.

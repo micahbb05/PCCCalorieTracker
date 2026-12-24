@@ -140,7 +140,8 @@ struct CanopyPickRow: View {
                     recent: food.recentAmounts,
                     requiresConfirmation: true,
                     look: isPicked ? .capsule : .quiet,
-                    showsCalories: isPicked || isNew
+                    showsCalories: isPicked || isNew,
+                    isPlanned: isPicked
                 ) { amount in
                     withAnimation(.snappy) {
                         if let index { picked[index].amount = amount } else { picked.append(CanopyPortion(food, amount: amount)) }

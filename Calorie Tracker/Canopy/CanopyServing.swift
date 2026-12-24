@@ -67,6 +67,12 @@ struct CanopyUnit {
     }
 }
 
+extension EnvironmentValues {
+    /// Calories left today once everything planned on this screen is logged.
+    /// Nil where changing an amount doesn't change today, such as for an ingredient or a past day.
+    @Entry var canopyCaloriesLeft: Int?
+}
+
 /// Shows how much of a food, and opens a quick way to change it.
 struct CanopyServingButton: View {
     enum Look {
@@ -88,15 +94,26 @@ struct CanopyServingButton: View {
     var look = Look.capsule
     /// Puts the calories after the amount.
     var showsCalories = false
+    /// False for a food that isn't picked yet, so its calories aren't in the calories left.
+    var isPlanned = true
     let onChange: (Double) -> Void
 
     @State private var isOpen = false
     @State private var draft: Double = 1
     @State private var sheetHeight: CGFloat = 290
+    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var calories: Int { Int((caloriesPerUnit * amount).rounded()) }
     private var isQuiet: Bool { look != .capsule }
+    private var draftCalories: Int { Int((caloriesPerUnit * draft).rounded()) }
+
+    /// Follows the amount as it changes, before it is confirmed.
+    private var draftLeftText: String? {
+        guard let caloriesLeft else { return nil }
+        let left = caloriesLeft + (isPlanned ? calories : 0) - draftCalories
+        return left >= 0 ? "\(left.formatted()) left" : "\((-left).formatted()) over"
+    }
 
     var body: some View {
         let unitInfo = CanopyUnit(unit)
@@ -168,11 +185,13 @@ struct CanopyServingButton: View {
                     .foregroundStyle(Canopy.secondary)
                     .canopyCentered()
                     .canopyLineLimit(1)
-                Text("\(Int((caloriesPerUnit * draft).rounded()).formatted()) cal")
+                let left = Text(draftLeftText.map { " · \($0)" } ?? "").foregroundStyle(Canopy.secondary)
+                Text("\(draftCalories.formatted()) cal\(left)")
                     .font(.headline)
                     .monospacedDigit()
                     .foregroundStyle(Canopy.ink)
                     .contentTransition(.numericText())
+                    .canopyCentered()
             }
             CanopyAmountControl(
                 amount: $draft, unit: unit, allowsZero: allowsZero, recent: recent,

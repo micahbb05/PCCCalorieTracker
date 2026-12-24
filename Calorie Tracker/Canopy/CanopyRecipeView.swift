@@ -27,6 +27,8 @@ struct CanopyRecipeView: View {
     @State private var replacing: RecipeIngredient?
     @State private var shareItem: ShareImage?
     @Environment(\.dismiss) private var dismiss
+    /// Without this recipe.
+    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     private struct ShareImage: Identifiable {
         let id = UUID()
@@ -166,12 +168,14 @@ struct CanopyRecipeView: View {
                 }
             }
         }
+        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - recipe.totalCalories })
         .sheet(isPresented: $isAdding) {
             CanopySheet {
                 CanopyFoodPicker(title: "Add ingredients", purpose: .ingredients { portions in
                     recipe.ingredients += portions.map { RecipeIngredient($0) }
                 }, nutrients: nutrients, sources: sources)
             }
+            .environment(\.canopyCaloriesLeft, nil)
         }
         .sheet(item: $replacing) { old in
             CanopySheet {
@@ -179,6 +183,7 @@ struct CanopyRecipeView: View {
                     recipe.swapIngredient(old.id, for: new)
                 }, nutrients: nutrients, sources: sources)
             }
+            .environment(\.canopyCaloriesLeft, nil)
         }
         .sheet(item: $shareItem) { item in
             ShareSheet(items: [RecipeImageItemSource(image: item.image, title: name)])
@@ -370,6 +375,8 @@ struct CanopyFoodPicker: View {
     @State private var errorText: String?
     @FocusState private var isTyping: Bool
     @Environment(\.dismiss) private var dismiss
+    /// Without the foods picked here.
+    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -445,6 +452,7 @@ struct CanopyFoodPicker: View {
             }
         }
         .canopyLogTray(picked: $picked, meal: Binding(get: { meal }, set: { pickedMeal = $0 }), isEnabled: buttonTitle == nil, onLog: finish)
+        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - picked.reduce(0) { $0 + $1.calories } })
         .animation(.snappy, value: picked.isEmpty)
         .onChange(of: picked.map(\.id)) { _, ids in
             if case .swap = purpose, ids.count > 1 { picked.removeFirst(ids.count - 1) }

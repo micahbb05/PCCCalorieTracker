@@ -84,6 +84,7 @@ struct CanopyAddView: View {
             onLog(picked, meal)
             finish()
         }
+        .environment(\.canopyCaloriesLeft, leftAfter)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }

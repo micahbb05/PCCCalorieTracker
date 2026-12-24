@@ -261,6 +261,31 @@ struct FoodResolutionService {
     }
 }
 
+/// Tells the app that Siri or Shortcuts saved something, whether it's open now or opens later.
+enum ShortcutLogSignal {
+    static let notification = Notification.Name("CalorieTrackerShortcutLogged")
+    private static let key = "hasUnseenShortcutLog"
+
+    static func send(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: key)
+        NotificationCenter.default.post(name: notification, object: nil)
+    }
+
+    static func consume(defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.bool(forKey: key) else { return false }
+        defaults.removeObject(forKey: key)
+        return true
+    }
+}
+
+enum ShortcutLogError: Error, CustomLocalizedStringResourceConvertible {
+    case unreadableHistory
+
+    var localizedStringResource: LocalizedStringResource {
+        "That wasn't logged, because part of your history couldn't be read. Open Calorie Tracker, then try again."
+    }
+}
+
 struct FoodLoggingService {
     private let defaults: UserDefaults
     private let calendar: Calendar
@@ -271,7 +296,11 @@ struct FoodLoggingService {
     }
 
     func logResolvedFood(_ resolved: FoodResolutionResult, at date: Date = Date()) throws -> LoggedFoodIntentResult {
-        var archive = loadDailyEntryArchive()
+        // Saving over a history that can't be read would lose it. Opening the app repairs it.
+        let raw = defaults.string(forKey: DayArchive.foodKey) ?? ""
+        let reading = DayArchive.read(raw, as: MealEntry.self)
+        guard raw.isEmpty || reading?.isDamaged == false else { throw ShortcutLogError.unreadableHistory }
+        var archive = reading?.days ?? [:]
         var quickAdds = loadQuickAddFoods()
         let food = resolved.candidate.food
         let multiplier = max(resolved.multiplier, 0.01)
@@ -296,6 +325,7 @@ struct FoodLoggingService {
             quickAdds[index] = quickAdds[index].withLastUsedAt(date)
             saveQuickAddFoods(quickAdds)
         }
+        ShortcutLogSignal.send(defaults: defaults)
 
         return LoggedFoodIntentResult(
             entry: entry,
@@ -314,11 +344,7 @@ struct FoodLoggingService {
     }
 
     func loadDailyEntryArchive() -> [String: [MealEntry]] {
-        guard let json = defaults.string(forKey: "dailyEntryArchiveData"),
-              let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([String: [MealEntry]].self, from: data)
-        else { return [:] }
-        return decoded
+        DayArchive.read(defaults.string(forKey: DayArchive.foodKey) ?? "")?.days ?? [:]
     }
 
     func saveDailyEntryArchive(_ archive: [String: [MealEntry]]) {
@@ -333,7 +359,9 @@ struct FoodLoggingService {
     }
 
     func todayEntries(at date: Date = Date()) -> [MealEntry] {
-        loadDailyEntryArchive()[dayIdentifier(for: date)] ?? []
+        let day = dayIdentifier(for: date)
+        // With food logged on the Watch that isn't in the log yet.
+        return WatchFoodStore(defaults: defaults).withWaiting(loadDailyEntryArchive()[day] ?? [], on: day)
     }
 
     private func dayIdentifier(for date: Date) -> String {

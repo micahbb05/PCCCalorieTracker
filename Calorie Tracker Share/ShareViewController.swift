@@ -50,6 +50,8 @@ final class ShareViewController: UIViewController {
 
         var images: [SharedImage] = []
         var texts: [String] = []
+        var page: SharedPage?
+        var link: URL?
         // Two at a time: quicker than one by one, while staying inside the extension's memory limit.
         for start in stride(from: 0, to: providers.count, by: 2) {
             let canLoadImages = images.count < maxImages
@@ -61,24 +63,42 @@ final class ShareViewController: UIViewController {
                 switch item {
                 case .image(let image): if images.count < maxImages { images.append(image) }
                 case .text(let text): texts.append(text)
+                case .page(let shared): page = shared
+                case .link(let url): link = url
                 case nil: break
                 }
             }
         }
 
-        let text = texts.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !images.isEmpty || !text.isEmpty else {
+        var text = texts.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        var recipe: RecipePage?
+        if images.isEmpty {
+            if let selection = page?.selection {
+                // Words picked out on a page are what was eaten, not the page's recipe.
+                text = selection
+            } else if let link = link ?? RecipePage.link(in: text), page?.recipe == nil {
+                statusLabel.text = "Reading the page…"
+                recipe = await RecipePage.load(link)
+            } else {
+                recipe = page?.recipe
+            }
+            if recipe == nil, page?.selection == nil, page != nil || link != nil || RecipePage.link(in: text) != nil {
+                finish(message: "Couldn't read that page.\nShare a screenshot of the recipe instead.", after: .seconds(2.5))
+                return
+            }
+        }
+        guard !images.isEmpty || !text.isEmpty || recipe != nil else {
             finish(message: "Nothing to log in that share.")
             return
         }
 
-        guard let store = AIJobStore.shared, let job = try? queue(images: images, text: text, in: store) else {
+        guard let store = AIJobStore.shared, let job = try? queue(images: images, text: text, recipe: recipe, in: store) else {
             finish(message: "Couldn't save this for Calorie Tracker.")
             return
         }
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        let subject = images.isEmpty ? "Sent" : images.count > 1 ? "\(images.count) photos sent" : "Photo sent"
+        let subject = recipe != nil ? "Recipe sent" : images.isEmpty ? "Sent" : images.count > 1 ? "\(images.count) photos sent" : "Photo sent"
         if let pass = AIJobPass.load(), pass.isValid {
             // iOS carries the upload from here, so the extension can close right away.
             let session = URLSession(configuration: AIJobAPI.backgroundConfiguration(
@@ -92,15 +112,18 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func queue(images: [SharedImage], text: String, in store: AIJobStore) throws -> AIJob {
+    private func queue(images: [SharedImage], text: String, recipe: RecipePage?, in store: AIJobStore) throws -> AIJob {
         var fields: [String: Any] = [
             "portionMeasurementPreference":
                 AIJobAPI.sharedDefaults?.string(forKey: AIJobAPI.portionPreferenceKey) ?? "preferWeight",
         ]
-        var job = AIJob(kind: images.isEmpty ? .text : .photo, origin: .share, imageCount: images.count)
-        if images.isEmpty {
+        var job = AIJob(kind: !images.isEmpty ? .photo : recipe != nil ? .recipe : .text, origin: .share, imageCount: images.count)
+        if let recipe {
+            fields["recipeText"] = recipe.text
+        } else if images.isEmpty {
             fields["mealText"] = text
         } else {
+            fields["acceptsRecipes"] = true
             job.sharedFingerprints = images.compactMap(\.fingerprint)
         }
         try store.create(job, fields: fields, images: images.map(\.upload))
@@ -126,6 +149,14 @@ final class ShareViewController: UIViewController {
     private nonisolated enum SharedItem: Sendable {
         case image(SharedImage)
         case text(String)
+        case page(SharedPage)
+        case link(URL)
+    }
+
+    /// What `RecipePage.js` found in Safari.
+    private nonisolated struct SharedPage: Sendable {
+        let recipe: RecipePage?
+        let selection: String?
     }
 
     private func loadItem(from provider: NSItemProvider, allowImage: Bool) async -> SharedItem? {
@@ -133,6 +164,14 @@ final class ShareViewController: UIViewController {
            provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
            let image = await loadImage(from: provider) {
             return .image(image)
+        }
+        if provider.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier),
+           let page = await loadPage(from: provider) {
+            return .page(page)
+        }
+        if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+           let url = await loadLink(from: provider) {
+            return .link(url)
         }
         if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
            let text = await loadText(from: provider) {
@@ -152,6 +191,34 @@ final class ShareViewController: UIViewController {
                         fingerprint: autoreleasepool { SharedImageFingerprint(imageData: upload.data) }
                     )
                 })
+            }
+        }
+    }
+
+    private func loadPage(from provider: NSItemProvider) async -> SharedPage? {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: UTType.propertyList.identifier, options: nil) { item, _ in
+                let found = (item as? [String: Any])?[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any]
+                continuation.resume(returning: found.map { found in
+                    let selection = (found["selection"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    return SharedPage(
+                        recipe: RecipePage(
+                            title: found["title"] as? String ?? "",
+                            structured: found["structured"] as? [String] ?? [],
+                            pageText: found["text"] as? String ?? ""
+                        ),
+                        selection: selection.isEmpty ? nil : selection
+                    )
+                })
+            }
+        }
+    }
+
+    private func loadLink(from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: UTType.url.identifier, options: nil) { item, _ in
+                let url = item as? URL ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
+                continuation.resume(returning: url.flatMap { RecipePage.isWebLink($0) ? $0 : nil })
             }
         }
     }

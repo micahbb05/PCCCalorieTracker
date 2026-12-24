@@ -121,9 +121,24 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				AIJobCore.swift,
+				RecipePage.swift,
 				SharedImageFingerprint.swift,
 			);
 			target = 5A4E00062F80000100A8457B /* Calorie Tracker Share */;
+		};
+		7599AA5F2F62000100A8457B /* Exceptions for "Calorie Tracker Widgets" folder in "Calorie Tracker Watch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				GaugeReading.swift,
+			);
+			target = 248280C7D44C147F11F395BA /* Calorie Tracker Watch */;
+		};
+		C4A10F012F90000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Watch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				WatchFoodLog.swift,
+			);
+			target = 248280C7D44C147F11F395BA /* Calorie Tracker Watch */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -137,12 +152,16 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				5A4E00112F80000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Share" target */,
+				C4A10F012F90000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Watch" target */,
 			);
 			path = "Calorie Tracker";
 			sourceTree = "<group>";
 		};
 		7599AA512F62000100A8457B /* Calorie Tracker Widgets */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7599AA5F2F62000100A8457B /* Exceptions for "Calorie Tracker Widgets" folder in "Calorie Tracker Watch" target */,
+			);
 			path = "Calorie Tracker Widgets";
 			sourceTree = "<group>";
 		};
@@ -712,7 +731,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker saves the weight you log in the app to Health.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Calorie Tracker uses your photo library to analyze food photos and, if you turn it on, to find recent nutrition screenshots you can log.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -775,7 +794,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker saves the weight you log in the app to Health.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Calorie Tracker uses your photo library to analyze food photos and, if you turn it on, to find recent nutrition screenshots you can log.";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
@@ -806,7 +825,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker saves the weight you log in the app to Health.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Calorie Tracker uses your photo library to analyze food photos and, if you turn it on, to find recent nutrition screenshots you can log.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -851,7 +870,7 @@
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSCameraUsageDescription = "Calorie Tracker uses the camera to scan barcodes and photograph your food.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Calorie Tracker reads your Health data to personalize your calorie estimates.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker requests Health access so it can read your profile data to personalize calorie estimates. It does not write Health data.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker saves the weight you log in the app to Health.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Calorie Tracker uses your photo library to analyze food photos and, if you turn it on, to find recent nutrition screenshots you can log.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

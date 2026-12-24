@@ -42,6 +42,7 @@ export const MAX_PHOTOS_PER_JOB = 20;
 const MAX_CHAT_ATTACHMENTS = 12;
 const MAX_IDS_PER_CALL = 50;
 const MAX_DETAILS_LENGTH = 4000;
+const MAX_RECIPE_LENGTH = 20_000;
 const MAX_DRAFT_ITEMS = 60;
 
 export type AIJobImage = { imageBase64: string; mimeType: string };
@@ -64,7 +65,15 @@ export type AIJobUserDetails = {
 };
 
 export type AIJobPayload =
-  | { kind: "photo"; images: AIJobImage[]; portionMeasurementPreference?: unknown } & AIJobUserDetails
+  | {
+    kind: "photo";
+    images: AIJobImage[];
+    portionMeasurementPreference?: unknown;
+    /** Set by app versions that can open a recipe, so older ones never get one. */
+    acceptsRecipes?: boolean;
+  } & AIJobUserDetails
+  /** The text of a web page or note that should be a recipe. */
+  | { kind: "recipe"; recipeText: string; portionMeasurementPreference?: unknown }
   | { kind: "text"; mealText: string; portionMeasurementPreference?: unknown } & AIJobUserDetails
   | {
     kind: "chat";
@@ -156,7 +165,16 @@ export function parseJobPayload(body: Record<string, unknown>): AIJobPayload | s
     case "photo":
       if (images.length === 0) return "Attach at least one photo.";
       if (images.length > MAX_PHOTOS_PER_JOB) return `Send at most ${MAX_PHOTOS_PER_JOB} photos at once.`;
-      return { kind: "photo", images, portionMeasurementPreference, ...parseUserDetails(body) };
+      return {
+        kind: "photo", images, portionMeasurementPreference,
+        ...(body.acceptsRecipes === true ? { acceptsRecipes: true } : {}),
+        ...parseUserDetails(body)
+      };
+    case "recipe": {
+      const recipeText = typeof body.recipeText === "string" ? body.recipeText.trim().slice(0, MAX_RECIPE_LENGTH) : "";
+      if (!recipeText) return "Missing recipeText.";
+      return { kind: "recipe", recipeText, portionMeasurementPreference };
+    }
     case "text": {
       const mealText = typeof body.mealText === "string" ? body.mealText.trim() : "";
       if (!mealText) return "Missing mealText.";

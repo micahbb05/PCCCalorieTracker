@@ -93,7 +93,9 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        guard error == nil, activationState == .activated, !latestContext.isEmpty else { return }
+        guard error == nil, activationState == .activated else { return }
+        announceWatchApp()
+        guard !latestContext.isEmpty else { return }
         let realtimePayload = realtimeSyncPayload(from: latestContext)
         do {
             try session.updateApplicationContext(latestContext)
@@ -117,6 +119,41 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
         }
     }
 
+    /// The Watch app was just installed, or the Watch was just paired.
+    func sessionWatchStateDidChange(_ session: WCSession) {
+        announceWatchApp()
+    }
+
+    private func announceWatchApp() {
+        guard hasWatchApp else { return }
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: WatchFoodStore.watchAppIsReady, object: nil)
+        }
+    }
+
+    var hasWatchApp: Bool {
+        guard let session, session.activationState == .activated else { return false }
+        return session.isPaired && session.isWatchAppInstalled
+    }
+
+    /// Keeps something logged on the Watch, and counts it right away wherever it's shown.
+    private func receive(_ payload: [String: Any]) {
+        guard let request = WatchLogRequest(payload: payload) else { return }
+        // On the main queue so two that arrive together keep their order.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard WatchFoodStore().receive(request) else { return }
+                NotificationCenter.default.post(name: WatchFoodStore.didReceive, object: nil)
+                // Does nothing while the app is open.
+                Task { _ = await BackgroundWidgetRefreshService.shared.refreshSnapshot() }
+            }
+        }
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        receive(userInfo)
+    }
+
     func sessionDidBecomeInactive(_ session: WCSession) {}
 
     func sessionDidDeactivate(_ session: WCSession) {
@@ -125,7 +162,7 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
 
     private func realtimeSyncPayload(from context: [String: Any]) -> [String: Any] {
         // Keep the complication payload compact to maximize background delivery reliability.
-        [
+        var payload: [String: Any] = [
             "goalCalories": max(context["goalCalories"] as? Int ?? 0, 1),
             "activityCalories": max(context["activityCalories"] as? Int ?? 0, 0),
             "currentMealTitle": context["currentMealTitle"] as? String ?? "Lunch",
@@ -134,6 +171,9 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
             "entries": context["entries"] as? [[String: Any]] ?? [],
             Self.syncTimestampKey: context[Self.syncTimestampKey] as? TimeInterval ?? Date().timeIntervalSince1970
         ]
+        payload["burnedCalories"] = context["burnedCalories"]
+        payload[WatchLogRequest.receivedKey] = context[WatchLogRequest.receivedKey]
+        return payload
     }
 
     private func enrichContextWithSyncTimestamp(_ context: [String: Any]) -> [String: Any] {
@@ -222,6 +262,7 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        receive(message)
         guard (message["request"] as? String) == "watchSnapshot" else { return }
         guard !latestContext.isEmpty else { return }
         session.sendMessage(latestContext, replyHandler: nil, errorHandler: nil)

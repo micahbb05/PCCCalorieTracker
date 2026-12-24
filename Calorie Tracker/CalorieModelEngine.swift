@@ -99,6 +99,28 @@ enum CalorieModelEngine {
         return adjustment.burned(formula: baseline, resting: bmr)
     }
 
+    /// A finished day's burn after its logged exercise changed, leaving everything else in it alone.
+    /// `activity` is what the day was saved with, which limits how much walking a run can stand in for.
+    static func burned(
+        changing burned: Int,
+        from before: [ExerciseEntry],
+        to after: [ExerciseEntry],
+        activity: Int?,
+        resting: Int,
+        profile: BMRProfile?,
+        adjustment: BurnAdjustment
+    ) -> Int {
+        func calories(_ exercises: [ExerciseEntry]) -> Int { exercises.reduce(0) { $0 + $1.calories } }
+        func walking(_ exercises: [ExerciseEntry], _ steps: Int) -> Int {
+            reclassifiedWalkingCalories(exercises: exercises, stepCalories: steps, profile: profile)
+        }
+        let steps = activity.map { max($0 - calories(before) + walking(before, .max), 0) } ?? .max
+        let change = (calories(after) - walking(after, steps)) - (calories(before) - walking(before, steps))
+        guard change != 0 else { return burned }
+        let formula = adjustment.formula(burned: burned, resting: resting)
+        return adjustment.burned(formula: max(formula + change, 1), resting: resting)
+    }
+
     // MARK: Goal
 
     /// The user's calorie settings, resolved once and applied to any day.
@@ -107,25 +129,29 @@ enum CalorieModelEngine {
         var goalType: ContentView.GoalType
         var deficitCalories: Int
         var surplusCalories: Int
+        /// The deficit or surplus on the days that have their own, if any do.
         var weekendCalories: Int?
+        /// Those days. See `GoalDays`.
+        var weekendDays = GoalDays.weekend
         var fixedGoalCalories: Int
         /// Burned and goal before calorie balance; used only in weight-goal mode.
         var weightGoalTDEE: Int
         var weightGoalCalories: Int
+        var saveUp: SaveUpPlan?
 
         /// Planned deficit or surplus for a day.
         func plannedAmount(on identifier: String) -> Int {
             guard goalType != .fixed else { return 0 }
             if let weekendCalories,
                let date = CalorieModelEngine.date(fromDayIdentifier: identifier),
-               [1, 7].contains(CalorieModelEngine.calendar.component(.weekday, from: date)) {
+               GoalDays.contains(weekendDays, CalorieModelEngine.calendar.component(.weekday, from: date)) {
                 return weekendCalories
             }
             return goalType == .surplus ? surplusCalories : deficitCalories
         }
 
         func goal(burned: Int, on identifier: String, balance: CalorieBalanceState) -> Int {
-            let adjustment = balance.isEnabled ? balance.dailyAdjustmentCalories : 0
+            let adjustment = (balance.isEnabled ? balance.dailyAdjustmentCalories : 0) - (saveUp?.change(on: identifier) ?? 0)
             if planningMode == .weightGoal {
                 return max(weightGoalCalories - adjustment, 1)
             }

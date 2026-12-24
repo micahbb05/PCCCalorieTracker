@@ -22,6 +22,7 @@ struct CanopyUnit {
             (mark, nudge, top) = (5, 10, 1500)
         case "lb", "lbs", "pound", "pounds", "kg", "kilogram", "kilograms", "l", "liter", "liters", "litre", "litres":
             (mark, nudge, top) = (0.05, 0.25, 10)
+        case Self.bodyWeight: (mark, nudge, top) = (0.1, 0.2, 1)
         case "cal": (mark, nudge, top) = (5, 25, 2000)
         case "min": (mark, nudge, top) = (1, 5, 300)
         case "mi": (mark, nudge, top) = (0.1, 0.5, 60)
@@ -57,8 +58,12 @@ struct CanopyUnit {
         amount > 0 || (allowsZero && amount == 0)
     }
 
+    /// Pounds on a scale, in tenths. A pound of food moves in larger steps.
+    static let bodyWeight = "lb of body weight"
+
     func label(for amount: Double) -> String {
-        ["cal", "min", "mi"].contains(name) ? name : inflectServingUnitToken(name, quantity: amount)
+        if name == Self.bodyWeight { return "lb" }
+        return ["cal", "min", "mi"].contains(name) ? name : inflectServingUnitToken(name, quantity: amount)
     }
 
     func text(_ amount: Double) -> String { "\(Self.number(amount)) \(label(for: amount))" }
@@ -69,9 +74,24 @@ struct CanopyUnit {
 }
 
 extension EnvironmentValues {
-    /// Calories left today once everything planned on this screen is logged.
-    /// Nil where changing an amount doesn't change today, such as for an ingredient or a past day.
-    @Entry var canopyCaloriesLeft: Int?
+    /// Set where the screen shows what is left of today, so it can follow an amount being changed.
+    @Entry var canopyAmountDraft: CanopyAmountDraft?
+}
+
+/// The food whose amount is being changed, before it is confirmed.
+/// Only what shows the totals reads this, so dragging the ruler doesn't redraw the whole screen.
+@Observable
+final class CanopyAmountDraft {
+    var portion: CanopyPortion?
+
+    /// The picked foods as they would be if the amount were confirmed now.
+    func applied(to picked: [CanopyPortion]) -> [CanopyPortion] {
+        guard let portion else { return picked }
+        guard let index = picked.firstIndex(where: { $0.id == portion.id }) else { return picked + [portion] }
+        var result = picked
+        result[index] = portion
+        return result
+    }
 }
 
 /// Shows how much of a food, and opens a quick way to change it.
@@ -95,27 +115,21 @@ struct CanopyServingButton: View {
     var look = Look.capsule
     /// Puts the calories after the amount.
     var showsCalories = false
-    /// False for a food that isn't picked yet, so its calories aren't in the calories left.
-    var isPlanned = true
+    /// Follows the amount while the sheet is open, and gets nil when it closes.
+    var onDraft: (Double?) -> Void = { _ in }
     let onChange: (Double) -> Void
 
     @State private var isOpen = false
     @State private var draft: Double = 1
     @State private var isZeroTyped = false
     @State private var sheetHeight: CGFloat = 290
-    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var calories: Int { Int((caloriesPerUnit * amount).rounded()) }
     private var isQuiet: Bool { look != .capsule }
     private var draftCalories: Int { isZeroTyped ? 0 : Int((caloriesPerUnit * draft).rounded()) }
 
-    /// Follows the amount as it changes, before it is confirmed.
-    private var draftLeftText: String? {
-        guard let caloriesLeft else { return nil }
-        let left = caloriesLeft + (isPlanned ? calories : 0) - draftCalories
-        return left >= 0 ? "\(left.formatted()) left" : "\((-left).formatted()) over"
-    }
+    private var openAmount: Double? { isOpen ? (isZeroTyped ? 0 : draft) : nil }
 
     var body: some View {
         let unitInfo = CanopyUnit(unit)
@@ -173,6 +187,8 @@ struct CanopyServingButton: View {
             .presentationDragIndicator(.visible)
             .closesFromTopWhileTyping()
         }
+        .onChange(of: openAmount) { _, amount in onDraft(amount) }
+        .onDisappear { if isOpen { onDraft(nil) } }
         .onChange(of: isOpen) { _, open in
             // Existing ingredient and review editors still save edits on swipe.
             if !requiresConfirmation, !open, draft != amount { onChange(draft) }
@@ -187,8 +203,7 @@ struct CanopyServingButton: View {
                     .foregroundStyle(Canopy.secondary)
                     .canopyCentered()
                     .canopyLineLimit(1)
-                let left = Text(draftLeftText.map { " · \($0)" } ?? "").foregroundStyle(Canopy.secondary)
-                Text("\(draftCalories.formatted()) cal\(left)")
+                Text("\(draftCalories.formatted()) cal")
                     .font(.headline)
                     .monospacedDigit()
                     .foregroundStyle(Canopy.ink)
@@ -228,12 +243,15 @@ struct CanopyAmountControl: View {
     var common: [Double] = []
     /// Opens the keyboard as soon as the control appears.
     var startsTyping = false
+    /// How far the ruler goes to each side of the starting amount, instead of from zero.
+    var rulerSpan: Double?
     /// True while the field shows a zero that can't be used, so the screen doesn't act on the amount before it.
     var isZeroTyped: Binding<Bool> = .constant(false)
 
     @State private var text = ""
     /// Fixed while the control is up, so nothing moves or resizes as the amount changes.
     @State private var choices: [Double] = []
+    @State private var bottom: Double = 0
     @State private var top: Double = 0
     @State private var selecting: Task<Void, Never>?
     @FocusState private var isTyping: Bool
@@ -264,7 +282,10 @@ struct CanopyAmountControl: View {
                 .onTapGesture { isTyping = true }
                 nudgeButton("More", "plus") { info.nextAmount(after: amount) }
             }
-            CanopyRuler(value: $amount, mark: info.mark, top: max(info.top, top), lowest: info.lowestMark)
+            CanopyRuler(
+                value: $amount, mark: info.mark, top: max(info.top, top),
+                first: Int((bottom / info.mark).rounded()), lowest: info.lowestMark
+            )
                 .id("\(info.name) \(top)")
             if !choices.isEmpty {
                 CanopyStackingRow(spacing: 8, stackedAlignment: .center, stackedSpacing: 10) {
@@ -285,7 +306,12 @@ struct CanopyAmountControl: View {
         }
         .onAppear {
             text = plain(amount)
-            top = amount * 1.5
+            if let rulerSpan {
+                bottom = max(amount - rulerSpan, 0)
+                top = amount + rulerSpan
+            } else {
+                top = amount * 1.5
+            }
             choices = common.isEmpty ? Array(recent.filter { abs($0 - amount) > 0.001 }.prefix(3)) : common
             if startsTyping { isTyping = true }
         }

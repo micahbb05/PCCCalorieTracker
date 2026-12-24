@@ -448,7 +448,7 @@ struct LogExerciseIntent: AppIntent {
             calories: max(calories, 0),
             createdAt: Date()
         )
-        ExerciseIntentStore().append(entry)
+        try ExerciseIntentStore().append(entry)
         return .result(dialog: "Logged \(entry.calories) exercise calories.")
     }
 }
@@ -691,7 +691,10 @@ enum AddOptionsShortcutRouter {
     private static let pendingOpenAddOptionsKey = "pendingOpenAddOptionsShortcut"
     private static let pendingDestinationKey = "pendingShortcutDestination"
     private static let pendingFoodReviewKey = "pendingShortcutFoodReview"
+    private static let pendingFoodReviewDateKey = "pendingShortcutFoodReviewDate"
     private static let pendingRecipeImportKey = "pendingShortcutRecipeImport"
+    private static let pendingMealKey = "pendingReminderMeal"
+    private static let pendingMealDayKey = "pendingReminderMealDay"
 
     @MainActor
     static func requestOpenAddOptions(defaults: UserDefaults = .standard) {
@@ -709,12 +712,49 @@ enum AddOptionsShortcutRouter {
         }
     }
 
-    static func requestPendingFoodReview(_ text: String, defaults: UserDefaults = .standard) {
-        defaults.set(text, forKey: pendingFoodReviewKey)
+    /// Opens the add screen on the meal a reminder was about.
+    @MainActor
+    static func requestAdd(to meal: MealGroup, on day: String, defaults: UserDefaults = .standard) {
+        defaults.set(meal.rawValue, forKey: pendingMealKey)
+        defaults.set(day, forKey: pendingMealDayKey)
+        requestOpenAddOptions(defaults: defaults)
     }
 
+    /// Nil once the reminder's day is over: food is logged to today, where that meal may not have come yet.
+    static func consumePendingMeal(today: String, defaults: UserDefaults = .standard) -> MealGroup? {
+        guard let meal = defaults.string(forKey: pendingMealKey).flatMap(MealGroup.init(rawValue:)) else { return nil }
+        let day = defaults.string(forKey: pendingMealDayKey)
+        defaults.removeObject(forKey: pendingMealKey)
+        defaults.removeObject(forKey: pendingMealDayKey)
+        return day == today ? meal : nil
+    }
+
+    /// Food Siri couldn't match, to search for when the app next opens.
+    static func requestPendingFoodReview(_ text: String, at date: Date = Date(), defaults: UserDefaults = .standard) {
+        defaults.set(text, forKey: pendingFoodReviewKey)
+        defaults.set(date, forKey: pendingFoodReviewDateKey)
+    }
+
+    @MainActor
     static func requestPendingRecipeImport(_ text: String, defaults: UserDefaults = .standard) {
         defaults.set(text, forKey: pendingRecipeImportKey)
+        NotificationCenter.default.post(name: destinationNotificationName, object: nil)
+    }
+
+    /// Only on the day it was asked for: later, logging it would put it on the wrong day.
+    static func consumePendingFoodReview(at date: Date = Date(), defaults: UserDefaults = .standard) -> String? {
+        guard let text = defaults.string(forKey: pendingFoodReviewKey) else { return nil }
+        let asked = defaults.object(forKey: pendingFoodReviewDateKey) as? Date
+        defaults.removeObject(forKey: pendingFoodReviewKey)
+        defaults.removeObject(forKey: pendingFoodReviewDateKey)
+        guard let asked, Calendar.autoupdatingCurrent.isDate(asked, inSameDayAs: date) else { return nil }
+        return text
+    }
+
+    static func consumePendingRecipeImport(defaults: UserDefaults = .standard) -> String? {
+        guard let text = defaults.string(forKey: pendingRecipeImportKey) else { return nil }
+        defaults.removeObject(forKey: pendingRecipeImportKey)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
     }
 
     @MainActor
@@ -744,18 +784,14 @@ struct ExerciseIntentStore {
         self.calendar = centralCalendar
     }
 
-    func append(_ entry: ExerciseEntry) {
-        var archive = loadArchive()
+    func append(_ entry: ExerciseEntry) throws {
+        let raw = defaults.string(forKey: DayArchive.exerciseKey) ?? ""
+        let reading = DayArchive.read(raw, as: ExerciseEntry.self)
+        guard raw.isEmpty || reading?.isDamaged == false else { throw ShortcutLogError.unreadableHistory }
+        var archive = reading?.days ?? [:]
         archive[dayIdentifier(for: entry.createdAt), default: []].append(entry)
         saveArchive(archive)
-    }
-
-    private func loadArchive() -> [String: [ExerciseEntry]] {
-        guard let json = defaults.string(forKey: "dailyExerciseArchiveData"),
-              let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([String: [ExerciseEntry]].self, from: data)
-        else { return [:] }
-        return decoded
+        ShortcutLogSignal.send(defaults: defaults)
     }
 
     private func saveArchive(_ archive: [String: [ExerciseEntry]]) {

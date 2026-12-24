@@ -4,6 +4,11 @@ import SwiftUI
 
 extension ContentView {
 
+    /// Canopy opens its review first and asks for this from inside it.
+    private func showWeeklyInsight() {
+        if !AppUI.isCanopy { isWeeklyInsightPresented = true }
+    }
+
     func generateWeeklyInsight() async {
         guard !isWeeklyInsightLoading else { return }
 
@@ -13,7 +18,7 @@ extension ContentView {
            !cachedInsight.isEmpty {
             weeklyInsightText = cachedInsight
             weeklyInsightErrorMessage = nil
-            isWeeklyInsightPresented = true
+            showWeeklyInsight()
             return
         }
 
@@ -32,7 +37,7 @@ extension ContentView {
                 weeklyInsightText = nil
                 weeklyInsightErrorMessage = "Not enough recent data to generate an insight yet."
             }
-            isWeeklyInsightPresented = true
+            showWeeklyInsight()
             return
         }
 
@@ -41,16 +46,18 @@ extension ContentView {
             weeklyInsightText = insight
             weeklyInsightCachedDayIdentifier = todayDayIdentifier
             weeklyInsightCachedText = insight
-            isWeeklyInsightPresented = true
+            showWeeklyInsight()
         } catch {
             if !cachedInsight.isEmpty {
                 weeklyInsightText = cachedInsight
                 weeklyInsightErrorMessage = nil
             } else {
                 weeklyInsightText = nil
-                weeklyInsightErrorMessage = error.localizedDescription
+                weeklyInsightErrorMessage = AppUI.isCanopy
+                    ? "Couldn't write up your week. Check your connection, then open this again."
+                    : error.localizedDescription
             }
-            isWeeklyInsightPresented = true
+            showWeeklyInsight()
         }
     }
 

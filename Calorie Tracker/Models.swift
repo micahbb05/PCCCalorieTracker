@@ -102,6 +102,26 @@ struct BMRProfile: Codable, Equatable {
     }
 }
 
+/// A logged food's numbers before they were rounded, so changing its amount again starts from the true values.
+struct ExactNutrition: Codable, Equatable {
+    let calories: Double
+    /// Only the nutrients that aren't whole numbers.
+    let nutrients: [String: Double]
+
+    /// Nil when there is nothing the rounded numbers don't already say, or when the two disagree.
+    init?(calories: Double, nutrients: [String: Double], roundedCalories: Int, roundedNutrients: [String: Int]) {
+        func rounds(_ exact: Double, to whole: Int) -> Bool {
+            exact.isFinite && abs(exact) < 1e9 && Int(exact.rounded()) == whole
+        }
+        guard rounds(calories, to: roundedCalories),
+              nutrients.allSatisfy({ key, exact in rounds(exact, to: roundedNutrients[key] ?? 0) }) else { return nil }
+        let fractions = nutrients.filter { $0.value != $0.value.rounded() }
+        guard !fractions.isEmpty || calories != calories.rounded() else { return nil }
+        self.calories = calories
+        self.nutrients = fractions
+    }
+}
+
 struct MealEntry: Identifiable, Codable, Equatable {
     let id: UUID
     let name: String
@@ -116,8 +136,14 @@ struct MealEntry: Identifiable, Codable, Equatable {
     let mealGroup: MealGroup
     /// Seconds from GMT where this was logged. Nil for entries logged before this was saved.
     let timeZoneOffset: Int?
+    /// Nil when the rounded numbers are exact, and for entries logged before this was saved.
+    let exactNutrition: ExactNutrition?
+    /// Nutrients AI worked out because the food didn't list them. A recipe keeps its own by ingredient.
+    var estimatedNutrients: [String]?
 
     private enum CodingKeys: String, CodingKey {
+        case exactNutrition
+        case estimatedNutrients
         case id
         case name
         case calories
@@ -143,7 +169,8 @@ struct MealEntry: Identifiable, Codable, Equatable {
         loggedRecipe: Recipe? = nil,
         createdAt: Date,
         mealGroup: MealGroup,
-        timeZoneOffset: Int?
+        timeZoneOffset: Int?,
+        exactNutrition: ExactNutrition? = nil
     ) {
         self.id = id
         self.name = MealEntry.normalizedName(name)
@@ -168,6 +195,7 @@ struct MealEntry: Identifiable, Codable, Equatable {
         self.createdAt = createdAt
         self.mealGroup = mealGroup
         self.timeZoneOffset = timeZoneOffset
+        self.exactNutrition = exactNutrition
     }
 
     /// A new entry, stamped with the phone's time zone. To rebuild an existing entry, pass its own
@@ -231,6 +259,8 @@ struct MealEntry: Identifiable, Codable, Equatable {
         mealGroup = try container.decodeIfPresent(MealGroup.self, forKey: .mealGroup)
             ?? MealEntry.inferredMealGroup(for: createdAt)
         timeZoneOffset = try? container.decodeIfPresent(Int.self, forKey: .timeZoneOffset)
+        exactNutrition = try? container.decodeIfPresent(ExactNutrition.self, forKey: .exactNutrition)
+        estimatedNutrients = try? container.decodeIfPresent([String].self, forKey: .estimatedNutrients)
     }
 
     /// The time of day where this was logged, in minutes, or nil when its time zone wasn't saved.
@@ -822,9 +852,10 @@ struct CalorieBalanceState: Codable, Equatable {
     }
 
     /// Calories a completed day adds to the balance. On a cut, only calories eaten above
-    /// burned count: a smaller deficit than planned (or a bigger one) is never balanced.
+    /// burned count: a smaller deficit than planned (or a bigger one) is never balanced. A day saved up
+    /// for can have a goal above burned, and eating up to that was already paid for.
     static func completedDayContribution(consumed: Int, goal: Int, burned: Int, isCutting: Bool) -> Int {
-        isCutting ? max(consumed - burned, 0) : consumed - goal
+        isCutting ? max(consumed - max(burned, goal), 0) : consumed - goal
     }
 
     /// Balance after a completed day, before capping. A cut never carries a

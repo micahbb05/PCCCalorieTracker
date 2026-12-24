@@ -11,6 +11,8 @@ struct RecipeIngredient: Identifiable, Codable, Equatable {
     let baseServingAmount: Double
     let servingUnit: String
     var logMultiplier: Double
+    /// Nutrients AI worked out because the food didn't list them.
+    var estimatedNutrients: [String]?
 
     var loggedCalories: Int {
         Int((Double(baseCalories) * logMultiplier).rounded())
@@ -32,7 +34,8 @@ struct RecipeIngredient: Identifiable, Codable, Equatable {
         baseNutrients: [String: Int],
         baseServingAmount: Double,
         servingUnit: String,
-        logMultiplier: Double = 1.0
+        logMultiplier: Double = 1.0,
+        estimatedNutrients: [String]? = nil
     ) {
         self.id = id
         self.sourceQuickAddID = sourceQuickAddID
@@ -43,6 +46,7 @@ struct RecipeIngredient: Identifiable, Codable, Equatable {
         self.servingUnit = servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().isEmpty
             ? "serving" : servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         self.logMultiplier = max(0, logMultiplier)
+        self.estimatedNutrients = estimatedNutrients
     }
 }
 

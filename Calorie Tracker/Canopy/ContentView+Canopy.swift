@@ -7,9 +7,19 @@ struct CanopyState {
         case review(CanopyFood)
         case savedFood(QuickAddFood?)
         case recipe(Recipe?)
+        /// A copy of a recipe, not saved yet.
+        case newRecipe(Recipe)
         case logRecipe(Recipe)
+        /// Recipe text from Siri or Shortcuts.
+        case importRecipe(RecipeImportRequest)
         /// Logging food to a past day.
         case addToDay(String)
+        /// Logging food from any day to today.
+        case logAgain(MealEntry)
+        /// Changing an exercise already logged.
+        case exercise(ExerciseEntry)
+        /// Asking whether a corrected food should change recipes too.
+        case fixRecipes(CanopyRecipeFix)
 
         var id: String {
             switch self {
@@ -17,8 +27,13 @@ struct CanopyState {
             case let .review(food): "review-\(food.id)"
             case let .savedFood(food): "saved-\(food?.id.uuidString ?? "new")"
             case let .recipe(recipe): "recipe-\(recipe?.id.uuidString ?? "new")"
+            case let .newRecipe(recipe): "new-recipe-\(recipe.id)"
             case let .logRecipe(recipe): "log-\(recipe.id)"
+            case let .importRecipe(request): "import-\(request.id)"
             case let .addToDay(day): "add-\(day)"
+            case let .logAgain(entry): "again-\(entry.id)"
+            case let .exercise(exercise): "exercise-\(exercise.id)"
+            case let .fixRecipes(fix): "fix-\(fix.id)"
             }
         }
     }
@@ -30,6 +45,7 @@ struct CanopyState {
         case nutrient(String)
         case weekends
         case balance
+        case saveUp
         case adjustment
         case burned
 
@@ -37,7 +53,13 @@ struct CanopyState {
     }
 
     var sheet: Sheet?
+    /// Shown once the food editor has closed.
+    var recipeFix: CanopyRecipeFix?
     var addShelf = CanopyAddView.Shelf.recent
+    /// Text to put in the plus tab's search bar.
+    var searchRequest: String?
+    /// The meal to open the plus tab on, from a reminder.
+    var mealRequest: MealGroup?
     /// Screens pushed from the plus tab.
     var addPath: [ContentView.AddDestination] = []
     /// The day shown on Today. Nil means today, so it follows midnight.
@@ -49,8 +71,6 @@ struct CanopyState {
     var undo: CanopyUndo?
     /// Goes up when a past day's food changes, so the foods offered are worked out again.
     var pastEdits = 0
-    /// The past day food was just added to. Nil means today.
-    var addedDay: String?
     var isShowingAllJobs = false
     var isShowingAdjustmentInfo = false
     var goalSheet: GoalSheet?
@@ -65,7 +85,7 @@ extension ContentView {
 
     var canopyShell: some View {
         let jobs = aiJobStatusRows
-        return TabView(selection: $selectedTab) {
+        return TabView(selection: canopyTab) {
             Tab("Today", systemImage: "fork.knife", value: AppTab.today) {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .today) { AnyView(canopyToday) }.equatable() }
             }
@@ -84,6 +104,10 @@ extension ContentView {
             }
         }
         .sensoryFeedback(.selection, trigger: selectedTab)
+        // Leaving a past day ends looking at it, so the tab opens on today.
+        .onChange(of: selectedTab) { old, _ in
+            if old == .today { canopy.shownDay = nil }
+        }
         .tabViewBottomAccessory(isEnabled: !jobs.isEmpty) {
             if let first = jobs.first {
                 canopyJobAccessory(first, others: jobs.count - 1)
@@ -94,7 +118,19 @@ extension ContentView {
         }
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
-        .sheet(item: $canopy.sheet) { AnyView(canopySheet($0)) }
+        .sheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
+    }
+
+    /// Tapping Today while on a past day returns to today.
+    private var canopyTab: Binding<AppTab> {
+        Binding {
+            selectedTab
+        } set: { tab in
+            if tab == .today, selectedTab == .today, canopy.shownDay != nil {
+                withAnimation(.snappy) { canopy.shownDay = nil }
+            }
+            selectedTab = tab
+        }
     }
 
     /// The role that sets the plus apart from the other tabs as its own round button.
@@ -180,7 +216,7 @@ extension ContentView {
         } else if isQuickAddSaveConfirmationPresented {
             ("Saved to your foods", false)
         } else if isAddConfirmationPresented {
-            ("Added to \(canopy.addedDay.map(canopyDayPhrase) ?? "today")", false)
+            ("Added to today", false)
         } else {
             nil
         }
@@ -196,6 +232,12 @@ extension ContentView {
                 .allowsHitTesting(false)
         } else if let undo = canopy.undo {
             HStack(spacing: 14) {
+                if undo.isAdded {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Canopy.ink)
+                        .padding(.trailing, -6)
+                        .accessibilityHidden(true)
+                }
                 Text(undo.text)
                     .foregroundStyle(Canopy.ink)
                     .canopyLineLimit(1)

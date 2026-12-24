@@ -198,7 +198,7 @@ extension ContentView {
             if protein > 0 {
                 proteinDaysLogged += 1
             }
-            if proteinGoalGrams > 0, protein >= proteinGoalGrams {
+            if proteinGoalGrams > 0, protein >= nutrientGoalHistory.goal(for: proteinKey, on: id) ?? proteinGoalGrams {
                 proteinDaysHitGoal += 1
             }
 

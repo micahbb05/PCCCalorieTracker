@@ -16,8 +16,6 @@ struct CanopyEstimateView: View {
     @State private var meal: MealGroup
     @State private var editing: CanopyPortion?
     @State private var isAddingDetails = false
-    /// Without these foods.
-    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     init(
         portions: [CanopyPortion],
@@ -103,7 +101,6 @@ struct CanopyEstimateView: View {
             CanopySectionTitle(title: "Meal")
             CanopyMealPicker(meal: $meal).listRowSeparator(.hidden)
         }
-        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - calories })
         .animation(.snappy, value: portions.count)
         .animation(.snappy, value: isUpdating)
         .onChange(of: estimate.map(\.id)) { portions = estimate }
@@ -128,8 +125,6 @@ struct CanopyEstimateView: View {
                     if let index = portions.firstIndex(where: { $0.id == updated.id }) { portions[index] = updated }
                 }
             }
-            // The editor takes this food off itself.
-            .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - calories + portion.calories })
         }
     }
 
@@ -139,9 +134,11 @@ struct CanopyEstimateView: View {
     }
 }
 
-/// Logs a workout by time, distance or calories.
+/// Logs a workout by time, distance or calories, or changes one already logged.
 struct CanopyExerciseView: View {
     let weightPounds: Int
+    var editing: ExerciseEntry?
+    var onDelete: (() -> Void)?
     let onAdd: (AddExerciseDraft) -> Void
 
     @State private var type: ExerciseType
@@ -150,26 +147,68 @@ struct CanopyExerciseView: View {
     @State private var miles: Double
     @State private var burned: Double
     @State private var isZeroTyped = false
+    /// As the screen opened, to tell whether anything has changed.
+    private let original: Values
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private struct Values: Equatable {
+        var type: ExerciseType
+        var name: String
+        var amount: Double
+    }
+
     /// Opens on the last workout, since most people repeat a few.
-    init(weightPounds: Int, last: ExerciseEntry?, onAdd: @escaping (AddExerciseDraft) -> Void) {
+    init(
+        weightPounds: Int,
+        last: ExerciseEntry? = nil,
+        editing: ExerciseEntry? = nil,
+        onDelete: (() -> Void)? = nil,
+        onAdd: @escaping (AddExerciseDraft) -> Void
+    ) {
         self.weightPounds = weightPounds
+        self.editing = editing
+        self.onDelete = onDelete
         self.onAdd = onAdd
-        let last = last.flatMap { ExerciseType.allCases.contains($0.exerciseType) ? $0 : nil }
+        let last = editing ?? last.flatMap { ExerciseType.allCases.contains($0.exerciseType) ? $0 : nil }
         _type = State(initialValue: last?.exerciseType ?? .weightLifting)
         _name = State(initialValue: last?.customName ?? "")
         _miles = State(initialValue: last?.distanceMiles.flatMap { $0 > 0 ? $0 : nil } ?? 3)
-        let isTimed = last?.exerciseType == .weightLifting && (last?.durationMinutes ?? 0) > 0
+        let isTimed = (last?.exerciseType == .weightLifting || last?.exerciseType == .swimming) && (last?.durationMinutes ?? 0) > 0
         _minutes = State(initialValue: isTimed ? Double(last?.durationMinutes ?? 45) : 45)
         let isCustom = last?.exerciseType == .directCalories && (last?.calories ?? 0) > 0
         _burned = State(initialValue: isCustom ? Double(last?.calories ?? 200) : 200)
+        let type = last?.exerciseType ?? .weightLifting
+        original = Values(
+            type: type,
+            name: last?.customName ?? "",
+            amount: Self.amount(type, minutes: _minutes.wrappedValue, miles: _miles.wrappedValue, burned: _burned.wrappedValue)
+        )
+    }
+
+    private static func amount(_ type: ExerciseType, minutes: Double, miles: Double, burned: Double) -> Double {
+        switch type {
+        case .running, .cycling: miles
+        case .directCalories: burned
+        case .weightLifting, .swimming: minutes
+        }
+    }
+
+    private var current: Values {
+        Values(type: type, name: name, amount: Self.amount(type, minutes: minutes, miles: miles, burned: burned))
+    }
+
+    /// Swimming can't be added anymore, but one logged before keeps its type.
+    private var types: [ExerciseType] {
+        guard let old = editing?.exerciseType, !ExerciseType.allCases.contains(old) else { return ExerciseType.allCases }
+        return ExerciseType.allCases + [old]
     }
 
     private var usesDistance: Bool { type == .running || type == .cycling }
 
     private var calories: Int {
+        // What was logged stays until something is changed, even if weight has since.
+        if let editing, current.type == original.type, current.amount == original.amount { return editing.calories }
         if type == .directCalories { return Int(burned.rounded()) }
         return ExerciseCalorieService.fullCalories(
             type: type,
@@ -180,17 +219,17 @@ struct CanopyExerciseView: View {
     }
 
     var body: some View {
-        CanopyScreen(title: "Add exercise", collapsedSubtitle: "\(calories.formatted()) cal") {
+        CanopyScreen(title: editing == nil ? "Add exercise" : "Edit exercise", collapsedSubtitle: "\(calories.formatted()) cal") {
             CanopyFoodHeader(calories: calories, caption: "calories burned", values: [:], nutrients: [])
         } rows: {
             Group {
                 if typeSize.isAccessibilitySize {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
-                        ForEach(ExerciseType.allCases) { tile($0) }
+                        ForEach(types) { tile($0) }
                     }
                 } else {
                     HStack(spacing: 8) {
-                        ForEach(ExerciseType.allCases) { tile($0) }
+                        ForEach(types) { tile($0) }
                     }
                 }
             }
@@ -216,13 +255,25 @@ struct CanopyExerciseView: View {
             }
             .id(usesDistance ? "mi" : type == .directCalories ? "cal" : "min")
             .listRowSeparator(.hidden)
+            if let onDelete {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    onDelete()
+                    dismiss()
+                }
+                .buttonStyle(.borderless)
+                .tint(.red)
+                .foregroundStyle(.red)
+                .padding(.top, 8)
+            }
         }
+        .canopyUnsavedChanges(editing != nil && current != original)
         .safeAreaBar(edge: .bottom) {
-            CanopyMainButton(title: calories > 0 ? "Add \(calories.formatted()) cal burned" : "Add exercise") {
+            CanopyMainButton(title: editing != nil ? "Save" : calories > 0 ? "Add \(calories.formatted()) cal burned" : "Add exercise") {
+                if editing != nil, current == original { return dismiss() }
                 let custom = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 onAdd(AddExerciseDraft(
                     exerciseType: type,
-                    customName: type == .directCalories && !custom.isEmpty ? custom : nil,
+                    customName: type != .directCalories ? (editing?.exerciseType == type ? editing?.customName : nil) : custom.isEmpty ? nil : custom,
                     durationMinutes: usesDistance || type == .directCalories ? 0 : Int(minutes),
                     distanceMiles: usesDistance ? miles : nil,
                     calories: calories

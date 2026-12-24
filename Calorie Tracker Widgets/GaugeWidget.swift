@@ -26,13 +26,10 @@ private enum GaugePalette {
         $0.userInterfaceStyle == .dark ? UIColor(hex: 0xA9B7DA) : UIColor(hex: 0xB9C6E6)
     })
     static let track = Color.white.opacity(0.16)
-    static let arc = Color(uiColor: UIColor(hex: 0x9CC0FF))
-    static let slightlyOver = Color(uiColor: UIColor(hex: 0xFFB454))
-    static let wellOver = Color(uiColor: UIColor(hex: 0xFF8A70))
 
     static func nutrient(_ key: String) -> Color {
         switch key {
-        case "g_protein": return arc
+        case "g_protein": return GaugeReading.Tone.goal.color
         case "g_carbs": return Color(uiColor: UIColor(hex: 0xF6CB80))
         case "g_fat": return Color(uiColor: UIColor(hex: 0xF3A6B4))
         default: return Color(uiColor: UIColor(hex: 0xA8DCC4))
@@ -48,75 +45,6 @@ private extension UIColor {
             blue: CGFloat(hex & 0xFF) / 255,
             alpha: 1
         )
-    }
-}
-
-/// The gauge's number, caption and arc, by the same rules as the app's Today screen
-/// (`calorieHeroDisplay` and `CanopyArcSplit`).
-struct GaugeReading: Equatable {
-    enum Tone { case goal, slightlyOver, wellOver }
-
-    struct Segment: Equatable {
-        let tone: Tone
-        /// 0…1 of the arc.
-        let start: Double
-        let end: Double
-    }
-
-    let value: Int
-    let caption: String
-    /// Where each color stops, 0…1 of the arc.
-    private let stops: [(tone: Tone, end: Double)]
-
-    static func == (lhs: GaugeReading, rhs: GaugeReading) -> Bool {
-        lhs.value == rhs.value && lhs.caption == rhs.caption && lhs.segments(gap: 0) == rhs.segments(gap: 0)
-    }
-
-    init(eaten: Int, goal: Int, burned: Int, goalType: String) {
-        let goal = max(goal, 1)
-        let isDeficit = goalType == "deficit"
-        guard eaten > goal else {
-            value = goal - eaten
-            caption = "left"
-            stops = eaten > 0 ? [(.goal, Double(eaten) / Double(goal))] : []
-            return
-        }
-
-        if !isDeficit {
-            value = eaten - goal
-            caption = "over goal"
-        } else if eaten <= burned {
-            value = burned - eaten
-            caption = "until burned"
-        } else {
-            value = eaten - burned
-            caption = "over burned"
-        }
-
-        // Past the goal, the full arc is everything eaten.
-        let slightLimit = isDeficit ? max(burned, goal) : max(burned, goal + 75)
-        var stops: [(tone: Tone, end: Double)] = [(.goal, Double(goal) / Double(eaten))]
-        if eaten <= slightLimit {
-            stops.append((.slightlyOver, 1))
-        } else {
-            if slightLimit > goal { stops.append((.slightlyOver, Double(slightLimit) / Double(eaten))) }
-            stops.append((.wellOver, 1))
-        }
-        self.stops = stops
-    }
-
-    /// The arc's segments with `gap` left between them. Later colors always keep room to show,
-    /// however few calories they stand for.
-    func segments(gap: Double) -> [Segment] {
-        var result: [Segment] = []
-        var start = 0.0
-        for (index, stop) in stops.enumerated() {
-            let room = 1 - gap * Double(stops.count - 1 - index)
-            let end = max(min(stop.end, room), start + 0.001)
-            result.append(Segment(tone: stop.tone, start: min(start, 0.999), end: min(end, 1)))
-            start = end + gap
-        }
-        return result
     }
 }
 
@@ -171,18 +99,18 @@ private struct WidgetGauge: View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 ZStack {
-                    WidgetArc().stroke(GaugePalette.track, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    GaugeArc().stroke(GaugePalette.track, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     ForEach(reading.segments(gap: gap), id: \.tone) { segment in
-                        WidgetArc()
+                        GaugeArc()
                             .trim(from: segment.start, to: segment.end)
-                            .stroke(color(segment.tone), style: StrokeStyle(lineWidth: line, lineCap: .round))
+                            .stroke(segment.tone.color, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     }
                     .widgetAccentable()
                 }
                 .frame(width: radius * 2, height: radius)
 
                 Text(reading.value.formatted())
-                    .font(.system(size: radius * 0.6, weight: .semibold))
+                    .font(.system(size: radius * 0.46, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .lineLimit(1)
@@ -205,29 +133,6 @@ private struct WidgetGauge: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(reading.value.formatted()) calories \(reading.caption)")
         .accessibilityValue("\(snapshot.consumedCalories.formatted()) of \(snapshot.goalCalories.formatted()) eaten")
-    }
-
-    private func color(_ tone: GaugeReading.Tone) -> Color {
-        switch tone {
-        case .goal: return GaugePalette.arc
-        case .slightlyOver: return GaugePalette.slightlyOver
-        case .wellOver: return GaugePalette.wellOver
-        }
-    }
-}
-
-/// A half circle, filled from left to right.
-private struct WidgetArc: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            path.addArc(
-                center: CGPoint(x: rect.midX, y: rect.maxY),
-                radius: min(rect.width / 2, rect.height),
-                startAngle: .degrees(180),
-                endAngle: .degrees(0),
-                clockwise: false
-            )
-        }
     }
 }
 

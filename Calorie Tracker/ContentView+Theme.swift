@@ -131,8 +131,7 @@ extension ContentView {
             return goalTypeForDay(identifier) == .surplus ? surplusCalories : deficitCalories
         }
         let weekday = centralCalendar.component(.weekday, from: date)
-        let isWeekend = (weekday == 1) || (weekday == 7)
-        return isWeekend ? weekendDeficitCalories : (goalTypeForDay(identifier) == .surplus ? surplusCalories : deficitCalories)
+        return GoalDays.contains(differentGoalDays, weekday) ? weekendDeficitCalories : (goalTypeForDay(identifier) == .surplus ? surplusCalories : deficitCalories)
     }
 
 }

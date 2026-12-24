@@ -24,6 +24,8 @@ final class BackgroundWidgetRefreshService {
         var deficitCalories = 500
         var surplusCalories = 300
         var weekendCalories: Int?
+        var weekendDays = GoalDays.weekend
+        var saveUp: SaveUpPlan?
         var fixedGoalCalories = 2000
         var bmrSource: ContentView.BMRSource = .automatic
         var manualBMRCalories = 1800
@@ -263,9 +265,11 @@ final class BackgroundWidgetRefreshService {
             deficitCalories: state.deficitCalories,
             surplusCalories: state.surplusCalories,
             weekendCalories: state.weekendCalories,
+            weekendDays: state.weekendDays,
             fixedGoalCalories: state.fixedGoalCalories,
             weightGoalTDEE: plan.tdee,
-            weightGoalCalories: plan.calories
+            weightGoalCalories: plan.calories,
+            saveUp: state.saveUp
         )
     }
 
@@ -396,6 +400,8 @@ final class BackgroundWidgetRefreshService {
         state.weekendCalories = defaults.bool(forKey: "useWeekendDeficit")
             ? int("weekendDeficitCalories", 0, 0...2500)
             : nil
+        state.weekendDays = int(GoalDays.key, GoalDays.weekend, 0...GoalDays.everyDay)
+        state.saveUp = decode(SaveUpPlan.key)
         state.fixedGoalCalories = int("fixedGoalCalories", state.fixedGoalCalories, 1...6000)
         state.bmrSource = raw("bmrSourceRaw", state.bmrSource)
         state.manualBMRCalories = int("manualBMRCalories", state.manualBMRCalories, 800...4000)
@@ -405,6 +411,9 @@ final class BackgroundWidgetRefreshService {
         state.planningMode = raw("caloriePlanningModeRaw", state.planningMode)
         state.weightGoalState = decode("weightGoalStateData") ?? .default
         state.selectedAppIconChoiceRaw = defaults.string(forKey: "selectedAppIconChoice") ?? state.selectedAppIconChoiceRaw
+        // Food logged on the Watch isn't in the log until the app opens.
+        let today = CalorieModelEngine.dayIdentifier()
+        state.dailyEntryArchive[today] = WatchFoodStore(defaults: defaults).withWaiting(Self.entries(for: today, state: state), on: today)
         return state
     }
 
@@ -438,14 +447,17 @@ final class BackgroundWidgetRefreshService {
         profile: BMRProfile?
     ) {
         // The menu is left out: the watch keeps the one it already has.
-        WatchAppSyncService.shared.push(context: [
+        let context: [String: Any] = [
             "goalCalories": snapshot.goalCalories,
+            "burnedCalories": snapshot.burnedCalories,
             "activityCalories": max(snapshot.burnedCalories - Self.resolvedBMR(state: state, profile: profile), 0),
             "currentMealTitle": NutrisliceMenuService().currentMenuType().title,
             "goalTypeRaw": snapshot.goalTypeRaw,
             "selectedAppIconChoiceRaw": snapshot.selectedAppIconChoiceRaw,
             "entries": WatchAppSyncService.entriesPayload(for: Self.entries(for: dayIdentifier, state: state))
-        ])
+        ]
+        let foods = WatchFoodStore(defaults: defaults).payload(includingWaiting: true)
+        WatchAppSyncService.shared.push(context: context.merging(foods) { context, _ in context })
     }
 }
 

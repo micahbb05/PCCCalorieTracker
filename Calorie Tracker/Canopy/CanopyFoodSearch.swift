@@ -79,6 +79,7 @@ struct CanopyPickRow: View {
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
     var onOpenRecipe: ((Recipe) -> Void)?
 
+    @Environment(\.canopyAmountDraft) private var amountDraft
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var index: Int? { picked.firstIndex { $0.id == food.id } }
@@ -115,6 +116,12 @@ struct CanopyPickRow: View {
                                 .monospacedDigit()
                                 .foregroundStyle(Canopy.servingText)
                         } else {
+                            if food.hasTypedAmount {
+                                Text("\(CanopyUnit(food.servingUnit).text(portion.amount)) · \(portion.calories.formatted())")
+                                    .font(.subheadline)
+                                    .monospacedDigit()
+                                    .foregroundStyle(Canopy.secondary)
+                            }
                             Image(systemName: "chevron.forward")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.tertiary)
@@ -134,14 +141,17 @@ struct CanopyPickRow: View {
                 CanopyServingButton(
                     name: food.name,
                     amount: portion.amount,
-                    unit: food.servingUnit,
-                    caloriesPerUnit: food.calories / food.servingAmount,
+                    // A picked food may have been typed in another unit than this row's.
+                    unit: portion.food.servingUnit,
+                    caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
                     allowsZero: allowsZero,
-                    recent: food.recentAmounts,
+                    recent: portion.food.recentAmounts,
                     requiresConfirmation: true,
                     look: isPicked ? .capsule : .quiet,
-                    showsCalories: isPicked || isNew,
-                    isPlanned: isPicked
+                    showsCalories: isPicked || isNew || food.hasTypedAmount,
+                    onDraft: { amount in
+                        amountDraft?.portion = amount.map { CanopyPortion(portion.food, amount: $0) }
+                    }
                 ) { amount in
                     withAnimation(.snappy) {
                         if let index { picked[index].amount = amount } else { picked.append(CanopyPortion(food, amount: amount)) }
@@ -202,15 +212,17 @@ struct CanopySearchResults<RowMenu: View>: View {
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
 
     var body: some View {
-        let mine = CanopyFoodLibrary.matches(library.foods, query: query)
+        let typed = CanopyTypedAmount(query)
+        let mine = CanopyFoodLibrary.matches(library.foods, query: query, typed: typed)
+        let plain = CanopyFoodLibrary.setting(typed, on: common.foods)
         if !mine.isEmpty {
             CanopyFoodHeading(title: "Your foods and recipes", symbol: "bookmark", bottomGap: 5)
             // Shorter once AI is asked, to keep its answer in view.
             ForEach(mine.prefix(ai.state == .idle ? 8 : 3)) { row($0) }
         }
-        if !common.foods.isEmpty {
+        if !plain.isEmpty {
             CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass", bottomGap: 5)
-            ForEach(common.foods.prefix(ai.state == .idle ? 5 : 3)) { row($0) }
+            ForEach(plain.prefix(ai.state == .idle ? 5 : 3)) { row($0) }
         } else if common.state == .loading, mine.isEmpty, ai.state == .idle {
             waiting("Searching…")
         }
@@ -275,6 +287,12 @@ final class CanopyCommonSearch {
     private(set) var foods: [CanopyFood] = []
     private(set) var state = State.idle
     private var cache: [String: [CanopyFood]] = [:]
+
+    /// What to look up for the text: the food without how much of it, so changing the amount doesn't search again.
+    static func words(in query: String) -> String {
+        guard let food = CanopyTypedAmount(query)?.food, food.count >= 3 else { return query }
+        return food
+    }
 
     func search(_ text: String) async {
         let key = text.lowercased()

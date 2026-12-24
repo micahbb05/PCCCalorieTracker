@@ -14,11 +14,15 @@ extension ContentView {
             caloriesEaten: totalCalories,
             caloriesBurned: burnedCaloriesToday,
             goalType: goalTypeForDay(todayDayIdentifier),
+            protein: activeNutrients.contains { $0.key == "g_protein" }
+                ? CanopyProteinToday(eaten: totalNutrient(for: "g_protein"), goal: goalForNutrient("g_protein")) : nil,
             openingMeal: genericMealGroup(for: Date()),
             mealNow: { genericMealGroup(for: Date()) },
             libraryVersion: canopyLibraryVersion,
             sources: canopySources,
             shelf: $canopy.addShelf,
+            searchRequest: $canopy.searchRequest,
+            mealRequest: $canopy.mealRequest,
             savedFoods: $quickAddFoods,
             recipes: recipes,
             onLog: { logCanopyFoods($0, to: $1) },
@@ -28,8 +32,12 @@ extension ContentView {
             onDeleteRecipe: deleteCanopyRecipe,
             onEditSaved: { canopy.sheet = .savedFood($0) },
             onEditRecipe: { canopy.sheet = .recipe($0) },
+            onDuplicateRecipe: { canopy.sheet = .newRecipe($0.duplicated(besides: recipes)) },
+            onSaveRecipe: saveCanopyRecipe,
             onOpenRecipe: { canopy.sheet = .logRecipe($0) },
-            onMethod: startCanopyMethod
+            onMethod: startCanopyMethod,
+            // The bar for the next food goes where the confirmation is.
+            onStartPicking: { if canopy.undo != nil { withAnimation(.snappy) { canopy.undo = nil } } }
         )
     }
 
@@ -141,31 +149,14 @@ extension ContentView {
         func lastUse(_ name: String, _ date: Date) -> Date { max(date, byName[key(name)]?.first?.createdAt ?? .distantPast) }
 
         for recipe in recipes {
-            add(CanopyFood(
-                id: "recipe-\(recipe.id)",
-                name: recipe.name,
-                source: "Recipe",
-                calories: recipe.totalCalories,
-                nutrients: recipe.totalNutrients,
-                servingAmount: recipe.servingAmount,
-                servingUnit: recipe.servingUnit,
-                origin: .recipe(recipe)
-            ), lastUse(recipe.name, recipe.lastUsedAt))
+            add(CanopyFood(recipe), lastUse(recipe.name, recipe.lastUsedAt))
         }
         for item in quickAddFoods {
             add(CanopyFood(item), lastUse(item.name, item.lastUsedAt))
         }
         for (name, logged) in byName where foodByName[name] == nil {
             guard let entry = logged.first else { continue }
-            add(CanopyFood(
-                id: "logged-\(name)",
-                name: entry.name,
-                calories: entry.calories,
-                nutrients: entry.nutrientValues,
-                servingAmount: entry.loggedRecipe?.servingAmount ?? entry.servingAmount,
-                servingUnit: entry.loggedRecipe?.servingUnit ?? entry.servingUnit,
-                origin: .logged(entry.loggedRecipe)
-            ), entry.createdAt)
+            add(CanopyFood(entry, id: "logged-\(name)"), entry.createdAt)
         }
 
         var library = CanopyFoodLibrary()
@@ -192,9 +183,18 @@ extension ContentView {
         return library
     }
 
+    private func canopySwaps(for ingredient: RecipeIngredient, in recipe: Recipe, library: CanopyFoodLibrary) -> CanopySwaps {
+        var days = dailyEntryArchive
+        days[todayDayIdentifier] = entries
+        let logged = days.values.flatMap { $0 }.filter { $0.loggedRecipe != nil }.sorted { $0.createdAt > $1.createdAt }
+        return CanopySwaps(for: ingredient, in: recipe, versions: logged.compactMap(\.loggedRecipe) + recipes, foods: library.foods)
+    }
+
     var canopySources: CanopyFoodSources {
         CanopyFoodSources(
             library: makeCanopyLibrary,
+            swaps: canopySwaps,
+            savedRecipe: { recipe in recipes.first { recipe.isPortion(of: $0) } },
             lookUpBarcode: { code in
                 let product = try await openFoodFactsService.fetchProduct(for: code)
                 return CanopyFood(
@@ -289,7 +289,7 @@ extension ContentView {
     // MARK: - Logging
 
     /// The one place Canopy turns a portion into a log entry, in the format both interfaces share.
-    private func canopyEntry(
+    func canopyEntry(
         _ portion: CanopyPortion,
         meal: MealGroup,
         id: UUID = UUID(),
@@ -301,7 +301,7 @@ extension ContentView {
         }
         let unit = portion.food.servingUnit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let count = isCountBasedServingUnit(unit) ? inferredLoggedItemCount(from: portion.amount) : 1
-        return MealEntry(
+        var entry = MealEntry(
             id: id,
             name: portion.food.name,
             calories: portion.calories,
@@ -311,8 +311,11 @@ extension ContentView {
             servingUnit: unit.isEmpty ? "serving" : unit,
             createdAt: date,
             mealGroup: meal,
-            timeZoneOffset: timeZoneOffset
+            timeZoneOffset: timeZoneOffset,
+            exactNutrition: portion.exactNutrition
         )
+        entry.estimatedNutrients = portion.food.estimatedNutrients
+        return entry
     }
 
     private func canopyRecipeEntry(_ recipe: Recipe, meal: MealGroup, id: UUID = UUID(), date: Date, timeZoneOffset: Int?) -> MealEntry {
@@ -328,27 +331,44 @@ extension ContentView {
         )
     }
 
-    /// Logs to today unless a past day is given.
-    func logCanopyFoods(_ portions: [CanopyPortion], to meal: MealGroup, on day: String? = nil) {
-        guard !portions.isEmpty else { return }
-        let day = day ?? todayDayIdentifier
+    private func canopyLogMoment(on day: String, meal: MealGroup) -> (time: Date, offset: Int?) {
         let time = canopyLogTime(on: day, meal: meal)
         // Food added to a past day can share another entry's time, so it shares its time zone too.
-        let shared = day == todayDayIdentifier ? nil : entries(forDayIdentifier: day).first { $0.createdAt == time }
-        let offset = if let shared { shared.timeZoneOffset } else { centralCalendar.timeZone.secondsFromGMT(for: time) as Int? }
-        addCanopyEntries(portions.map { canopyEntry($0, meal: meal, date: time, timeZoneOffset: offset) }, on: day)
+        if day != todayDayIdentifier, let shared = entries(forDayIdentifier: day).first(where: { $0.createdAt == time }) {
+            return (time, shared.timeZoneOffset)
+        }
+        return (time, centralCalendar.timeZone.secondsFromGMT(for: time))
+    }
+
+    /// Logs to today unless a past day is given.
+    func logCanopyFoods(_ portions: [CanopyPortion], to meal: MealGroup, on day: String? = nil, saying text: String? = nil) {
+        guard !portions.isEmpty else { return }
+        let day = day ?? todayDayIdentifier
+        let (time, offset) = canopyLogMoment(on: day, meal: meal)
+        let added = portions.map { canopyEntry($0, meal: meal, date: time, timeZoneOffset: offset) }
+        addCanopyEntries(added, on: day)
         markQuickAddFoodsRecentlyUsed(ids: Set(portions.compactMap {
             if case let .saved(id) = $0.food.origin { id } else { nil }
         }))
-        showAddConfirmation()
-        canopy.addedDay = day == todayDayIdentifier ? nil : day
+        confirmCanopyLog(added.count, on: day, saying: text) { removeCanopyEntries(Set(added.map(\.id))) }
     }
 
-    private func logCanopyRecipe(_ recipe: Recipe, to meal: MealGroup) {
-        let now = Date()
-        let offset = centralCalendar.timeZone.secondsFromGMT(for: now)
-        addCanopyEntries([canopyRecipeEntry(recipe, meal: meal, date: now, timeZoneOffset: offset)], on: todayDayIdentifier)
-        showAddConfirmation()
+    /// - Parameter saved: The saved recipe with the same changes, when it should change too.
+    private func logCanopyRecipe(_ recipe: Recipe, to meal: MealGroup, saving saved: Recipe? = nil, on day: String? = nil) {
+        let day = day ?? todayDayIdentifier
+        let (time, offset) = canopyLogMoment(on: day, meal: meal)
+        let entry = canopyRecipeEntry(recipe, meal: meal, date: time, timeZoneOffset: offset)
+        addCanopyEntries([entry], on: day)
+        var before: Recipe?
+        if let saved, let index = recipes.firstIndex(where: { $0.id == saved.id }) {
+            before = recipes[index]
+            recipes[index] = saved
+        }
+        confirmCanopyLog(1, on: day) {
+            removeCanopyEntries([entry.id])
+            // Unless it was edited again since.
+            if let before, let saved, let index = recipes.firstIndex(where: { $0 == saved }) { recipes[index] = before }
+        }
     }
 
     func saveCanopyFood(_ portion: CanopyPortion) {
@@ -430,6 +450,7 @@ extension ContentView {
                 ) { portion, _ in
                     let food = canopySavedFood(portion, replacing: saved)
                     if let index = quickAddFoods.firstIndex(where: { $0.id == food.id }) {
+                        canopy.recipeFix = CanopyRecipeFix(from: quickAddFoods[index], to: food, in: recipes)
                         quickAddFoods[index] = food
                     } else {
                         quickAddFoods.insert(food, at: 0)
@@ -437,20 +458,12 @@ extension ContentView {
                     showQuickAddSaveConfirmation()
                 }
             case let .recipe(recipe):
-                CanopyRecipeView(
-                    mode: .edit(recipe),
-                    meal: meal,
-                    nutrients: activeNutrients,
-                    sources: canopySources,
-                    onDelete: recipe.map { recipe in { deleteCanopyRecipe(recipe) } }
-                ) { saved, _ in
-                    if let index = recipes.firstIndex(where: { $0.id == saved.id }) {
-                        recipes[index] = saved
-                    } else {
-                        recipes.insert(saved, at: 0)
-                    }
-                    canopy.addShelf = .recipes
-                    showQuickAddSaveConfirmation()
+                canopyRecipeEditor(recipe, meal: meal, onDelete: recipe.map { recipe in { deleteCanopyRecipe(recipe) } })
+            case let .newRecipe(recipe):
+                canopyRecipeEditor(recipe, meal: meal, isNew: true, onDelete: nil)
+            case let .importRecipe(request):
+                RecipeImportView(request: request, load: importedRecipe) { recipe in
+                    canopyRecipeEditor(recipe, meal: meal, isNew: true, onDelete: nil) { finishRecipeImport(request) }
                 }
             case let .logRecipe(recipe):
                 CanopyRecipeView(
@@ -458,28 +471,87 @@ extension ContentView {
                     meal: meal,
                     nutrients: activeNutrients,
                     sources: canopySources,
+                    savedRecipe: canopySources.savedRecipe(recipe),
                     // The page may be showing another amount, so edit the recipe as it was saved.
                     onEditSaved: recipes.first { $0.id == recipe.id }.map { saved in { canopy.sheet = .recipe(saved) } }
-                ) { recipe, meal in
-                    logCanopyRecipe(recipe, to: meal)
+                ) { recipe, meal, saved in
+                    logCanopyRecipe(recipe, to: meal, saving: saved)
                 }
             case let .addToDay(day):
                 CanopyFoodPicker(
                     title: "Add to \(canopyDayPhrase(day))",
-                    purpose: .log(canopyMissingMeal(on: day)) { portions, meal in logCanopyFoods(portions, to: meal, on: day) },
+                    purpose: .log(
+                        canopyMissingMeal(on: day),
+                        onLog: { logCanopyFoods($0, to: $1, on: day) },
+                        onLogRecipe: { logCanopyRecipe($0, to: $1, saving: $2, on: day) },
+                        onSaveRecipe: saveCanopyRecipe
+                    ),
                     nutrients: activeNutrients,
                     sources: canopySources
                 )
+            case let .logAgain(entry):
+                // More of something from today belongs to the same meal; from another day, to the meal it's time for.
+                CanopyLogAgainView(entry: entry, meal: canopyDay(of: entry.id) == todayDayIdentifier ? entry.mealGroup : meal) { portion, meal in
+                    logCanopyFoods([portion], to: meal, saying: "Added to \(meal.title.lowercased())")
+                    withAnimation(.snappy) { canopy.shownDay = nil }
+                    selectedTab = .today
+                }
+            case let .exercise(exercise):
+                CanopyExerciseView(
+                    weightPounds: resolvedBMRProfile?.weightPounds ?? 170,
+                    editing: exercise,
+                    onDelete: { deleteCanopyExercise(exercise) }
+                ) { updateCanopyExercise(exercise, with: $0) }
+            case let .fixRecipes(fix):
+                CanopyRecipeFixView(fix: fix, nutrients: activeNutrients) { applyCanopyRecipeFix(fix) }
+                    .canopyDetents(fix.changes.count > 3 ? [.medium, .large] : [.height(CGFloat(190 + fix.changes.count * 52)), .large])
             }
         }
-        .environment(\.canopyCaloriesLeft, canopyLogsToday(sheet) ? canopyCaloriesLeft : nil)
     }
 
-    private func canopyLogsToday(_ sheet: CanopyState.Sheet) -> Bool {
-        switch sheet {
-        case .manual, .review, .logRecipe: true
-        case let .addToDay(day): day == todayDayIdentifier
-        case .savedFood, .recipe: false
+    private func canopyRecipeEditor(_ recipe: Recipe?, meal: MealGroup, isNew: Bool = false, onDelete: (() -> Void)?, onSaved: @escaping () -> Void = {}) -> some View {
+        CanopyRecipeView(
+            mode: .edit(recipe),
+            isNew: isNew || recipe == nil,
+            meal: meal,
+            nutrients: activeNutrients,
+            sources: canopySources,
+            onDelete: onDelete
+        ) { saved, _, _ in
+            saveCanopyRecipe(saved)
+            onSaved()
+            canopy.addShelf = .recipes
+            showQuickAddSaveConfirmation()
+        }
+    }
+
+    private func saveCanopyRecipe(_ recipe: Recipe) {
+        if let index = recipes.firstIndex(where: { $0.id == recipe.id }) {
+            recipes[index] = recipe
+        } else {
+            recipes.insert(recipe, at: 0)
+        }
+    }
+
+    func offerCanopyRecipeFix() {
+        guard let fix = canopy.recipeFix else { return }
+        canopy.recipeFix = nil
+        canopy.sheet = .fixRecipes(fix)
+    }
+
+    private func applyCanopyRecipeFix(_ fix: CanopyRecipeFix) {
+        /// Skips any recipe that was edited in between.
+        func replace(_ pairs: [(from: Recipe, to: Recipe)]) {
+            var updated = recipes
+            for pair in pairs {
+                if let index = updated.firstIndex(where: { $0 == pair.from }) { updated[index] = pair.to }
+            }
+            withAnimation(.snappy) { recipes = updated }
+        }
+        replace(fix.changes.map { ($0.old, $0.new) })
+        Haptics.notification(.success)
+        offerCanopyUndo(fix.changes.count == 1 ? "Updated \(fix.changes[0].new.name)" : "Updated \(fix.changes.count) recipes") {
+            replace(fix.changes.map { ($0.new, $0.old) })
         }
     }
 
@@ -488,23 +560,10 @@ extension ContentView {
         return saveCanopyFood
     }
 
-    private func canopyFood(_ entry: MealEntry) -> CanopyFood {
-        CanopyFood(
-            name: entry.name,
-            calories: entry.calories,
-            nutrients: entry.nutrientValues,
-            servingAmount: entry.servingAmount,
-            servingUnit: entry.servingUnit,
-            origin: .logged(entry.loggedRecipe)
-        )
-    }
-
     /// Changes only how much of a logged food was eaten; its calories and nutrients follow.
     func changeCanopyAmount(of entry: MealEntry, to amount: Double) {
-        var food = canopyFood(entry)
-        if let recipe = entry.loggedRecipe { food.servingAmount = max(recipe.servingAmount, 0.01) }
         updateCanopyEntry(canopyEntry(
-            CanopyPortion(food, amount: amount),
+            CanopyPortion(CanopyFood(entry), amount: amount),
             meal: entry.mealGroup, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset
         ))
     }
@@ -519,13 +578,13 @@ extension ContentView {
                     nutrients: activeNutrients,
                     sources: canopySources,
                     onDelete: { deleteCanopyEntries([entry]) }
-                ) { recipe, meal in
+                ) { recipe, meal, _ in
                     updateCanopyEntry(canopyRecipeEntry(recipe, meal: meal, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset))
                 }
             } else {
                 CanopyFoodEditor(
                     title: "Edit entry",
-                    portion: CanopyPortion(canopyFood(entry)),
+                    portion: CanopyPortion(CanopyFood(entry)),
                     meal: entry.mealGroup,
                     action: .saveEntry,
                     nutrients: activeNutrients,
@@ -568,7 +627,6 @@ extension ContentView {
                 foodReviewItem = nil
             }
         }
-        .environment(\.canopyCaloriesLeft, canopyCaloriesLeft)
     }
 
     func canopyEstimateReview(
@@ -598,7 +656,6 @@ extension ContentView {
                 clear()
             }
         }
-        .environment(\.canopyCaloriesLeft, canopyCaloriesLeft)
     }
 
     /// Several servings of the same food share a row on Today; this picks one to edit.

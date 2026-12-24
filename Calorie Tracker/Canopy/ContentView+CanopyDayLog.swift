@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Something just deleted that can still be put back.
+/// Something just deleted, added or changed that can still be undone.
 struct CanopyUndo: Identifiable {
     let id = UUID()
     let text: String
+    var isAdded = false
     let restore: () -> Void
 }
 
@@ -49,11 +50,54 @@ extension ContentView {
 
     func updateCanopyEntry(_ updated: MealEntry) {
         guard let day = canopyDay(of: updated.id) else { return }
-        changeCanopyFood(on: day) { logged in
-            if let index = logged.firstIndex(where: { $0.id == updated.id }) { logged[index] = updated }
-        }
+        let old = canopyEntries(on: day).first { $0.id == updated.id }
+        replaceCanopyEntry(with: updated)
         editingEntry = nil
         Haptics.notification(.success)
+        if let old, let text = updated.canopyChange(from: old) {
+            offerCanopyUndo(text) { replaceCanopyEntry(with: old) }
+        }
+    }
+
+    /// The day is looked up because midnight can pass first.
+    private func replaceCanopyEntry(with entry: MealEntry) {
+        guard let day = canopyDay(of: entry.id) else { return }
+        changeCanopyFood(on: day) { logged in
+            if let index = logged.firstIndex(where: { $0.id == entry.id }) { logged[index] = entry }
+        }
+    }
+
+    /// Fills in a nutrient that foods didn't list. An amount for a food logged several times is shared by calories.
+    func addCanopyNutrients(_ amounts: CanopyNutrientFiller.Amounts, _ nutrient: NutrientDefinition, isEstimate: Bool) {
+        var changes: [UUID: [(ingredient: UUID?, amount: Int)]] = [:]
+        for (food, amount) in amounts {
+            var left = amount, calories = food.calories
+            for (index, place) in food.places.enumerated() {
+                let others = food.places.count - index
+                let share = calories > 0 ? Int((Double(left) * Double(place.calories) / Double(calories)).rounded()) : left / others
+                changes[place.entry, default: []].append((place.ingredient, share))
+                left -= share
+                calories -= place.calories
+            }
+        }
+        // Midnight can pass while the sheet is open, so each day is looked up.
+        let days = Dictionary(grouping: changes.keys) { canopyDay(of: $0) }
+        for (day, ids) in days {
+            guard let day else { continue }
+            changeCanopyFood(on: day) { logged in
+                for index in logged.indices where ids.contains(logged[index].id) {
+                    for change in changes[logged[index].id] ?? [] {
+                        logged[index] = logged[index].adding(change.amount, of: nutrient.key, isEstimate: isEstimate, to: change.ingredient)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Takes back food just logged. It is looked up because midnight can pass first.
+    func removeCanopyEntries(_ ids: Set<UUID>) {
+        guard let day = ids.lazy.compactMap({ canopyDay(of: $0) }).first else { return }
+        changeCanopyFood(on: day) { $0.removeAll { ids.contains($0.id) } }
     }
 
     func deleteCanopyEntries(_ deleted: [MealEntry]) {
@@ -99,15 +143,106 @@ extension ContentView {
         (exercises + dailyExerciseArchive.values.joined()).max { $0.createdAt < $1.createdAt }
     }
 
+    // MARK: - Any day's exercise
+
+    func canopyDay(ofExercise id: UUID) -> String? {
+        if isDayRolloverPending { applyCentralTimeTransitions(forceMenuReload: false) }
+        if exercises.contains(where: { $0.id == id }) { return todayDayIdentifier }
+        return dailyExerciseArchive.first { $0.value.contains { $0.id == id } }?.key
+    }
+
+    private func canopyExercises(on day: String) -> [ExerciseEntry] {
+        day == todayDayIdentifier ? exercises : exercises(forDayIdentifier: day)
+    }
+
+    /// Today's list saves itself and works out its burn when it changes; a past day is saved and recounted here.
+    private func changeCanopyExercises(on day: String, _ change: (inout [ExerciseEntry]) -> Void) {
+        if isDayRolloverPending { applyCentralTimeTransitions(forceMenuReload: false) }
+        let before = canopyExercises(on: day)
+        var logged = before
+        change(&logged)
+        guard logged != before else { return }
+        guard day != todayDayIdentifier else {
+            withAnimation(.snappy) { exercises = logged }
+            return
+        }
+        withAnimation(.snappy) {
+            dailyExerciseArchive[day] = logged
+            recountCanopyBurn(on: day, from: before, to: logged)
+        }
+        saveDailyExerciseArchive()
+        recordSyncChanges(from: before, to: logged, isSame: ==)
+        recountCalorieBalance(afterChanging: day)
+    }
+
+    /// Moves a finished day's burn, and the goal that follows it, by what its exercise changed.
+    private func recountCanopyBurn(on day: String, from before: [ExerciseEntry], to after: [ExerciseEntry]) {
+        // A weight plan's burn comes from weigh-ins, and a day without a saved burn has nothing to correct.
+        guard caloriePlanningMode == .calorieBased, let saved = dailyBurnedCalorieArchive[day] else { return }
+        let tracked = adjustmentLedger.days[day]
+        let burned = CalorieModelEngine.burned(
+            changing: saved, from: before, to: after,
+            activity: tracked?.activity, resting: tracked?.resting ?? resolvedBMRCalories,
+            profile: resolvedBMRProfile, adjustment: savedAdjustment(for: day)
+        )
+        guard burned != saved else { return }
+        dailyBurnedCalorieArchive[day] = burned
+        saveDailyBurnedCalorieArchive()
+        if goalTypeForDay(day) != .fixed, let goal = dailyCalorieGoalArchive[day] {
+            dailyCalorieGoalArchive[day] = max(goal + burned - saved, 1)
+            saveDailyCalorieGoalArchive()
+        }
+        reconcileAdjustmentDay(day)
+        refreshLearnedBurn()
+    }
+
+    func removeCanopyExercise(_ id: UUID) {
+        guard let day = canopyDay(ofExercise: id) else { return }
+        changeCanopyExercises(on: day) { $0.removeAll { $0.id == id } }
+    }
+
+    func updateCanopyExercise(_ old: ExerciseEntry, with draft: AddExerciseDraft) {
+        guard let day = canopyDay(ofExercise: old.id) else { return }
+        changeCanopyExercises(on: day) { logged in
+            guard let index = logged.firstIndex(where: { $0.id == old.id }) else { return }
+            var walking = 0
+            if draft.exerciseType == .running {
+                walking = ExerciseCalorieService.walkingEquivalentCalories(
+                    type: .running, durationMinutes: draft.durationMinutes, distanceMiles: draft.distanceMiles,
+                    weightPounds: resolvedBMRProfile?.weightPounds ?? 170
+                )
+                if day == todayDayIdentifier {
+                    let others = CalorieModelEngine.reclassifiedWalkingCalories(
+                        exercises: exercises.filter { $0.id != old.id } + effectiveTodayHealthWorkouts,
+                        stepCalories: activityCaloriesToday, profile: resolvedBMRProfile
+                    )
+                    walking = min(walking, max(activityCaloriesToday - others, 0))
+                }
+            }
+            logged[index] = ExerciseEntry(
+                id: old.id,
+                exerciseType: draft.exerciseType,
+                customName: draft.customName,
+                symbolName: draft.exerciseType == old.exerciseType ? old.symbolName : nil,
+                durationMinutes: draft.durationMinutes,
+                distanceMiles: draft.distanceMiles,
+                calories: draft.calories,
+                reclassifiedWalkingCalories: walking,
+                createdAt: old.createdAt
+            )
+        }
+        Haptics.notification(.success)
+    }
+
     // MARK: - Deleting other things
 
     func deleteCanopyExercise(_ exercise: ExerciseEntry) {
-        let day = todayDayIdentifier
-        let removed = exercises.enumerated().filter { $0.element.id == exercise.id }
-        deleteExercise(exercise)
+        guard let day = canopyDay(ofExercise: exercise.id) else { return }
+        let removed = canopyExercises(on: day).enumerated().filter { $0.element.id == exercise.id }
+        changeCanopyExercises(on: day) { $0.removeAll { $0.id == exercise.id } }
+        Haptics.removal()
         offerCanopyUndo("Deleted \(exercise.displayTitle)") {
-            guard day == todayDayIdentifier, !isDayRolloverPending else { return }
-            withAnimation(.snappy) { exercises.putBack(removed) }
+            changeCanopyExercises(on: day) { $0.putBack(removed) }
         }
     }
 
@@ -133,8 +268,20 @@ extension ContentView {
 
     // MARK: - Undo
 
-    private func offerCanopyUndo(_ text: String, restore: @escaping () -> Void) {
-        let undo = CanopyUndo(text: text, restore: restore)
+    /// Says what was logged, with a way to take it back.
+    func confirmCanopyLog(_ count: Int, on day: String? = nil, saying text: String? = nil, undo: @escaping () -> Void) {
+        addConfirmationTask?.cancel()
+        barcodeErrorToastTask?.cancel()
+        barcodeErrorToastMessage = nil
+        isAddConfirmationPresented = false
+        canopy.addPath = []
+        Haptics.notification(.success)
+        let day = canopyDayPhrase(day ?? todayDayIdentifier)
+        offerCanopyUndo(text ?? (count == 1 ? "Added to \(day)" : "Added \(count) foods to \(day)"), isAdded: true, restore: undo)
+    }
+
+    func offerCanopyUndo(_ text: String, isAdded: Bool = false, restore: @escaping () -> Void) {
+        let undo = CanopyUndo(text: text, isAdded: isAdded, restore: restore)
         withAnimation(.snappy) { canopy.undo = undo }
         AccessibilityNotification.Announcement("\(text). Undo is available.").post()
         Task {
@@ -148,6 +295,26 @@ extension ContentView {
         withAnimation(.snappy) { canopy.undo = nil }
         undo.restore()
         Haptics.impact(.light)
+    }
+}
+
+extension MealEntry {
+    /// Says what changed: the new amount, or the food when more than that is different. Nil when nothing is.
+    func canopyChange(from old: MealEntry) -> String? {
+        let isSame = name == old.name && mealGroup == old.mealGroup
+        let nutrients = nutrientValues.filter { $0.value > 0 }, oldNutrients = old.nutrientValues.filter { $0.value > 0 }
+        let (amount, unit) = canopyServing, (oldAmount, oldUnit) = old.canopyServing
+        if isSame, calories == old.calories, nutrients == oldNutrients, amount == oldAmount, unit == oldUnit,
+           loggedRecipe == old.loggedRecipe { return nil }
+        if isSame, let amount, let unit, let oldAmount, unit == oldUnit, amount != oldAmount,
+           abs(Double(calories) - Double(old.calories) * amount / oldAmount) <= amount / oldAmount + 1 {
+            return "Changed to \(CanopyUnit(unit).text(amount))"
+        }
+        return "Changed \(name)"
+    }
+
+    private var canopyServing: (amount: Double?, unit: String?) {
+        (loggedRecipe?.servingAmount ?? servingAmount, loggedRecipe?.servingUnit ?? servingUnit)
     }
 }
 

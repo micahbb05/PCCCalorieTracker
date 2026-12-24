@@ -28,13 +28,17 @@ extension ContentView {
                 if !activeNutrients.isEmpty {
                     CanopyStackingRow(alignment: .top, spacing: 20, stackedSpacing: 14) {
                         ForEach(activeNutrients.prefix(3)) { nutrient in
-                            CanopyNutrientBar(
-                                name: nutrient.name,
-                                total: totals[nutrient.key] ?? 0,
-                                goal: goalForNutrient(nutrient.key),
-                                unit: nutrient.unit,
-                                color: Canopy.nutrient(nutrient.key)
-                            )
+                            let sources = canopyNutrientSources(nutrient, on: day)
+                            CanopyNutrientButton(sources: sources, filler: canopyNutrientFiller) {
+                                CanopyNutrientBar(
+                                    name: nutrient.name,
+                                    total: totals[nutrient.key] ?? 0,
+                                    goal: goalForNutrient(nutrient.key, on: day),
+                                    unit: nutrient.unit,
+                                    color: Canopy.nutrient(nutrient.key),
+                                    isPartial: !sources.missing.isEmpty
+                                )
+                            }
                         }
                     }
                 }
@@ -52,9 +56,8 @@ extension ContentView {
             }
             if activeNutrients.count > 3 {
                 CanopySectionTitle(title: "Other nutrients")
-                ForEach(activeNutrients.dropFirst(3)) { nutrient in
-                    LabeledContent(nutrient.name, value: "\(totals[nutrient.key] ?? 0) / \(goalForNutrient(nutrient.key)) \(nutrient.unit)")
-                        .monospacedDigit()
+                ForEach(activeNutrients.dropFirst(3)) {
+                    CanopyNutrientRow(sources: canopyNutrientSources($0, on: day), filler: canopyNutrientFiller, showsBar: false)
                 }
             }
             CanopySectionTitle(title: "Food")
@@ -70,6 +73,16 @@ extension ContentView {
                     subtitle: food.primaryEntry?.mealGroup.title,
                     value: food.calories.formatted()
                 )
+                .contextMenu {
+                    Button("Log again", systemImage: "plus") {
+                        presentedHistoryDaySummary = nil
+                        Task {
+                            // The day's page has to close before the next sheet can open.
+                            try? await Task.sleep(for: .milliseconds(450))
+                            logCanopyFoodAgain(food)
+                        }
+                    }
+                }
             }
             Button("Edit this day") {
                 presentedHistoryDaySummary = nil
@@ -95,72 +108,76 @@ extension ContentView {
         )
     }
 
+    /// Leaves out what food predicts, which only the full page shows.
+    func canopyWeightTrend(_ range: NetHistoryRange, showsExpected: Bool = false) -> CanopyWeightTrend {
+        let now = Date()
+        return CanopyWeightTrend(
+            weighIns: healthWeighIns,
+            start: dayIdentifiers(forLast: range.dayCount).first.flatMap { date(fromCentralDayIdentifier: $0) } ?? now,
+            end: now,
+            expected: showsExpected ? expectedWeightChangePoints(for: range, aggregation: .daily) : []
+        )
+    }
+
+    /// Shares Progress's range, so it opens on what was being looked at.
     var canopyWeightChange: some View {
-        let range = weightChangeComparisonRange
-        let actual = actualWeightChangeSummary(for: range)
-        return CanopyScreen(title: "Weight change", collapsedSubtitle: actual.map(formattedWeightChange)) {
-            canopyChartHeader(value: actual.map(formattedWeightChange) ?? "--", caption: "on the scale")
-        } rows: {
-            HStack {
-                Picker("Range", selection: $weightChangeComparisonRange) {
-                    ForEach(NetHistoryRange.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.menu)
-                if isRefreshingWeightChangeComparison { ProgressView().controlSize(.small) }
-            }
-            .listRowSeparator(.hidden)
-            weightChangeChart(points: weightChangeComparisonPoints(for: range), range: range)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .frame(height: 300)
-                .listRowSeparator(.hidden)
-            CanopyStackingRow(spacing: 16) {
-                weightChangeLegendChip(title: "Expected", color: color(for: .expected))
-                weightChangeLegendChip(title: "Actual", color: color(for: .actual))
-            }
-            .listRowSeparator(.hidden)
-            CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
-                canopyFigure("Expected", formattedWeightChange(expectedWeightChangeSummary(for: range)))
-                canopyFigure("Actual", actual.map(formattedWeightChange) ?? "--")
-            }
-            .padding(.top, 8)
-            Text(actual == nil
-                ? "Weigh in with Apple Health to compare the scale with what your log predicts."
-                : "Expected comes from your logged calories, at 3,500 calories a pound. Actual comes from your Apple Health weigh-ins.")
-                .font(.footnote)
-                .foregroundStyle(Canopy.secondary)
-                .listRowSeparator(.hidden)
-        }
+        CanopyWeightPage(
+            trend: canopyWeightTrend(canopy.progressRange, showsExpected: true),
+            isRefreshing: isRefreshingWeightChangeComparison,
+            range: $canopy.progressRange,
+            startingWeight: healthWeighIns.max { $0.dayIdentifier < $1.dayIdentifier }?.representativePounds
+                ?? Double(resolvedBMRProfile?.weightPounds ?? 170),
+            today: healthWeighIns.first { $0.dayIdentifier == todayDayIdentifier }?.representativePounds,
+            onLog: logCanopyWeight
+        )
         .task { await refreshWeightChangeComparisonIfNeeded() }
     }
 
-    private func canopyChartHeader(value: String, caption: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value)
-                .canopyBigNumber(46)
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text(caption).foregroundStyle(Canopy.headSecondary).canopyCentered()
-        }
-        .accessibilityElement(children: .combine)
+    /// Saved to Health like a scale's weigh-in, then read back the same way.
+    private func logCanopyWeight(_ pounds: Double) async throws {
+        try await healthKitService.saveWeight(pounds: pounds)
+        keepRecentWeighIns(await healthKitService.fetchReducedBodyMassHistory(days: 21))
     }
 
-    // MARK: - Insights
+    // MARK: - Week in review
 
     var canopyWeeklyInsight: some View {
+        let days = calorieGraphPoints
+        let tracksProtein = activeNutrients.contains { $0.key == "g_protein" }
+        return CanopyWeekReview(
+            week: CanopyWeek(
+                days: days,
+                goalType: goalType,
+                proteinByDay: tracksProtein
+                    ? Dictionary(uniqueKeysWithValues: days.map { ($0.dayIdentifier, nutrientTotals(for: $0.dayIdentifier)["g_protein"] ?? 0) }) : [:],
+                proteinGoal: tracksProtein ? goalForNutrient("g_protein") : nil,
+                calendar: centralCalendar
+            ),
+            bars: CanopyProgressBar.bars(days, by: .day, calendar: centralCalendar, goalType: goalTypeForDay),
+            weightChange: canopyWeightTrend(.sevenDays).change,
+            canSetWeekendGoal: canopyCanSetWeekendGoal,
+            foods: { canopySources.library().foods },
+            weekendGoal: { AnyView(canopyGoalSheet(.weekends)) },
+            writeUp: { AnyView(canopyWriteUp) }
+        )
+    }
+
+    private var canopyWriteUp: some View {
         func filled(_ text: String?) -> String? {
             let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return text.isEmpty ? nil : text
         }
-        let logged = calorieGraphPoints.filter { $0.calories > 0 }
-        return CanopyScreen(title: "This week in review") {
-            canopyChartHeader(
-                value: logged.isEmpty ? "--" : (logged.reduce(0) { $0 + $1.calories } / logged.count).formatted(),
-                caption: "calories a day on average"
-            )
+        return CanopyScreen(title: "Full write-up", showsHeader: false) {
+            EmptyView()
         } rows: {
-            if let text = filled(weeklyInsightText) ?? filled(weeklyInsightCachedText) {
+            if isWeeklyInsightLoading {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Writing up your week…").foregroundStyle(Canopy.secondary)
+                }
+                .padding(.top, 12)
+                .listRowSeparator(.hidden)
+            } else if let text = filled(weeklyInsightText) ?? filled(weeklyInsightCachedText) {
                 ForEach(Array(Self.splitWeeklyInsightIntoSections(text).enumerated()), id: \.offset) { _, section in
                     CanopySectionTitle(title: section.title)
                     weeklyInsightSectionBodyView(section.body).listRowSeparator(.hidden)
@@ -168,8 +185,11 @@ extension ContentView {
             } else {
                 Text(weeklyInsightErrorMessage ?? "Log food, exercise and weigh-ins to see insights here.")
                     .foregroundStyle(weeklyInsightErrorMessage == nil ? Canopy.secondary : .red)
+                    .padding(.top, 12)
                     .listRowSeparator(.hidden)
             }
         }
+        // Not tied to the page, so leaving early still keeps the answer for next time.
+        .onAppear { Task { await generateWeeklyInsight() } }
     }
 }

@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         application.registerForRemoteNotifications()
         application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum)
         HealthKitBackgroundObserver.shared.start()
+        // Ready early, because food logged on the Watch can open the app in the background.
+        _ = WatchAppSyncService.shared
         Task(priority: .utility) {
             _ = await BackgroundWidgetRefreshService.shared.refreshSnapshot()
         }
@@ -73,6 +75,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) {
         if let jobID = AIJobManager.jobID(fromNotification: response.notification.request.identifier) {
             AIJobManager.shared.requestedReviewID = jobID
+        } else if let reminder = SmartMealReminderService.reminder(fromNotification: response.notification.request.identifier) {
+            AddOptionsShortcutRouter.requestAdd(to: reminder.meal, on: reminder.day)
         }
         completionHandler()
     }

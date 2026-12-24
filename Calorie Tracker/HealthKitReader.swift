@@ -117,17 +117,26 @@ enum HealthKitReader {
         )
     }
 
+    // Health answers these two by making the caller wait, so they stay off the main thread. A slow answer would freeze the app.
+    @concurrent private nonisolated static func biologicalSex(store: HKHealthStore) async throws -> HKBiologicalSex {
+        try store.biologicalSex().biologicalSex
+    }
+
+    @concurrent private nonisolated static func birthDate(store: HKHealthStore) async throws -> DateComponents {
+        try store.dateOfBirthComponents()
+    }
+
     /// Nil when Health has no usable profile; throws when it can't be read right now.
     static func profile(store: HKHealthStore) async throws -> HealthKitService.SyncedProfile? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .autoupdatingCurrent
         let sex: BMRSex
-        switch try store.biologicalSex().biologicalSex {
+        switch try await biologicalSex(store: store) {
         case .male: sex = .male
         case .female: sex = .female
         default: return nil
         }
-        guard let birthDate = calendar.date(from: try store.dateOfBirthComponents()) else { return nil }
+        guard let birthDate = calendar.date(from: try await birthDate(store: store)) else { return nil }
         let age = calendar.dateComponents([.year], from: birthDate, to: Date()).year ?? 0
         guard age > 0 else { return nil }
 
@@ -144,12 +153,12 @@ enum HealthKitReader {
 
     /// Whatever body details Health has, even when some are missing. Weight and height are rounded.
     static func bodyDetails(store: HKHealthStore) async -> (age: Int?, sex: BMRSex?, heightInches: Int?, weightPounds: Int?) {
-        let sex: BMRSex? = switch try? store.biologicalSex().biologicalSex {
+        let sex: BMRSex? = switch try? await biologicalSex(store: store) {
         case .male: .male
         case .female: .female
         default: nil
         }
-        let birthDate = (try? store.dateOfBirthComponents()).flatMap { Calendar(identifier: .gregorian).date(from: $0) }
+        let birthDate = (try? await birthDate(store: store)).flatMap { Calendar(identifier: .gregorian).date(from: $0) }
         let age = birthDate.flatMap { Calendar(identifier: .gregorian).dateComponents([.year], from: $0, to: Date()).year }
         let height = try? await latestValue(for: .height, unit: .inch(), store: store)
         let weight = try? await latestValue(for: .bodyMass, unit: .pound(), store: store)

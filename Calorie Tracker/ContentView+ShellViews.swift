@@ -33,6 +33,16 @@ extension ContentView {
             }
             .onReceive(NotificationCenter.default.publisher(for: AddOptionsShortcutRouter.destinationNotificationName)) { _ in
                 consumePendingShortcutDestination()
+                openPendingShortcutText()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: ShortcutLogSignal.notification)) { _ in
+                adoptShortcutLogs()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: WatchFoodStore.watchAppIsReady)) { _ in
+                if WatchFoodStore().menuText == nil { updateWatchFoods() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: WatchFoodStore.didReceive)) { _ in
+                if UIApplication.shared.applicationState == .active { takeInWatchLogs() }
             }
             .onOpenURL { url in
                 handleWidgetDeepLink(url)
@@ -135,6 +145,11 @@ extension ContentView {
                 pushWatchSnapshot()
             }
             .onChange(of: storedWeekendDeficitCalories) { _, _ in
+                syncCurrentDayGoalArchive()
+                persistStateSnapshot()
+                pushWatchSnapshot()
+            }
+            .onChange(of: differentGoalDays) { _, _ in
                 syncCurrentDayGoalArchive()
                 persistStateSnapshot()
                 pushWatchSnapshot()
@@ -252,6 +267,25 @@ extension ContentView {
             appChrome
                 // Keep the floating tab bar fixed when keyboard appears.
                 .ignoresSafeArea(.keyboard, edges: .bottom)
+                .sheet(item: $recipeImport) { request in
+                    RecipeImportView(request: request, load: importedRecipe) { recipe in
+                        RecipeEditorSheet(
+                            recipe: recipe,
+                            quickAddFoods: quickAddFoods,
+                            loggedEntries: dailyEntryArchive.values.flatMap { $0 },
+                            trackedNutrientKeys: trackedNutrientKeys,
+                            surfacePrimary: surfacePrimary,
+                            surfaceSecondary: surfaceSecondary,
+                            textPrimary: textPrimary,
+                            textSecondary: textSecondary,
+                            accent: accent,
+                            onSave: {
+                                recipes.insert($0, at: 0)
+                                finishRecipeImport(request)
+                            }
+                        )
+                    }
+                }
         }
     }
 
@@ -553,6 +587,9 @@ extension ContentView {
         )
         withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
             exercises.append(entry)
+        }
+        if AppUI.isCanopy {
+            confirmCanopyLog(1) { removeCanopyExercise(entry.id) }
         }
     }
 

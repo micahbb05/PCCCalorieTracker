@@ -115,19 +115,40 @@ extension ContentView {
         isCanopyDayToday ? totalNutrient(for: key) : nutrientTotals(for: canopyDay)[key] ?? 0
     }
 
+    /// The foods a nutrient came from that day. They add up to the total the day shows.
+    func canopyNutrientSources(_ nutrient: NutrientDefinition, on day: String) -> CanopyNutrientSources {
+        let isToday = day == todayDayIdentifier
+        return CanopyNutrientSources(
+            nutrient, goal: goalForNutrient(nutrient.key, on: day), entries: isToday ? entries : entries(forDayIdentifier: day)
+        ) { isToday ? entryValue(for: nutrient.key, in: $0) : $0.nutrientValues[nutrient.key] ?? 0 }
+    }
+
+    var canopyNutrientFiller: CanopyNutrientFiller {
+        CanopyNutrientFiller(add: addCanopyNutrients) { foods, nutrient in
+            let answers = try await canopySources.estimateText(CanopyNutrientFiller.question(foods, nutrient))
+            return CanopyNutrientFiller.amounts(
+                from: answers.map { ($0.food.name, $0.calories, $0.nutrients[nutrient.key]) }, for: foods
+            )
+        }
+    }
+
     @ViewBuilder
     private var canopyHeaderNutrients: some View {
         let shown = activeNutrients.prefix(3)
         if !shown.isEmpty {
             CanopyStackingRow(alignment: .top, spacing: 20, stackedSpacing: 14) {
                 ForEach(shown) { nutrient in
-                    CanopyNutrientBar(
-                        name: nutrient.name,
-                        total: canopyNutrientTotal(nutrient.key),
-                        goal: goalForNutrient(nutrient.key),
-                        unit: nutrient.unit,
-                        color: Canopy.nutrient(nutrient.key)
-                    )
+                    let sources = canopyNutrientSources(nutrient, on: canopyDay)
+                    CanopyNutrientButton(sources: sources, filler: canopyNutrientFiller) {
+                        CanopyNutrientBar(
+                            name: nutrient.name,
+                            total: canopyNutrientTotal(nutrient.key),
+                            goal: goalForNutrient(nutrient.key, on: canopyDay),
+                            unit: nutrient.unit,
+                            color: Canopy.nutrient(nutrient.key),
+                            isPartial: !sources.missing.isEmpty
+                        )
+                    }
                 }
             }
         }
@@ -182,12 +203,20 @@ extension ContentView {
                 .tint(.red)
         }
         .contextMenu {
+            Button("Log again", systemImage: "plus") { logCanopyFoodAgain(food) }
             Button("Edit", systemImage: "pencil") { editCanopyFood(food) }
             Button(food.servingCount > 1 ? "Delete all" : "Delete", systemImage: "trash", role: .destructive) {
                 deleteCanopyEntries(food.entries)
             }
             .tint(.red)
         }
+    }
+
+    func logCanopyFoodAgain(_ food: FoodLogDisplayEntry) {
+        // Several logs of a food can differ, so the latest one is repeated.
+        guard let entry = food.entries.max(by: { $0.createdAt < $1.createdAt }) else { return }
+        Haptics.selection()
+        canopy.sheet = .logAgain(entry)
     }
 
     private func editCanopyFood(_ food: FoodLogDisplayEntry) {
@@ -202,9 +231,9 @@ extension ContentView {
     /// The amount that can be changed right on the row. Several servings of a food are picked from a list instead.
     private func canopyServing(of food: FoodLogDisplayEntry) -> CanopyLoggedFoodRow.Serving? {
         guard food.servingCount == 1, let entry = food.primaryEntry else { return nil }
-        if let recipe = entry.loggedRecipe { return .init(amount: recipe.servingAmount, unit: recipe.servingUnit) }
+        if let recipe = entry.loggedRecipe { return .init(amount: recipe.servingAmount, unit: recipe.servingUnit, calories: Double(entry.calories)) }
         guard let amount = entry.servingAmount, let unit = entry.servingUnit else { return nil }
-        return .init(amount: amount, unit: unit)
+        return .init(amount: amount, unit: unit, calories: entry.exactNutrition?.calories ?? Double(entry.calories))
     }
 
     /// Two logs of 3 pieces are 6 pieces. Nil when the amounts can't be added, such as a cup and 40 g.
@@ -238,17 +267,7 @@ extension ContentView {
         let others = activeNutrients.dropFirst(3)
         if !others.isEmpty {
             CanopySectionTitle(title: "Other nutrients")
-            ForEach(others) { nutrient in
-                let total = canopyNutrientTotal(nutrient.key)
-                let goal = goalForNutrient(nutrient.key)
-                VStack(spacing: 8) {
-                    LabeledContent(nutrient.name) {
-                        Text("\(total) / \(goal) \(nutrient.unit)").monospacedDigit()
-                    }
-                    CanopyBar(progress: Double(total) / Double(max(goal, 1)), color: Canopy.accent, track: Canopy.fill)
-                }
-                .accessibilityElement(children: .combine)
-            }
+            ForEach(others) { CanopyNutrientRow(sources: canopyNutrientSources($0, on: canopyDay), filler: canopyNutrientFiller) }
         }
     }
 
@@ -262,16 +281,25 @@ extension ContentView {
         if !logged.isEmpty || steps > 0 || (isCanopyDayToday && isUsingSyncedHealthFallback) {
             CanopySectionTitle(title: "Activity", detail: "\(total.formatted()) cal")
             ForEach(logged.sorted { $0.createdAt > $1.createdAt }) { exercise in
-                let canDelete = isCanopyDayToday && exercises.contains { $0.id == exercise.id }
-                CanopyRow(
+                // Workouts from Health are changed there. Past days only list what was logged here.
+                let isOwn = !isCanopyDayToday || exercises.contains { $0.id == exercise.id }
+                let row = CanopyRow(
                     exercise.displayTitle,
                     subtitle: exercise.displayValue,
                     value: exercise.calories.formatted(),
                     symbol: exercise.displayIconName
                 )
-                .accessibilityElement(children: .combine)
+                Group {
+                    if isOwn {
+                        Button { canopy.sheet = .exercise(exercise) } label: { row }
+                            .canopyTap(.plain)
+                            .accessibilityHint("Edits this exercise")
+                    } else {
+                        row.accessibilityElement(children: .combine)
+                    }
+                }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    if canDelete {
+                    if isOwn {
                         Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyExercise(exercise) }
                             .tint(.red)
                     }
@@ -314,6 +342,8 @@ struct CanopyLoggedFoodRow: View {
     struct Serving {
         let amount: Double
         let unit: String
+        /// Before rounding, so the calories shown while choosing an amount match what is saved.
+        let calories: Double
     }
 
     let name: String
@@ -358,7 +388,7 @@ struct CanopyLoggedFoodRow: View {
                 name: name,
                 amount: serving.amount,
                 unit: serving.unit,
-                caloriesPerUnit: Double(calories) / max(serving.amount, 0.01),
+                caloriesPerUnit: serving.calories / max(serving.amount, 0.01),
                 requiresConfirmation: true,
                 look: .beside
             ) { if $0 != serving.amount { onAmount($0) } }

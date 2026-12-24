@@ -13,6 +13,8 @@ struct WatchMealEntry: Identifiable, Codable, Equatable {
 struct WatchDailySnapshot: Codable, Equatable {
     var goalCalories: Int
     var activityCalories: Int
+    /// Everything burned today, resting included. Missing until the iPhone sends it.
+    var burnedCalories: Int?
     var currentMealTitle: String
     var goalTypeRaw: String
     var selectedAppIconChoiceRaw: String
@@ -22,6 +24,7 @@ struct WatchDailySnapshot: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case goalCalories
         case activityCalories
+        case burnedCalories
         case currentMealTitle
         case goalTypeRaw
         case selectedAppIconChoiceRaw
@@ -32,6 +35,7 @@ struct WatchDailySnapshot: Codable, Equatable {
     init(
         goalCalories: Int,
         activityCalories: Int,
+        burnedCalories: Int?,
         currentMealTitle: String,
         goalTypeRaw: String,
         selectedAppIconChoiceRaw: String,
@@ -40,6 +44,7 @@ struct WatchDailySnapshot: Codable, Equatable {
     ) {
         self.goalCalories = goalCalories
         self.activityCalories = activityCalories
+        self.burnedCalories = burnedCalories
         self.currentMealTitle = currentMealTitle
         self.goalTypeRaw = goalTypeRaw
         self.selectedAppIconChoiceRaw = selectedAppIconChoiceRaw
@@ -51,6 +56,7 @@ struct WatchDailySnapshot: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         goalCalories = try container.decode(Int.self, forKey: .goalCalories)
         activityCalories = try container.decodeIfPresent(Int.self, forKey: .activityCalories) ?? 0
+        burnedCalories = try container.decodeIfPresent(Int.self, forKey: .burnedCalories)
         currentMealTitle = try container.decodeIfPresent(String.self, forKey: .currentMealTitle) ?? "Lunch"
         goalTypeRaw = try container.decodeIfPresent(String.self, forKey: .goalTypeRaw)
             ?? Self.inferredGoalTypeRaw(goalCalories: goalCalories, activityCalories: activityCalories)
@@ -68,6 +74,7 @@ struct WatchDailySnapshot: Codable, Equatable {
     static let empty = WatchDailySnapshot(
         goalCalories: 2200,
         activityCalories: 0,
+        burnedCalories: nil,
         currentMealTitle: "Lunch",
         goalTypeRaw: "deficit",
         selectedAppIconChoiceRaw: "standard",
@@ -83,15 +90,22 @@ final class WatchCalorieStore: ObservableObject {
     @Published private(set) var entries: [WatchMealEntry] = []
     @Published var dailyGoal: Int = 2200
     @Published var activityCalories: Int = 0
+    @Published private(set) var burnedCalories: Int?
     @Published var currentMealTitle: String = "Lunch"
     @Published var goalTypeRaw: String = "deficit"
     @Published var selectedAppIconChoiceRaw: String = "standard"
     @Published var venueMenuItems: [String: [String]] = [:]
+    /// What the iPhone says is usually eaten.
+    @Published private(set) var foodMenu = WatchFoodMenu()
+    /// Food logged here that the iPhone hasn't counted yet.
+    @Published private var outbox = WatchLogOutbox()
 
     private enum Keys {
         static let appGroup = "group.Micah.Calorie-Tracker"
         static let standaloneSnapshot = "watchDailySnapshot"
         static let widgetSnapshot = "widget.calorieSnapshot"
+        static let foodMenu = "watchFoodMenu"
+        static let outbox = "watchLogOutbox"
     }
 
     private enum WidgetKinds {
@@ -110,12 +124,63 @@ final class WatchCalorieStore: ObservableObject {
         } else {
             self.defaults = .standard
         }
+        foodMenu = decode(Keys.foodMenu) ?? foodMenu
+        outbox = decode(Keys.outbox) ?? outbox
         load()
     }
 
     var todaysCalories: Int {
         // The app can stay open past midnight with yesterday's entries still loaded.
-        entries.reduce(0) { $0 + (calendar.isDateInToday($1.createdAt) ? $1.calories : 0) }
+        let known = Set(entries.map(\.id))
+        return entries.reduce(0) { $0 + (calendar.isDateInToday($1.createdAt) && !outbox.removed.contains($1.id) ? $1.calories : 0) }
+            + outbox.unconfirmed.reduce(0) { $0 + (calendar.isDateInToday($1.date) && !known.contains($1.id) ? $1.calories : 0) }
+    }
+
+    // MARK: - Logging
+
+    func log(_ food: WatchFood, meal: String) -> WatchLogRequest {
+        let request = WatchLogRequest(food: food, meal: meal)
+        outbox.add(request)
+        saveOutbox()
+        return request
+    }
+
+    func undo(_ request: WatchLogRequest) {
+        outbox.remove(request)
+        saveOutbox()
+    }
+
+    func takeUnsent() -> [WatchLogRequest] {
+        let unsent = outbox.takeUnsent()
+        if !unsent.isEmpty { encode(outbox, Keys.outbox) }
+        return unsent
+    }
+
+    /// - Parameter received: What the iPhone has counted in the entries it sent along.
+    func confirm(_ received: Set<UUID>) {
+        let before = outbox
+        outbox.confirm(received)
+        if outbox != before { saveOutbox() }
+    }
+
+    func setFoodMenu(_ menu: WatchFoodMenu) {
+        guard menu != foodMenu else { return }
+        foodMenu = menu
+        encode(menu, Keys.foodMenu)
+    }
+
+    private func saveOutbox() {
+        encode(outbox, Keys.outbox)
+        persistWidgetSnapshot()
+    }
+
+    private func encode<T: Encodable>(_ value: T, _ key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    private func decode<T: Decodable>(_ key: String) -> T? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
     var remainingCalories: Int {
@@ -169,6 +234,7 @@ final class WatchCalorieStore: ObservableObject {
     func applySync(
         goalCalories: Int,
         activityCalories: Int,
+        burnedCalories: Int?,
         currentMealTitle: String,
         goalTypeRaw: String,
         selectedAppIconChoiceRaw: String,
@@ -190,6 +256,7 @@ final class WatchCalorieStore: ObservableObject {
 
         if dailyGoal == normalizedGoal,
            self.activityCalories == normalizedActivity,
+           self.burnedCalories == burnedCalories,
            self.currentMealTitle == normalizedMealTitle,
            self.goalTypeRaw == normalizedGoalType,
            self.selectedAppIconChoiceRaw == normalizedAppIconChoice,
@@ -200,6 +267,7 @@ final class WatchCalorieStore: ObservableObject {
 
         dailyGoal = normalizedGoal
         self.activityCalories = normalizedActivity
+        self.burnedCalories = burnedCalories
         self.currentMealTitle = normalizedMealTitle
         self.goalTypeRaw = normalizedGoalType
         self.selectedAppIconChoiceRaw = normalizedAppIconChoice
@@ -234,6 +302,7 @@ final class WatchCalorieStore: ObservableObject {
 
         dailyGoal = max(snapshot.goalCalories, 1)
         activityCalories = max(snapshot.activityCalories, 0)
+        burnedCalories = snapshot.burnedCalories
         currentMealTitle = snapshot.currentMealTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Lunch"
             : snapshot.currentMealTitle
@@ -258,6 +327,7 @@ final class WatchCalorieStore: ObservableObject {
         let snapshot = WatchDailySnapshot(
             goalCalories: dailyGoal,
             activityCalories: activityCalories,
+            burnedCalories: burnedCalories,
             currentMealTitle: currentMealTitle,
             goalTypeRaw: goalTypeRaw,
             selectedAppIconChoiceRaw: selectedAppIconChoiceRaw,
@@ -338,6 +408,11 @@ final class WatchCalorieStore: ObservableObject {
         }
     }
 
+    /// Without the day's burn, going over can only be measured against the goal.
+    var reading: (burned: Int, goalType: String) {
+        burnedCalories.map { (max($0, 0), goalTypeRaw) } ?? (max(dailyGoal, 1), "fixed")
+    }
+
     private func persistWidgetSnapshot() {
         let safeGoal = max(dailyGoal, 1)
         let consumed = max(todaysCalories, 0)
@@ -345,10 +420,10 @@ final class WatchCalorieStore: ObservableObject {
             updatedAt: Date(),
             consumedCalories: consumed,
             goalCalories: safeGoal,
-            burnedCalories: max(activityCalories, 0),
+            burnedCalories: reading.burned,
             caloriesLeft: max(safeGoal - consumed, 0),
             progress: max(Double(consumed) / Double(safeGoal), 0),
-            goalTypeRaw: goalTypeRaw,
+            goalTypeRaw: reading.goalType,
             selectedAppIconChoiceRaw: selectedAppIconChoiceRaw,
             trackedNutrients: []
         )
@@ -375,6 +450,7 @@ final class WatchCalorieStore: ObservableObject {
         guard lhs.burnedCalories == rhs.burnedCalories else { return false }
         guard lhs.caloriesLeft == rhs.caloriesLeft else { return false }
         guard abs(lhs.progress - rhs.progress) <= Self.progressTolerance else { return false }
+        guard lhs.goalTypeRaw == rhs.goalTypeRaw else { return false }
         guard lhs.selectedAppIconChoiceRaw == rhs.selectedAppIconChoiceRaw else { return false }
         return areEquivalentNutrients(lhs.trackedNutrients, rhs.trackedNutrients)
     }

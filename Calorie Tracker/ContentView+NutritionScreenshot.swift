@@ -26,7 +26,7 @@ extension ContentView {
                 case .idle:
                     EmptyView()
                 case let .analyzing(_, imageCount):
-                    Text("Nutrition screenshot found")
+                    Text("Food screenshot found")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(textPrimary)
                     HStack(spacing: 6) {
@@ -37,10 +37,10 @@ extension ContentView {
                             .foregroundStyle(textSecondary)
                     }
                 case let .ready(result, _, _):
-                    Text(result.items.count == 1 ? "1 food ready to log" : "\(result.items.count) foods ready to log")
+                    Text(result.recipe != nil ? "Recipe ready to save" : result.items.count == 1 ? "1 food ready to log" : "\(result.items.count) foods ready to log")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(textPrimary)
-                    Text(result.items.map(\.name).joined(separator: ", "))
+                    Text(result.recipe?.name ?? result.items.map(\.name).joined(separator: ", "))
                         .font(.caption)
                         .foregroundStyle(textSecondary)
                         .lineLimit(2)

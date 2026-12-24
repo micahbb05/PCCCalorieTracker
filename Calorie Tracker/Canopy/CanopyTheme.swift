@@ -95,6 +95,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     var subtitle: String?
     /// Replaces the subtitle once the header has scrolled away.
     var collapsedSubtitle: String?
+    /// Takes the place of whichever subtitle shows while it returns one. It can change often: only the subtitle follows it.
+    var liveSubtitle: (() -> String?)?
     var showsHeader = true
     /// Space under the last row, clear of the tab bar or the main button. Zero when that row brings its own.
     var bottomGap: CGFloat = 40
@@ -130,7 +132,10 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         }
         .navigationTitle(title)
         // A subtitle that changes loses its size limit at accessibility sizes and no longer fits the bar.
-        .navigationSubtitle((isCollapsed && !typeSize.isAccessibilitySize ? collapsedSubtitle : nil) ?? subtitle ?? "")
+        .modifier(CanopySubtitle(
+            text: (isCollapsed && !typeSize.isAccessibilitySize ? collapsedSubtitle : nil) ?? subtitle,
+            live: liveSubtitle
+        ))
         .navigationBarTitleDisplayMode(.inline)
         // The bar's own background tints the navy, so draw the same solid colour behind it instead.
         .scrollEdgeEffectHidden(true, for: .top)
@@ -167,6 +172,15 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             .listRowSeparator(.hidden)
             // Reaches past the top so pulling down shows more navy.
             .listRowBackground(Canopy.head.padding(.top, -800))
+    }
+}
+
+private struct CanopySubtitle: ViewModifier {
+    let text: String?
+    let live: (() -> String?)?
+
+    func body(content: Content) -> some View {
+        content.navigationSubtitle(text.map { live?() ?? $0 } ?? "")
     }
 }
 
@@ -488,6 +502,8 @@ struct CanopyNutrientBar: View {
     let goal: Int
     let unit: String
     let color: Color
+    /// Some food doesn't list this nutrient, so there may be more.
+    var isPartial = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -521,7 +537,7 @@ struct CanopyNutrientBar: View {
     }
 
     private var amount: some View {
-        Text("\(Text("\(total)").foregroundStyle(.white).fontWeight(.semibold)) / \(goal) \(unit)")
+        Text("\(Text("\(total)\(isPartial ? "+" : "")").foregroundStyle(.white).fontWeight(.semibold)) / \(goal) \(unit)")
             .font(.footnote)
             .monospacedDigit()
             .foregroundStyle(Canopy.headSecondary)

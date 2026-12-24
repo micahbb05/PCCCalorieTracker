@@ -184,9 +184,11 @@ extension ContentView {
             deficitCalories: deficitCalories,
             surplusCalories: surplusCalories,
             weekendCalories: useWeekendDeficit ? weekendDeficitCalories : nil,
+            weekendDays: differentGoalDays,
             fixedGoalCalories: fixedGoalCalories,
             weightGoalTDEE: weightGoal.tdee,
-            weightGoalCalories: weightGoal.calories
+            weightGoalCalories: weightGoal.calories,
+            saveUp: SaveUpPlan(data: storedSaveUpPlanData)
         )
     }
 
@@ -245,6 +247,10 @@ extension ContentView {
         case .deficit:
             if consumed <= goal {
                 return (max(goal - consumed, 0), "Calories Left")
+            }
+            // The goal is above burned on a day saved up for.
+            if goal > burned {
+                return (consumed - goal, "Over Goal")
             }
             if consumed <= burned {
                 return (max(burned - consumed, 0), "Until Burned")

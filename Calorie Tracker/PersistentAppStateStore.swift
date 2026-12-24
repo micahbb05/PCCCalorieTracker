@@ -219,8 +219,8 @@ final class PersistentAppStateStore {
             return
         }
 
-        // If the on-disk schema is incompatible/corrupt, rebuild this auxiliary store.
-        Self.removeStoreFiles(at: storeURL)
+        // If the on-disk schema is incompatible/corrupt, set it aside and rebuild this auxiliary store.
+        Self.setAsideStoreFiles(at: storeURL)
         if let reloaded = try? ModelContainer(for: PersistentAppStateRecord.self, configurations: configuration) {
             container = reloaded
             context = ModelContext(reloaded)
@@ -356,15 +356,17 @@ final class PersistentAppStateStore {
         return appSupport.appendingPathComponent("PersistentAppState.sqlite")
     }
 
-    private static func removeStoreFiles(at baseURL: URL) {
+    private static func setAsideStoreFiles(at baseURL: URL) {
         let fm = FileManager.default
+        let folder = UnreadableData.folder.appendingPathComponent("Store-\(Int(Date().timeIntervalSince1970))", isDirectory: true)
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
         let urls = [
             baseURL,
             URL(fileURLWithPath: baseURL.path + "-shm"),
             URL(fileURLWithPath: baseURL.path + "-wal")
         ]
         for url in urls where fm.fileExists(atPath: url.path) {
-            try? fm.removeItem(at: url)
+            try? fm.moveItem(at: url, to: folder.appendingPathComponent(url.lastPathComponent))
         }
     }
 
@@ -423,9 +425,11 @@ final class PersistentAppStateStore {
             nutrientGoalsData: preferredNonEmptyString(primary.nutrientGoalsData, fallback: secondary.nutrientGoalsData),
             lastCentralDayIdentifier: preferredNonEmptyString(primary.lastCentralDayIdentifier, fallback: secondary.lastCentralDayIdentifier),
             selectedAppIconChoiceRaw: primary.selectedAppIconChoiceRaw,
-            dailyEntryArchiveData: mergedMealEntryArchiveData(
-                primary.dailyEntryArchiveData,
-                secondary.dailyEntryArchiveData
+            dailyEntryArchiveData: DayArchive.merged(
+                primary: primary.dailyEntryArchiveData,
+                secondary: secondary.dailyEntryArchiveData,
+                key: DayArchive.foodKey,
+                as: MealEntry.self
             ),
             dailyCalorieGoalArchiveData: mergedIntegerArchiveData(
                 primary.dailyCalorieGoalArchiveData,
@@ -435,9 +439,11 @@ final class PersistentAppStateStore {
                 primary.dailyBurnedCalorieArchiveData,
                 secondary.dailyBurnedCalorieArchiveData
             ),
-            dailyExerciseArchiveData: mergedExerciseArchiveData(
-                primary.dailyExerciseArchiveData,
-                secondary.dailyExerciseArchiveData
+            dailyExerciseArchiveData: DayArchive.merged(
+                primary: primary.dailyExerciseArchiveData,
+                secondary: secondary.dailyExerciseArchiveData,
+                key: DayArchive.exerciseKey,
+                as: ExerciseEntry.self
             ),
             venueMenusData: preferredNonEmptyString(primary.venueMenusData, fallback: secondary.venueMenusData),
             venueMenuSignaturesData: preferredNonEmptyString(primary.venueMenuSignaturesData, fallback: secondary.venueMenuSignaturesData),
@@ -457,36 +463,6 @@ final class PersistentAppStateStore {
 
     private func preferredNonEmptyString(_ primary: String, fallback: String) -> String {
         primary.isEmpty ? fallback : primary
-    }
-
-    private func mergedMealEntryArchiveData(_ primaryData: String, _ secondaryData: String) -> String {
-        guard
-            let primaryArchive = decodedArchive(primaryData, as: [String: [MealEntry]].self),
-            let secondaryArchive = decodedArchive(secondaryData, as: [String: [MealEntry]].self)
-        else {
-            return preferredNonEmptyString(primaryData, fallback: secondaryData)
-        }
-
-        var merged = secondaryArchive
-        for (dayIdentifier, entries) in primaryArchive {
-            merged[dayIdentifier] = entries
-        }
-        return encodedArchive(merged, fallback: primaryData)
-    }
-
-    private func mergedExerciseArchiveData(_ primaryData: String, _ secondaryData: String) -> String {
-        guard
-            let primaryArchive = decodedArchive(primaryData, as: [String: [ExerciseEntry]].self),
-            let secondaryArchive = decodedArchive(secondaryData, as: [String: [ExerciseEntry]].self)
-        else {
-            return preferredNonEmptyString(primaryData, fallback: secondaryData)
-        }
-
-        var merged = secondaryArchive
-        for (dayIdentifier, entries) in primaryArchive {
-            merged[dayIdentifier] = entries
-        }
-        return encodedArchive(merged, fallback: primaryData)
     }
 
     private func mergedIntegerArchiveData(_ primaryData: String, _ secondaryData: String) -> String {

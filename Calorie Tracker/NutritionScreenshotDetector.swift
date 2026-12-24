@@ -65,7 +65,7 @@ final class NutritionScreenshotDetector: ObservableObject {
             guard let data = await Self.imageData(for: asset) else { continue }
             checkedIDs.append(asset.localIdentifier)
             let text = await Self.recognizedText(in: data)
-            if NutritionTextScorer.looksLikeNutritionInfo(text) {
+            if NutritionTextScorer.looksLikeNutritionInfo(text) || NutritionTextScorer.looksLikeRecipe(text) {
                 matches.append((asset.localIdentifier, data, SharedImageFingerprint(imageData: data)))
             }
         }
@@ -97,7 +97,8 @@ final class NutritionScreenshotDetector: ObservableObject {
         do {
             let result = try await AIFoodPhotoService().analyze(
                 imagesData: images,
-                portionMeasurementPreference: portionMeasurementPreference
+                portionMeasurementPreference: portionMeasurementPreference,
+                acceptsRecipes: true
             )
             guard isActive else { return }
             state = .ready(result: result, thumbnail: thumbnail, imageCount: images.count)
@@ -253,11 +254,20 @@ enum NutritionTextScorer {
         return false
     }
 
+    /// Amounts to cook with, under a heading. The ingredients on a package have no amounts.
+    nonisolated static func looksLikeRecipe(_ rawText: String) -> Bool {
+        let text = rawText.lowercased()
+        return text.contains("ingredients") && matchCount(
+            of: #"[\d½¼¾⅓⅔⅛]\s?(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|grams?|g|kg|ml|cloves?|cans?)\b"#, in: text
+        ) >= 3
+    }
+
     private nonisolated static func quantityMatchCount(in text: String) -> Int {
-        guard let regex = try? NSRegularExpression(
-            pattern: #"\d+(?:\.\d+)?\s?(?:g|mg|kcal|cal|calories)\b"#,
-            options: []
-        ) else { return 0 }
+        matchCount(of: #"\d+(?:\.\d+)?\s?(?:g|mg|kcal|cal|calories)\b"#, in: text)
+    }
+
+    private nonisolated static func matchCount(of pattern: String, in text: String) -> Int {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return 0 }
         return regex.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
     }
 }

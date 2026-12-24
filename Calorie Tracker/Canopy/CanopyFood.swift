@@ -22,10 +22,16 @@ struct CanopyFood: Identifiable {
     var usualAmount: Double
     /// Other amounts logged lately, newest first.
     var recentAmounts: [Double] = []
+    /// The usual amount is the one typed in search.
+    var hasTypedAmount = false
+    /// Nutrients AI worked out because the food didn't list them.
+    var estimatedNutrients: [String]?
     var origin: Origin
     /// The name as search compares it, worked out once because the log can hold thousands of foods.
     let searchName: String
     let searchWords: [Substring]
+    /// The words of the name alone, ready to compare with a misspelled one.
+    let nameWords: [CanopySearchWord]
 
     init(
         id: String = UUID().uuidString,
@@ -51,6 +57,53 @@ struct CanopyFood: Identifiable {
         self.origin = origin
         searchName = CanopyFoodLibrary.normalized(name)
         searchWords = (searchName + " " + CanopyFoodLibrary.normalized(source ?? "")).split(separator: " ")
+        nameWords = searchName.split(separator: " ").map { CanopySearchWord($0) }
+    }
+
+    /// A food as it was logged, in the amount it was logged.
+    init(_ entry: MealEntry, id: String = UUID().uuidString) {
+        self.init(
+            id: id,
+            name: entry.name,
+            calories: entry.calories,
+            nutrients: entry.nutrientValues,
+            servingAmount: entry.loggedRecipe?.servingAmount ?? entry.servingAmount,
+            servingUnit: entry.loggedRecipe?.servingUnit ?? entry.servingUnit,
+            origin: .logged(entry.loggedRecipe)
+        )
+        if let exact = entry.exactNutrition {
+            calories = exact.calories
+            nutrients.merge(exact.nutrients) { $1 }
+        }
+        estimatedNutrients = entry.estimatedNutrients
+    }
+
+    /// A saved recipe, all of it.
+    init(_ recipe: Recipe) {
+        self.init(
+            id: "recipe-\(recipe.id)",
+            name: recipe.name,
+            source: "Recipe",
+            calories: recipe.totalCalories,
+            nutrients: recipe.totalNutrients,
+            servingAmount: recipe.servingAmount,
+            servingUnit: recipe.servingUnit,
+            origin: .recipe(recipe)
+        )
+    }
+
+    /// An ingredient, in the amount its recipe uses.
+    init(_ ingredient: RecipeIngredient) {
+        self.init(
+            name: ingredient.name,
+            calories: ingredient.baseCalories,
+            nutrients: ingredient.baseNutrients,
+            servingAmount: ingredient.baseServingAmount,
+            servingUnit: ingredient.servingUnit,
+            usualAmount: ingredient.logMultiplier > 0 ? ingredient.loggedServingAmount : nil,
+            origin: ingredient.sourceQuickAddID.map { .saved($0) } ?? .estimate
+        )
+        estimatedNutrients = ingredient.estimatedNutrients
     }
 
     /// Nil unless this is a recipe, saved or logged before.
@@ -78,6 +131,16 @@ struct CanopyPortion: Identifiable {
     var calories: Int { Int((food.calories * scale).rounded()) }
     var nutrients: [String: Int] { food.nutrients.mapValues { Int(($0 * scale).rounded()) } }
 
+    /// What rounding took off, to keep with a log entry.
+    var exactNutrition: ExactNutrition? {
+        ExactNutrition(
+            calories: food.calories * scale,
+            nutrients: food.nutrients.mapValues { $0 * scale },
+            roundedCalories: calories,
+            roundedNutrients: nutrients
+        )
+    }
+
     var isOneServing: Bool { abs(amount - food.servingAmount) < 0.001 }
 
     var draftItem: AIJobDraft.Item {
@@ -96,6 +159,25 @@ struct CanopyPortion: Identifiable {
 }
 
 extension Recipe {
+    /// The foods picked to log, in the amounts picked. A recipe among them adds its own ingredients.
+    init(name: String, portions: [CanopyPortion]) {
+        self.init(name: name.trimmingCharacters(in: .whitespacesAndNewlines), ingredients: portions.flatMap { portion in
+            portion.recipe?.ingredients.map { $0.withNewID() } ?? [RecipeIngredient(portion)]
+        })
+        useAutomaticServing()
+    }
+
+    /// A separate recipe with the same ingredients, named so the two can be told apart.
+    func duplicated(besides recipes: [Recipe]) -> Recipe {
+        let names = Set(recipes.map { $0.name.lowercased() })
+        var copyName = "\(name) copy", number = 2
+        while names.contains(copyName.lowercased()) {
+            copyName = "\(name) copy \(number)"
+            number += 1
+        }
+        return Recipe(name: copyName, ingredients: ingredients.map { $0.withNewID() }, servingAmount: servingAmount, servingUnit: servingUnit)
+    }
+
     func scaled(by scale: Double) -> Recipe {
         var copy = self
         copy.servingAmount = max(servingAmount * scale, 0.01)
@@ -104,6 +186,56 @@ extension Recipe {
             ingredient.logMultiplier *= scale
             return ingredient
         }
+        return copy
+    }
+
+    /// Whether this is some amount of `other`, with nothing else different.
+    func isPortion(of other: Recipe) -> Bool {
+        guard id == other.id, let scale = scale(of: other) else { return false }
+        return Self.hasSameIngredients(ingredients, other.scaled(by: scale).ingredients)
+    }
+
+    /// How much of `other` this is, by the first ingredient that has any amount.
+    private func scale(of other: Recipe) -> Double? {
+        guard ingredients.count == other.ingredients.count else { return nil }
+        for (mine, theirs) in zip(ingredients, other.ingredients) where theirs.loggedServingAmount > 0 {
+            let scale = mine.loggedServingAmount / theirs.loggedServingAmount
+            return scale > 0 ? scale : nil
+        }
+        return nil
+    }
+
+    private static func hasSameIngredients(_ a: [RecipeIngredient], _ b: [RecipeIngredient]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { isSame($0, $1) }
+    }
+
+    private static func isSame(_ a: RecipeIngredient, _ b: RecipeIngredient) -> Bool {
+        a.id == b.id && a.name == b.name && a.servingUnit == b.servingUnit && a.baseCalories == b.baseCalories
+            && a.baseNutrients == b.baseNutrients && abs(a.baseServingAmount - b.baseServingAmount) < 0.0001
+            && abs(a.loggedServingAmount - b.loggedServingAmount) <= max(b.loggedServingAmount * 0.0005, 0.0001)
+    }
+
+    /// This saved recipe with the ingredient changes made while logging some of it.
+    /// - Parameters:
+    ///   - opened: What was opened to log, a portion of this recipe.
+    ///   - changed: The same after the changes.
+    ///   - portion: How much the amount was changed after opening. That alone isn't a change to the recipe.
+    /// - Returns: Nil when no ingredient was changed.
+    func withChanges(from opened: Recipe, to changed: Recipe, portion: Double) -> Recipe? {
+        guard portion > 0, !changed.ingredients.isEmpty, let openedScale = opened.scale(of: self),
+              !Self.hasSameIngredients(changed.ingredients, opened.scaled(by: portion).ingredients) else { return nil }
+        let before = Dictionary(ingredients.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var copy = self
+        copy.ingredients = changed.ingredients.map { ingredient in
+            var full = ingredient
+            full.logMultiplier /= openedScale * portion
+            // What wasn't touched stays exactly as saved.
+            if let old = before[full.id], Self.isSame(full, old) { return old }
+            let amount = (full.loggedServingAmount * 100).rounded() / 100
+            if full.loggedServingAmount > 0, amount > 0 { full.logMultiplier = amount / full.baseServingAmount }
+            return full
+        }
+        if hasAutomaticServing { copy.useAutomaticServing() }
         return copy
     }
 
@@ -158,6 +290,14 @@ extension Recipe {
 }
 
 extension RecipeIngredient {
+    func withNewID() -> RecipeIngredient {
+        RecipeIngredient(
+            sourceQuickAddID: sourceQuickAddID, name: name, baseCalories: baseCalories, baseNutrients: baseNutrients,
+            baseServingAmount: baseServingAmount, servingUnit: servingUnit, logMultiplier: logMultiplier,
+            estimatedNutrients: estimatedNutrients
+        )
+    }
+
     init(_ portion: CanopyPortion, id: UUID = UUID()) {
         var savedID: UUID?
         if case let .saved(id) = portion.food.origin { savedID = id }
@@ -169,7 +309,8 @@ extension RecipeIngredient {
             baseNutrients: portion.food.nutrients.mapValues { Int($0.rounded()) },
             baseServingAmount: portion.food.servingAmount,
             servingUnit: portion.food.servingUnit,
-            logMultiplier: portion.scale
+            logMultiplier: portion.scale,
+            estimatedNutrients: portion.food.estimatedNutrients
         )
     }
 }
@@ -181,22 +322,15 @@ struct CanopyFoodLibrary {
     var recent: [CanopyFood] = []
     var suggestions: [MealGroup: [CanopyFood]] = [:]
 
+    /// Foods for the text typed so far, best first. Foods that only match by allowing for a typo come last.
     static func matches(_ foods: [CanopyFood], query: String) -> [CanopyFood] {
-        let query = normalized(query)
-        let words = query.split(separator: " ")
-        guard !words.isEmpty else { return [] }
-        return foods
-            .compactMap { food -> (food: CanopyFood, rank: Int)? in
-                guard words.allSatisfy({ word in food.searchWords.contains { $0.hasPrefix(word) } }) else { return nil }
-                return (food, food.searchName == query ? 0 : food.searchName.hasPrefix(query) ? 1 : 2)
-            }
-            .enumerated()
-            .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
-            .map(\.element.food)
+        CanopyFoodQuery(query)?.matches(in: foods) ?? []
     }
 
     static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            // "Reese's" is one word, however it is typed.
+            .filter { !"'\u{2019}\u{2018}`".contains($0) }
             .components(separatedBy: .alphanumerics.inverted)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
@@ -206,6 +340,10 @@ struct CanopyFoodLibrary {
 /// Where the food screens look foods up. Filled in by `ContentView`.
 struct CanopyFoodSources {
     let library: () -> CanopyFoodLibrary
+    /// What to offer in an ingredient's place, given the library.
+    let swaps: (RecipeIngredient, Recipe, CanopyFoodLibrary) -> CanopySwaps
+    /// The saved recipe this one is a portion of, or nil when it isn't saved or has changed since.
+    let savedRecipe: (Recipe) -> Recipe?
     let lookUpBarcode: (String) async throws -> CanopyFood
     let estimateText: (String) async throws -> [CanopyPortion]
     let estimatePhotos: ([Data]) async throws -> [CanopyPortion]

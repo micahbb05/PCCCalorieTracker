@@ -192,7 +192,7 @@ extension ContentView {
     }
 
     /// The adjustment a finished day was saved with.
-    private func savedAdjustment(for day: String) -> BurnAdjustment {
+    func savedAdjustment(for day: String) -> BurnAdjustment {
         if adjustmentLedger.mode == .learned, let saved = adjustmentLedger.days[day]?.learned { return saved.adjustment }
         return dailyCalibrationOffsetArchive[day].map { BurnAdjustment(base: $0) } ?? burnAdjustment
     }
@@ -273,12 +273,13 @@ extension ContentView {
     }
 
     func loadDailyEntryArchive() {
-        if !storedDailyEntryArchiveData.isEmpty,
-           let data = storedDailyEntryArchiveData.data(using: .utf8),
-           let decoded = try? JSONDecoder().decode([String: [MealEntry]].self, from: data) {
-            dailyEntryArchive = decoded.mapValues { normalizedEntries($0) }
-        } else {
+        if storedDailyEntryArchiveData.isEmpty {
             dailyEntryArchive = migrateLegacyEntriesIfNeeded()
+        } else {
+            // What is saved below replaces the original, so whatever couldn't be read is kept first.
+            dailyEntryArchive = readableDays(storedDailyEntryArchiveData, key: DayArchive.foodKey, current: dailyEntryArchive)
+                .mapValues { normalizedEntries($0) }
+            if dailyEntryArchive.isEmpty { dailyEntryArchive = migrateLegacyEntriesIfNeeded() }
         }
 
         loadDailyExerciseArchive()
@@ -292,6 +293,53 @@ extension ContentView {
         // Sync reloads this too, and must not move the day being looked at.
         syncHistorySelection(preferToday: selectedHistoryDayIdentifier.isEmpty)
         saveDailyEntryArchive()
+    }
+
+    /// The saved days, with gaps from unreadable entries filled from what is already loaded.
+    private func readableDays<Item: Codable & Identifiable>(
+        _ raw: String, key: String, current: [String: [Item]]
+    ) -> [String: [Item]] where Item.ID == UUID {
+        guard !raw.isEmpty else { return [:] }
+        guard let reading = DayArchive.read(raw, as: Item.self) else {
+            UnreadableData.keep(raw, key: key)
+            return current
+        }
+        guard reading.isDamaged else { return reading.days }
+        UnreadableData.keep(raw, key: key)
+        var days = reading.days
+        for day in reading.damagedDays { days[day] = DayArchive.union(days[day] ?? [], current[day] ?? []) }
+        return days
+    }
+
+    /// Siri and Shortcuts save food and exercise straight to storage. Picks up what they added before the copies
+    /// in memory are saved over it.
+    func adoptShortcutLogs() {
+        guard ShortcutLogSignal.consume() else { return }
+        // `entries` still holds yesterday's food until the new day has been opened.
+        let shownDay = isDayRolloverPending ? lastCentralDayIdentifier : todayDayIdentifier
+        let defaults = UserDefaults.standard
+        if let saved = DayArchive.read(defaults.string(forKey: DayArchive.foodKey) ?? "", as: MealEntry.self) {
+            var current = dailyEntryArchive
+            current[shownDay] = DayArchive.union(entries, current[shownDay] ?? [])
+            let added = DayArchive.additions(in: saved.days, missingFrom: current)
+            if !added.isEmpty {
+                dailyEntryArchive.merge(added.mapValues { normalizedEntries($0) }, uniquingKeysWith: +)
+                entries += normalizedEntries(added[shownDay] ?? [])
+                saveDailyEntryArchive()
+            }
+        }
+        if let saved = DayArchive.read(defaults.string(forKey: DayArchive.exerciseKey) ?? "", as: ExerciseEntry.self) {
+            var current = dailyExerciseArchive
+            current[shownDay] = DayArchive.union(exercises, current[shownDay] ?? [])
+            let added = DayArchive.additions(in: saved.days, missingFrom: current)
+            if !added.isEmpty {
+                dailyExerciseArchive.merge(added, uniquingKeysWith: +)
+                exercises += added[shownDay] ?? []
+                saveDailyExerciseArchive()
+            }
+        }
+        // Logging a saved food also moves it up the list.
+        loadQuickAddFoods()
     }
 
     func saveEntries() {
@@ -364,15 +412,9 @@ extension ContentView {
     }
 
     func loadDailyExerciseArchive() {
-        guard
-            !storedDailyExerciseArchiveData.isEmpty,
-            let data = storedDailyExerciseArchiveData.data(using: .utf8),
-            let decoded = try? JSONDecoder().decode([String: [ExerciseEntry]].self, from: data)
-        else {
-            dailyExerciseArchive = [:]
-            return
-        }
-        dailyExerciseArchive = decoded
+        dailyExerciseArchive = readableDays(
+            storedDailyExerciseArchiveData, key: DayArchive.exerciseKey, current: dailyExerciseArchive
+        )
     }
 
     func saveDailyExerciseArchive() {
@@ -429,7 +471,7 @@ extension ContentView {
 
     func normalizedEntries(_ entries: [MealEntry]) -> [MealEntry] {
         entries.map {
-            MealEntry(
+            var entry = MealEntry(
                 id: $0.id,
                 name: MealEntry.normalizedName($0.name),
                 calories: $0.calories,
@@ -440,8 +482,11 @@ extension ContentView {
                 loggedRecipe: $0.loggedRecipe,
                 createdAt: $0.createdAt,
                 mealGroup: $0.mealGroup,
-                timeZoneOffset: $0.timeZoneOffset
+                timeZoneOffset: $0.timeZoneOffset,
+                exactNutrition: $0.exactNutrition
             )
+            entry.estimatedNutrients = $0.estimatedNutrients
+            return entry
         }
     }
 

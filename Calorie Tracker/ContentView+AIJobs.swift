@@ -23,7 +23,7 @@ extension ContentView {
     /// `details` is what the user wrote about the food. Pass `arePrepared` for photos already shrunk for upload.
     func analyzeAIFoodPhotos(_ imagesData: [Data], details: String = "", arePrepared: Bool = false) {
         guard !imagesData.isEmpty else { return }
-        var fields = ["portionMeasurementPreference": aiPortionMeasurementPreference.rawValue]
+        var fields: [String: Any] = ["portionMeasurementPreference": aiPortionMeasurementPreference.rawValue, "acceptsRecipes": true]
         if !details.isEmpty { fields["details"] = details }
         aiJobs.submit(
             .photo,
@@ -100,6 +100,12 @@ extension ContentView {
 
     private func reviewAIJobs(_ jobs: [AIJob]) {
         guard let first = jobs.first else { return }
+        if first.isRecipe == true {
+            guard let recipe = aiJobs.result(ImportedRecipe.Response.self, for: first.id)?.recipe.recipe else { return }
+            Haptics.selection()
+            openRecipeImport(RecipeImportRequest(recipe: recipe, jobID: first.id))
+            return
+        }
         reviewingAIJobIDs = jobs.map(\.id)
         switch first.kind {
         case .photo:
@@ -115,6 +121,8 @@ extension ContentView {
             aiPlateReview = plateEstimateReview(response, context: context)
         case .chat:
             openSmartLogChat()
+        case .recipe:
+            break // Handled above.
         }
         Haptics.selection()
     }
@@ -215,6 +223,7 @@ extension ContentView {
             || isAddExerciseSheetPresented
             || isAddDestinationPickerPresented
             || isResetConfirmationPresented
+            || recipeImport != nil
             || canopy.sheet != nil
     }
 
@@ -379,21 +388,22 @@ extension ContentView {
         switch job.kind {
         case .text: return "Analyzing description…"
         case .plate: return "Estimating portions…"
+        case .recipe: return "Reading the recipe…"
         case .photo, .chat: return job.imageCount > 1 ? "Analyzing \(job.imageCount) photos…" : "Analyzing photo…"
         }
     }
 
     /// Shared photos are reviewed together, however many separate shares they came in.
     private func readyRows(_ jobs: [AIJob]) -> [AIJobStatusRow] {
-        let sharedPhotos = jobs.filter { $0.origin == .share && $0.kind == .photo }
-        let others = jobs.filter { !($0.origin == .share && $0.kind == .photo) }
+        let sharedPhotos = jobs.filter { $0.origin == .share && $0.kind == .photo && $0.isRecipe != true }
+        let others = jobs.filter { job in !sharedPhotos.contains { $0.id == job.id } }
         let groups = (sharedPhotos.isEmpty ? [] : [sharedPhotos]) + others.map { [$0] }
         return groups.map { group in
             let names = group.flatMap { $0.foodNames ?? [] }
             return AIJobStatusRow(
                 id: group[0].id,
                 style: .ready,
-                title: group[0].kind == .plate ? "Portions ready" : "\(names.count) food\(names.count == 1 ? "" : "s") ready",
+                title: group[0].isRecipe == true ? "Recipe ready" : group[0].kind == .plate ? "Portions ready" : "\(names.count) food\(names.count == 1 ? "" : "s") ready",
                 detail: group.contains { $0.errorMessage != nil }
                     ? "Couldn't update with your details"
                     : names.isEmpty ? nil : names.joined(separator: ", "),
@@ -407,7 +417,7 @@ extension ContentView {
         AIJobStatusRow(
             id: job.id,
             style: .failed,
-            title: "Analysis failed",
+            title: job.kind == .recipe ? "Recipe not imported" : "Analysis failed",
             detail: job.errorMessage,
             action: ("Retry", { aiJobs.retry(job.id) }),
             dismiss: { discardAIJobs([job.id]) }

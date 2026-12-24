@@ -34,14 +34,15 @@ struct CanopyFoodEditor: View {
 
     @State private var portion: CanopyPortion
     @State private var meal: MealGroup?
+    /// As the screen opened, to tell whether anything has changed.
+    @State private var originalPortion: CanopyPortion
+    @State private var originalMeal: MealGroup?
     @State private var hasSaved = false
     @State private var showsServing = false
     @State private var isZeroTyped = false
     @State private var isAddingDetails = false
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
-    /// Without this food.
-    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     init(
         title: String,
@@ -65,9 +66,23 @@ struct CanopyFoodEditor: View {
         self.onDone = onDone
         _portion = State(initialValue: portion)
         _meal = State(initialValue: meal)
+        _originalPortion = State(initialValue: portion)
+        _originalMeal = State(initialValue: meal)
     }
 
     private var hasNutrition: Bool { portion.calories > 0 || portion.nutrients.values.contains { $0 > 0 } }
+
+    private var hasChanges: Bool {
+        let old = originalPortion
+        // Amount controls work in hundredths, and can hand the same amount back rounded.
+        if abs(portion.amount - old.amount) > 0.005 { return true }
+        if abs(portion.food.servingAmount - old.food.servingAmount) > 0.005 { return true }
+        if portion.food.name != old.food.name || portion.food.servingUnit != old.food.servingUnit { return true }
+        if portion.calories != old.calories || meal != originalMeal { return true }
+        // A nutrient cleared to zero is the same as one never filled in.
+        let keys = Set(portion.nutrients.keys).union(old.nutrients.keys)
+        return keys.contains { portion.nutrients[$0, default: 0] != old.nutrients[$0, default: 0] }
+    }
 
     /// The number after the one being typed, in the order they are shown.
     private var nextField: Field? {
@@ -183,7 +198,6 @@ struct CanopyFoodEditor: View {
                 .foregroundStyle(.red)
             }
         }
-        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - portion.calories })
         .safeAreaBar(edge: .bottom) {
             CanopyMainButton(
                 title: action.title(calories: portion.calories, meal: meal),
@@ -198,6 +212,7 @@ struct CanopyFoodEditor: View {
             AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, portion) }
         }
         .onAppear { if !hasNutrition { focus = .calories } }
+        .canopyUnsavedChanges(hasChanges)
     }
 
     // MARK: - Nutrition
@@ -250,7 +265,10 @@ struct CanopyFoodEditor: View {
     private func value(for nutrient: NutrientDefinition) -> Binding<Int> {
         value(Binding(
             get: { portion.food.nutrients[nutrient.key] ?? 0 },
-            set: { portion.food.nutrients[nutrient.key] = $0 }
+            set: {
+                portion.food.nutrients[nutrient.key] = $0
+                portion.food.estimatedNutrients?.removeAll { $0 == nutrient.key }
+            }
         ))
     }
 
@@ -578,11 +596,13 @@ struct CanopyActionText: View {
     }
 }
 
-/// Wraps a screen shown on its own, with a close button.
+/// Wraps a screen shown on its own, with a close button. Asks first when the screen reports `canopyUnsavedChanges`.
 struct CanopySheet<Content: View>: View {
     var closesWithDone = false
     var onClose: (() -> Void)?
     @ViewBuilder let content: Content
+    @State private var hasChanges = false
+    @State private var isConfirmingDiscard = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -591,11 +611,24 @@ struct CanopySheet<Content: View>: View {
                 ToolbarItem(placement: closesWithDone ? .confirmationAction : .cancellationAction) {
                     Button(closesWithDone ? "Done" : "Cancel", systemImage: closesWithDone ? "checkmark" : "xmark") {
                         Haptics.impact(.light)
-                        if let onClose { onClose() } else { dismiss() }
+                        if hasChanges { isConfirmingDiscard = true } else { close() }
                     }
                 }
             }
         }
         .tint(Canopy.accent)
+        .environment(\.canopyHasUnsavedChanges, $hasChanges)
+        .interactiveDismissDisabled(hasChanges)
+        .onBlockedSheetSwipe {
+            if hasChanges { isConfirmingDiscard = true }
+        }
+        .alert("Discard changes?", isPresented: $isConfirmingDiscard) {
+            Button("Discard", role: .destructive, action: close)
+            Button("Keep editing", role: .cancel) {}
+        }
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 }

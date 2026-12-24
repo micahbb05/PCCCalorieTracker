@@ -10,6 +10,8 @@ struct AIFoodPhotoAnalysisResult: Decodable {
     enum Mode: String, Decodable {
         case foodPhoto = "food_photo"
         case nutritionLabel = "nutrition_label"
+        /// Only sent to requests that accept recipes.
+        case recipe
     }
 
     struct Item: Decodable, Identifiable {
@@ -59,6 +61,8 @@ struct AIFoodPhotoAnalysisResult: Decodable {
     /// The numbers were written in the image (e.g. an AI chat screenshot) rather than estimated from the food.
     /// Missing from older backend deployments.
     let macrosStated: Bool?
+    /// The picture was of a recipe, so there are no foods to log.
+    var recipe: ImportedRecipe?
 
     var hasStatedMacros: Bool { macrosStated == true }
 }
@@ -108,9 +112,11 @@ final class AIFoodPhotoService {
     }
 
     /// Analyzes 1–5 images as a single meal / nutrition source.
+    /// - Parameter acceptsRecipes: Whether the result can be a recipe instead of foods.
     func analyze(
         imagesData: [Data],
-        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight,
+        acceptsRecipes: Bool = false
     ) async throws -> AIFoodPhotoAnalysisResult {
         let limited = Array(imagesData.prefix(Self.maxImagesPerRequest))
         guard !limited.isEmpty else {
@@ -136,6 +142,7 @@ final class AIFoodPhotoService {
         var body: [String: Any] = [
             "portionMeasurementPreference": portionMeasurementPreference.rawValue
         ]
+        if acceptsRecipes { body["acceptsRecipes"] = true }
         if prepared.count == 1 {
             // Single-image shape stays compatible with older backend deployments.
             body["imageBase64"] = prepared[0].base64EncodedString()
@@ -154,7 +161,7 @@ final class AIFoodPhotoService {
 
         if (200...299).contains(http.statusCode) {
             let decoded = try JSONDecoder().decode(AIFoodPhotoAnalysisResult.self, from: data)
-            guard !decoded.items.isEmpty else {
+            guard !decoded.items.isEmpty || decoded.recipe != nil else {
                 throw AIFoodPhotoError.apiError("AI did not return any foods.")
             }
             return decoded

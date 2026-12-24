@@ -21,7 +21,7 @@ final class SmartMealReminderService {
     }
 
     private let notificationCenter = UNUserNotificationCenter.current()
-    private let notificationPrefix = "smart-meal-reminder."
+    private static let notificationPrefix = "smart-meal-reminder."
     private let deliveredReminderDaysDefaultsKey = "smartMealReminderDeliveredDaysByMealGroup"
     private let scheduledDatesDefaultsKey = "smartMealReminderScheduledDates"
     private static let lookbackDays = 14
@@ -103,7 +103,7 @@ final class SmartMealReminderService {
                     )
 
                     self.notificationCenter.removePendingNotificationRequests(
-                        withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(self.notificationPrefix) }
+                        withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(Self.notificationPrefix) }
                     )
                     for target in targets { self.scheduleNotification(for: target) }
                     UserDefaults.standard.set(
@@ -119,13 +119,13 @@ final class SmartMealReminderService {
         UserDefaults.standard.removeObject(forKey: scheduledDatesDefaultsKey)
         notificationCenter.getPendingNotificationRequests { pending in
             self.notificationCenter.removePendingNotificationRequests(
-                withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(self.notificationPrefix) }
+                withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(Self.notificationPrefix) }
             )
         }
         guard includeDelivered else { return }
         notificationCenter.getDeliveredNotifications { delivered in
             self.notificationCenter.removeDeliveredNotifications(
-                withIdentifiers: delivered.map(\.request.identifier).filter { $0.hasPrefix(self.notificationPrefix) }
+                withIdentifiers: delivered.map(\.request.identifier).filter { $0.hasPrefix(Self.notificationPrefix) }
             )
         }
     }
@@ -227,7 +227,7 @@ final class SmartMealReminderService {
     }
 
     private func notificationID(for target: ReminderTarget) -> String {
-        "\(notificationPrefix)\(target.mealGroup.rawValue).\(target.dayIdentifier)"
+        "\(Self.notificationPrefix)\(target.mealGroup.rawValue).\(target.dayIdentifier)"
     }
 
     /// Meals already reminded about today. iOS forgets a notification once it is tapped or cleared, so one whose
@@ -261,10 +261,16 @@ final class SmartMealReminderService {
     }
 
     private func mealGroup(forNotificationID identifier: String) -> MealGroup? {
+        Self.reminder(fromNotification: identifier)?.meal
+    }
+
+    /// The meal a notification was about, and the day it was for.
+    static func reminder(fromNotification identifier: String) -> (meal: MealGroup, day: String)? {
         guard identifier.hasPrefix(notificationPrefix) else { return nil }
         // The day follows the meal: "lunch.2026-12-24".
-        let rawValue = identifier.dropFirst(notificationPrefix.count).prefix { $0 != "." }
-        return MealGroup(rawValue: String(rawValue))
+        let parts = identifier.dropFirst(notificationPrefix.count).split(separator: ".", maxSplits: 1).map(String.init)
+        guard let raw = parts.first, let meal = MealGroup(rawValue: raw) else { return nil }
+        return (meal, parts.count > 1 ? parts[1] : "")
     }
 
     private static func dayID(for date: Date, calendar: Calendar) -> String {

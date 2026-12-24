@@ -10,9 +10,14 @@ struct CanopyRecipeView: View {
     }
 
     let mode: Mode
+    /// Not among the saved recipes yet: an empty one, or a copy.
+    let isNew: Bool
     let nutrients: [NutrientDefinition]
     let sources: CanopyFoodSources
-    let onDone: (Recipe, MealGroup) -> Void
+    /// The recipe as saved, when what is logged can also change it.
+    var savedRecipe: Recipe?
+    /// Gives the saved recipe with the same changes too, when it was asked for.
+    let onDone: (Recipe, MealGroup, Recipe?) -> Void
     var onDelete: (() -> Void)?
     /// Opens the saved recipe to change it for good.
     var onEditSaved: (() -> Void)?
@@ -20,16 +25,23 @@ struct CanopyRecipeView: View {
     @State private var recipe: Recipe
     @State private var name: String
     @State private var meal: MealGroup
+    /// As the screen opened, to tell whether anything has changed.
+    @State private var originalRecipe: Recipe
+    @State private var originalName: String
+    @State private var originalMeal: MealGroup
     /// What it makes follows the ingredients until it's set by hand.
     @State private var isServingAutomatic: Bool
+    /// How much of the recipe is being logged, so changes can be saved at its full size.
+    @State private var portion = 1.0
+    @State private var savesChanges = false
     @State private var showsServing = false
     @State private var isZeroTyped = false
     @State private var isAdding = false
     @State private var replacing: RecipeIngredient?
+    /// The ingredient whose numbers are being corrected.
+    @State private var correcting: RecipeIngredient?
     @State private var shareItem: ShareImage?
     @Environment(\.dismiss) private var dismiss
-    /// Without this recipe.
-    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     private struct ShareImage: Identifiable {
         let id = UUID()
@@ -38,16 +50,20 @@ struct CanopyRecipeView: View {
 
     init(
         mode: Mode,
+        isNew: Bool = false,
         meal: MealGroup,
         nutrients: [NutrientDefinition],
         sources: CanopyFoodSources,
+        savedRecipe: Recipe? = nil,
         onDelete: (() -> Void)? = nil,
         onEditSaved: (() -> Void)? = nil,
-        onDone: @escaping (Recipe, MealGroup) -> Void
+        onDone: @escaping (Recipe, MealGroup, Recipe?) -> Void
     ) {
         self.mode = mode
+        self.isNew = isNew
         self.nutrients = nutrients
         self.sources = sources
+        self.savedRecipe = savedRecipe
         self.onDelete = onDelete
         self.onEditSaved = onEditSaved
         self.onDone = onDone
@@ -58,18 +74,33 @@ struct CanopyRecipeView: View {
         }
         let recipe = start ?? Recipe(name: "")
         _recipe = State(initialValue: recipe)
+        _originalRecipe = State(initialValue: recipe)
         // A logged part of a recipe can be "1 serving" by choice, so there only a matching weight counts.
         let isEditing = if case .edit = mode { true } else { false }
         _isServingAutomatic = State(initialValue: recipe.hasAutomaticServing && (isEditing || recipe.ingredientWeight != nil))
         _name = State(initialValue: start?.name ?? "")
-        if case let .entry(entry, _) = mode { _meal = State(initialValue: entry.mealGroup) } else { _meal = State(initialValue: meal) }
+        _originalName = State(initialValue: start?.name ?? "")
+        let startMeal = if case let .entry(entry, _) = mode { entry.mealGroup } else { meal }
+        _meal = State(initialValue: startMeal)
+        _originalMeal = State(initialValue: startMeal)
     }
 
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
 
+    private var hasChanges: Bool {
+        // A blank name is stored as "Unnamed Recipe", so the name as typed is compared instead.
+        // Closing a copy would lose it, even with nothing changed.
+        (isNew && !originalRecipe.ingredients.isEmpty)
+            || name != originalName
+            || recipe.ingredients != originalRecipe.ingredients
+            || abs(recipe.servingAmount - originalRecipe.servingAmount) > 0.005
+            || recipe.servingUnit != originalRecipe.servingUnit
+            || meal != originalMeal
+    }
+
     private var title: String {
         switch mode {
-        case .edit(nil): "New recipe"
+        case .edit where isNew: "New recipe"
         case .edit: "Edit recipe"
         case .log: "Recipe"
         case .entry: "Edit entry"
@@ -78,15 +109,27 @@ struct CanopyRecipeView: View {
 
     private var actionTitle: String {
         switch mode {
-        case .edit(nil): "Save recipe"
+        case .edit where isNew: "Save recipe"
         case .edit, .entry: "Save"
         case .log: "Log \(recipe.totalCalories.formatted()) cal to \(meal.title.lowercased())"
         }
     }
 
+    /// How many servings the numbers on top are split into. One, unless the recipe says how many it makes.
+    private var servings: Double {
+        isEditing && CanopyUnit(recipe.servingUnit).label(for: 1) == "serving" ? max(recipe.servingAmount, 1) : 1
+    }
+
+    private func perServing(_ amount: Int) -> Int { Int((Double(amount) / servings).rounded()) }
+
     var body: some View {
-        CanopyScreen(title: title, collapsedSubtitle: "\(recipe.totalCalories.formatted()) cal") {
-            CanopyFoodHeader(calories: recipe.totalCalories, values: recipe.totalNutrients, nutrients: nutrients)
+        CanopyScreen(title: title, collapsedSubtitle: "\(perServing(recipe.totalCalories).formatted()) cal\(servings > 1 ? " per serving" : "")") {
+            CanopyFoodHeader(
+                calories: perServing(recipe.totalCalories),
+                caption: servings > 1 ? "calories per serving" : "calories",
+                values: recipe.totalNutrients.mapValues(perServing),
+                nutrients: nutrients
+            )
         } rows: {
             if isEditing {
                 TextField("Recipe name", text: $name)
@@ -104,7 +147,11 @@ struct CanopyRecipeView: View {
                         caloriesPerUnit: Double(recipe.totalCalories) / recipe.servingAmount
                     ) { new in
                         // What was eaten of the whole recipe, so every ingredient follows it.
-                        withAnimation(.snappy) { recipe = recipe.scaled(by: new / recipe.servingAmount) }
+                        let scale = new / recipe.servingAmount
+                        withAnimation(.snappy) {
+                            recipe = recipe.scaled(by: scale)
+                            portion *= scale
+                        }
                     }
                     .layoutPriority(1)
                 }
@@ -119,6 +166,12 @@ struct CanopyRecipeView: View {
                 CanopyRow("Add ingredients", symbol: "magnifyingglass", showsChevron: true)
             }
             .canopyTap(.plain)
+            if changedSavedRecipe != nil {
+                Toggle(isOn: $savesChanges) {
+                    Text("Save changes to recipe").foregroundStyle(Canopy.ink)
+                }
+                .sensoryFeedback(.selection, trigger: savesChanges)
+            }
 
             if isEditing {
                 servingRows
@@ -130,7 +183,7 @@ struct CanopyRecipeView: View {
             if nutrients.count > 3 {
                 CanopySectionTitle(title: "Other nutrients")
                 ForEach(nutrients.dropFirst(3)) { nutrient in
-                    LabeledContent(nutrient.name, value: "\(recipe.totalNutrients[nutrient.key] ?? 0) \(nutrient.unit)")
+                    LabeledContent(nutrient.name, value: "\(perServing(recipe.totalNutrients[nutrient.key] ?? 0)) \(nutrient.unit)")
                         .monospacedDigit()
                 }
             }
@@ -146,13 +199,14 @@ struct CanopyRecipeView: View {
             }
         }
         .animation(.snappy, value: recipe.ingredients.map(\.id))
+        .animation(.snappy, value: changedSavedRecipe != nil)
         .onChange(of: recipe.ingredients) {
             guard isServingAutomatic, isEditing || recipe.ingredientWeight != nil else { return }
             recipe.useAutomaticServing()
         }
         .safeAreaBar(edge: .bottom) {
             CanopyMainButton(title: actionTitle) {
-                onDone(finished, meal)
+                onDone(finished, meal, savesChanges ? changedSavedRecipe : nil)
                 dismiss()
             }
             .disabled(isZeroTyped || recipe.ingredients.isEmpty || (isEditing && name.trimmingCharacters(in: .whitespaces).isEmpty))
@@ -169,27 +223,40 @@ struct CanopyRecipeView: View {
                 }
             }
         }
-        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - recipe.totalCalories })
         .sheet(isPresented: $isAdding) {
             CanopySheet {
                 CanopyFoodPicker(title: "Add ingredients", purpose: .ingredients { portions in
                     recipe.ingredients += portions.map { RecipeIngredient($0) }
                 }, nutrients: nutrients, sources: sources)
             }
-            .environment(\.canopyCaloriesLeft, nil)
         }
         .sheet(item: $replacing) { old in
             CanopySheet {
                 CanopyFoodPicker(title: "Swap \(old.name)", purpose: .swap { new in
                     recipe.swapIngredient(old.id, for: new)
-                }, nutrients: nutrients, sources: sources)
+                }, nutrients: nutrients, sources: sources) { sources.swaps(old, recipe, $0) }
             }
-            .environment(\.canopyCaloriesLeft, nil)
+        }
+        .sheet(item: $correcting) { item in
+            CanopySheet {
+                CanopyFoodEditor(
+                    title: "Edit ingredient", portion: CanopyPortion(CanopyFood(item)), meal: nil, action: .update, nutrients: nutrients
+                ) { portion, _ in
+                    guard let index = recipe.ingredients.firstIndex(where: { $0.id == item.id }) else { return }
+                    recipe.ingredients[index] = RecipeIngredient(portion, id: item.id)
+                }
+            }
         }
         .sheet(item: $shareItem) { item in
             ShareSheet(items: [RecipeImageItemSource(image: item.image, title: name)])
                 .presentationDetents([.medium, .large])
         }
+        .canopyUnsavedChanges(hasChanges)
+    }
+
+    /// The saved recipe with the changes made here, or nil when there are none to save.
+    private var changedSavedRecipe: Recipe? {
+        savedRecipe?.withChanges(from: originalRecipe, to: recipe, portion: portion)
     }
 
     /// The recipe with its trimmed name and unit.
@@ -296,14 +363,19 @@ struct CanopyRecipeView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Swap \(item.name)")
             CanopyStackingRow(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.name).foregroundStyle(Canopy.ink).canopyLineLimit(2)
-                    Text("\(item.loggedCalories.formatted()) cal")
-                        .font(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(Canopy.secondary)
-                        .contentTransition(.numericText())
+                Button { beginCorrecting(item) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.name).foregroundStyle(Canopy.ink).multilineTextAlignment(.leading).canopyLineLimit(2)
+                        Text("\(item.loggedCalories.formatted()) cal")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Canopy.secondary)
+                            .contentTransition(.numericText())
+                    }
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityHint("Changes its calories and nutrients")
                 CanopyRowSpacer(minLength: 0)
                 CanopyServingButton(
                     name: item.name,
@@ -323,10 +395,16 @@ struct CanopyRecipeView: View {
             Button("Swap", systemImage: "arrow.left.arrow.right") { beginSwap(item) }.tint(Canopy.accent)
         }
         .contextMenu {
+            Button("Edit", systemImage: "pencil") { beginCorrecting(item) }
             Button("Swap", systemImage: "arrow.left.arrow.right") { beginSwap(item) }
             Button("Delete", systemImage: "trash", role: .destructive) { removeIngredient(item) }
                 .tint(.red)
         }
+    }
+
+    private func beginCorrecting(_ item: RecipeIngredient) {
+        correcting = item
+        Haptics.impact(.light)
     }
 
     private func beginSwap(_ item: RecipeIngredient) {
@@ -351,16 +429,19 @@ struct CanopyFoodPicker: View {
     enum Purpose {
         case ingredients(([CanopyPortion]) -> Void)
         case swap((CanopyPortion) -> Void)
-        /// Logs the foods, starting from this meal.
-        case log(MealGroup, ([CanopyPortion], MealGroup) -> Void)
+        /// Logs the foods, starting from this meal. A recipe is logged from its own page.
+        case log(MealGroup, onLog: ([CanopyPortion], MealGroup) -> Void, onLogRecipe: (Recipe, MealGroup, Recipe?) -> Void, onSaveRecipe: (Recipe) -> Void)
     }
 
     let title: String
     let purpose: Purpose
     let nutrients: [NutrientDefinition]
     let sources: CanopyFoodSources
+    /// Foods to put first when swapping.
+    var findSwaps: ((CanopyFoodLibrary) -> CanopySwaps)?
 
     @State private var library = CanopyFoodLibrary()
+    @State private var swaps = CanopySwaps()
     @State private var query = ""
     @State private var picked: [CanopyPortion] = []
     @State private var pickedMeal: MealGroup?
@@ -373,12 +454,12 @@ struct CanopyFoodPicker: View {
     @State private var scansNext = false
     @State private var isScanning = false
     @State private var isEnteringManually = false
+    @State private var openRecipe: Recipe?
+    @State private var didLogRecipe = false
     @State private var isWorking = false
     @State private var errorText: String?
     @FocusState private var isTyping: Bool
     @Environment(\.dismiss) private var dismiss
-    /// Without the foods picked here.
-    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -398,7 +479,7 @@ struct CanopyFoodPicker: View {
 
     private var meal: MealGroup {
         if let pickedMeal { return pickedMeal }
-        if case let .log(meal, _) = purpose { return meal }
+        if case let .log(meal, _, _, _) = purpose { return meal }
         return .snack
     }
 
@@ -406,7 +487,7 @@ struct CanopyFoodPicker: View {
         switch purpose {
         case let .ingredients(onPick): onPick(picked)
         case let .swap(onPick): if let first = picked.first { onPick(first) }
-        case let .log(_, onLog): onLog(picked, meal)
+        case let .log(_, onLog, _, _): onLog(picked, meal)
         }
         dismiss()
     }
@@ -427,13 +508,15 @@ struct CanopyFoodPicker: View {
             }
             if !found.isEmpty {
                 CanopySectionTitle(title: "Just found")
-                ForEach(found) { CanopyPickRow(food: $0, picked: $picked, allowsZero: pickingIngredient) }
+                ForEach(found) { pickRow($0) }
             }
             if trimmedQuery.isEmpty {
-                CanopySectionTitle(title: "Your foods")
-                ForEach(library.foods.prefix(40)) { CanopyPickRow(food: $0, picked: $picked, allowsZero: pickingIngredient) }
+                section("Used here before", swaps.used)
+                section("Suggested swaps", swaps.suggested)
+                let shown = Set((swaps.used + swaps.suggested).map { CanopySwaps.key($0.name) })
+                section("Your foods", Array(library.foods.lazy.filter { !shown.contains(CanopySwaps.key($0.name)) }.prefix(40)))
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, allowsZero: pickingIngredient, onAskAI: askAI) { _ in EmptyView() }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, allowsZero: pickingIngredient, onAskAI: askAI, onOpenRecipe: recipeOpener) { unchangedButton($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -453,8 +536,7 @@ struct CanopyFoodPicker: View {
                 CanopyMainButton(title: buttonTitle, action: finish)
             }
         }
-        .canopyLogTray(picked: $picked, meal: Binding(get: { meal }, set: { pickedMeal = $0 }), isEnabled: buttonTitle == nil, onLog: finish)
-        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - picked.reduce(0) { $0 + $1.calories } })
+        .canopyLogTray(picked: $picked, meal: Binding(get: { meal }, set: { pickedMeal = $0 }), isEnabled: buttonTitle == nil, onSaveRecipe: savePickedAsRecipe, onLog: finish)
         .animation(.snappy, value: picked.isEmpty)
         .onChange(of: picked.map(\.id)) { _, ids in
             if case .swap = purpose, ids.count > 1 { picked.removeFirst(ids.count - 1) }
@@ -486,8 +568,32 @@ struct CanopyFoodPicker: View {
                 }
             }
         }
-        .task { library = sources.library() }
-        .task(id: trimmedQuery) { await common.search(trimmedQuery) }
+        .sheet(item: $openRecipe, onDismiss: {
+            // Foods already picked are still waiting to be logged.
+            if didLogRecipe, picked.isEmpty { dismiss() }
+            didLogRecipe = false
+        }) { recipe in
+            CanopySheet {
+                CanopyRecipeView(
+                    mode: .log(recipe),
+                    meal: meal,
+                    nutrients: nutrients,
+                    sources: sources,
+                    savedRecipe: sources.savedRecipe(recipe)
+                ) { recipe, meal, saved in
+                    guard case let .log(_, _, onLogRecipe, _) = purpose else { return }
+                    onLogRecipe(recipe, meal, saved)
+                    didLogRecipe = true
+                }
+            }
+        }
+        .canopyUnsavedChanges(!picked.isEmpty)
+        .task {
+            let foods = sources.library()
+            library = foods
+            if let findSwaps { swaps = findSwaps(foods) }
+        }
+        .task(id: CanopyCommonSearch.words(in: trimmedQuery)) { await common.search(CanopyCommonSearch.words(in: trimmedQuery)) }
         .onChange(of: trimmedQuery) { _, text in ai.textChanged(to: text) }
         .fullScreenCover(isPresented: $isTakingPhoto, onDismiss: {
             if scansNext { isScanning = true }
@@ -510,6 +616,48 @@ struct CanopyFoodPicker: View {
                     estimate { [CanopyPortion(try await sources.lookUpBarcode(code))] }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ foods: [CanopyFood]) -> some View {
+        if !foods.isEmpty {
+            CanopySectionTitle(title: title)
+            ForEach(foods) { pickRow($0) }
+        }
+    }
+
+    /// Only food being logged opens a recipe's page. An ingredient is added as it is.
+    private var recipeOpener: ((Recipe) -> Void)? {
+        pickingIngredient ? nil : { openRecipe = $0 }
+    }
+
+    private func pickRow(_ food: CanopyFood) -> some View {
+        CanopyPickRow(food: food, picked: $picked, allowsZero: pickingIngredient, onOpenRecipe: recipeOpener)
+            .contextMenu { unchangedButton(food) }
+    }
+
+    /// Skips the recipe's page, for logging it as it is along with other foods.
+    @ViewBuilder
+    private func unchangedButton(_ food: CanopyFood) -> some View {
+        if !pickingIngredient, food.recipe != nil, !picked.contains(where: { $0.id == food.id }) {
+            Button("Select without changes", systemImage: "checkmark.circle") {
+                withAnimation(.snappy) { picked.append(CanopyPortion(food)) }
+                Haptics.selection()
+            }
+        }
+    }
+
+    /// The new recipe takes the place of the foods it was made from, ready to log.
+    private func savePickedAsRecipe(_ name: String) {
+        guard case let .log(_, _, _, onSaveRecipe) = purpose else { return }
+        let recipe = Recipe(name: name, portions: picked)
+        onSaveRecipe(recipe)
+        Haptics.notification(.success)
+        withAnimation(.snappy) {
+            library = sources.library()
+            picked = [CanopyPortion(CanopyFood(recipe))]
+            query = ""
         }
     }
 

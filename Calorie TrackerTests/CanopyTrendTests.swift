@@ -47,7 +47,7 @@ final class CanopyTrendTests: XCTestCase {
         CanopyNutrientTrend.trends(
             for: [NutrientCatalog.definition(for: key)],
             days: days(amounts.map { ($0 == 0 ? 0 : 2000, 2200) }), range: .sevenDays, calendar: calendar,
-            goal: { _ in goal }, totals: { [key: amounts[Int($0.dropFirst(3))!]] }
+            goal: { _, _ in goal }, totals: { [key: amounts[Int($0.dropFirst(3))!]] }
         )[0]
     }
 
@@ -66,7 +66,7 @@ final class CanopyTrendTests: XCTestCase {
     func testNoNutrientsWithoutFood() {
         XCTAssertTrue(CanopyNutrientTrend.trends(
             for: [NutrientCatalog.definition(for: "g_protein")], days: days([(0, 2000)]), range: .sevenDays,
-            calendar: calendar, goal: { _ in 150 }, totals: { _ in [:] }
+            calendar: calendar, goal: { _, _ in 150 }, totals: { _ in [:] }
         ).isEmpty)
     }
 

@@ -7,9 +7,12 @@ struct CanopyNutrientTrend: Identifiable {
         let date: Date
         /// The average of its days with food logged. Nil when there are none.
         let amount: Int?
+        /// The goal at the time.
+        let goal: Int
     }
 
     let nutrient: NutrientDefinition
+    /// The latest goal in the range.
     let goal: Int
     let range: ContentView.NetHistoryRange
     let average: Int
@@ -27,8 +30,8 @@ struct CanopyNutrientTrend: Identifiable {
 
     /// Such as "Reached on 4 of 7 days".
     var summary: String {
-        let amounts = bars.compactMap(\.amount)
-        let met = amounts.count { isLimit ? $0 <= goal : $0 >= goal }
+        let amounts = bars.filter { $0.amount != nil }
+        let met = amounts.count { isLimit ? $0.amount ?? 0 <= $0.goal : $0.amount ?? 0 >= $0.goal }
         let unit = switch range.barSpan { case .day: "day"; case .week: "week"; case .month: "month" }
         return "\(isLimit ? "Within goal" : "Reached") \(range.barSpan == .day ? "on" : "in") \(met) of \(amounts.count) \(unit)\(amounts.count == 1 ? "" : "s")"
     }
@@ -39,7 +42,7 @@ struct CanopyNutrientTrend: Identifiable {
         days: [ContentView.CalorieGraphPoint],
         range: ContentView.NetHistoryRange,
         calendar: Calendar,
-        goal: (String) -> Int,
+        goal: (_ nutrient: String, _ day: String) -> Int,
         totals: (String) -> [String: Int]
     ) -> [CanopyNutrientTrend] {
         let logged = days.filter { $0.calories > 0 }
@@ -52,13 +55,19 @@ struct CanopyNutrientTrend: Identifiable {
                 let amounts = days.compactMap { eaten[$0.dayIdentifier].map { $0[nutrient.key] ?? 0 } }
                 return amounts.isEmpty ? nil : Int((Double(amounts.reduce(0, +)) / Double(amounts.count)).rounded())
             }
+            func averageGoal(_ days: [ContentView.CalorieGraphPoint]) -> Int {
+                // Compared with the same days the average is of.
+                let logged = days.filter { eaten[$0.dayIdentifier] != nil }
+                let goals = (logged.isEmpty ? days : logged).map { goal(nutrient.key, $0.dayIdentifier) }
+                return Int((Double(goals.reduce(0, +)) / Double(max(goals.count, 1))).rounded())
+            }
             return CanopyNutrientTrend(
                 nutrient: nutrient,
-                goal: goal(nutrient.key),
+                goal: goal(nutrient.key, days.map(\.dayIdentifier).max() ?? ""),
                 range: range,
                 average: average(logged) ?? 0,
                 bars: groups.compactMap { group in
-                    group.first.map { Bar(id: $0.dayIdentifier, date: $0.date, amount: average(group)) }
+                    group.first.map { Bar(id: $0.dayIdentifier, date: $0.date, amount: average(group), goal: averageGoal(group)) }
                 }
             )
         }
@@ -180,14 +189,15 @@ struct CanopyNutrientTrendRow: View {
     }
 }
 
-/// Bars with one line across at the goal.
+/// Bars with a line across at the goal, which steps where the goal changed.
 private struct CanopyNutrientBars: View {
     let trend: CanopyNutrientTrend
     let height: CGFloat
     let spacing: CGFloat
 
     var body: some View {
-        let top = Double(max(trend.bars.compactMap(\.amount).max() ?? 0, trend.goal, 1)) * 1.06
+        let top = Double(max(trend.bars.compactMap(\.amount).max() ?? 0, trend.bars.map(\.goal).max() ?? trend.goal, 1)) * 1.06
+        let isLevel = trend.bars.allSatisfy { $0.goal == trend.goal }
         let radius = min(height / 20, 5)
         HStack(alignment: .bottom, spacing: spacing) {
             ForEach(trend.bars) { bar in
@@ -199,10 +209,21 @@ private struct CanopyNutrientBars: View {
         }
         .frame(height: height, alignment: .bottom)
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Canopy.secondary)
-                .frame(height: 1)
-                .offset(y: -height * Double(trend.goal) / top)
+            if isLevel {
+                goalLine(trend.goal, top: top)
+            } else {
+                HStack(alignment: .bottom, spacing: 0) {
+                    ForEach(trend.bars) { goalLine($0.goal, top: top) }
+                }
+                // Each piece reaches halfway to the next bar.
+                .padding(.horizontal, -spacing / 2)
+            }
         }
+    }
+    private func goalLine(_ goal: Int, top: Double) -> some View {
+        Rectangle()
+            .fill(Canopy.secondary)
+            .frame(height: 1)
+            .offset(y: -height * Double(goal) / top)
     }
 }

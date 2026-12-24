@@ -325,7 +325,7 @@ struct CanopyRangeEnds: View {
 }
 
 /// Follows a finger sliding sideways. Anything steeper is left to the page, which scrolls.
-private struct CanopyScrub: UIGestureRecognizerRepresentable {
+struct CanopyScrub: UIGestureRecognizerRepresentable {
     let onMove: (CGFloat) -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {

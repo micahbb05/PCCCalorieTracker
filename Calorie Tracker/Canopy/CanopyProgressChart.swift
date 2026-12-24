@@ -125,6 +125,9 @@ extension ContentView.NetHistoryRange {
 struct CanopyProgressChart: View {
     let bars: [CanopyProgressBar]
     let range: ContentView.NetHistoryRange
+    var hint = "Opens the day summary"
+    /// The day whose bar stands out from the rest.
+    var selected: String?
     /// Opens a day from its bar in a week. Longer ranges have bars too thin to tap.
     let onOpenDay: (String) -> Void
 
@@ -144,7 +147,9 @@ struct CanopyProgressChart: View {
                             .canopyTap(.plain)
                             .accessibilityLabel(bar.date.formatted(.dateTime.weekday(.wide)))
                             .accessibilityValue("\(bar.calories) calories, goal \(bar.goal), \(bar.level.title.lowercased())")
-                            .accessibilityHint("Opens the day summary")
+                            .accessibilityHint(hint)
+                            .accessibilityAddTraits(bar.id == selected ? .isSelected : [])
+                            .opacity(selected == nil || bar.id == selected ? 1 : 0.4)
                     }
                 }
                 HStack(spacing: spacing) {

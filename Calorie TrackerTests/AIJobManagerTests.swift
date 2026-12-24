@@ -46,6 +46,19 @@ final class AIJobManagerTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty)
     }
 
+    func testPictureOfARecipeIsReadyAsARecipe() async throws {
+        let recipe = #"{"mode":"recipe","items":[],"recipe":{"name":"Chili","servings":6,"ingredients":[{"name":"Beef","amount":2,"unit":"lb","calories":1600,"nutrients":{}}]}}"#
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(recipe)}"#) }
+        let manager = makeManager()
+        let photo = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+        let page = manager.submit(.recipe, fields: ["recipeText": "Chili"])
+        for id in [photo, page] {
+            try await wait { manager.job(id)?.state == .ready }
+            XCTAssertEqual(manager.job(id)?.foodNames, ["Chili"])
+            XCTAssertEqual(manager.job(id)?.isRecipe, true)
+        }
+    }
+
     func testResultFinishedWhileTheAppWasClosedIsCollectedOnRelaunch() async throws {
         var job = AIJob(kind: .photo, origin: .app, imageCount: 1)
         job.state = .running

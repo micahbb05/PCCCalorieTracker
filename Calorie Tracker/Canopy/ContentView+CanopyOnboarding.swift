@@ -382,10 +382,11 @@ extension ContentView {
                 case .fixed: AlpineAmount(title: "Daily intake", value: $storedFixedGoalCalories, range: 800...6000)
                 }
                 if goalType != .fixed {
-                    Toggle("Different goal on weekends", isOn: $useWeekendDeficit)
+                    Toggle("Different goal on some days", isOn: $useWeekendDeficit)
                     if useWeekendDeficit {
+                        CanopyWeekdayPicker(days: $differentGoalDays) { withAnimation(.snappy) { useWeekendDeficit = false } }
                         CanopyNumberRow(
-                            title: goalType == .surplus ? "Weekend surplus" : "Weekend deficit", unit: "cal",
+                            title: goalType == .surplus ? "Surplus on these days" : "Deficit on these days", unit: "cal",
                             value: Binding(get: { storedWeekendDeficitCalories }, set: { storedWeekendDeficitCalories = min($0, 2500) })
                         )
                     }

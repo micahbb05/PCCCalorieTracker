@@ -229,7 +229,7 @@ extension ContentView {
                                         nutrientDetailRow(
                                             nutrient: nutrient,
                                             total: total,
-                                            goal: nutrientGoals[nutrient.key] ?? nutrient.defaultGoal
+                                            goal: goalForNutrient(nutrient.key, on: centralDayIdentifier(for: summary.date))
                                         )
                                     }
                                 }

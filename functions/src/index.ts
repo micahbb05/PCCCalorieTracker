@@ -6,6 +6,10 @@ import admin from "firebase-admin";
 import { createHash } from "node:crypto";
 import type { Response } from "express";
 import { createAIJobFunctions, userDetailsPrompt, type AIJobOutcome, type AIJobPayload } from "./aiJobs.js";
+import { geminiGenerationConfig, geminiURL } from "./geminiModels.js";
+import {
+  RECIPE_MODE_PROMPT, RECIPE_SYSTEM_PROMPT, describeRecipe, parseRecipe, parseRecipeText, type RecipeResult
+} from "./recipes.js";
 import { checkVisionGroups } from "./visionGroups.js";
 
 admin.initializeApp();
@@ -1044,7 +1048,7 @@ async function performPlatePortionEstimate(
 Photo of the plate attached. Food items with context (use exact names in your response):
 ${foodList}`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+  const url = geminiURL("plate", trimmedKey);
   const sanitizedBase64 = imageBase64.replace(/\s/g, "");
   const body = {
     contents: [{
@@ -1054,8 +1058,7 @@ ${foodList}`;
       ]
     }],
     generationConfig: {
-      temperature: 0.2,
-      maxOutputTokens: 8192,
+      ...geminiGenerationConfig("plate", 8192),
       responseMimeType: "application/json",
       responseSchema: {
         type: "OBJECT",
@@ -2279,13 +2282,13 @@ async function performBrandNutritionLookup(
   sourceType: "real" | "estimated";
   nutrients: Record<string, number>;
 } | null>> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = geminiURL("brandLookup", apiKey);
   const itemList = items.map((item, i) => `${i + 1}. ${item.name}`).join("\n");
   const reqBody = {
     systemInstruction: { parts: [{ text: AI_BRAND_LOOKUP_PROMPT }] },
     contents: [{ parts: [{ text: `Items to look up:\n${itemList}` }] }],
     tools: [{ googleSearch: {} }],
-    generationConfig: { temperature: 0.1, maxOutputTokens: 2048 }
+    generationConfig: geminiGenerationConfig("brandLookup", 4096)
   };
 
   const response = await fetch(url, {
@@ -2371,11 +2374,13 @@ async function performAIVisionAnalysis(
   images: Array<{ imageBase64: string; mimeType: string }>,
   portionMeasurementPreference: PortionMeasurementPreference = "preferWeight",
   userDetails = "",
-  showsSameFood = false
+  showsSameFood = false,
+  acceptsRecipes = false
 ): Promise<{
   status: number;
   body: {
-    mode?: "food_photo" | "nutrition_label";
+    mode?: "food_photo" | "nutrition_label" | "recipe";
+    recipe?: RecipeResult;
     macrosStated?: boolean;
     items?: VisionItemFinal[];
     rawJson?: string;
@@ -2388,14 +2393,16 @@ async function performAIVisionAnalysis(
     return { status: 500, body: { error: "AI food analysis is not configured on the server." } };
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
   const imageParts = images.slice(0, AI_VISION_MAX_IMAGES).map((image) => ({
     inlineData: { mimeType: image.mimeType || "image/jpeg", data: image.imageBase64.replace(/\s/g, "") }
   }));
   const hasSeveralImages = imageParts.length > 1;
+  const photoTask = hasSeveralImages ? "photoComparison" : "photo";
+  const url = geminiURL(photoTask, trimmedKey);
   const promptSections = [AI_VISION_SYSTEM_PROMPT];
   if (hasSeveralImages) promptSections.push(showsSameFood ? AI_VISION_SAME_FOOD_PROMPT : AI_VISION_MULTI_IMAGE_PROMPT);
   promptSections.push(portionMeasurementPreferencePrompt(portionMeasurementPreference));
+  if (acceptsRecipes) promptSections.push(RECIPE_MODE_PROMPT);
   if (userDetails) promptSections.push(userDetails);
   const visionBody = {
     contents: [{
@@ -2406,12 +2413,7 @@ async function performAIVisionAnalysis(
         { text: promptSections.join("\n\n") }
       ]
     }],
-    generationConfig: {
-      temperature: 0.2,
-      // Comparing photos needs some reasoning, which also counts toward the output limit.
-      thinkingConfig: { thinkingBudget: hasSeveralImages ? 2048 : 0 },
-      maxOutputTokens: hasSeveralImages ? 16384 : 8192
-    }
+    generationConfig: geminiGenerationConfig(photoTask, hasSeveralImages ? 16384 : 8192)
   };
 
   try {
@@ -2439,6 +2441,10 @@ async function performAIVisionAnalysis(
     };
     const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
     const jsonText = extractFirstJsonObject(text);
+    if (acceptsRecipes) {
+      const recipe = parseRecipeText(jsonText);
+      if (recipe) return await performRecipeAnalysis(trimmedKey, describeRecipe(recipe), portionMeasurementPreference);
+    }
     const parsed = parseAIVisionJsonResponse(jsonText);
     // Analyzing part of the photos again may rightly find nothing to log there.
     if (!parsed || (parsed.items.length === 0 && !showsSameFood)) {
@@ -2534,6 +2540,51 @@ async function performAIVisionAnalysis(
   }
 }
 
+/** Works out what every ingredient of a recipe has. */
+async function performRecipeAnalysis(
+  apiKey: string,
+  recipeText: string,
+  portionMeasurementPreference: PortionMeasurementPreference = "preferWeight"
+): Promise<{ status: number; body: { mode?: "recipe"; recipe?: RecipeResult; items?: []; error?: string } }> {
+  const trimmedKey = apiKey.trim();
+  if (!trimmedKey) {
+    logger.error("Recipe analysis requested without GEMINI_API_KEY configured.");
+    return { status: 500, body: { error: "AI recipe import is not configured on the server." } };
+  }
+  try {
+    const response = await fetch(geminiURL("recipe", trimmedKey), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: `${RECIPE_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}` }]
+        },
+        contents: [{ parts: [{ text: `Recipe source:\n${recipeText}` }] }],
+        generationConfig: { ...geminiGenerationConfig("recipe", 24576), responseMimeType: "application/json" }
+      })
+    });
+    if (!response.ok) {
+      logger.error("Gemini recipe upstream failed", { status: response.status, body: await response.text() });
+      return { status: 502, body: { error: `Upstream error (HTTP ${response.status}).` } };
+    }
+    const data = (await response.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const text = (data?.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("").trim();
+    const recipe = parseRecipe(extractFirstJsonObject(text), normalizeNutrientKey);
+    if (recipe === undefined) {
+      logger.error("Recipe analysis returned invalid JSON", { rawText: text });
+      return { status: 502, body: { error: "AI returned an invalid response." } };
+    }
+    // Not a server error, so it isn't tried again.
+    if (recipe === null) return { status: 422, body: { error: "No recipe was found there." } };
+    return { status: 200, body: { mode: "recipe", recipe, items: [] } };
+  } catch (error) {
+    logger.error("Recipe analysis failed", error);
+    return { status: 502, body: { error: error instanceof Error ? error.message : "Unknown error" } };
+  }
+}
+
 async function performAITextAnalysis(
   apiKey: string,
   mealText: string,
@@ -2570,7 +2621,7 @@ async function performAITextAnalysis(
     return { status: 400, body: { error: "Enter what you ate." } };
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+  const url = geminiURL("text", trimmedKey);
   const body = {
     systemInstruction: {
       parts: [{ text: `${AI_TEXT_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}` }]
@@ -2579,10 +2630,7 @@ async function performAITextAnalysis(
       parts: [{ text: [`User meal text: ${trimmedMealText}`, userDetails].filter(Boolean).join("\n\n") }]
     }],
     tools: [{ googleSearch: {} }],
-    generationConfig: {
-      temperature: 0.2,
-      maxOutputTokens: 4096
-    }
+    generationConfig: geminiGenerationConfig("text", 16384)
   };
 
   try {
@@ -2710,19 +2758,16 @@ async function performAIChatAnalysis(
       contentParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>,
       options: {
         useGoogleSearch?: boolean;
-        temperature?: number;
         maxOutputTokens?: number;
         responseSchema?: unknown;
       } = {}
     ): Promise<string> => {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+      const url = geminiURL("chat", trimmedKey);
       const body: {
         systemInstruction: { parts: Array<{ text: string }> };
         contents: Array<{ parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> }>;
         tools?: Array<{ googleSearch: Record<string, never> }>;
-        generationConfig: {
-          temperature: number;
-          maxOutputTokens: number;
+        generationConfig: ReturnType<typeof geminiGenerationConfig> & {
           responseMimeType?: string;
           responseSchema?: unknown;
         };
@@ -2731,10 +2776,7 @@ async function performAIChatAnalysis(
           parts: [{ text: systemPrompt }]
         },
         contents: [{ parts: contentParts }],
-        generationConfig: {
-          temperature: options.temperature ?? 0.2,
-          maxOutputTokens: options.maxOutputTokens ?? 4096
-        }
+        generationConfig: geminiGenerationConfig("chat", options.maxOutputTokens ?? 4096)
       };
 
       if (options.useGoogleSearch) {
@@ -2773,7 +2815,6 @@ async function performAIChatAnalysis(
     const chatSystemPrompt = `${AI_CHAT_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}`;
     const text = await callGemini(chatSystemPrompt, parts, {
       useGoogleSearch: true,
-      temperature: 0.2,
       maxOutputTokens: 8192
     });
 
@@ -2801,7 +2842,6 @@ async function performAIChatAnalysis(
         },
         ...parts.slice(1)
       ], {
-        temperature: 0,
         maxOutputTokens: 8192,
         responseSchema: AI_CHAT_RESPONSE_SCHEMA
       });
@@ -2997,9 +3037,7 @@ async function performWeeklyInsightAnalysis(
     return { status: 400, body: { error: "Missing weekly summary data." } };
   }
 
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/` +
-    `gemini-2.5-flash:generateContent?key=${encodeURIComponent(trimmedKey)}`;
+  const url = geminiURL("weeklyInsight", trimmedKey);
 
   const safeSummary: WeeklyInsightSummaryPayload = {
     days: summary.days.map((d) => ({
@@ -3163,13 +3201,7 @@ async function performWeeklyInsightAnalysis(
           parts: [{ text: promptText }]
         }
       ],
-      generationConfig: {
-        temperature: 0.35,
-        // Disable internal reasoning/thinking so output tokens are available for the actual insight.
-        // Gemini 2.5 models can otherwise spend most of the budget on hidden "thoughts".
-        thinkingConfig: { thinkingBudget: 0 },
-        maxOutputTokens: 1024
-      }
+      generationConfig: geminiGenerationConfig("weeklyInsight", 2048)
     };
 
     const response = await fetch(url, {
@@ -3343,6 +3375,7 @@ export const analyzeFoodPhoto = onRequest(
         mimeType?: string;
         images?: Array<{ imageBase64?: unknown; mimeType?: unknown }>;
         portionMeasurementPreference?: unknown;
+        acceptsRecipes?: unknown;
       };
 
       const images: Array<{ imageBase64: string; mimeType: string }> = [];
@@ -3373,7 +3406,9 @@ export const analyzeFoodPhoto = onRequest(
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performAIVisionAnalysis(apiKey, images, portionMeasurementPreference);
+      const result = await performAIVisionAnalysis(
+        apiKey, images, portionMeasurementPreference, "", false, body.acceptsRecipes === true
+      );
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food photo analysis failed", error);
@@ -3557,16 +3592,30 @@ async function performAIPhotoJob(
   payload: Extract<AIJobPayload, { kind: "photo" }>
 ): Promise<AIJobOutcome> {
   const preference = parsePortionMeasurementPreference(payload.portionMeasurementPreference);
-  const groups = [];
+  const groups: Array<typeof payload.images> = [];
   for (let start = 0; start < payload.images.length; start += AI_VISION_MAX_IMAGES) {
     groups.push(payload.images.slice(start, start + AI_VISION_MAX_IMAGES));
   }
-  const results = await Promise.all(groups.map((images, index) =>
-    performAIVisionAnalysis(apiKey, images, preference, userDetailsPrompt(payload, { index, count: groups.length }))
-  ));
+  // Foods being corrected were never a recipe.
+  const acceptsRecipes = payload.acceptsRecipes === true && !payload.previousItems;
+  const analyze = (index: number, acceptsRecipes: boolean) => performAIVisionAnalysis(
+    apiKey, groups[index], preference, userDetailsPrompt(payload, { index, count: groups.length }), false, acceptsRecipes);
+  const results = await Promise.all(groups.map((_, index) => analyze(index, acceptsRecipes)));
+  if (results.length === 1) return results[0];
+  if (results.every((result) => result.body.recipe)) {
+    // Screenshots of one long recipe.
+    const [first, ...others] = results.map((result) => result.body.recipe!);
+    return {
+      status: 200,
+      body: { mode: "recipe", recipe: { ...first, ingredients: [first, ...others].flatMap((part) => part.ingredients) }, items: [] }
+    };
+  }
+  // A recipe among photos of food is read as food, since they are reviewed together.
+  await Promise.all(results.map(async (result, index) => {
+    if (result.body.recipe) results[index] = await analyze(index, false);
+  }));
   const failure = results.find((result) => result.status !== 200);
   if (failure) return failure;
-  if (results.length === 1) return results[0];
   return {
     status: 200,
     body: {
@@ -3594,6 +3643,7 @@ export const {
       case "chat": return Math.max(1, payload.images.length);
       case "plate": return 2;
       case "text": return 1;
+      case "recipe": return 1;
     }
   },
   secrets: [geminiApiKeySecret],
@@ -3606,6 +3656,9 @@ export const {
         return performAITextAnalysis(
           apiKey, payload.mealText, parsePortionMeasurementPreference(payload.portionMeasurementPreference),
           userDetailsPrompt(payload));
+      case "recipe":
+        return performRecipeAnalysis(
+          apiKey, payload.recipeText, parsePortionMeasurementPreference(payload.portionMeasurementPreference));
       case "chat":
         return performAIChatAnalysis(
           apiKey, payload.messages, payload.images,

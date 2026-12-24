@@ -217,6 +217,27 @@ extension ContentView {
                                 .overlay(Color.white.opacity(0.08))
 
                             Button {
+                                isChoosingRestoreFile = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "square.and.arrow.down")
+                                        .symbolRenderingMode(.monochrome)
+                                        .foregroundStyle(textPrimary)
+                                        .frame(width: 20)
+                                    Text("Restore from Export")
+                                        .foregroundStyle(textPrimary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 16)
+                            }
+                            .buttonStyle(.plain)
+                            .modifier(restorePrompts)
+
+                            Divider()
+                                .overlay(Color.white.opacity(0.08))
+
+                            Button {
                                 if let url = URL(string: "https://calorie-tracker-364e3.web.app/privacy") {
                                     UIApplication.shared.open(url)
                                 }
@@ -287,6 +308,8 @@ extension ContentView {
         let quickAddFoods: [QuickAddFood]
         let recipes: [Recipe]
         let analysis: Analysis
+        /// Everything exactly as saved. This is the part that can be restored.
+        let backup: LogBackup
 
         struct AppInfo: Codable {
             let bundleID: String
@@ -638,7 +661,7 @@ extension ContentView {
         let healthWorkouts = try await addHealthActivity(to: &days)
 
         let payload = UserDataExportPayloadV2(
-            schema: "calorie-tracker-export/v5",
+            schema: "calorie-tracker-export/v6",
             exportedAt: Date(),
             app: .init(bundleID: bundleID, version: version, build: build),
             settings: decoded.settings,
@@ -651,7 +674,8 @@ extension ContentView {
             weighIns: decoded.weighIns,
             quickAddFoods: decoded.quickAddFoods,
             recipes: snapshot.flatMap { Self.decodeJSONString($0.recipesData) } ?? [],
-            analysis: decoded.analysis
+            analysis: decoded.analysis,
+            backup: LogBackup(defaults: .standard)
         )
 
         let encoder = JSONEncoder()

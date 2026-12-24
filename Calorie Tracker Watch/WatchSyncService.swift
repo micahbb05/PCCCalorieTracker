@@ -48,6 +48,7 @@ final class WatchSyncService: NSObject, ObservableObject {
         if !session.receivedApplicationContext.isEmpty {
             consume(payload: session.receivedApplicationContext)
         }
+        sendLogs()
         requestSnapshotIfPossible(from: session)
         startSnapshotRetryLoop(session: session)
     }
@@ -86,6 +87,17 @@ final class WatchSyncService: NSObject, ObservableObject {
         }
     }
 
+    /// Sends what was logged here. The queued transfer always arrives, even if the iPhone is away for now; the
+    /// message is the same thing sooner.
+    func sendLogs() {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+        let session = WCSession.default
+        for request in (store ?? WatchCalorieStore.shared).takeUnsent() {
+            session.transferUserInfo(request.payload)
+            if session.isReachable { session.sendMessage(request.payload, replyHandler: nil, errorHandler: nil) }
+        }
+    }
+
     private func requestSnapshotIfPossible(from session: WCSession) {
         guard session.activationState == .activated else { return }
         session.sendMessage(
@@ -119,7 +131,7 @@ final class WatchSyncService: NSObject, ObservableObject {
                 return partialResult + 4
             case "entries":
                 return partialResult + 2
-            case "activityCalories", "currentMealTitle":
+            case "activityCalories", "burnedCalories", "currentMealTitle":
                 return partialResult + 1
             default:
                 return partialResult
@@ -199,6 +211,8 @@ final class WatchSyncService: NSObject, ObservableObject {
         let activeStore = store ?? WatchCalorieStore.shared
         let goal = coerceInt(payload["goalCalories"]) ?? activeStore.dailyGoal
         let activity = payload["activityCalories"] as? Int ?? activeStore.activityCalories
+        // Missing from an iPhone app older than this one.
+        let burned = payload["burnedCalories"] as? Int
         let mealTitle = payload["currentMealTitle"] as? String ?? activeStore.currentMealTitle
         let goalTypeRaw = payload["goalTypeRaw"] as? String ?? activeStore.goalTypeRaw
         let selectedAppIconChoiceRaw = payload["selectedAppIconChoiceRaw"] as? String ?? activeStore.selectedAppIconChoiceRaw
@@ -227,12 +241,19 @@ final class WatchSyncService: NSObject, ObservableObject {
         activeStore.applySync(
             goalCalories: goal,
             activityCalories: activity,
+            burnedCalories: burned,
             currentMealTitle: mealTitle,
             goalTypeRaw: goalTypeRaw,
             selectedAppIconChoiceRaw: selectedAppIconChoiceRaw,
             venueMenuItems: venueMenuItems,
             entries: mapped
         )
+        let received = payload[WatchLogRequest.receivedKey] as? [String] ?? []
+        activeStore.confirm(Set(received.compactMap(UUID.init(uuidString:)) + mapped.map(\.id)))
+        if let text = payload[WatchFoodMenu.payloadKey] as? String,
+           let menu = try? JSONDecoder().decode(WatchFoodMenu.self, from: Data(text.utf8)) {
+            activeStore.setFoodMenu(menu)
+        }
         lastAppliedPayloadData = pending.encoded
         lastAppliedSyncSentAt = pending.syncSentAt
         lastAppliedRichnessScore = pending.richnessScore
@@ -280,6 +301,7 @@ extension WatchSyncService: WCSessionDelegate {
     ) {
         guard error == nil else { return }
         Task { @MainActor in
+            sendLogs()
             requestSnapshotIfPossible(from: session)
         }
     }

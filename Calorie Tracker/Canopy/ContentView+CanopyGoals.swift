@@ -88,11 +88,13 @@ extension ContentView {
     private func canopyGoalBreakdown(_ goal: Int) -> some View {
         let burned = burnedCaloriesToday
         let balancing = -calorieBalanceDailyAdjustmentCalories
-        let planned = goal - burned - balancing
-        return CanopyStackingRow(alignment: .top, spacing: 24, stackedAlignment: .center, stackedSpacing: 10) {
+        let saving = saveUpPlan?.change(on: todayDayIdentifier) ?? 0
+        let planned = goal - burned - balancing - saving
+        return CanopyStackingRow(alignment: .top, spacing: balancing != 0 && saving != 0 ? 16 : 24, stackedAlignment: .center, stackedSpacing: 10) {
             canopyHeaderFigure("You burn", burned.formatted())
             if planned != 0 { canopyHeaderFigure(planned < 0 ? "To lose" : "To gain", canopySigned(planned)) }
             if balancing != 0 { canopyHeaderFigure("Balancing", canopySigned(balancing)) }
+            if saving != 0 { canopyHeaderFigure(saving < 0 ? "Saving up" : "Saved up", canopySigned(saving)) }
         }
     }
 
@@ -163,6 +165,9 @@ extension ContentView {
         // Lose, maintain or gain carries over.
         if old != .fixed { setCanopyDirection(direction) }
     }
+
+    /// Weekends are set as calories below burned, so only a goal to lose counted that way can have them.
+    var canopyCanSetWeekendGoal: Bool { canopyBasis == .burned && canopyDirection == .lose && !useWeekendDeficit }
 
     private var canopyDirection: CanopyDirection {
         if caloriePlanningMode == .weightGoal {
@@ -338,7 +343,7 @@ extension ContentView {
     // MARK: - Sheets
 
     @ViewBuilder
-    private func canopyGoalSheet(_ sheet: CanopyState.GoalSheet) -> some View {
+    func canopyGoalSheet(_ sheet: CanopyState.GoalSheet) -> some View {
         switch sheet {
         case .basis:
             canopyGoalSheet("Based on", detents: [.medium, .large]) { canopyBasisChoices }
@@ -359,9 +364,18 @@ extension ContentView {
                 .listRowSeparator(.hidden)
             }
         case .weekends:
-            canopyGoalSheet("Weekends", detents: [.medium, .large]) { canopyWeekends }
+            canopyGoalSheet("Some days", detents: [.medium, .large]) { canopyWeekends }
         case .balance:
             CanopySheet(closesWithDone: true) { canopyBalancing }
+        case .saveUp:
+            CanopySheet(closesWithDone: true) {
+                CanopySaveUpPage(
+                    plan: saveUpPlan,
+                    plainGoal: displayedCalorieGoal.map { $0 - (saveUpPlan?.change(on: todayDayIdentifier) ?? 0) },
+                    today: todayDayIdentifier,
+                    onSave: setSaveUpPlan
+                )
+            }
         case .adjustment:
             canopyGoalSheet("Smart adjustment", detents: [.medium, .large]) { canopySmartAdjustment }
                 .sheet(isPresented: $canopy.isShowingAdjustmentInfo) { canopyAdjustmentInfo }
@@ -421,14 +435,13 @@ extension ContentView {
     @ViewBuilder
     private var canopyWeekends: some View {
         Toggle(isOn: $useWeekendDeficit) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Different goal on weekends")
-                Text("Saturday and Sunday").font(.subheadline).foregroundStyle(Canopy.secondary)
-            }
+            Text("Different goal on some days")
         }
         if useWeekendDeficit {
+            CanopyWeekdayPicker(days: $differentGoalDays) { withAnimation(.snappy) { useWeekendDeficit = false } }
+                .listRowSeparator(.hidden)
             CanopyGoalAmount(
-                title: "Weekend calories",
+                title: "Calories on these days",
                 unit: goalType == .surplus ? "calories above what you burn" : "calories below what you burn",
                 value: canopyCalories($storedWeekendDeficitCalories),
                 range: 0...2500, step: 50
@@ -445,20 +458,27 @@ extension ContentView {
         CanopySectionTitle(title: "Fine-tuning")
         if basis == .burned {
             canopyGoalRow(
-                "Weekends",
+                useWeekendDeficit ? GoalDays.title(differentGoalDays, calendar: centralCalendar) : "Some days",
                 useWeekendDeficit
                     ? "\(storedWeekendDeficitCalories.formatted()) \(goalType == .surplus ? "above" : "below") burned"
-                    : "Same as weekdays",
+                    : "Same every day",
                 opens: .weekends
             )
         }
         if basis != .fixed {
             canopyGoalRow("Balance out over days", canopyBalanceSummary, opens: .balance)
+            canopyGoalRow("Save up for a day", canopySaveUpSummary, opens: .saveUp)
         }
         if basis == .burned {
             canopyGoalRow("Smart adjustment", calibrationState.isEnabled ? "On" : "Off", opens: .adjustment)
         }
         canopyGoalRow("Calories you burn", burnedCaloriesToday.formatted(), opens: .burned)
+    }
+
+    private var canopySaveUpSummary: String {
+        guard let plan = saveUpPlan else { return "Off" }
+        let day = plan.day == todayDayIdentifier ? "today" : "for \(CanopySaveUpPage.weekday(plan.day, .abbreviated))"
+        return "\(plan.total.formatted()) \(day)"
     }
 
     private var canopyBalanceSummary: String {
@@ -570,6 +590,21 @@ extension ContentView {
             activeBurnedCaloriesToday: effectiveActivityCaloriesToday + exerciseCaloriesToday,
             isUsingHealthDerivedBMR: currentDailyCalorieModel.usesBMR
         )
+    }
+
+    // MARK: - Saving up
+
+    /// Nil once its day has passed, and for a fixed goal, which nothing changes.
+    var saveUpPlan: SaveUpPlan? {
+        guard caloriePlanningMode == .weightGoal || goalType != .fixed,
+              let plan = SaveUpPlan(data: storedSaveUpPlanData), plan.isActive(on: todayDayIdentifier) else { return nil }
+        return plan
+    }
+
+    private func setSaveUpPlan(_ plan: SaveUpPlan?) {
+        storedSaveUpPlanData = plan.flatMap { StableJSON.string($0) } ?? ""
+        refreshTodayCalorieArchiveAfterBalanceChange()
+        pushWatchSnapshot()
     }
 
     // MARK: - Balancing

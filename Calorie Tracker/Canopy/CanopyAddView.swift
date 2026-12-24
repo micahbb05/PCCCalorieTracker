@@ -14,6 +14,8 @@ struct CanopyAddView: View {
     let caloriesEaten: Int
     let caloriesBurned: Int
     let goalType: ContentView.GoalType
+    /// Nil when protein isn't tracked.
+    let protein: CanopyProteinToday?
     let openingMeal: MealGroup
     /// The meal for this moment, checked again each minute while the page is open.
     let mealNow: () -> MealGroup
@@ -21,6 +23,10 @@ struct CanopyAddView: View {
     let libraryVersion: Int
     let sources: CanopyFoodSources
     @Binding var shelf: Shelf
+    /// Food from Siri to search for. Cleared once it's in the search bar.
+    @Binding var searchRequest: String?
+    /// The meal a reminder was for. Cleared once it's picked.
+    @Binding var mealRequest: MealGroup?
     @Binding var savedFoods: [QuickAddFood]
     let recipes: [Recipe]
     let onLog: ([CanopyPortion], MealGroup) -> Void
@@ -32,15 +38,22 @@ struct CanopyAddView: View {
     let onEditSaved: (QuickAddFood?) -> Void
     /// Opens a recipe to edit, or a new one.
     let onEditRecipe: (Recipe?) -> Void
+    /// Opens a copy of a recipe to change and save.
+    let onDuplicateRecipe: (Recipe) -> Void
+    let onSaveRecipe: (Recipe) -> Void
     /// Opens a recipe's page, to adjust its ingredients and log it.
     let onOpenRecipe: (Recipe) -> Void
     let onMethod: (Method) -> Void
+    let onStartPicking: () -> Void
 
     @State private var library = CanopyFoodLibrary()
     @State private var query = ""
     @State private var picked: [CanopyPortion] = []
+    @State private var amountDraft = CanopyAmountDraft()
     @State private var pickedMeal: MealGroup?
     @State private var latestMeal: MealGroup?
+    /// From a reminder, which comes after the meal's usual time.
+    @State private var remindedMeal: MealGroup?
     /// Shows every recent food instead of the first few.
     @State private var showsAllRecent = false
     @State private var common = CanopyCommonSearch()
@@ -49,17 +62,16 @@ struct CanopyAddView: View {
     @FocusState private var isTyping: Bool
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var currentMeal: MealGroup { latestMeal ?? openingMeal }
+    private var currentMeal: MealGroup { remindedMeal ?? latestMeal ?? openingMeal }
     private var meal: MealGroup { pickedMeal ?? currentMeal }
-    private var plannedCalories: Int { picked.reduce(0) { $0 + $1.calories } }
-    private var leftAfter: Int? { caloriesLeft.map { $0 - plannedCalories } }
     private var isBrowsing: Bool { trimmedQuery.isEmpty }
 
     var body: some View {
         CanopyScreen(
             title: "Add",
-            subtitle: isBrowsing ? nil : leftText,
-            collapsedSubtitle: leftText,
+            subtitle: isBrowsing ? nil : leftText(picked),
+            collapsedSubtitle: leftText(picked),
+            liveSubtitle: { amountDraft.portion == nil ? nil : leftText(amountDraft.applied(to: picked)) },
             showsHeader: isBrowsing,
             bottomGap: endsWithShowMore && picked.isEmpty ? 0 : 40
         ) {
@@ -80,11 +92,11 @@ struct CanopyAddView: View {
                 onPhoto: { onMethod(.camera) }
             )
         }
-        .canopyLogTray(picked: $picked, meal: Binding(get: { meal }, set: { pickedMeal = $0 })) {
+        .canopyLogTray(picked: $picked, meal: Binding(get: { meal }, set: { pickedMeal = $0 }), onSaveRecipe: savePickedAsRecipe) {
             onLog(picked, meal)
             finish()
         }
-        .environment(\.canopyCaloriesLeft, leftAfter)
+        .environment(\.canopyAmountDraft, amountDraft)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
@@ -96,53 +108,55 @@ struct CanopyAddView: View {
         .task {
             while !Task.isCancelled {
                 let now = mealNow()
-                if latestMeal != now { latestMeal = now }
+                if latestMeal != now {
+                    if latestMeal != nil { remindedMeal = nil }
+                    latestMeal = now
+                }
                 try? await Task.sleep(for: .seconds(60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)))
             }
         }
-        .onChange(of: openingMeal) { latestMeal = nil }
+        .onChange(of: openingMeal) {
+            latestMeal = nil
+            remindedMeal = nil
+        }
+        .onChange(of: mealRequest, initial: true) { _, meal in
+            guard let meal else { return }
+            // Foods already picked stay, now for this meal.
+            remindedMeal = meal
+            pickedMeal = nil
+            shelf = .recent
+            query = ""
+            mealRequest = nil
+        }
+        .onChange(of: picked.isEmpty) { _, isEmpty in
+            if !isEmpty { onStartPicking() }
+        }
         .task(id: libraryVersion) { library = sources.library() }
-        .task(id: trimmedQuery) { await common.search(trimmedQuery) }
+        .task(id: CanopyCommonSearch.words(in: trimmedQuery)) { await common.search(CanopyCommonSearch.words(in: trimmedQuery)) }
         .onChange(of: trimmedQuery) { _, text in ai.textChanged(to: text) }
+        .onChange(of: searchRequest, initial: true) { _, text in
+            guard let text else { return }
+            query = text
+            searchRequest = nil
+        }
         .onAppear {
             categories.load()
             CanopyCamera.shared.prepare()
         }
     }
 
-    private var leftText: String? {
-        leftAfter.map { $0 >= 0 ? "\($0.formatted()) left" : "\((-$0).formatted()) over goal" }
+    private func leftText(_ planned: [CanopyPortion]) -> String? {
+        caloriesLeft.map { $0 - planned.reduce(0) { $0 + $1.calories } }.map { $0 >= 0 ? "\($0.formatted()) left" : "\((-$0).formatted()) over goal" }
     }
 
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(leftAfter.map { abs($0).formatted() } ?? "--")
-                    .font(.system(.largeTitle, weight: .semibold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .foregroundStyle(.white)
-                Text((leftAfter ?? 0) < 0 ? "over" : "left")
-                    .foregroundStyle(Canopy.headSecondary)
-            }
-            CanopyGoalBar(
-                eaten: caloriesEaten,
-                planned: plannedCalories,
-                goal: calorieGoal,
-                split: CanopyArcSplit(
-                    eaten: caloriesEaten + plannedCalories,
-                    goal: caloriesLeft == nil ? nil : calorieGoal,
-                    burned: caloriesBurned,
-                    goalType: goalType
-                )
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.snappy, value: plannedCalories)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(leftAfter.map { "\(abs($0).formatted()) calories \($0 < 0 ? "over goal" : "left")" } ?? "Calories left unknown")
+        CanopyLeftHeader(
+            caloriesLeftNow: caloriesLeft, caloriesEaten: caloriesEaten, calorieGoal: calorieGoal,
+            caloriesBurned: caloriesBurned, goalType: goalType, protein: protein, picked: picked,
+            draft: amountDraft
+        )
     }
 
     private func askAI() {
@@ -303,6 +317,7 @@ struct CanopyAddView: View {
         case let .recipe(recipe):
             addUnchangedButton(food)
             Button("Edit recipe", systemImage: "pencil") { onEditRecipe(recipe) }
+            Button("Duplicate recipe", systemImage: "plus.square.on.square") { onDuplicateRecipe(recipe) }
             Button("Delete recipe", systemImage: "trash", role: .destructive) { deleteRecipe(food) }
                 .tint(.red)
         case let .saved(id):
@@ -368,11 +383,24 @@ struct CanopyAddView: View {
 
     // MARK: Log
 
+    /// The new recipe takes the place of the foods it was made from, ready to log.
+    private func savePickedAsRecipe(_ name: String) {
+        let recipe = Recipe(name: name, portions: picked)
+        onSaveRecipe(recipe)
+        Haptics.notification(.success)
+        withAnimation(.snappy) {
+            picked = [CanopyPortion(CanopyFood(recipe))]
+            shelf = .recipes
+            query = ""
+        }
+    }
+
     private func finish() {
         isTyping = false
         withAnimation(.snappy) {
             picked = []
             pickedMeal = nil
+            remindedMeal = nil
             showsAllRecent = false
             query = ""
         }

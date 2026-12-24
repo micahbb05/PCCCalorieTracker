@@ -162,6 +162,86 @@ final class CanopyFoodTests: XCTestCase {
         XCTAssertEqual(CanopyFoodLibrary.matches(foods, query: "chick").count, 2)
     }
 
+    /// Logs a portion the way the app does, then reads it back from storage.
+    private func logged(_ portion: CanopyPortion) throws -> MealEntry {
+        let entry = MealEntry(
+            id: UUID(), name: portion.food.name, calories: portion.calories, nutrientValues: portion.nutrients,
+            servingAmount: portion.amount, servingUnit: portion.food.servingUnit, createdAt: Date(timeIntervalSince1970: 1_000),
+            mealGroup: .lunch, timeZoneOffset: 0, exactNutrition: portion.exactNutrition
+        )
+        let decoded = try JSONDecoder().decode(MealEntry.self, from: JSONEncoder().encode(entry))
+        XCTAssertEqual(decoded, entry)
+        return decoded
+    }
+
+    func testChangingAnAmountAndBackLeavesTheFoodUnchanged() throws {
+        let sandwich = CanopyFood(name: "Turkey sandwich", calories: 2_795, nutrients: ["g_protein": 182, "g_fat": 119, "mg_sodium": 0], servingAmount: 6.5, servingUnit: "sandwich", origin: .logged(nil))
+        let original = try logged(CanopyPortion(sandwich))
+        XCTAssertNil(original.exactNutrition)
+        var entry = original
+        for amount in [0.25, 3, 0.01, 7.33, 1, 6.5] { entry = try logged(CanopyPortion(CanopyFood(entry), amount: amount)) }
+        XCTAssertEqual(entry.calories, 2_795)
+        XCTAssertEqual(entry.nutrientValues, original.nutrientValues)
+    }
+
+    func testExactNumbersThatDisagreeWithTheEntryAreNotKept() {
+        XCTAssertNil(ExactNutrition(calories: 107.5, nutrients: [:], roundedCalories: 200, roundedNutrients: [:]))
+        XCTAssertNil(ExactNutrition(calories: 107.5, nutrients: ["g_fat": 4.6], roundedCalories: 108, roundedNutrients: ["g_fat": 9]))
+        XCTAssertNil(ExactNutrition(calories: .infinity, nutrients: [:], roundedCalories: 1, roundedNutrients: [:]))
+        XCTAssertEqual(ExactNutrition(calories: 107.5, nutrients: ["g_fat": 4.6, "g_carbs": 2], roundedCalories: 108, roundedNutrients: ["g_fat": 5, "g_carbs": 2])?.nutrients, ["g_fat": 4.6])
+    }
+
+    private let pantry = [
+        "Banana", "Chicken breast", "Greek yogurt", "Scrambled eggs", "Peanut butter", "Protein bar", "Broccoli", "Steamed rice",
+        "Mac & cheese", "Reese's cups", "Strawberry smoothie", "Turkey sandwich", "Beer", "Corn tortilla", "Kitchen sink cookie",
+        "Mozzarella stick", "Caesar salad", "Oatmeal", "Bread", "Zucchini", "Fried egg", "Orange", "Chipotle bowl", "Shaved steak",
+    ]
+
+    private func search(_ query: String) -> [String] {
+        let foods = pantry.map {
+            CanopyFood(name: $0, source: "Saved", calories: 1, nutrients: [:], servingAmount: 1, servingUnit: nil, origin: .logged(nil))
+        }
+        return CanopyFoodLibrary.matches(foods, query: query).map(\.name)
+    }
+
+    func testSearchForgivesTypos() {
+        let typos = [
+            "bananna": "Banana", "banan": "Banana", "hicken": "Chicken breast", "chiken": "Chicken breast", "chickn brest": "Chicken breast", "yougurt": "Greek yogurt",
+            "yogrt": "Greek yogurt", "brocolli": "Broccoli", "sandwhich": "Turkey sandwich", "tukrey": "Turkey sandwich", "mozarella": "Mozzarella stick",
+            "ceasar": "Caesar salad", "oatmeel": "Oatmeal", "bred": "Bread", "zuchinni": "Zucchini", "strawbery smoothy": "Strawberry smoothie",
+            "protien bar": "Protein bar", "penut buter": "Peanut butter", "tortila": "Corn tortilla",
+        ]
+        for (typed, food) in typos { XCTAssertEqual(search(typed).first, food, typed) }
+    }
+
+    func testSearchForgivesSpacesPluralsAndSmallWords() {
+        XCTAssertEqual(search("proteinbar"), ["Protein bar"])
+        XCTAssertEqual(search("pea nut butter"), ["Peanut butter"])
+        XCTAssertEqual(search("reeses"), ["Reese's cups"])
+        XCTAssertEqual(search("Reese\u{2019}s"), ["Reese's cups"])
+        XCTAssertEqual(search("mac and cheese"), ["Mac & cheese"])
+        XCTAssertEqual(search("eggs"), ["Scrambled eggs", "Fried egg"])
+        XCTAssertEqual(search("strawberries"), ["Strawberry smoothie"])
+        XCTAssertEqual(search("oranges"), ["Orange"])
+    }
+
+    func testSearchDoesNotGuessWildly() {
+        for query in ["beef", "corm", "pizza", "salmon", "xyz", "12345", "shrimp", "and"] { XCTAssertEqual(search(query), [], query) }
+        XCTAssertEqual(search("chicken"), ["Chicken breast"])
+        XCTAssertEqual(search("steak"), ["Shaved steak"])
+        XCTAssertEqual(search("chips"), [])
+        // Every one of these came from your saved foods, which must not make "shaved" find them all.
+        XCTAssertEqual(search("shaved"), ["Shaved steak"])
+        XCTAssertEqual(search(" "), [])
+    }
+
+    func testExactSpellingComesBeforeATypo() {
+        let foods = ["Chiken soup", "Chicken salad", "Chicken"].map {
+            CanopyFood(name: $0, calories: 1, nutrients: [:], servingAmount: 1, servingUnit: nil, origin: .logged(nil))
+        }
+        XCTAssertEqual(CanopyFoodLibrary.matches(foods, query: "chicken").map(\.name), ["Chicken", "Chicken salad", "Chiken soup"])
+    }
+
     func testSetupAsksOnlyForWhatHealthIsMissing() {
         var body = CanopyBodyDetails()
         let filled = body.fill(age: 30, sex: nil, heightInches: 70, weightPounds: 20)

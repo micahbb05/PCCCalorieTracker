@@ -161,7 +161,7 @@ final class AIJobManager: ObservableObject {
             return result(AIFoodPhotoAnalysisResult.self, for: job.id).map { AIJobDraft(items: $0.items.map(\.draftItem)) }
         case .text:
             return result(AITextMealAnalysisResult.self, for: job.id).map { AIJobDraft(items: $0.items.map(\.draftItem)) }
-        case .chat, .plate:
+        case .chat, .plate, .recipe:
             return nil
         }
     }
@@ -377,16 +377,17 @@ final class AIJobManager: ObservableObject {
             do {
                 guard let store, let result = outcome.result else { throw AIJobError(message: "The result was empty. Try again.") }
                 // Checked before saving, so a bad correction can't replace the result it was correcting.
-                let foodNames = try Self.foodNames(in: result, kind: job.kind)
+                let (foodNames, isRecipe) = try Self.contents(of: result, kind: job.kind)
                 try store.saveResult(result, for: job.id)
                 update(job.id) {
                     $0.state = .ready
                     $0.foodNames = foodNames
+                    $0.isRecipe = isRecipe ? true : nil
                     $0.errorMessage = nil
                 }
                 // Photos and descriptions stay until logged or discarded, in case the user adds details.
-                if job.kind == .chat || job.kind == .plate { store.removeRequest(job.id) }
-                announce(job, title: job.kind == .chat ? "Smart Log replied" : "Your food is ready to review", body: nil)
+                if job.kind != .photo && job.kind != .text { store.removeRequest(job.id) }
+                announce(job, title: job.kind == .chat ? "Smart Log replied" : isRecipe ? "Your recipe is ready to review" : "Your food is ready to review", body: nil)
             } catch let error as AIJobError {
                 fail(job.serverID, message: error.message)
             } catch {
@@ -397,23 +398,27 @@ final class AIJobManager: ObservableObject {
     }
 
     /// Reads the result, so one that can't be reviewed is reported now rather than on opening it.
-    private static func foodNames(in result: Data, kind: AIJob.Kind) throws -> [String]? {
+    private static func contents(of result: Data, kind: AIJob.Kind) throws -> (foodNames: [String]?, isRecipe: Bool) {
         let decoder = JSONDecoder()
         switch kind {
         case .photo:
-            let items = try decoder.decode(AIFoodPhotoAnalysisResult.self, from: result).items
+            let photo = try decoder.decode(AIFoodPhotoAnalysisResult.self, from: result)
+            if let recipe = photo.recipe { return ([recipe.name], true) }
+            let items = photo.items
             guard !items.isEmpty else { throw AIJobError(message: "AI did not find any foods.") }
-            return items.map(\.name)
+            return (items.map(\.name), false)
+        case .recipe:
+            return ([try decoder.decode(ImportedRecipe.Response.self, from: result).recipe.name], true)
         case .text:
             let items = try decoder.decode(AITextMealAnalysisResult.self, from: result).items
             guard !items.isEmpty else { throw AIJobError(message: "AI could not find any foods from that text.") }
-            return items.map(\.name)
+            return (items.map(\.name), false)
         case .chat:
             _ = try decoder.decode(SmartLogChatAnalysisResult.self, from: result)
-            return nil
+            return (nil, false)
         case .plate:
             _ = try decoder.decode(PlateEstimateResponse.self, from: result)
-            return nil
+            return (nil, false)
         }
     }
 

@@ -81,6 +81,14 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     let recipesData: String?
     /// What was edited or deleted, and when. See `SyncMerge`.
     let syncMarksData: String?
+    /// Each day under both adjustment methods, so reinstalling doesn't lose it.
+    var adjustmentLedgerData: String?
+    /// Nutrient goals used before. See `NutrientGoalHistory`.
+    var nutrientGoalHistoryData: String?
+    /// The weekdays with their own goal. Nil from older versions, which only knew the weekend.
+    var differentGoalDays: Int?
+    /// Empty when nothing is being saved up, and nil from older versions.
+    var saveUpPlanData: String?
 }
 
 enum CloudSyncOriginDeviceType: String, Codable, Sendable {

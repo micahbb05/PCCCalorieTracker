@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 /// server works on its own once the upload arrives, so none of it depends on the app staying open.
 nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
     enum Kind: String, Codable, Sendable {
-        case photo, text, chat, plate
+        case photo, text, chat, plate, recipe
     }
 
     enum Origin: String, Codable, Sendable {
@@ -35,6 +35,8 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
     var errorMessage: String?
     /// What was found, for the status card.
     var foodNames: [String]?
+    /// The result is a recipe to save, even if it came from a photo. `foodNames` has its name.
+    var isRecipe: Bool?
     /// The user added details after sending this. The text itself is in the request.
     var hasAddedDetails: Bool?
     /// Set on shares until the app has noted them, so screenshot detection doesn't offer the same picture.

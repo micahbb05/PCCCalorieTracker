@@ -193,12 +193,9 @@ struct ContentView: View {
         snapshot: PersistentAppStateSnapshot?
     ) -> LaunchCacheState {
         let todayDayIdentifier = launchDayIdentifier()
-        let dailyEntryArchive = decodeArchive(
-            [String: [MealEntry]].self,
-            key: dailyEntryArchiveStorageKey,
-            defaults: defaults,
-            fallbackJSONString: snapshot?.dailyEntryArchiveData
-        ) ?? [:]
+        let dailyEntryArchive = readDayArchive(
+            MealEntry.self, key: dailyEntryArchiveStorageKey, defaults: defaults, fallback: snapshot?.dailyEntryArchiveData
+        )
         let dailyCalorieGoalArchive = decodeArchive(
             [String: Int].self,
             key: dailyCalorieGoalArchiveStorageKey,
@@ -211,12 +208,9 @@ struct ContentView: View {
             defaults: defaults,
             fallbackJSONString: snapshot?.dailyBurnedCalorieArchiveData
         ) ?? [:]
-        let dailyExerciseArchive = decodeArchive(
-            [String: [ExerciseEntry]].self,
-            key: dailyExerciseArchiveStorageKey,
-            defaults: defaults,
-            fallbackJSONString: snapshot?.dailyExerciseArchiveData
-        ) ?? [:]
+        let dailyExerciseArchive = readDayArchive(
+            ExerciseEntry.self, key: dailyExerciseArchiveStorageKey, defaults: defaults, fallback: snapshot?.dailyExerciseArchiveData
+        )
         let dailyGoalTypeArchive = decodeArchive(
             [String: String].self,
             key: dailyGoalTypeArchiveStorageKey,
@@ -259,6 +253,13 @@ struct ContentView: View {
                 fallbackJSONString: snapshot?.calorieBalanceStateData
             ) ?? .default
         )
+    }
+
+    private static func readDayArchive<Item: Decodable>(
+        _ type: Item.Type, key: String, defaults: UserDefaults, fallback: String?
+    ) -> [String: [Item]] {
+        let stored = defaults.string(forKey: key) ?? ""
+        return DayArchive.read(stored.isEmpty ? fallback ?? "" : stored, as: type)?.days ?? [:]
     }
 
     static func decodeArchive<T: Decodable>(
@@ -510,11 +511,19 @@ struct ContentView: View {
     @State var isShowingExportShareSheet = false
     @State var exportErrorMessage: String?
     @State var isPreparingExport = false
+    @State var isChoosingRestoreFile = false
+    /// A backup read from a file, waiting for the user to confirm.
+    @State var restoreCandidate: RestoreCandidate?
+    @State var restoreMessage: String?
+    /// Recipe text from Siri or Shortcuts, in the original interface.
+    @State var recipeImport: RecipeImportRequest?
     @Environment(\.scenePhase) var scenePhase
 
     @AppStorage("hasCompletedOnboarding") var hasCompletedOnboarding: Bool = false
     @AppStorage("deficitCalories") var storedDeficitCalories: Int = 500
     @AppStorage("useWeekendDeficit") var useWeekendDeficit: Bool = false
+    @AppStorage(GoalDays.key) var differentGoalDays: Int = GoalDays.weekend
+    @AppStorage(SaveUpPlan.key) var storedSaveUpPlanData: String = ""
     @AppStorage("weekendDeficitCalories") var storedWeekendDeficitCalories: Int = 0
     @AppStorage("goalTypeRaw") var goalTypeRaw: String = GoalType.deficit.rawValue
     @AppStorage("caloriePlanningModeRaw") var caloriePlanningModeRaw: String = CaloriePlanningMode.weightGoal.rawValue
@@ -590,6 +599,7 @@ struct ContentView: View {
     @AppStorage("venueMenuSignaturesData") var storedVenueMenuSignaturesData: String = ""
     @AppStorage("quickAddFoodsData") var storedQuickAddFoodsData: String = ""
     @AppStorage("recipesData") var storedRecipesData: String = ""
+    @AppStorage(NutrientGoalHistory.key) var storedNutrientGoalHistoryData: String = ""
     @AppStorage("syncMarksData") var storedSyncMarksData: String = ""
     @AppStorage("calibrationStateData") var storedCalibrationStateData: String = ""
     @AppStorage("weightGoalStateData") var storedWeightGoalStateData: String = ""
@@ -634,6 +644,7 @@ struct ContentView: View {
     @State var cloudSyncedTodayWorkouts: [ExerciseEntry] = []
     @State var trackedNutrientKeys: [String] = ["g_protein"]
     @State var nutrientGoals: [String: Int] = [:]
+    @State var nutrientGoalHistory = NutrientGoalHistory()
     @State var entryNameText = ""
     @State var entryCaloriesText = ""
     @State var nutrientInputTexts: [String: String] = [:]

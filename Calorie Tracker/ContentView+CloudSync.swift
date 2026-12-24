@@ -410,7 +410,14 @@ extension ContentView {
             recipesData: mergedListData(
                 primary.recipesData, secondary.recipesData, primaryMarks: primaryMarks, secondaryMarks: secondaryMarks
             ) { (recipe: Recipe, other: Recipe) in recipe.withLastUsedAt(max(recipe.lastUsedAt, other.lastUsedAt)) },
-            syncMarksData: mergedMarks.isEmpty ? nil : StableJSON.string(mergedMarks)
+            syncMarksData: mergedMarks.isEmpty ? nil : StableJSON.string(mergedMarks),
+            // Only the device that reads Health records both adjustment methods, so its copy is the current one.
+            adjustmentLedgerData: secondaryIsSelectedPrimaryHealthSource
+                ? AdjustmentLedger.combinedData(secondary.adjustmentLedgerData, primary.adjustmentLedgerData)
+                : AdjustmentLedger.combinedData(primary.adjustmentLedgerData, secondary.adjustmentLedgerData),
+            nutrientGoalHistoryData: NutrientGoalHistory.combinedData(primary.nutrientGoalHistoryData, secondary.nutrientGoalHistoryData),
+            differentGoalDays: primary.differentGoalDays ?? secondary.differentGoalDays,
+            saveUpPlanData: primary.saveUpPlanData ?? secondary.saveUpPlanData
         )
     }
 
@@ -514,12 +521,16 @@ extension ContentView {
         secondaryMarks: SyncMerge.Marks,
         arrange: (_ preferred: [Item], _ merged: [Item]) -> [Item]
     ) -> String where Item.ID == UUID {
-        guard
-            let primaryArchive = decodedArchive(primaryData, as: [String: [Item]].self),
-            let secondaryArchive = decodedArchive(secondaryData, as: [String: [Item]].self)
-        else {
-            return preferredNonEmptyString(primaryData, fallback: secondaryData)
+        let key = Item.self == MealEntry.self ? DayArchive.foodKey : DayArchive.exerciseKey
+        let primaryReading = DayArchive.read(primaryData, as: Item.self)
+        let secondaryReading = DayArchive.read(secondaryData, as: Item.self)
+        // The merged history replaces both copies, so the original of an unreadable one is kept.
+        if primaryReading?.isDamaged != false { UnreadableData.keep(primaryData, key: key) }
+        if secondaryReading?.isDamaged != false { UnreadableData.keep(secondaryData, key: key) }
+        guard let primaryArchive = primaryReading?.days else {
+            return secondaryReading == nil ? preferredNonEmptyString(primaryData, fallback: secondaryData) : secondaryData
         }
+        guard let secondaryArchive = secondaryReading?.days else { return primaryData }
 
         var merged: [String: [Item]] = [:]
         for day in Set(primaryArchive.keys).union(secondaryArchive.keys) {
@@ -745,15 +756,32 @@ extension ContentView {
         storedManualProfileWeightPounds = payload.manualProfileWeightPounds ?? storedManualProfileWeightPounds
         storedRecipesData = payload.recipesData ?? storedRecipesData
         storedSyncMarksData = payload.syncMarksData ?? ""
+        // An older version of the app on another device doesn't send this.
+        storedNutrientGoalHistoryData = NutrientGoalHistory.combinedData(
+            payload.nutrientGoalHistoryData, storedNutrientGoalHistoryData
+        ) ?? ""
+        differentGoalDays = payload.differentGoalDays ?? differentGoalDays
+        storedSaveUpPlanData = payload.saveUpPlanData ?? storedSaveUpPlanData
         cloudSyncLocalModifiedAt = updatedAt
+        if let ledger = payload.adjustmentLedgerData {
+            UserDefaults.standard.set(ledger, forKey: AdjustmentLedger.syncedKey)
+            recoverAdjustmentLedger()
+        }
 
+        reloadStoredState(balanceBefore: balanceBefore, lastDayBefore: lastDayBefore)
+
+        isApplyingCloudSync = false
+    }
+
+    /// Loads everything again after sync or a restore has changed what is stored.
+    func reloadStoredState(balanceBefore: CalorieBalanceState?, lastDayBefore: String) {
         loadTrackingPreferences()
         // Settings first: loading the archives recalculates today's goal from them.
         loadCalorieBalanceState()
         loadCalibrationState()
         loadWeightGoalState()
         loadDailyEntryArchive()
-        restoreAdjustmentMode(balanceBefore: balanceBefore, before: lastDayBefore)
+        restoreAdjustmentMode(balanceBefore: balanceBefore ?? calorieBalanceState, before: lastDayBefore)
         loadHealthWeighIns()
         loadQuickAddFoods()
         loadRecipes()
@@ -766,8 +794,6 @@ extension ContentView {
         syncCurrentDayGoalArchive()
         persistStateSnapshot()
         resetSyncBaseline()
-
-        isApplyingCloudSync = false
     }
 
     func loadCloudSyncedHealthState() {
@@ -863,7 +889,13 @@ extension ContentView {
             manualProfileHeightInches: storedManualProfileHeightInches,
             manualProfileWeightPounds: storedManualProfileWeightPounds,
             recipesData: storedRecipesData.isEmpty ? nil : storedRecipesData,
-            syncMarksData: storedSyncMarksData.isEmpty ? nil : storedSyncMarksData
+            syncMarksData: storedSyncMarksData.isEmpty ? nil : storedSyncMarksData,
+            adjustmentLedgerData: UserDefaults.standard.string(
+                forKey: isCurrentDevicePrimaryHealthSource ? AdjustmentLedger.key : AdjustmentLedger.syncedKey
+            ),
+            nutrientGoalHistoryData: storedNutrientGoalHistoryData.isEmpty ? nil : storedNutrientGoalHistoryData,
+            differentGoalDays: differentGoalDays,
+            saveUpPlanData: storedSaveUpPlanData
         )
     }
 
@@ -960,6 +992,7 @@ extension ContentView {
             cloudSyncedTodayWorkouts = healthKitService.todayWorkouts
         }
 
+        recoverAdjustmentLedger()
         syncCurrentDayGoalArchive()
         persistStateSnapshot()
         scheduleCloudSyncUpload()

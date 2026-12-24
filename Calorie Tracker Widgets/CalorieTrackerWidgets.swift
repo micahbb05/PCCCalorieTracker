@@ -285,16 +285,7 @@ struct CalorieWidgetView: View {
     @ViewBuilder
     private var widgetContent: some View {
         #if os(watchOS)
-        switch family {
-        case .accessoryCircular:
-            accessoryCircularWidget
-        case .accessoryRectangular:
-            accessoryRectangularWidget
-        case .accessoryInline:
-            accessoryInlineWidget
-        default:
-            accessoryRectangularWidget
-        }
+        WatchComplication(snapshot: entry.snapshot, family: family)
         #else
         switch family {
         case .systemSmall:
@@ -464,6 +455,77 @@ struct CalorieWidgetView: View {
             .lineLimit(1)
     }
 }
+
+#if os(watchOS)
+/// The app's gauge on a watch face, with the same number and colors.
+private struct WatchComplication: View {
+    let snapshot: WidgetCalorieSnapshot
+    let family: WidgetFamily
+
+    private var reading: GaugeReading {
+        GaugeReading(
+            eaten: snapshot.consumedCalories, goal: snapshot.goalCalories,
+            burned: snapshot.burnedCalories, goalType: snapshot.goalTypeRaw
+        )
+    }
+
+    var body: some View {
+        switch family {
+        case .accessoryCircular:
+            VStack(spacing: 0) {
+                arc(radius: 19, line: 5)
+                    .overlay(alignment: .bottom) {
+                        Text(reading.value.formatted())
+                            .font(.system(size: 13, weight: .semibold))
+                            .minimumScaleFactor(0.6)
+                            .frame(width: 29)
+                            .offset(y: 5)
+                    }
+                Text(reading.caption.split(separator: " ").first.map(String.init) ?? "")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 5)
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(reading.value.formatted()) calories \(reading.caption)")
+        case .accessoryInline:
+            Text("\(reading.value.formatted()) cal \(reading.caption)")
+        default:
+            HStack(spacing: 12) {
+                arc(radius: 30, line: 7)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(reading.value.formatted())
+                        .font(.system(size: 24, weight: .semibold))
+                    Text(reading.caption)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                }
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+            }
+            .frame(maxHeight: .infinity)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func arc(radius: CGFloat, line: CGFloat) -> some View {
+        ZStack {
+            GaugeArc().stroke(.white.opacity(0.2), style: StrokeStyle(lineWidth: line, lineCap: .round))
+            ForEach(reading.segments(gap: Double((line + 1.5) / (.pi * radius))), id: \.tone) { segment in
+                GaugeArc()
+                    .trim(from: segment.start, to: segment.end)
+                    .stroke(segment.tone.color, style: StrokeStyle(lineWidth: line, lineCap: .round))
+            }
+            .widgetAccentable()
+        }
+        .frame(width: radius * 2, height: radius)
+    }
+}
+#endif
 
 private enum WidgetDeepLink {
     static let pccMenu = URL(string: "calorietracker://open?dest=pcc-menu")!

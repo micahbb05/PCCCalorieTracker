@@ -92,7 +92,7 @@ extension ContentView {
     private func canopyNutrientTrends(_ points: [CalorieGraphPoint], range: NetHistoryRange) -> some View {
         let trends = CanopyNutrientTrend.trends(
             for: activeNutrients, days: points, range: range, calendar: centralCalendar,
-            goal: goalForNutrient, totals: nutrientTotals
+            goal: { goalForNutrient($0, on: $1) }, totals: nutrientTotals
         )
         if !trends.isEmpty {
             CanopySectionTitle(title: "Nutrients")
@@ -102,36 +102,38 @@ extension ContentView {
 
     @ViewBuilder
     private func canopyWeight(_ range: NetHistoryRange) -> some View {
-        let latest = healthWeighIns.max { $0.dayIdentifier < $1.dayIdentifier }
-        let points = actualWeightChangePoints(for: range, aggregation: weightChangeAggregation(for: range))
+        let trend = canopyWeightTrend(range)
         CanopySectionTitle(title: "Weight")
         Button {
-            weightChangeComparisonRange = range
             isWeightChangeComparisonPresented = true
         } label: {
             VStack(spacing: 12) {
                 CanopyRow(
-                    title: latest.map { "\($0.representativePounds.formatted(.number.precision(.fractionLength(1)))) lb" } ?? "Weight change",
-                    subtitle: actualWeightChangeSummary(for: range).map { "\(formattedWeightChange($0)) \(range.phrase)" }
-                        ?? "Expected compared with actual",
+                    title: trend.latest.map { "\(CanopyWeightTrend.text($0.pounds)) lb" } ?? "Weight",
+                    subtitle: trend.changeText(range) ?? "Expected compared with actual",
                     showsChevron: true
                 )
-                if points.count > 1 { canopyWeightGraph(points) }
+                if trend.line.count > 1 { canopyWeightGraph(trend.line) }
             }
+            // The graph lets touches through, so the whole row is made tappable here.
+            .contentShape(.rect)
         }
         .canopyTap(.plain)
-        .accessibilityHint("Opens weight change")
+        .accessibilityHint("Opens weight")
     }
 
-    private func canopyWeightGraph(_ points: [WeightChangePoint]) -> some View {
-        let low = points.map(\.change).min() ?? 0
-        let high = points.map(\.change).max() ?? 0
+    private func canopyWeightGraph(_ line: [CanopyWeightTrend.Place]) -> some View {
+        // Two years of weigh-ins are more than so small a chart can show.
+        let step = max(line.count / 90, 1)
+        let points = line.enumerated().filter { ($0.offset - line.count + 1).isMultiple(of: step) }.map(\.element)
+        let low = points.map(\.pounds).min() ?? 0
+        let high = points.map(\.pounds).max() ?? 0
         // At least a pound tall, so ordinary daily wobble doesn't look dramatic.
         let margin = max((1 - (high - low)) / 2, (high - low) * 0.1)
-        return Chart(points) { point in
-            AreaMark(x: .value("Day", point.date), yStart: .value("Base", low - margin), yEnd: .value("Weight", point.change))
+        return Chart(points, id: \.date) { point in
+            AreaMark(x: .value("Day", point.date), yStart: .value("Base", low - margin), yEnd: .value("Weight", point.pounds))
                 .foregroundStyle(Canopy.accent.opacity(0.12))
-            LineMark(x: .value("Day", point.date), y: .value("Weight", point.change))
+            LineMark(x: .value("Day", point.date), y: .value("Weight", point.pounds))
                 .foregroundStyle(Canopy.accent)
                 .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
         }
@@ -241,13 +243,11 @@ extension ContentView {
 
     private var canopyInsights: some View {
         Button {
-            Task { await generateWeeklyInsight() }
+            isWeeklyInsightPresented = true
         } label: {
-            CanopyRow("This week in review", symbol: "sparkles", showsChevron: !isWeeklyInsightLoading)
-                .overlay(alignment: .trailing) { if isWeeklyInsightLoading { ProgressView() } }
+            CanopyRow("Week in review", symbol: "calendar", showsChevron: true)
         }
         .canopyTap(.plain)
-        .disabled(isWeeklyInsightLoading)
         .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))
     }
 }

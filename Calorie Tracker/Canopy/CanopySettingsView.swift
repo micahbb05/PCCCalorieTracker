@@ -88,6 +88,11 @@ extension ContentView {
                 Text(exportErrorMessage).font(.subheadline).foregroundStyle(.red)
             }
         }
+        Button { isChoosingRestoreFile = true } label: {
+            CanopySettingLink(title: "Restore from export", symbol: "square.and.arrow.down")
+        }
+        .canopyTap(.plain)
+        .modifier(restorePrompts)
         Link(destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!) {
             CanopySettingLink(title: "Privacy policy", symbol: "arrow.up.forward")
         }
@@ -161,8 +166,8 @@ private struct CanopyScreenshotSetting: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             CanopySettingToggle(
-                title: "Find nutrition screenshots",
-                detail: problem ?? "Checks recent ones when you open the app. Only those with nutrition facts are sent to AI.",
+                title: "Find food screenshots",
+                detail: problem ?? "Checks recent ones when you open the app. Only those with nutrition facts or a recipe are sent to AI.",
                 isOn: Binding(
                     get: { isEnabled },
                     set: { newValue in

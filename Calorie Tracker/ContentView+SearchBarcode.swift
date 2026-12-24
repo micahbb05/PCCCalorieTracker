@@ -18,6 +18,8 @@ extension ContentView {
         guard hasCompletedOnboarding else { return }
         DispatchQueue.main.async {
             presentAddDestinationPicker()
+            let meal = AddOptionsShortcutRouter.consumePendingMeal(today: CalorieModelEngine.dayIdentifier())
+            if AppUI.isCanopy { canopy.mealRequest = meal }
         }
     }
 
@@ -30,6 +32,7 @@ extension ContentView {
         case .addFood:
             handleOpenAddOptionsShortcutRequest()
         case .today:
+            canopy.shownDay = nil
             selectedTab = .today
         case .quickAdd:
             openAddDestination(.quickAdd)
@@ -39,6 +42,22 @@ extension ContentView {
             selectedTab = .history
         case .goals:
             selectedTab = .profile
+        }
+    }
+
+    /// Opens what Siri or Shortcuts left to finish in the app: a recipe to import, or a food to search for.
+    func openPendingShortcutText() {
+        guard hasCompletedOnboarding else { return }
+        if let text = AddOptionsShortcutRouter.consumePendingRecipeImport() {
+            openRecipeImport(RecipeImportRequest(text: text))
+        } else if let text = AddOptionsShortcutRouter.consumePendingFoodReview() {
+            openAddDestination(.usdaSearch)
+            if AppUI.isCanopy {
+                canopy.searchRequest = text
+            } else {
+                usdaSearchText = text
+                Task { await scheduleUSDASearch(query: text, trigger: .manual) }
+            }
         }
     }
 
@@ -94,6 +113,7 @@ extension ContentView {
         case "ai":
             openAddDestination(.aiPhoto)
         default:
+            canopy.shownDay = nil
             selectedTab = .today
         }
     }

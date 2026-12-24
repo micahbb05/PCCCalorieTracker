@@ -161,6 +161,45 @@ final class HealthKitService: ObservableObject {
         }
     }
 
+    enum WeightError: LocalizedError {
+        case unavailable, denied
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable: "Apple Health isn't available on this device."
+            case .denied: "To save your weight, allow it in the Health app: your picture, then Apps, then Calorie Tracker."
+            }
+        }
+    }
+
+    static let weightRange = 50.0...1000.0
+
+    /// Adds a weigh-in to Health. Writing is only asked for here, so it never affects the connection to read.
+    func saveWeight(pounds: Double, at date: Date = Date()) async throws {
+        let store = healthStore, readTypes = Self.readTypes
+        // Checking permission waits for Health to answer, which would freeze the screen from here.
+        try await Task.detached { try await Self.save(pounds: pounds, at: date, in: store, readTypes: readTypes) }.value
+        await refreshIfPossible()
+    }
+
+    nonisolated private static func save(pounds: Double, at date: Date, in healthStore: HKHealthStore, readTypes: Set<HKObjectType>) async throws {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let type = HKObjectType.quantityType(forIdentifier: .bodyMass) else { throw WeightError.unavailable }
+        if healthStore.authorizationStatus(for: type) == .notDetermined {
+            try await healthStore.requestAuthorization(toShare: [type], read: readTypes)
+        }
+        guard healthStore.authorizationStatus(for: type) == .sharingAuthorized else { throw WeightError.denied }
+        let sample = HKQuantitySample(type: type, quantity: HKQuantity(unit: .pound(), doubleValue: pounds), start: date, end: date)
+        try await healthStore.save(sample)
+        // Logging again right away corrects a typo, so the first one this app saved goes away.
+        let mistaken = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: HKSource.default()),
+            HKQuery.predicateForSamples(withStart: date.addingTimeInterval(-600), end: date, options: .strictStartDate),
+            NSCompoundPredicate(notPredicateWithSubpredicate: HKQuery.predicateForObject(with: sample.uuid)),
+        ])
+        _ = try? await healthStore.deleteObjects(of: type, predicate: mistaken)
+    }
+
     private func authorizationRequestStatus() async throws -> HKAuthorizationRequestStatus {
         let readTypes = Self.readTypes
         return try await withCheckedThrowingContinuation { continuation in

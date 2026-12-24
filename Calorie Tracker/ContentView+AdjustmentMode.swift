@@ -53,6 +53,23 @@ extension ContentView {
         UserDefaults.standard.set(json, forKey: AdjustmentLedger.key)
     }
 
+    /// Brings back the record of both methods from iCloud when this device has lost its own, as after reinstalling.
+    func recoverAdjustmentLedger() {
+        guard isCurrentDevicePrimaryHealthSource else { return }
+        let defaults = UserDefaults.standard
+        let own = defaults.string(forKey: AdjustmentLedger.key)
+        guard let combined = AdjustmentLedger.combinedData(own, defaults.string(forKey: AdjustmentLedger.syncedKey)),
+              combined != own else { return }
+        defaults.set(combined, forKey: AdjustmentLedger.key)
+        adjustmentLedger = .load()
+        loadDailyCalibrationOffsetArchive()
+        for (identifier, day) in adjustmentLedger.days where dailyCalibrationOffsetArchive[identifier] == nil {
+            guard let totals = day[adjustmentLedger.mode] else { continue }
+            dailyCalibrationOffsetArchive[identifier] = totals.burned - day.formula
+        }
+        saveDailyCalibrationOffsetArchive()
+    }
+
     // MARK: - Each day
 
     /// Saves today's burned calories and goal under both methods.

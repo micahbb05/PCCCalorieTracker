@@ -613,6 +613,11 @@ extension ContentView {
             )
         }
 
+        if let recipe = result.recipe {
+            openRecipeImport(RecipeImportRequest(recipe: recipe.recipe))
+            return
+        }
+
         // The label review sheet holds one food, so several labels go to the multi-item review instead.
         // So does a label with an amount eaten, and any correction to foods already open there.
         let isPlainLabel = result.items.count == 1
@@ -620,6 +625,8 @@ extension ContentView {
             && aiPhotoItems == nil
         let reviewMode: AIFoodPhotoAnalysisResult.Mode = isPlainLabel ? result.mode : .foodPhoto
         switch reviewMode {
+        case .recipe:
+            return
         case .foodPhoto:
             guard let firstItem = result.items.first else { return }
 

@@ -63,6 +63,8 @@ struct AdjustmentLedger: Codable, Equatable {
     }
 
     static let key = "adjustmentLedgerData"
+    /// The copy from iCloud. Kept apart because only the device that reads Health uses one.
+    static let syncedKey = "syncedAdjustmentLedgerData"
 
     var mode = AdjustmentMode.weekly
     var days: [String: Day] = [:]
@@ -82,6 +84,20 @@ struct AdjustmentLedger: Codable, Equatable {
         defaults.string(forKey: key).flatMap {
             try? JSONDecoder().decode(Self.self, from: Data($0.utf8))
         } ?? AdjustmentLedger()
+    }
+
+    /// `current`, unless the other copy covers more days, as after reinstalling. Then that one is kept, with any
+    /// days only `current` has.
+    static func combinedData(_ current: String?, _ other: String?) -> String? {
+        func decode(_ raw: String?) -> AdjustmentLedger? {
+            raw.flatMap { try? JSONDecoder().decode(Self.self, from: Data($0.utf8)) }
+        }
+        guard var restored = decode(other) else { return current }
+        if let mine = decode(current) {
+            guard restored.days.count > mine.days.count else { return current }
+            restored.days.merge(mine.days) { saved, _ in saved }
+        }
+        return StableJSON.string(restored) ?? current
     }
 
     var learnedAdjustment: BurnAdjustment? {

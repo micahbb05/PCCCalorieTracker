@@ -165,6 +165,11 @@ extension ContentView {
         max(nutrientGoals[key] ?? NutrientCatalog.definition(for: key).defaultGoal, 1)
     }
 
+    /// The goal as it was on a day, so changing it later doesn't change how that day went.
+    func goalForNutrient(_ key: String, on day: String) -> Int {
+        nutrientGoalHistory.goal(for: key, on: day) ?? goalForNutrient(key)
+    }
+
     func sanitizeStoredGoals() {
         if storedDeficitCalories < 0 {
             storedDeficitCalories = 0
@@ -247,6 +252,7 @@ extension ContentView {
            let decoded = try? JSONDecoder().decode([String: Int].self, from: data) {
             nutrientGoals = decoded
         }
+        nutrientGoalHistory = NutrientGoalHistory(data: storedNutrientGoalHistoryData)
 
         normalizeTrackingState()
         saveTrackingPreferences()
@@ -254,7 +260,17 @@ extension ContentView {
 
     func saveTrackingPreferences() {
         storeJSON(trackedNutrientKeys, in: \.storedTrackedNutrientsData)
+        recordNutrientGoalChanges()
         storeJSON(nutrientGoals, in: \.storedNutrientGoalsData)
+    }
+
+    /// Compares with what was saved, so goals that arrive from sync or a restore aren't taken for changes made today.
+    private func recordNutrientGoalChanges() {
+        guard let saved = try? JSONDecoder().decode([String: Int].self, from: Data(storedNutrientGoalsData.utf8)),
+              saved != nutrientGoals,
+              let yesterday = centralCalendar.date(byAdding: .day, value: -1, to: Date()) else { return }
+        nutrientGoalHistory.record(from: saved, to: nutrientGoals, yesterday: centralDayIdentifier(for: yesterday))
+        storedNutrientGoalHistoryData = nutrientGoalHistory.data ?? storedNutrientGoalHistoryData
     }
 
     func syncInputFieldsToTrackedNutrients() {
@@ -347,8 +363,8 @@ extension ContentView {
             return weekdayGoal
         }
 
-        let weekendGoal = weekendDeficitCalories
-        let weightedAverage = ((Double(weekdayGoal) * 5.0) + (Double(weekendGoal) * 2.0)) / 7.0
+        let weekendGoal = weekendDeficitCalories, days = GoalDays.count(differentGoalDays)
+        let weightedAverage = (Double(weekdayGoal) * Double(7 - days) + Double(weekendGoal) * Double(days)) / 7
         return Int(weightedAverage.rounded())
     }
 
@@ -883,7 +899,6 @@ extension ContentView {
         barcodeErrorToastMessage = nil
         if AppUI.isCanopy {
             canopy.addPath = []
-            canopy.addedDay = nil
         }
         Haptics.notification(.success)
 

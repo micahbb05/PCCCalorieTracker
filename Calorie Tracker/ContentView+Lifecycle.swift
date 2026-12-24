@@ -10,6 +10,9 @@ extension ContentView {
             return
         }
 
+        LogBackup.saveFirstCopy()
+        // Everything is read from storage below, including anything Siri added.
+        _ = ShortcutLogSignal.consume()
         bootstrapPersistentStateStore()
         sanitizeStoredGoals()
         loadTrackingPreferences()
@@ -49,11 +52,19 @@ extension ContentView {
         scheduleAdaptiveWeightGoalEvaluation()
         persistStateSnapshot()
         bootstrapSmartMealReminders()
+        if UIApplication.shared.applicationState != .background { takeInWatchLogs() }
         pushWatchSnapshot()
+        if WatchFoodStore().menuText == nil {
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                if WatchAppSyncService.shared.hasWatchApp { updateWatchFoods() }
+            }
+        }
         if AddOptionsShortcutRouter.consumePendingOpenAddOptions() {
             handleOpenAddOptionsShortcutRequest()
         }
         consumePendingShortcutDestination()
+        openPendingShortcutText()
     }
 
     func pushWatchSnapshot() {
@@ -83,15 +94,17 @@ extension ContentView {
 
         let activityCalories = max(effectiveActivityCaloriesToday + exerciseCaloriesToday, 0)
 
-        return [
+        let context: [String: Any] = [
             "goalCalories": calorieGoal,
             "activityCalories": activityCalories,
+            "burnedCalories": burnedCaloriesToday,
             "currentMealTitle": mealTitle,
             "goalTypeRaw": goalTypeForDay(todayDayIdentifier).rawValue,
             "selectedAppIconChoiceRaw": selectedAppIconChoiceRaw,
             "venueMenuItems": venueMenuItems,
             "entries": WatchAppSyncService.entriesPayload(for: entries)
         ]
+        return context.merging(WatchFoodStore().payload(includingWaiting: false)) { context, _ in context }
     }
 
     var isPCCMenuUITestMode: Bool {
@@ -293,10 +306,15 @@ extension ContentView {
 
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
         AIJobAPI.sharedDefaults?.set(aiPortionMeasurementPreference.rawValue, forKey: AIJobAPI.portionPreferenceKey)
-        if newPhase == .background { aiJobs.stopPolling() }
+        if newPhase == .background {
+            aiJobs.stopPolling()
+            if WatchAppSyncService.shared.hasWatchApp { updateWatchFoods() }
+        }
         guard newPhase == .active else { return }
         adoptBackgroundCalorieArchives()
+        adoptShortcutLogs()
         applyCentralTimeTransitions(forceMenuReload: false)
+        takeInWatchLogs()
         correctCompletedDayIfNeeded()
         stepActivityService.refreshIfAuthorized()
         startLiveInputTimeout()
@@ -317,6 +335,7 @@ extension ContentView {
             await preloadMenuForNutrientDiscovery()
         }
         Task { await resumeAIJobs() }
+        openPendingShortcutText()
     }
 
     func handleClockTick() {

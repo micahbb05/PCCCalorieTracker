@@ -7,9 +7,10 @@ extension View {
         picked: Binding<[CanopyPortion]>,
         meal: Binding<MealGroup>,
         isEnabled: Bool = true,
+        onSaveRecipe: @escaping (String) -> Void,
         onLog: @escaping () -> Void
     ) -> some View {
-        modifier(CanopyLogTray(picked: picked, meal: meal, isEnabled: isEnabled, onLog: onLog))
+        modifier(CanopyLogTray(picked: picked, meal: meal, isEnabled: isEnabled, onSaveRecipe: onSaveRecipe, onLog: onLog))
     }
 }
 
@@ -17,6 +18,8 @@ private struct CanopyLogTray: ViewModifier {
     @Binding var picked: [CanopyPortion]
     @Binding var meal: MealGroup
     let isEnabled: Bool
+    /// Makes a recipe with this name from the picked foods.
+    let onSaveRecipe: (String) -> Void
     let onLog: () -> Void
 
     @State private var isListing = false
@@ -30,7 +33,10 @@ private struct CanopyLogTray: ViewModifier {
                 if isEnabled, !picked.isEmpty { bar }
             }
             .fullScreenCover(isPresented: $isListing) {
-                CanopyPickedList(picked: $picked, meal: meal, onClose: { showList(false) }) {
+                CanopyPickedList(picked: $picked, meal: meal, onClose: { showList(false) }, onSaveRecipe: { name in
+                    showList(false)
+                    onSaveRecipe(name)
+                }) {
                     showList(false)
                     onLog()
                 }
@@ -151,12 +157,16 @@ private struct CanopyPickedList: View {
     @Binding var picked: [CanopyPortion]
     let meal: MealGroup
     let onClose: () -> Void
+    let onSaveRecipe: (String) -> Void
     let onLog: () -> Void
 
     @State private var isShown = false
+    @State private var isNaming = false
+    @State private var recipeName = ""
     @State private var drag: CGFloat = 0
     @State private var rowsHeight: CGFloat = 0
     @State private var panelHeight: CGFloat = 800
+    @Environment(\.canopyAmountDraft) private var amountDraft
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let margin: CGFloat = 8
@@ -182,6 +192,16 @@ private struct CanopyPickedList: View {
         .accessibilityAction(.escape) { close() }
         .onAppear { withAnimation(.snappy) { isShown = true } }
         .onChange(of: picked.isEmpty) { _, isEmpty in if isEmpty { close() } }
+        .alert("Save as recipe", isPresented: $isNaming) {
+            TextField("Recipe name", text: $recipeName)
+                .textInputAutocapitalization(.words)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                let name = recipeName
+                close { onSaveRecipe(name) }
+            }
+            .disabled(recipeName.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
     }
 
     private func close(then action: (() -> Void)? = nil) {
@@ -207,7 +227,9 @@ private struct CanopyPickedList: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollIndicators(.hidden)
-            .frame(height: min(rowsHeight, max(tallest, 120)))
+            .frame(height: min(rowsHeight, max(tallest - (picked.count > 1 ? 48 : 0), 120)))
+            // One food is nothing to combine.
+            if picked.count > 1 { saveRecipeButton }
             logButton
         }
         .clipShape(Self.shape)
@@ -225,6 +247,23 @@ private struct CanopyPickedList: View {
                     withAnimation(.snappy) { drag = 0 }
                 }
             }
+    }
+
+    private var saveRecipeButton: some View {
+        Button {
+            recipeName = ""
+            isNaming = true
+        } label: {
+            Label("Save as recipe", systemImage: "book.closed")
+                .fontWeight(.medium)
+                .foregroundStyle(Canopy.accent)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
     }
 
     private var logButton: some View {
@@ -296,7 +335,10 @@ private struct CanopyPickedList: View {
                 caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
                 recent: portion.food.recentAmounts,
                 requiresConfirmation: true,
-                look: .quiet
+                look: .quiet,
+                onDraft: { amount in
+                    amountDraft?.portion = amount.map { CanopyPortion(portion.food, amount: $0) }
+                }
             ) { amount in
                 guard let index = picked.firstIndex(where: { $0.id == portion.id }) else { return }
                 withAnimation(.snappy) { picked[index].amount = amount }

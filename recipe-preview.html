@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canopy · Chicken Burrito Bowl</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9eef6;color:#172548;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;letter-spacing:-.2px;
+--head:#1a2b58;--bg:#fff;--ink:#131a2b;--mut:#5c6578;--line:#e6e9f0;--fill:#f1f4f9;--blue:#2a5bd0;--serve:#103a80;--btn:#1a2b58;--glass:#ffffffe6;--pick:#eaf1fe;--page:#52627b}
+body.dark{background:#080b12;color:#eef3ff;--head:#1b2747;--bg:#11141b;--ink:#f1f4fa;--mut:#a0a9bb;--line:#272d39;--fill:#222835;--blue:#82a8ff;--serve:#9cc0ff;--btn:#3b66d6;--glass:#222835f0;--pick:#1b2740;--page:#adbad7;color-scheme:dark}
+button,input{font:inherit;color:inherit;background:none;border:0;padding:0;letter-spacing:inherit}
+button{cursor:pointer}button:active{opacity:.55}
+:focus-visible{outline:2px solid #699bf7;outline-offset:2px}
+svg{display:block;flex:none}
+.phone{height:874px;position:relative;display:flex;flex-direction:column;border-radius:51px;overflow:hidden;background:var(--head);color:var(--ink);box-shadow:0 0 0 5px #131a2b,0 0 0 7px #9fa7b4,0 18px 38px #17254828;font-size:17px;line-height:1.28;letter-spacing:-.4px;isolation:isolate}
+.status{height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 30px 0 40px;color:#fff;font-weight:600;font-size:16px;position:relative}
+.island{position:absolute;top:12px;left:50%;margin-left:-60px;width:120px;height:36px;border-radius:24px;background:#020308}
+.nav{flex:none;height:50px;position:relative;display:flex;align-items:center;justify-content:space-between;padding:0 16px;color:#fff}
+.nav b{position:absolute;left:0;right:0;text-align:center;font-weight:600}
+.g{display:flex;align-items:center;justify-content:center;gap:18px;height:42px;min-width:42px;padding:0 11px;border-radius:26px;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff2b}
+.scroll{flex:1;overflow:auto;scrollbar-width:none;background:linear-gradient(var(--head) 180px,var(--bg) 0) local}
+.scroll::-webkit-scrollbar{display:none}
+.hero{color:#b9c6e6;background:var(--head);padding:4px 20px 52px;margin-bottom:-28px;text-align:center}
+.hero strong{display:block;font-size:52px;line-height:1.15;font-weight:600;letter-spacing:-1.5px;color:#fff;font-variant-numeric:tabular-nums}
+.macros{display:flex;margin-top:18px;font-size:13px}
+.macros div{flex:1}.macros b{display:block;font-size:17px;font-weight:600;color:#fff;margin-bottom:3px}
+.macros i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:2px}
+.paper{position:relative;background:var(--bg);border-radius:28px 28px 0 0;padding:14px 20px 120px}
+.title{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:20px;font-weight:600;min-height:52px}
+h3{display:flex;justify-content:space-between;font-size:17px;font-weight:600;margin:14px 0 4px}
+h3 span{font-size:15px;font-weight:400;color:var(--mut)}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;border-bottom:.5px solid var(--line)}
+.txt{flex:1;min-width:0}
+small{display:block;font-size:15px;color:var(--mut);margin-top:2px;font-variant-numeric:tabular-nums}
+.circle{width:38px;height:44px;flex:none;display:grid;place-items:center;color:var(--blue)}
+.circle span{width:38px;height:38px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
+.add{width:100%;text-align:left}.add .end{color:var(--mut);opacity:.55}
+.seg{display:flex;background:var(--fill);border-radius:20px;padding:3px;margin-top:8px}
+.seg span{flex:1;text-align:center;line-height:30px;border-radius:20px;font-size:14px;font-weight:500}
+.seg .on{background:var(--bg);font-weight:600;box-shadow:0 1px 5px #09173123}
+.dark .seg .on{background:#3a4356}
+.log{position:absolute;left:20px;right:20px;bottom:26px;height:52px;border-radius:28px;background:var(--btn);color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+.veil{position:absolute;inset:0;background:#06133255;display:flex;align-items:end;z-index:3}
+.sheet{width:100%;background:var(--bg);border-radius:34px 34px 0 0;padding:20px 20px 28px;animation:up .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(100%)}}
+.sheet header{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;margin-bottom:6px}
+.sheet header button{width:38px;height:38px;border-radius:50%;background:var(--fill);display:grid;place-items:center;flex:none}
+.opt{width:calc(100% + 20px);margin:0 -10px;padding:0 10px;min-height:52px;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border-radius:14px;font-weight:500}
+.opt span{font-size:15px;font-weight:400;color:var(--mut)}
+.opt.on{background:var(--pick);color:var(--blue)}
+.go{width:100%;height:50px;border-radius:28px;background:var(--btn);color:#fff;font-weight:600;margin-top:14px}.go:disabled{opacity:.35}
+.num{display:flex;justify-content:center;align-items:baseline;gap:8px;margin:18px 0;color:var(--mut)}
+.num input{width:140px;text-align:right;font-size:44px;font-weight:600;color:var(--ink);outline:0}
+
+body{min-height:100svh;display:grid;place-items:center}
+.phone{width:min(402px,100vw);height:min(874px,calc(100svh - 40px))}
+.headline{font-size:25px;letter-spacing:-.7px;font-weight:650;margin:4px 0 10px;color:white}
+.title{font-size:17px;border-bottom:1px solid var(--line)}
+.amount,.swap{color:var(--blue);font-size:15px;font-weight:400;min-width:44px;min-height:44px;text-align:right;font-variant-numeric:tabular-nums}
+.swap{display:flex;align-items:center;gap:5px;font-weight:500}
+h3{align-items:center;margin:8px 0 0;min-height:40px}
+.row{width:100%;text-align:left;padding:9px 0}
+.row.pick{color:var(--blue)}
+.pick:hover,.pick:focus-visible{background:var(--pick)}
+.pick .end{color:var(--blue)}
+.seg button{flex:1;line-height:30px;border-radius:20px;font-size:14px;font-weight:500}
+footer{background:var(--bg);padding:12px 20px 26px;box-shadow:0 -12px 14px var(--bg);z-index:1}
+.log{position:static;width:100%}
+.paper{padding-bottom:20px}
+.sheet{max-height:94%;overflow:auto}
+.opt span{white-space:nowrap}
+@media(max-width:480px){.phone{width:100vw;height:100dvh;box-shadow:none;border-radius:0}.status{display:none}.nav{height:56px}footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<body><main class="phone"></main>
+<script>
+const P={swap:'M7 4 3 8l4 4M3 8h18M17 12l4 4-4 4M21 16H3',search:'M16 16l6 6M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0',plus:'M12 4v16M4 12h16',right:'M9 5l7 7-7 7',x:'M5 5l14 14M19 5 5 19',edit:'M4 20l1-5L16 4l4 4L9 19z',share:'M12 15V2M8 6l4-4 4 4M7 10H5v11h14V10h-2'}
+const ic=(n,s=20,w=2)=>`<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n]}"/></svg>`
+// name, amount, unit, calories, protein, carbs, fat
+const F=[['Grilled Chicken Breast',6,'oz',280,52,0,6],['Jasmine Rice, Cooked',150,'g',195,4,43,0],['Black Beans',90,'g',119,8,21,1],['Shredded Mexican Cheese Blend, Reduced Fat',28,'g',80,8,1,5],['Avocado',50,'g',80,1,4,7],
+['Lean Ground Beef 93/7',5,'oz',215,30,0,10],['Baked Salmon Fillet',5,'oz',290,34,0,16],['Shrimp',4,'oz',112,24,0,1],['Quinoa, Cooked',150,'g',180,7,32,3],['Cauliflower Rice',100,'g',25,2,5,0]]
+const $=(s,r=document)=>[...r.querySelectorAll(s)]
+
+const el=document.querySelector('main')
+const s={n:1,items:[0,1,2,3,4].map(f=>({f,a:F[f][1]})),sheet:null,choosing:false,meal:'Dinner'}
+const val=(i,k)=>F[i.f][k]*i.a/F[i.f][1],sum=(s,k)=>Math.round(s.items.reduce((n,i)=>n+val(i,k),0))
+const num=n=>+n.toFixed(2)
+
+const amount=(i,a,u,label)=>`<button class="amount" data-amt="${i}" aria-label="Serving of ${label}, ${num(a)} ${u}">${num(a)} ${u}</button>`
+function row(it,i){
+ const [name,,unit]=F[it.f]
+ const text=`<span class="txt">${name}<small>${Math.round(val(it,3))} cal</small></span>`
+ return s.choosing?`<button class="row pick" data-swap="${i}">${text}<span class="end">${ic('right',16)}</span></button>`:
+ `<div class="row">${text}${amount(i,it.a,unit,name)}</div>`
+}
+function sheet(s){
+ const h=s.sheet;if(!h)return ''
+ if(h.kind==='log')return `<div class='veil'><div class='sheet' role='dialog'><header>Preview only<button data-close>${ic('x',16)}</button></header>Chicken Burrito Bowl · ${sum(s,3)} cal · ${s.meal}<button class='go' data-close>Done</button></div></div>`
+ if(h.kind!=='amt'){const it=s.items[h.i],used=s.items.map(x=>x.f)
+  return `<div class="veil"><div class="sheet" role="dialog" aria-label="Swap"><header>${it?'Swap '+F[it.f][0]:'Add ingredients'}<button data-close aria-label="Close">${ic('x',16,2.4)}</button></header>${F.map((f,k)=>used.includes(k)?'':`<button class="opt ${h.pick===k?'on':''}" data-pick="${k}">${f[0]}<span>${f[1]} ${f[2]}</span></button>`).join('')}<button class="go" data-do ${h.pick==null?'disabled':''}>${it?'Swap':'Add'}</button></div></div>`}
+ const whole=h.i<0,it=s.items[h.i]
+ return `<div class="veil"><div class="sheet" role="dialog" aria-label="Amount"><header>${whole?'Chicken Burrito Bowl':F[it.f][0]}<button data-close aria-label="Close">${ic('x',16,2.4)}</button></header><div class="num"><input type="number" step="any" inputmode="decimal" aria-label="Amount" value="${num(whole?s.n:it.a)}">${whole?'serving':F[it.f][2]}</div><button class="go" data-do>Done</button></div></div>`
+}
+
+function draw(){
+ const y=el.querySelector('.scroll')?.scrollTop||0
+ el.innerHTML=`<div class="status">9:41<i class="island"></i><svg width="26" height="13" viewBox="0 0 26 13"><rect x=".5" y=".5" width="22" height="12" rx="3.5" fill="none" stroke="#fff" opacity=".6"/><rect x="2" y="2" width="16" height="9" rx="2" fill="#fff"/></svg></div>
+ <div class="nav"><span class="g">${ic('x',18)}</span><span class="g">${ic('edit',19)}${ic('share',20)}</span></div>
+ <div class="scroll"><div class="hero"><div class="headline">Chicken Burrito Bowl</div><strong>${sum(s,3).toLocaleString('en-US')}</strong>calories<div class="macros">${[['Protein','#9cc0ff',4],['Carbs','#f6cb80',5],['Fat','#f3a6b4',6]].map(([n,c,k])=>`<div><b><i style="background:${c}"></i>${sum(s,k)} g</b>${n}</div>`).join('')}</div></div>
+
+ <div class="paper"><div class="title">Amount${amount(-1,s.n,s.n===1?'serving':'servings','the recipe')}</div>
+ <h3>${s.choosing?'Choose an ingredient':'Ingredients'}<button class="swap" data-mode>${s.choosing?'Cancel':ic('swap',17)+'Swap'}</button></h3>
+ ${s.items.map(row).join('')}
+ ${s.choosing?'':`<button class="row add" data-add><span class="circle"><span>${ic('search',17)}</span></span><span class="txt">Add ingredients</span><span class="end">${ic('right',15,2.6)}</span></button>`}
+ <h3>Meal</h3><div class="seg">${['Breakfast','Lunch','Dinner','Snack'].map(m=>`<button data-meal="${m}" class="${m===s.meal?'on':''}">${m}</button>`).join('')}</div></div></div>
+ <footer><button class="log" data-log>Log ${sum(s,3).toLocaleString('en-US')} cal to ${s.meal.toLowerCase()}</button></footer>${sheet(s)}`
+ el.querySelector('.scroll').scrollTop=y
+ if(s.sheet){
+  for(const child of el.children)child.inert=!child.classList.contains('veil')
+  const input=el.querySelector('input')
+  ;(input||el.querySelector('[data-close]')).focus({preventScroll:true})
+  input?.select()
+ }
+}
+function commit(){
+ const h=s.sheet
+ if(h.kind==='amt'){
+  const field=el.querySelector('input'),n=field.valueAsNumber
+  if(!(n>=0.01&&n<=99999)){field.focus();return}
+  if(h.i<0){s.items.forEach(i=>i.a*=n/s.n);s.n=n}
+  else s.items[h.i].a=n
+ }else if(h.pick!=null){
+  s.items[h.i]={f:h.pick,a:F[h.pick][1]}
+  s.choosing=false
+ }
+ s.sheet=null;draw()
+}
+el.onclick=e=>{
+ const d=e.target.closest('button')?.dataset||{}
+ if(e.target.classList.contains('veil')||'close' in d)s.sheet=null
+ else if('mode' in d)s.choosing=!s.choosing
+ else if('swap' in d)s.sheet={kind:'swap',i:+d.swap}
+ else if('add' in d)s.sheet={kind:'add',i:s.items.length}
+ else if('amt' in d)s.sheet={kind:'amt',i:+d.amt}
+ else if('log' in d)s.sheet={kind:'log'}
+ else if(d.meal)s.meal=d.meal
+ else if('pick' in d){s.sheet.pick=+d.pick;$('.opt').forEach(o=>o.classList.toggle('on',+o.dataset.pick===s.sheet.pick));el.querySelector('.go').disabled=false;return}
+ else if('do' in d)return commit()
+ else return
+ draw()
+}
+document.onkeydown=e=>{
+ if(e.key==='Escape'){if(s.sheet)s.sheet=null;else s.choosing=false;draw()}
+ if(e.key==='Enter'&&e.target.tagName==='INPUT')commit()
+}
+document.body.classList.toggle('dark',matchMedia('(prefers-color-scheme: dark)').matches)
+draw()
+</script></body></html>

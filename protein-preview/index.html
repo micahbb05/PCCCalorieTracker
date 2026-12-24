@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canopy · Protein breakdown</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9eef6;color:#131a2b;font:17px/1.25 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.35px;font-variant-numeric:tabular-nums}
+main{display:flex;justify-content:center;gap:24px;flex-wrap:wrap;padding:28px 16px}
+article{width:min(390px,100%);min-width:0}
+h2{font-size:15px;color:#435573;margin:0 0 12px 6px;font-weight:600}
+section{border-radius:32px;background:white;padding:10px 20px 12px;box-shadow:0 8px 24px #1a2b5810,0 1px 2px #1a2b580c}
+section:before,section:after{content:"";display:block;background:#c6ccd6;width:38px;height:5px;border-radius:6px;margin:0 auto 13px}
+section:after{background:#11141b;width:128px;margin:24px auto 0}
+button,input{font:inherit;letter-spacing:inherit;color:#2a5bd0;border:none;background:none;padding:0;font-weight:600}
+button{cursor:pointer;min-height:44px}button:active{opacity:.7}
+b,h3{font-size:17px;font-weight:600;margin:0}
+small,.sub{display:block;color:#5c6578;font-weight:400}
+small{font-size:15px;margin-top:2px}
+.row,header,.notice,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.food{padding:9px 0}
+.name{font-weight:500}
+.bar{height:5px;border-radius:8px;background:#9cc0ff;margin-top:7px}
+.old header{display:block;padding-bottom:12px}
+.old h3{margin:18px 0 4px}
+.gap{min-height:56px}
+.full{width:100%;background:#1a2b58;color:white;border-radius:28px;min-height:48px;margin-top:12px}
+.old .full{background:white;color:#131a2b;box-shadow:0 3px 14px #131a2b1c,inset 0 0 0 1px #edf0f6}
+header{padding:0 0 14px}
+strong{font-size:32px;font-weight:650;letter-spacing:-1px;color:#1a2b58}
+.ring{width:68px;height:68px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(closest-side,white 77%,transparent 80%),conic-gradient(#376bda var(--p),#eaf1fe 0);color:#1a2b58;font-weight:650;font-size:16px}
+.notice{justify-content:flex-start;background:#eaf1fe;color:#103a80;border-radius:14px;padding:12px;font-size:15px;margin-bottom:9px;font-weight:500}
+svg{flex:none}
+.new h3{margin:12px 0 3px;border-top:1px solid #e6e9f0;padding-top:16px}
+.new .gap button{background:#f1f4f9;padding:0 15px;border-radius:24px;font-size:15px}
+input{width:54px;text-align:center;background:#f1f4f9;border-radius:12px;height:44px;color:#103a80}
+.actions .full{flex:1}
+.actions button{margin-top:12px}
+.actions button:first-child{padding:0 10px}
+.tag{font-size:13px;font-weight:500;color:#526583;margin-right:6px}
+footer{text-align:center;font-size:14px;color:#526583;padding:0 16px 24px}
+footer button{margin-left:10px}
+@media(max-width:835px){main{flex-direction:column;align-items:center}.new{order:-1}}
+@media(max-width:370px){main{padding:16px 6px}section{padding-inline:14px}.actions button{font-size:15px}}
+</style>
+<main><article class="old"><h2>Current layout</h2><section></section></article>
+<article class="new"><h2>Proposed layout</h2><section aria-live="polite"></section></article></main>
+<footer>Sample foods and estimates. Changes stay in this preview. <button onclick="reset()">Reset preview</button></footer>
+<script>
+const initial=[['Grilled chicken',38],['Greek yogurt',20],['Scrambled eggs',16],['Oatmeal',10]]
+const gaps=[['Black beans','130 cal',8],['Avocado','80 cal',1]]
+let foods,missing,editing,historyStack
+const sheet=document.querySelector('.new section')
+function rows(list){
+ return list.map(([name,n,estimated])=>`<div class="food"><div class="row"><span class="name">${name}</span><span>${estimated?'<span class="tag">AI estimate</span>':''}${n} g</span></div><div class="bar" style="width:${100*n/list[0][1]}%"></div></div>`).join('')
+}
+function gap([name,detail,value],i,mode){
+ return `<div class="row gap"><div class="name">${name}<small>${detail}</small></div>${mode==='old'?'<span style="color:#2a5bd0;font-weight:600">Add</span>':mode==='edit'?`<label><input aria-label="Protein in ${name} in grams" inputmode="numeric" pattern="[0-9]{1,3}" required maxlength="3" data-id="${i}" value="${editing==='ai'?value:''}"> g</label>`:`<button onclick="render(${i})" aria-label="Add protein for ${name}">Add</button>`}</div>`
+}
+document.querySelector('.old section').innerHTML='<header><b>Protein</b><div><b>84</b><span style="color:#5c6578"> of 120 g</span></div></header>'+rows(initial)+'<h3>Protein not listed</h3>'+gaps.map((g,i)=>gap(g,i,'old')).join('')+'<div class="full" style="display:grid;place-items:center;font-weight:600">Estimate with AI</div>'
+function undo(){[foods,missing]=historyStack.pop();render()}
+function reset(){historyStack=[];foods=initial.slice();missing=gaps.slice();render()}
+function render(mode=null){
+ editing=mode
+ const ai=mode==='ai', total=foods.reduce((s,f)=>s+f[1],0),pct=Math.round(total/120*100),count=missing.length,approx=foods.some(f=>f[2])
+ const note=count?`Protein missing for ${count} food${count===1?'':'s'}`:approx?'Total includes AI estimates.':'All foods have protein values.'
+ sheet.innerHTML=`<header><div><b>Protein</b><div class="sub"><strong>${approx?'≈ ':''}${total} g</strong> of 120 g</div></div><div class="ring" style="--p:${Math.min(pct,100)}%">${pct}%</div></header>
+ <div class="notice"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.8v.2"/></svg>${note}</div>${rows(foods)}
+ ${count?`<form><h3>${ai?'Review AI estimates':mode===null?'Protein not listed':'Enter protein'}</h3>
+ ${missing.map((g,i)=>ai||mode===i?gap(g,i,'edit'):mode===null?gap(g,i):'').join('')}
+ ${mode===null?`<button type="button" class="full" onclick="render('ai')">Estimate with AI</button>`:`<div class="actions"><button type="button" onclick="render()">Cancel</button><button class="full" id="save">Save</button></div>`}</form>`:'<button class="full" onclick="undo()">Undo last addition</button>'}`
+ if(mode!==null){
+ const fields=[...sheet.querySelectorAll('input')],form=sheet.querySelector('form')
+ function update(){sheet.querySelector('#save').textContent=ai?'Add '+fields.reduce((s,f)=>s+(Number(f.value)||0),0)+' g to total':'Save'}
+ form.oninput=update;update()
+ form.onsubmit=e=>{e.preventDefault();historyStack.push([foods.slice(),missing.slice()]);for(const f of fields.reverse()){
+ const [item]=missing.splice(+f.dataset.id,1)
+ if(+f.value)foods.push([item[0],+f.value,ai&&+f.value===item[2]])
+ }foods.sort((a,b)=>b[1]-a[1]);render()}
+ if(!ai)fields[0].focus()
+ }
+}
+reset()
+</script>
+</html>

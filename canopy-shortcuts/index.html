@@ -1,0 +1,129 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canopy · Repeat meals and cooking</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9eef6;color:#131a2b;font:17px/1.35 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.35px;--navy:#1a2b58;--blue:#2a5bd0;--mut:#5c6578;--fill:#f1f4f9}
+main{display:flex;flex-wrap:wrap;align-items:start;justify-content:center;gap:28px;padding:32px 12px}
+article{width:min(390px,100%);min-width:0}h2{font-size:16px;margin:0 0 14px 6px;color:#425777;font-weight:600}
+section{background:white;border-radius:32px;padding:10px 20px 12px;box-shadow:0 10px 30px #19295413;overflow:hidden}
+section:before,section:after{display:block;content:"";margin:auto;background:#ccd1d9;width:38px;height:5px;border-radius:5px}
+section:after{width:126px;background:#11141b;margin-top:21px}
+button,input{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}button{font-weight:600;min-height:44px}button:active{opacity:.65}
+header{text-align:center;font-weight:600;margin:14px 0 23px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:22px;letter-spacing:-.65px;margin:0 0 4px;font-weight:650}
+small{font-size:15px;color:var(--mut)}
+.center{text-align:center}
+.amount{margin:20px 0 9px;color:var(--mut)}
+.amount button{border-radius:50%;width:44px;background:var(--fill);color:var(--blue);font-size:26px;font-weight:400}
+#qty{font-size:36px;font-weight:600;letter-spacing:-1px;color:var(--navy);text-align:center;width:2.1em;cursor:text}
+.ruler{position:relative;height:38px;mask-image:linear-gradient(90deg,transparent,black 16% 84%,transparent);background:repeating-linear-gradient(to right,#97a6c1 0 1px,transparent 1px 50px) center / 100% 26px no-repeat,repeating-linear-gradient(to right,#abb7ca 0 1px,transparent 1px 10px) center / 100% 14px no-repeat}
+.ruler:after{content:"";position:absolute;left:calc(50% - 1.5px);width:3px;background:var(--blue);height:100%;border-radius:4px;pointer-events:none}
+.ruler input{width:100%;height:100%;opacity:0;margin:0;touch-action:none}.ruler:focus-within{outline:2px solid var(--blue)}
+#presets{margin:17px 0 23px}#presets button{flex:1;border:1px solid #dbe1ec;border-radius:15px;padding:9px 0;font-size:16px}
+#presets small{display:block;font-size:13px;margin-top:2px;font-weight:400}
+#presets [aria-pressed=true]{background:#eaf1fe;border-color:#5480de;color:#164eb6}
+#meals{background:var(--fill);border-radius:24px;padding:3px;gap:0}
+#meals button{font-size:14px;flex:1;min-height:36px;font-weight:500}
+#meals [aria-pressed=true]{background:white;box-shadow:0 1px 5px #13245025;border-radius:22px;font-weight:600}
+.primary{background:var(--navy);color:white;border-radius:28px;min-height:52px;width:100%;margin-top:22px}
+.primary:disabled{opacity:.45}
+#cook header{margin-bottom:19px}
+#progress{display:flex;gap:5px;margin:10px 0 21px}
+#progress i{height:5px;border-radius:4px;flex:1;background:#e6ebf4}
+#progress .past{background:#284d99}#progress .now{background:#83acf8}
+#step{color:var(--blue);font-weight:600;font-size:15px}
+#directions{font-size:20px;line-height:1.4;letter-spacing:-.4px;margin:9px 0 16px;min-height:84px}
+#ingredients{background:var(--fill);border-radius:18px;padding:6px 15px;margin-bottom:14px}
+.item{min-height:42px;font-size:16px}.item+.item{border-top:1px solid #dde4ef}
+.item b{font-size:15px;font-weight:600;color:var(--navy)}
+#timer{display:flex;align-items:center;gap:8px;color:var(--blue);font-size:16px;font-variant-numeric:tabular-nums}
+#timer svg{width:21px;height:21px}
+#back{background:var(--fill);color:var(--navy);width:52px;height:52px;border-radius:50%;display:grid;place-items:center;flex:none}
+#back:disabled{opacity:.4}.controls{margin-top:17px;gap:12px}.controls .primary{margin:0}
+footer{text-align:center;color:var(--mut);font-size:14px;padding:0 14px 25px}
+@media(max-width:370px){section{padding-inline:13px}#presets button{font-size:14px}#meals button{font-size:13px}.primary{font-size:15px}}
+</style>
+<main>
+<article><h2>01　Repeat a meal</h2>
+<section class="center"><header>Log again</header>
+<h1>Chicken burrito bowl</h1><small>Last time · 1 bowl · 520 cal</small>
+<div class="row amount"><button aria-label="Decrease portion" onclick="adjust(-.25)">−</button>
+<label><input id="qty" aria-label="Bowls" inputmode="decimal" value="1" maxlength="4"> <span id="unit">bowl</span></label>
+<button aria-label="Increase portion" onclick="adjust(.25)">+</button></div>
+<div class="ruler"><input id="range" aria-label="Portion in bowls" type="range" min=".05" max="4" step=".05" value="1"></div>
+<div class="row" id="presets"></div>
+<div class="row" id="meals"></div>
+<button id="log" class="primary" aria-live="polite"></button>
+</section></article>
+<article><h2>02　Cook one step at a time</h2>
+<section id="cook"><header>How to make it</header>
+<div class="row"><small>Tomato basil pasta</small><span id="step"></span></div>
+<div id="progress"></div>
+<div aria-live="polite"><h1 id="title"></h1><p id="directions"></p><div id="ingredients"></div></div>
+<div class="row"><button id="timer"></button><button id="reset" hidden>Reset</button></div>
+<div class="row controls"><button id="back" aria-label="Previous step"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3"><path d="M15 5l-7 7 7 7"/></svg></button><button class="primary" id="next"></button></div>
+</section></article>
+</main>
+<footer>Interactive preview with sample data. Nothing is saved to your log.</footer>
+<script>
+const $=id=>document.getElementById(id)
+let meal='Lunch',saved=false
+const portions=[.5,1,1.5,2]
+function set(n){$('qty').value=+n.toFixed(2);update()}
+function adjust(d){set(Math.max(.05,Math.min(4,(Number($("qty").value)||0)+d)))}
+portions.forEach((n,i)=>$('presets').insertAdjacentHTML('beforeend',`<button onclick="set(${n})">${['Half','Same','1½×','Double'][i]}<small>${520*n} cal</small></button>`))
+for(const m of ['Breakfast','Lunch','Dinner','Snack'])$('meals').insertAdjacentHTML('beforeend',`<button onclick="meal='${m}';update()">${m}</button>`)
+function update(){
+ saved=false
+ const n=Number($('qty').value),valid=n>=.05&&n<=4
+ $('unit').textContent=n===1?'bowl':'bowls'
+ $('log').disabled=!valid
+ $('log').textContent=valid?'Log '+Math.round(n*520)+' cal to '+meal.toLowerCase():'Enter 0.05 to 4 bowls'
+ ;[...$('presets').children].forEach((b,i)=>b.setAttribute('aria-pressed',n===portions[i]))
+ for(const b of $('meals').children)b.setAttribute('aria-pressed',b.textContent===meal)
+ if(valid){$('range').value=n;$('range').parentNode.style.backgroundPosition='calc(50% - '+n*200+'px) center';$('range').parentNode.style.backgroundSize='1000px 26px,1000px 14px'}
+}
+$('log').onclick=()=>{if(saved)return update();saved=true;$('log').textContent='Added to '+meal.toLowerCase()+'  ·  Undo'}
+$('range').oninput=e=>set(+e.target.value)
+let drag
+$('range').onpointerdown=e=>{
+ e.preventDefault()
+ e.target.setPointerCapture(e.pointerId)
+ drag={x:e.clientX,n:+e.target.value}
+}
+$('range').onpointermove=e=>{
+ if(drag)set(Math.min(4,Math.max(.05,Math.round((drag.n+(drag.x-e.clientX)/200)*20)/20)))
+}
+$('range').onlostpointercapture=()=>drag=null
+$('qty').oninput=update
+update()
+const steps=[
+['Prep the ingredients','Slice the garlic, halve the tomatoes and tear the basil leaves. Bring a pot of salted water to a boil.',[['Garlic','2 cloves'],['Cherry tomatoes','2 cups'],['Fresh basil','¼ cup']]],
+['Soften the garlic','Warm the oil in a large skillet over medium heat. Stir in the garlic and cook until fragrant, about 1 minute.',[['Olive oil','2 tbsp'],['Garlic','2 cloves']]],
+['Simmer the tomatoes','Add the tomatoes, salt and chili flakes. Simmer for 8 minutes, pressing the tomatoes gently as they soften.',[['Cherry tomatoes','2 cups'],['Sea salt','½ tsp'],['Chili flakes','¼ tsp']]],
+['Cook the pasta','Boil the spaghetti until al dente, following the package directions. Reserve some pasta water before draining.',[['Spaghetti','8 oz'],['Pasta water','½ cup']]],
+['Toss and serve','Toss the spaghetti in the sauce. Add a splash of pasta water as needed. Finish with basil and Parmesan.',[['Fresh basil','¼ cup'],['Parmesan','¼ cup']]]]
+let index=2,left=480,end=0
+function draw(){
+ const [title,body,ingredients]=steps[index]||['Ready to serve','All five steps complete. Enjoy your pasta!',[]]
+ $('step').textContent=index===5?'Complete':'Step '+(index+1)+' of 5'
+ $('progress').innerHTML=steps.map((_,i)=>'<i class="'+(i<index?'past':i===index?'now':'')+'"></i>').join('')
+ $('title').textContent=title;$('directions').textContent=body
+ $('ingredients').hidden=!ingredients.length
+ $('ingredients').innerHTML=ingredients.map(([a,b])=>`<div class="row item">${a}<b>${b}</b></div>`).join('')
+ $('back').disabled=!index
+ $('next').textContent=index===5?'Start over':index===4?'Finish cooking':'Done  ·  Next step'
+ tick()
+}
+function tick(){
+ if(end){left=Math.max(0,Math.ceil((end-Date.now())/1000));if(!left)end=0}
+ $('timer').style.display=index===2||left!==480||end?'flex':'none'
+ $('reset').hidden=!end&&left===480
+ $('timer').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="14" r="8.5"/><path d="M10 2h4M12 10v4l3 2M18 7l2-2"/></svg>'+(end?'Pause · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):left===480?'Start 8 min timer':left?'Resume · '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'Time’s up · Restart')
+}
+$('timer').onclick=()=>{if(!left)left=480;end=end?0:Date.now()+left*1000;tick()}
+$('reset').onclick=()=>{left=480;end=0;tick()}
+$('back').onclick=()=>{index--;draw()}
+$('next').onclick=()=>{index=(index+1)%6;if(!index)$('reset').click();draw()}
+draw();setInterval(()=>{if(end)tick()},250)
+</script></html>

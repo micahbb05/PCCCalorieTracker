@@ -39,6 +39,8 @@ struct CanopyFoodEditor: View {
     @State private var isAddingDetails = false
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
+    /// Without this food.
+    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     init(
         title: String,
@@ -180,6 +182,7 @@ struct CanopyFoodEditor: View {
                 .foregroundStyle(.red)
             }
         }
+        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - portion.calories })
         .safeAreaBar(edge: .bottom) {
             CanopyMainButton(
                 title: action.title(calories: portion.calories, meal: meal),

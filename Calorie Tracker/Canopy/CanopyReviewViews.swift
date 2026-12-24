@@ -16,6 +16,8 @@ struct CanopyEstimateView: View {
     @State private var meal: MealGroup
     @State private var editing: CanopyPortion?
     @State private var isAddingDetails = false
+    /// Without these foods.
+    @Environment(\.canopyCaloriesLeft) private var caloriesLeft
 
     init(
         portions: [CanopyPortion],
@@ -101,6 +103,7 @@ struct CanopyEstimateView: View {
             CanopySectionTitle(title: "Meal")
             CanopyMealPicker(meal: $meal).listRowSeparator(.hidden)
         }
+        .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - calories })
         .animation(.snappy, value: portions.count)
         .animation(.snappy, value: isUpdating)
         .onChange(of: estimate.map(\.id)) { portions = estimate }
@@ -125,6 +128,8 @@ struct CanopyEstimateView: View {
                     if let index = portions.firstIndex(where: { $0.id == updated.id }) { portions[index] = updated }
                 }
             }
+            // The editor takes this food off itself.
+            .environment(\.canopyCaloriesLeft, caloriesLeft.map { $0 - calories + portion.calories })
         }
     }
 

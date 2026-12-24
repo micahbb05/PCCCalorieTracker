@@ -28,7 +28,7 @@ final class KeyboardSwipeUITests: XCTestCase {
         // From the top: the whole selector.
         app.textFields["Amount"].tap()
         assertKeyboardOpens()
-        swipeDown(fromY: app.staticTexts["165 cal"].firstMatch.frame.minY - 34, distance: 480, velocity: .fast)
+        swipeDown(fromY: app.buttons["165 cal"].firstMatch.frame.minY - 34, distance: 480, velocity: .fast)
         XCTAssertTrue(done.waitForNonExistence(timeout: 4), "The selector should close")
     }
 

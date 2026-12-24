@@ -529,6 +529,7 @@ struct ContentView: View {
     @AppStorage(GoalDays.key) var differentGoalDays: Int = GoalDays.weekend
     @AppStorage(SaveUpPlan.key) var storedSaveUpPlanData: String = ""
     @AppStorage(BreakPlan.key) var storedBreakPlanData: String = ""
+    @AppStorage(HealthWorkoutChanges.key) var storedHealthWorkoutChangesData: String = ""
     @AppStorage("weekendDeficitCalories") var storedWeekendDeficitCalories: Int = 0
     @AppStorage("goalTypeRaw") var goalTypeRaw: String = GoalType.deficit.rawValue
     @AppStorage("caloriePlanningModeRaw") var caloriePlanningModeRaw: String = CaloriePlanningMode.weightGoal.rawValue
@@ -604,6 +605,7 @@ struct ContentView: View {
     @AppStorage("venueMenuSignaturesData") var storedVenueMenuSignaturesData: String = ""
     @AppStorage("quickAddFoodsData") var storedQuickAddFoodsData: String = ""
     @AppStorage("recipesData") var storedRecipesData: String = ""
+    @AppStorage(ProteinByWeight.key) var proteinPerPound: Int = 0
     @AppStorage(NutrientGoalHistory.key) var storedNutrientGoalHistoryData: String = ""
     @AppStorage("syncMarksData") var storedSyncMarksData: String = ""
     @AppStorage("calibrationStateData") var storedCalibrationStateData: String = ""

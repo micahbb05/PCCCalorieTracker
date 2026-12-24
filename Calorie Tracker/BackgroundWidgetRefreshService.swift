@@ -91,12 +91,12 @@ final class BackgroundWidgetRefreshService {
             activity = Activity(
                 steps: steps.steps,
                 distanceMeters: steps.distanceMeters,
-                workouts: ContentView.effectiveWorkouts(
+                workouts: HealthWorkoutChanges.load(defaults: defaults).applied(to: ContentView.effectiveWorkouts(
                     local: workouts.filter(isToday),
                     synced: synced.filter(isToday),
                     usesSyncedSource: false,
                     hasFreshLocalData: hasHealthAccess
-                )
+                ))
             )
             CachedStepMetrics(
                 dayIdentifier: dayIdentifier, steps: steps.steps, distanceMeters: steps.distanceMeters

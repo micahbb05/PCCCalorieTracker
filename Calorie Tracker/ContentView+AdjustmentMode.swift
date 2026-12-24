@@ -308,7 +308,9 @@ extension ContentView {
                         steps: Int(count.rounded()), distanceMeters: distances[day] ?? 0, profile: profile
                     ),
                     exercises: exercises(forDayIdentifier: day)
-                        + HealthKitWorkoutMapper.makeExerciseEntries(from: workoutsByDay[day] ?? [], profile: profile),
+                        + healthWorkoutChanges.applied(
+                            to: HealthKitWorkoutMapper.makeExerciseEntries(from: workoutsByDay[day] ?? [], profile: profile)
+                        ),
                     profile: profile,
                     adjustment: .none
                 )

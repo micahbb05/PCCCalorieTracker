@@ -215,6 +215,15 @@ extension ContentView {
                 saveTrackingPreferences()
                 syncWidgetSnapshot()
             }
+            .onChange(of: proteinPerPound) { _, _ in
+                persistStateSnapshot()
+            }
+            .onChange(of: healthWeighIns) { _, _ in
+                followWeightWithProteinGoal()
+            }
+            .onChange(of: resolvedBMRProfile?.weightPounds) { _, _ in
+                followWeightWithProteinGoal()
+            }
             .onChange(of: quickAddFoods) { _, _ in
                 saveQuickAddFoods()
                 recordSavedFoodChanges()
@@ -402,7 +411,7 @@ extension ContentView {
                 if AppUI.isCanopy, let items = aiPhotoItems {
                     AnyView(canopyEstimateReview(
                         items, oz: aiPhotoOzByItemId, baseOz: aiPhotoBaseOzByItemId,
-                        meal: genericMealGroup(for: Date()), clear: clearAIPhotoMultiItemState
+                        meal: genericMealGroup(for: aiReviewSentAt ?? Date()), clear: clearAIPhotoMultiItemState
                     ))
                 } else if let items = aiPhotoItems {
                     PlateEstimateResultView(
@@ -437,7 +446,7 @@ extension ContentView {
                 if AppUI.isCanopy, let items = aiTextPlateItems {
                     AnyView(canopyEstimateReview(
                         items, oz: aiTextOzByItemId, baseOz: aiTextBaseOzByItemId,
-                        meal: genericMealGroup(for: Date()), clear: clearAITextPlateState
+                        meal: genericMealGroup(for: aiReviewSentAt ?? Date()), clear: clearAITextPlateState
                     ))
                 } else if let items = aiTextPlateItems {
                     PlateEstimateResultView(

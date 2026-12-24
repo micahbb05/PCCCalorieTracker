@@ -3,6 +3,8 @@ import SwiftUI
 /// The foods AI found, ready to correct and log.
 struct CanopyEstimateView: View {
     let nutrients: [NutrientDefinition]
+    /// When the food was sent, beside the meal it goes to.
+    let mealDetail: String?
     /// The foods as AI last returned them. New ones replace what is on screen.
     let estimate: [CanopyPortion]
     let isUpdating: Bool
@@ -20,6 +22,7 @@ struct CanopyEstimateView: View {
     init(
         portions: [CanopyPortion],
         meal: MealGroup,
+        mealDetail: String? = nil,
         nutrients: [NutrientDefinition],
         isUpdating: Bool = false,
         updateError: String? = nil,
@@ -28,6 +31,7 @@ struct CanopyEstimateView: View {
         onLog: @escaping ([CanopyPortion], MealGroup) -> Void
     ) {
         self.nutrients = nutrients
+        self.mealDetail = mealDetail
         estimate = portions
         self.isUpdating = isUpdating
         self.updateError = updateError
@@ -100,7 +104,7 @@ struct CanopyEstimateView: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            CanopySectionTitle(title: "Meal")
+            CanopySectionTitle(title: "Meal", detail: mealDetail)
             CanopyMealPicker(meal: $meal).listRowSeparator(.hidden)
         }
         .animation(.snappy, value: portions.count)

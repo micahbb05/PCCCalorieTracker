@@ -21,6 +21,8 @@ struct CanopyFoodEditor: View {
 
     let title: String
     let action: Action
+    /// When a food read by AI was sent, beside the meal it goes to.
+    let mealDetail: String?
     /// The nutrients being tracked, the only ones asked for.
     let nutrients: [NutrientDefinition]
     /// False when the amount only describes the numbers typed below it, as for a new food.
@@ -50,6 +52,7 @@ struct CanopyFoodEditor: View {
         title: String,
         portion: CanopyPortion,
         meal: MealGroup?,
+        mealDetail: String? = nil,
         action: Action,
         nutrients: [NutrientDefinition],
         amountScales: Bool = true,
@@ -61,6 +64,7 @@ struct CanopyFoodEditor: View {
     ) {
         self.title = title
         self.action = action
+        self.mealDetail = mealDetail
         self.nutrients = nutrients
         self.amountScales = amountScales
         self.changesUnit = changesUnit
@@ -167,7 +171,7 @@ struct CanopyFoodEditor: View {
             }
 
             if meal != nil {
-                CanopySectionTitle(title: "Meal")
+                CanopySectionTitle(title: "Meal", detail: mealDetail)
                 CanopyMealPicker(meal: Binding(get: { meal ?? .snack }, set: { meal = $0 }))
                     .listRowSeparator(.hidden)
             }

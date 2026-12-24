@@ -22,6 +22,11 @@ struct CanopyAddView: View {
     /// Changes when the library needs rebuilding.
     let libraryVersion: Int
     let sources: CanopyFoodSources
+    /// Asks AI in a way that carries on after leaving the page.
+    let lookUpLater: (String) async throws -> [CanopyPortion]
+    /// The words asked about are gone from the search bar. True when the answer is still wanted.
+    let onLeaveLookup: (Bool) -> Void
+    let isWaitingForConnection: Bool
     @Binding var shelf: Shelf
     /// Food from Siri to search for. Cleared once it's in the search bar.
     @Binding var searchRequest: String?
@@ -80,7 +85,7 @@ struct CanopyAddView: View {
             if trimmedQuery.isEmpty {
                 shelves
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, onAskAI: askAI, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, onAskAI: askAI, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -133,9 +138,14 @@ struct CanopyAddView: View {
         }
         .task(id: libraryVersion) { library = sources.library() }
         .task(id: CanopyCommonSearch.words(in: trimmedQuery)) { await common.search(CanopyCommonSearch.words(in: trimmedQuery)) }
-        .onChange(of: trimmedQuery) { _, text in ai.textChanged(to: text) }
+        .onChange(of: trimmedQuery) { _, text in
+            // Emptying the bar moves on to another food. Rewording the same one replaces what was asked.
+            onLeaveLookup(text.isEmpty)
+            ai.textChanged(to: text)
+        }
         .onChange(of: searchRequest, initial: true) { _, text in
             guard let text else { return }
+            onLeaveLookup(true)
             query = text
             searchRequest = nil
         }
@@ -162,7 +172,7 @@ struct CanopyAddView: View {
     private func askAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
-        withAnimation(.snappy) { ai.ask(trimmedQuery, with: sources.estimateText) }
+        withAnimation(.snappy) { ai.ask(trimmedQuery, with: lookUpLater) }
     }
 
     // MARK: Shelves

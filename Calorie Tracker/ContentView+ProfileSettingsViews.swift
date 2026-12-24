@@ -612,7 +612,9 @@ extension ContentView {
             if let pounds { profile?.weightPounds = Int(pounds.rounded()) }
 
             let dayWorkouts = workoutsByDay[day] ?? []
-            let counted = HealthKitWorkoutMapper.makeExerciseEntries(from: dayWorkouts, profile: profile)
+            let counted = healthWorkoutChanges.applied(
+                to: HealthKitWorkoutMapper.makeExerciseEntries(from: dayWorkouts, profile: profile)
+            )
             let countedIDs = Set(counted.map(\.id))
             for workout in dayWorkouts {
                 let entry = HealthKitWorkoutMapper.makeExerciseEntry(from: workout, profile: profile)
@@ -622,7 +624,7 @@ extension ContentView {
                     activity: entry.displayTitle,
                     durationSeconds: Int(workout.duration.rounded()),
                     distanceMiles: entry.distanceMiles,
-                    calories: entry.calories,
+                    calories: healthWorkoutChanges.calories(for: entry.id) ?? entry.calories,
                     healthCalories: workout.totalEnergyBurned.map { Int($0.doubleValue(for: .kilocalorie()).rounded()) },
                     overlappingStepCalories: entry.reclassifiedWalkingCalories,
                     countsTowardBurned: countedIDs.contains(entry.id)

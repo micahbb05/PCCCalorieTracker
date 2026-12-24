@@ -91,6 +91,10 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     var saveUpPlanData: String?
     /// Empty when there has been no break, and nil from older versions.
     var breakPlanData: String?
+    /// Corrected workouts from Health. See `HealthWorkoutChanges`.
+    var healthWorkoutChangesData: String?
+    /// See `ProteinByWeight`. Zero for a fixed goal, and nil from older versions.
+    var proteinPerPound: Int?
 }
 
 enum CloudSyncOriginDeviceType: String, Codable, Sendable {

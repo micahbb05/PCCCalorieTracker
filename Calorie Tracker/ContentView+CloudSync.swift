@@ -418,7 +418,11 @@ extension ContentView {
             nutrientGoalHistoryData: NutrientGoalHistory.combinedData(primary.nutrientGoalHistoryData, secondary.nutrientGoalHistoryData),
             differentGoalDays: primary.differentGoalDays ?? secondary.differentGoalDays,
             saveUpPlanData: primary.saveUpPlanData ?? secondary.saveUpPlanData,
-            breakPlanData: primary.breakPlanData ?? secondary.breakPlanData
+            breakPlanData: primary.breakPlanData ?? secondary.breakPlanData,
+            healthWorkoutChangesData: HealthWorkoutChanges.combinedData(
+                primary.healthWorkoutChangesData, secondary.healthWorkoutChangesData
+            ),
+            proteinPerPound: primary.proteinPerPound ?? secondary.proteinPerPound
         )
     }
 
@@ -764,6 +768,10 @@ extension ContentView {
         differentGoalDays = payload.differentGoalDays ?? differentGoalDays
         storedSaveUpPlanData = payload.saveUpPlanData ?? storedSaveUpPlanData
         storedBreakPlanData = payload.breakPlanData ?? storedBreakPlanData
+        storedHealthWorkoutChangesData = HealthWorkoutChanges.combinedData(
+            payload.healthWorkoutChangesData, storedHealthWorkoutChangesData
+        ) ?? ""
+        proteinPerPound = payload.proteinPerPound ?? proteinPerPound
         cloudSyncLocalModifiedAt = updatedAt
         if let ledger = payload.adjustmentLedgerData {
             UserDefaults.standard.set(ledger, forKey: AdjustmentLedger.syncedKey)
@@ -898,7 +906,9 @@ extension ContentView {
             nutrientGoalHistoryData: storedNutrientGoalHistoryData.isEmpty ? nil : storedNutrientGoalHistoryData,
             differentGoalDays: differentGoalDays,
             saveUpPlanData: storedSaveUpPlanData,
-            breakPlanData: storedBreakPlanData
+            breakPlanData: storedBreakPlanData,
+            healthWorkoutChangesData: storedHealthWorkoutChangesData.isEmpty ? nil : storedHealthWorkoutChangesData,
+            proteinPerPound: proteinPerPound
         )
     }
 

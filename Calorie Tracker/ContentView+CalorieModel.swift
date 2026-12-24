@@ -65,7 +65,17 @@ extension ContentView {
         return !isCurrentDevicePrimaryHealthSource
     }
 
+    var healthWorkoutChanges: HealthWorkoutChanges {
+        HealthWorkoutChanges(data: storedHealthWorkoutChangesData) ?? HealthWorkoutChanges()
+    }
+
+    /// Today's workouts from Health as they count, with the user's corrections.
     var effectiveTodayHealthWorkouts: [ExerciseEntry] {
+        healthWorkoutChanges.applied(to: originalTodayHealthWorkouts)
+    }
+
+    /// Today's workouts from Health before any corrections, including those left out.
+    var originalTodayHealthWorkouts: [ExerciseEntry] {
         let local = workoutsForToday(healthKitService.todayWorkouts)
         let synced = workoutsForToday(cloudSyncedTodayWorkouts)
         return Self.effectiveWorkouts(

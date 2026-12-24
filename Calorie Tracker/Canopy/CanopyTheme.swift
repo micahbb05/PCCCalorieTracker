@@ -93,6 +93,8 @@ extension UIColor {
 /// A navy header holding the screen's one number, with a white sheet of rows that slides over it.
 struct CanopyScreen<Header: View, Rows: View>: View {
     let title: String
+    /// A name above the header's number. It takes the title's place in the bar once it has scrolled away.
+    var headline: String?
     /// Under the title while the header shows.
     var subtitle: String?
     /// Replaces the subtitle once the header has scrolled away.
@@ -106,6 +108,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     @State private var headerHeight: CGFloat = 300
+    @State private var headlineHeight: CGFloat = 28
     @State private var isCollapsed = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -126,13 +129,14 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .background(Canopy.background)
         // Leave a dead band so small inset changes cannot repeatedly flip the subtitle.
         .onScrollGeometryChange(for: Int.self) { geometry in
-            guard showsHeader, collapsedSubtitle != nil else { return -1 }
-            let distance = geometry.contentOffset.y + geometry.contentInsets.top - (headerHeight - 72)
+            guard showsHeader, collapsedSubtitle != nil || headline != nil else { return -1 }
+            let end = headline == nil ? headerHeight - 72 : headlineHeight
+            let distance = geometry.contentOffset.y + geometry.contentInsets.top - end
             return distance > 6 ? 1 : (distance < -6 ? -1 : 0)
         } action: { _, zone in
             if zone != 0 { isCollapsed = zone > 0 }
         }
-        .navigationTitle(title)
+        .navigationTitle((isCollapsed ? headline : nil) ?? title)
         // A subtitle that changes loses its size limit at accessibility sizes and no longer fits the bar.
         .modifier(CanopySubtitle(
             text: (isCollapsed && !typeSize.isAccessibilitySize ? collapsedSubtitle : nil) ?? subtitle,
@@ -151,8 +155,26 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
     }
 
+    @ViewBuilder
+    private var headerContent: some View {
+        if let headline {
+            VStack(spacing: 4) {
+                Text(headline)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { headlineHeight = $0 }
+                header
+            }
+        } else {
+            header
+        }
+    }
+
     private var headerRow: some View {
-        header
+        headerContent
             .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)

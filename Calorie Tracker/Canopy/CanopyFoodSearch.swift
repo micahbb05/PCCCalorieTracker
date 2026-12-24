@@ -206,6 +206,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     let library: CanopyFoodLibrary
     let common: CanopyCommonSearch
     let ai: CanopyAISearch
+    var isWaitingForConnection = false
     @Binding var picked: [CanopyPortion]
     var isIngredient = false
     let onAskAI: () -> Void
@@ -246,7 +247,7 @@ struct CanopySearchResults<RowMenu: View>: View {
             .listRowSeparator(.hidden)
         case .loading:
             CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
-            waiting("Looking up the nutrition…")
+            waiting(isWaitingForConnection ? "Waiting for a connection…" : "Looking up the nutrition…")
         case let .failed(message):
             CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
             Text(message).font(.subheadline).foregroundStyle(Canopy.secondary).listRowSeparator(.hidden)
@@ -369,7 +370,11 @@ final class CanopyAISearch {
             } catch {
                 guard !Task.isCancelled else { return }
                 // Only messages written for people; system errors can be a page of server text.
-                state = .failed((error as? AITextMealError)?.errorDescription ?? "AI couldn't be reached. Check your connection and try again.")
+                if error is CanopyLookupMoved {
+                    reset()
+                    return
+                }
+                state = .failed((error as? AITextMealError)?.errorDescription ?? (error as? AIJobError)?.message ?? "AI couldn't be reached. Check your connection and try again.")
             }
         }
     }
@@ -378,6 +383,10 @@ final class CanopyAISearch {
     func textChanged(to text: String) {
         guard text != query else { return }
         task?.cancel()
+        reset()
+    }
+
+    private func reset() {
         query = ""
         foods = []
         state = .idle

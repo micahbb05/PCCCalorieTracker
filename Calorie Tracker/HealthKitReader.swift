@@ -105,7 +105,8 @@ enum HealthKitReader {
         guard let interval = CalorieModelEngine.interval(ofDay: dayIdentifier) else { return nil }
         let steps = await HealthKitStepMetricsLogic.fetchStepMetrics(in: interval, healthStore: store)
         if let error = steps.stepError { throw error }
-        let workouts = try await workouts(in: interval, profile: profile, store: store)
+        // The saved burn already has the user's corrections, so this must too or they'd be undone.
+        let workouts = HealthWorkoutChanges.load().applied(to: try await workouts(in: interval, profile: profile, store: store))
         return CalorieModelEngine.burned(
             bmr: bmr,
             stepCalories: CalorieModelEngine.stepCalories(

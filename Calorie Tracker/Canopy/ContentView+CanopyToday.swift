@@ -284,27 +284,36 @@ extension ContentView {
 
     @ViewBuilder
     private var canopyActivity: some View {
-        let logged = isCanopyDayToday ? exercises + effectiveTodayHealthWorkouts : exercises(forDayIdentifier: canopyDay)
+        // Workouts left out are still listed, so they can be counted again.
+        let logged = isCanopyDayToday ? exercises + originalTodayHealthWorkouts : exercises(forDayIdentifier: canopyDay)
+        let changes = healthWorkoutChanges
         let steps = isCanopyDayToday ? stepActivityService.todayStepCount : 0
-        let total = logged.reduce(0) { $0 + $1.calories } + (steps > 0 ? effectiveActivityCaloriesToday : 0)
+        let total = changes.applied(to: logged).reduce(0) { $0 + $1.calories } + (steps > 0 ? effectiveActivityCaloriesToday : 0)
         if !logged.isEmpty || steps > 0 || (isCanopyDayToday && isUsingSyncedHealthFallback) {
             CanopySectionTitle(title: "Activity", detail: "\(total.formatted()) cal")
             ForEach(logged.sorted { $0.createdAt > $1.createdAt }) { exercise in
-                // Workouts from Health are changed there. Past days only list what was logged here.
+                // Past days only list what was logged here.
                 let isOwn = !isCanopyDayToday || exercises.contains { $0.id == exercise.id }
+                let corrected = isOwn ? nil : changes.calories(for: exercise.id)
                 let row = CanopyRow(
                     exercise.displayTitle,
-                    subtitle: exercise.displayValue,
-                    value: exercise.calories.formatted(),
+                    subtitle: isOwn ? exercise.displayValue : exercise.canopyHealthDetail(corrected: corrected),
+                    value: (corrected ?? exercise.calories).formatted(),
                     symbol: exercise.displayIconName
                 )
+                .opacity(corrected == 0 ? 0.55 : 1)
                 Group {
                     if isOwn {
                         Button { canopy.sheet = .exercise(exercise) } label: { row }
                             .canopyTap(.plain)
                             .accessibilityHint("Edits this exercise")
-                    } else {
+                    } else if shouldUseSyncedPrimaryHealthSource {
+                        // Another device works out today's burn, so it is corrected there.
                         row.accessibilityElement(children: .combine)
+                    } else {
+                        Button { canopy.sheet = .healthWorkout(exercise) } label: { row }
+                            .canopyTap(.plain)
+                            .accessibilityHint("Changes how this workout counts")
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {

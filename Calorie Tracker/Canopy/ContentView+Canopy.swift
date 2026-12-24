@@ -18,6 +18,8 @@ struct CanopyState {
         case logAgain(MealEntry)
         /// Changing an exercise already logged.
         case exercise(ExerciseEntry)
+        /// Correcting a workout from Health, as Health has it.
+        case healthWorkout(ExerciseEntry)
         /// Asking whether a corrected food should change recipes too.
         case fixRecipes(CanopyRecipeFix)
 
@@ -33,6 +35,7 @@ struct CanopyState {
             case let .addToDay(day): "add-\(day)"
             case let .logAgain(entry): "again-\(entry.id)"
             case let .exercise(exercise): "exercise-\(exercise.id)"
+            case let .healthWorkout(workout): "workout-\(workout.id)"
             case let .fixRecipes(fix): "fix-\(fix.id)"
             }
         }
@@ -59,6 +62,8 @@ struct CanopyState {
     var addShelf = CanopyAddView.Shelf.recent
     /// Text to put in the plus tab's search bar.
     var searchRequest: String?
+    /// The AI job for the words in the plus tab's search bar, while its answer is awaited there.
+    var lookupID: String?
     /// The meal to open the plus tab on, from a reminder.
     var mealRequest: MealGroup?
     /// Screens pushed from the plus tab.
@@ -153,7 +158,9 @@ extension ContentView {
                 }
             }
             .accessibilityHidden(true)
-            Text(row.title)
+            // There is only room for one line, and this is the part to know.
+            let isWaiting = row.style == .working && aiJobs.isOffline
+            Text(isWaiting ? "Waiting for a connection" : row.title)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
             Spacer(minLength: 4)
@@ -161,7 +168,7 @@ extension ContentView {
                 Button("\(others) more") { Haptics.impact(.light); canopy.isShowingAllJobs = true }
                     .font(.subheadline)
             }
-            if let action = row.action {
+            if let action = row.action, !isWaiting {
                 Button(action.title, action: action.perform)
                     .font(.subheadline.weight(.semibold))
             }

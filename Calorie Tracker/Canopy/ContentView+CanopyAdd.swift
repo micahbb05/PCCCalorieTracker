@@ -20,6 +20,9 @@ extension ContentView {
             mealNow: { genericMealGroup(for: Date()) },
             libraryVersion: canopyLibraryVersion,
             sources: canopySources,
+            lookUpLater: lookUpCanopyText,
+            onLeaveLookup: { leaveCanopyLookup(isStillWanted: $0) },
+            isWaitingForConnection: aiJobs.isOffline,
             shelf: $canopy.addShelf,
             searchRequest: $canopy.searchRequest,
             mealRequest: $canopy.mealRequest,
@@ -173,13 +176,7 @@ extension ContentView {
                     mealText: text,
                     portionMeasurementPreference: aiPortionMeasurementPreference
                 )
-                return result.items.map {
-                    canopyEstimate(
-                        name: $0.name, brand: $0.brand, servingAmount: $0.servingAmount, servingUnit: $0.servingUnit,
-                        servingItemsCount: $0.servingItemsCount, estimatedServings: $0.estimatedServings,
-                        estimatedItemCount: $0.estimatedItemCount, calories: $0.calories, protein: $0.protein, nutrients: $0.nutrients
-                    )
-                }
+                return canopyEstimates(result)
             },
             estimatePhotos: { images in
                 let result = try await AIFoodPhotoService().analyze(
@@ -199,6 +196,16 @@ extension ContentView {
                 }
             }
         )
+    }
+
+    func canopyEstimates(_ result: AITextMealAnalysisResult) -> [CanopyPortion] {
+        result.items.map {
+            canopyEstimate(
+                name: $0.name, brand: $0.brand, servingAmount: $0.servingAmount, servingUnit: $0.servingUnit,
+                servingItemsCount: $0.servingItemsCount, estimatedServings: $0.estimatedServings,
+                estimatedItemCount: $0.estimatedItemCount, calories: $0.calories, protein: $0.protein, nutrients: $0.nutrients
+            )
+        }
     }
 
     private func canopyEstimate(
@@ -272,11 +279,13 @@ extension ContentView {
         return (time, centralCalendar.timeZone.secondsFromGMT(for: time))
     }
 
-    /// Logs to today unless a past day is given.
-    func logCanopyFoods(_ portions: [CanopyPortion], to meal: MealGroup, on day: String? = nil, saying text: String? = nil) {
+    /// Logs to today unless a past day is given, or the time the food was sent to AI.
+    func logCanopyFoods(
+        _ portions: [CanopyPortion], to meal: MealGroup, on day: String? = nil, sentAt: Date? = nil, saying text: String? = nil
+    ) {
         guard !portions.isEmpty else { return }
-        let day = day ?? todayDayIdentifier
-        let (time, offset) = canopyLogMoment(on: day, meal: meal)
+        let day = day ?? sentAt.map { centralDayIdentifier(for: $0) } ?? todayDayIdentifier
+        let (time, offset) = sentAt.map { ($0, centralCalendar.timeZone.secondsFromGMT(for: $0)) } ?? canopyLogMoment(on: day, meal: meal)
         let added = portions.map { canopyEntry($0, meal: meal, date: time, timeZoneOffset: offset) }
         addCanopyEntries(added, on: day)
         markQuickAddFoodsRecentlyUsed(ids: Set(portions.compactMap {
@@ -343,9 +352,22 @@ extension ContentView {
 
     @ViewBuilder
     func canopySheet(_ sheet: CanopyState.Sheet) -> some View {
+        // Short enough to sit above the page, like changing an amount.
+        if case let .healthWorkout(workout) = sheet {
+            CanopyHealthWorkoutView(workout: workout, corrected: healthWorkoutChanges.calories(for: workout.id)) {
+                correctHealthWorkout(workout, to: $0)
+            }
+        } else {
+            canopyPageSheet(sheet)
+        }
+    }
+
+    @ViewBuilder
+    private func canopyPageSheet(_ sheet: CanopyState.Sheet) -> some View {
         let meal = genericMealGroup(for: Date())
         CanopySheet {
             switch sheet {
+            case .healthWorkout: EmptyView()
             case .manual:
                 CanopyFoodEditor(
                     title: "Enter manually",
@@ -553,11 +575,13 @@ extension ContentView {
             origin: item.quickAddID.map { .saved($0) } ?? .packaged
         )
         food.servingCount = CanopyServingCount(label: item.servingDescription)
+        let sentAt = aiReviewSentAt
         return CanopySheet {
             CanopyFoodEditor(
                 title: "Food details",
                 portion: CanopyPortion(food),
-                meal: mealGroup(for: Date(), source: item.entrySource),
+                meal: mealGroup(for: sentAt ?? Date(), source: item.entrySource),
+                mealDetail: canopySentText(sentAt),
                 action: .log,
                 nutrients: activeNutrients,
                 onSaveFood: canopySaveAction(for: food),
@@ -568,7 +592,7 @@ extension ContentView {
                 } : nil
             ) { portion, meal in
                 finishAIJobReview()
-                logCanopyFoods([portion], to: meal ?? .snack)
+                logCanopyFoods([portion], to: meal ?? .snack, sentAt: sentAt)
                 foodReviewItem = nil
             }
         }
@@ -581,13 +605,15 @@ extension ContentView {
         meal: MealGroup,
         clear: @escaping () -> Void
     ) -> some View {
-        CanopySheet(onClose: {
+        let sentAt = aiReviewSentAt
+        return CanopySheet(onClose: {
             cancelAIJobReview()
             clear()
         }) {
             CanopyEstimateView(
                 portions: canopyPortions(items, oz: oz, baseOz: baseOz),
                 meal: meal,
+                mealDetail: canopySentText(sentAt),
                 nutrients: activeNutrients,
                 isUpdating: isUpdatingAIReview,
                 updateError: aiReviewError,
@@ -596,7 +622,7 @@ extension ContentView {
                 } : nil,
                 onSaveFood: saveCanopyFood
             ) { portions, meal in
-                logCanopyFoods(portions, to: meal)
+                logCanopyFoods(portions, to: meal, sentAt: sentAt)
                 finishAIJobReview()
                 clear()
             }

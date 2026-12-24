@@ -309,7 +309,8 @@ final class AIJobManager: ObservableObject {
         } catch where Self.isConnectionProblem(error) {
             setOffline(true) // Stays queued; polling tries again.
         } catch {
-            fail(job.serverID, message: error.localizedDescription)
+            // Only messages written for people; system errors can be a page of server text.
+            fail(job.serverID, message: (error as? AIJobError)?.message ?? "AI couldn't be reached. Try again in a moment.")
         }
     }
 

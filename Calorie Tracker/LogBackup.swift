@@ -12,14 +12,14 @@ nonisolated struct LogBackup: Codable, Equatable {
         "dailyCalorieGoalArchiveData", "dailyBurnedCalorieArchiveData", "dailyCalibrationOffsetArchiveData",
         "dailyGoalTypeArchiveData", "quickAddFoodsData", "recipesData", "healthWeighInsData", "adjustmentLedgerData",
         "calibrationStateData", "weightGoalStateData", "calorieBalanceStateData", "trackedNutrientsData",
-        "nutrientGoalsData", NutrientGoalHistory.key, SaveUpPlan.key, BreakPlan.key, "syncMarksData", "lastCentralDayIdentifier", "goalTypeRaw", "caloriePlanningModeRaw",
+        "nutrientGoalsData", NutrientGoalHistory.key, SaveUpPlan.key, BreakPlan.key, HealthWorkoutChanges.key, "syncMarksData", "lastCentralDayIdentifier", "goalTypeRaw", "caloriePlanningModeRaw",
         "bmrSourceRaw", "manualProfileSexRaw", "selectedAppIconChoice", "aiPortionMeasurementPreferenceRaw",
         "appThemeStyle", "quickAddSectionOverridesData"
     ]
     static let numberKeys = [
         "deficitCalories", "weekendDeficitCalories", GoalDays.key, "surplusCalories", "fixedGoalCalories", "manualBMRCalories",
         "manualProfileAge", "manualProfileHeightFeet", "manualProfileHeightInches", "manualProfileWeightPounds",
-        "proteinGoal"
+        "proteinGoal", ProteinByWeight.key
     ]
     static let switchKeys = [
         "hasCompletedOnboarding", "useWeekendDeficit", "calibrationWasEnabledBeforeFixed", "useAIBaseServings",
@@ -173,6 +173,9 @@ nonisolated struct LogBackup: Codable, Equatable {
         )
         restored.result.texts[NutrientGoalHistory.key] = NutrientGoalHistory.combinedData(
             current.texts[NutrientGoalHistory.key], texts[NutrientGoalHistory.key]
+        )
+        restored.result.texts[HealthWorkoutChanges.key] = HealthWorkoutChanges.combinedData(
+            current.texts[HealthWorkoutChanges.key], texts[HealthWorkoutChanges.key]
         )
 
         // Without this, sync would delete restored items again on account of when they were deleted before.

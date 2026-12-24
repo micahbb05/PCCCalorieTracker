@@ -156,9 +156,9 @@ final class CanopyInsightUITests: XCTestCase {
         tap(app.buttons["Saturday"].firstMatch, in: app)
         picture("review-day")
         tap(app.buttons["Set a weekend goal"].firstMatch, in: app)
-        XCTAssertTrue(app.navigationBars["Weekends"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Some days"].waitForExistence(timeout: 5))
         picture("review-weekend")
-        app.navigationBars["Weekends"].buttons.firstMatch.tap()
+        app.navigationBars["Some days"].buttons.firstMatch.tap()
         let foods = app.buttons["See your high-protein foods"].firstMatch
         if foods.waitForExistence(timeout: 3) {
             foods.tap()
@@ -239,8 +239,13 @@ final class CanopyInsightUITests: XCTestCase {
         tap(app.buttons.matching(starting("Add food")).firstMatch, in: app, scrolls: true)
         search("rice bowl", in: app)
         tap(app.buttons["Rice Bowl"].firstMatch, in: app)
-        XCTAssertTrue(app.navigationBars["Recipe"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Amount"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Rice Bowl"].exists)
         picture("next-past-recipe")
+        app.swipeUp()
+        // On a tall screen the page fits without scrolling, so the name stays where it was.
+        XCTAssertTrue(app.navigationBars["Rice Bowl"].waitForExistence(timeout: 5) || app.staticTexts["Rice Bowl"].firstMatch.isHittable)
+        picture("next-past-recipe-scrolled")
         tap(app.buttons.matching(starting("Log ")).firstMatch, in: app)
         XCTAssertTrue(app.staticTexts["Added to yesterday"].waitForExistence(timeout: 5))
         picture("next-past-added")
@@ -377,5 +382,36 @@ final class CanopyInsightUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Rice Bowl copy"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Rice Bowl"].firstMatch.exists)
         picture("recipe-copy-saved")
+    }
+
+    @MainActor
+    func testFixingAWorkoutFromHealth() {
+        continueAfterFailure = false
+        let start = max(Date().addingTimeInterval(-600), calendar.startOfDay(for: Date()))
+        let hike: Object = [
+            "id": UUID().uuidString, "exerciseType": "weightLifting", "customName": "Hiking", "symbolName": "figure.hiking",
+            "durationMinutes": 192, "calories": 1140, "createdAt": start.timeIntervalSinceReferenceDate,
+        ]
+        let app = launch(extra: ["-syncedTodayWorkoutsData", quoted([hike])])
+        let row = app.buttons.matching(starting("Hiking")).firstMatch
+        tap(row, in: app, scrolls: true)
+        XCTAssertTrue(app.staticTexts["3 hr 12 min, from Apple Health"].waitForExistence(timeout: 5))
+        picture("workout")
+        tap(app.buttons["Less"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons["Back to 1,140 cal"].waitForExistence(timeout: 5))
+        picture("workout-changed")
+        tap(app.buttons["Done"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hiking' AND label CONTAINS 'changed by you'")).firstMatch.waitForExistence(timeout: 5))
+        picture("workout-row-changed")
+        tap(row, in: app)
+        let count = app.switches["Count this workout"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 5))
+        count.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        picture("workout-off")
+        tap(app.buttons["Done"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hiking' AND label CONTAINS 'Not counted'")).firstMatch.waitForExistence(timeout: 5))
+        picture("workout-row-off")
+        tap(app.buttons["Undo"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hiking' AND label CONTAINS 'changed by you'")).firstMatch.waitForExistence(timeout: 5))
     }
 }

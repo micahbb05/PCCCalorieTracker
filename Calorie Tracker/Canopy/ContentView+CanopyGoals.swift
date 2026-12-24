@@ -324,12 +324,12 @@ extension ContentView {
         Binding(get: { Double(value.wrappedValue) }, set: { if isCurrent() { value.wrappedValue = Int($0.rounded()) } })
     }
 
-    private func canopyGoalRow(_ title: String, _ value: String, opens sheet: CanopyState.GoalSheet) -> some View {
+    private func canopyGoalRow(_ title: String, _ value: String, subtitle: String? = nil, opens sheet: CanopyState.GoalSheet) -> some View {
         Button {
             dismissKeyboard()
             canopy.goalSheet = sheet
         } label: {
-            CanopyRow(title: title, value: value, showsChevron: true)
+            CanopyRow(title: title, subtitle: subtitle, value: value, showsChevron: true)
                 .frame(minHeight: 30)
         }
         .canopyTap(.plain)
@@ -353,6 +353,20 @@ extension ContentView {
         case .nutrientList:
             CanopySheet(closesWithDone: true) { canopyNutrientPicker }
                 .presentationDragIndicator(.visible)
+        case .nutrient(ProteinByWeight.nutrientKey):
+            let protein = NutrientCatalog.definition(for: ProteinByWeight.nutrientKey)
+            let weight = proteinGoalWeight
+            canopyGoalSheet(protein.name, detents: [.height(weight == nil ? 270 : 365), .large]) {
+                CanopyProteinGoal(
+                    nutrient: protein,
+                    goal: Binding(
+                        get: { nutrientGoals[protein.key] ?? protein.defaultGoal },
+                        set: { nutrientGoals[protein.key] = $0 }
+                    ),
+                    rate: $proteinPerPound,
+                    weight: weight
+                )
+            }
         case let .nutrient(key):
             let nutrient = NutrientCatalog.definition(for: key)
             canopyGoalSheet(nutrient.name, detents: [.height(270), .large]) {
@@ -525,6 +539,7 @@ extension ContentView {
             canopyGoalRow(
                 nutrient.name,
                 "\((nutrientGoals[key] ?? nutrient.defaultGoal).formatted()) \(nutrient.unit)",
+                subtitle: key == ProteinByWeight.nutrientKey && proteinPerPound > 0 ? ProteinByWeight.text(proteinPerPound) : nil,
                 opens: .nutrient(key)
             )
         }

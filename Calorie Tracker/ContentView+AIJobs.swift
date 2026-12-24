@@ -128,6 +128,11 @@ extension ContentView {
         Haptics.selection()
     }
 
+    /// When the food being reviewed was sent, which is when it was eaten. Nil when nothing AI read is open.
+    var aiReviewSentAt: Date? {
+        reviewingAIJobIDs.compactMap { aiJobs.job($0)?.createdAt }.min().map { min($0, Date()) }
+    }
+
     // MARK: - Adding details
 
     /// True while the foods open for review are being corrected.
@@ -346,7 +351,9 @@ extension ContentView {
     }
 
     var aiJobStatusRows: [AIJobStatusRow] {
-        let foodJobs = aiJobs.jobs.filter { $0.kind != .chat }
+        // Its answer is about to appear on the page being looked at.
+        let shownOnPage = selectedTab == .add ? canopy.lookupID : nil
+        let foodJobs = aiJobs.jobs.filter { $0.kind != .chat && $0.id != shownOnPage }
         return workingRows(foodJobs.filter(\.isInFlight))
             + readyRows(foodJobs.filter { $0.state == .ready })
             + foodJobs.filter { $0.state == .failed }.map(failedRow)

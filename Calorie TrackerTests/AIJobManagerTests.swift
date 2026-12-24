@@ -178,6 +178,51 @@ final class AIJobManagerTests: XCTestCase {
         XCTAssertEqual(AIJobPass.load()?.secret, pass.secret)
     }
 
+    // MARK: - Typed food looked up from the plus tab
+
+    private let meal = #"{"items":[{"name":"Eggs","servingAmount":2,"servingUnit":"eggs","estimatedServings":1,"calories":140,"protein":12,"sourceType":"estimated","nutrients":{}}]}"#
+
+    func testLookupWaitsUntilItsPageIsShownAgain() async throws {
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.meal)}"#) }
+        let manager = makeManager()
+        let id = manager.submit(.text, fields: ["mealText": "two eggs"])
+        var isShown = false
+        let lookup = Task {
+            try await CanopyLookup.answer(to: id, from: manager, isWanted: { true }, isShown: { isShown }, checkEvery: .milliseconds(10))
+        }
+        try await wait { manager.job(id)?.state == .ready }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNotNil(manager.job(id), "While the page is hidden, the answer stays on the status bar.")
+        isShown = true
+        let answer = try await lookup.value
+        XCTAssertEqual(answer.items.map(\.name), ["Eggs"])
+        XCTAssertNil(manager.job(id), "Once shown on the page, it leaves the status bar.")
+    }
+
+    func testLookupLeftForAnotherFoodKeepsItsAnswer() async throws {
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.meal)}"#) }
+        let manager = makeManager()
+        let id = manager.submit(.text, fields: ["mealText": "two eggs"])
+        do {
+            _ = try await CanopyLookup.answer(to: id, from: manager, isWanted: { false }, isShown: { true }, checkEvery: .milliseconds(10))
+            XCTFail("Nobody is waiting on the page.")
+        } catch is CanopyLookupMoved {}
+        try await wait { manager.job(id)?.state == .ready }
+    }
+
+    func testFailedLookupSaysWhyAndLeavesNothingBehind() async throws {
+        JobServerStub.submitReply = { _ in (429, #"{"error":"Too many requests."}"#) }
+        let manager = makeManager()
+        let id = manager.submit(.text, fields: ["mealText": "two eggs"])
+        do {
+            _ = try await CanopyLookup.answer(to: id, from: manager, isWanted: { true }, isShown: { true }, checkEvery: .milliseconds(10))
+            XCTFail("The server refused.")
+        } catch let error as AIJobError {
+            XCTAssertEqual(error.message, "Too many requests.")
+        }
+        XCTAssertNil(manager.job(id))
+    }
+
     // MARK: - Helpers
 
     private func makeManager() -> AIJobManager {

@@ -107,7 +107,8 @@ struct CanopyRecipeView: View {
         switch mode {
         case .edit where isNew: "New recipe"
         case .edit: "Edit recipe"
-        case .log: "Recipe"
+        // The name is right under the bar.
+        case .log: ""
         case .entry: "Edit entry"
         }
     }
@@ -128,7 +129,7 @@ struct CanopyRecipeView: View {
     private func perServing(_ amount: Int) -> Int { Int((Double(amount) / servings).rounded()) }
 
     var body: some View {
-        CanopyScreen(title: title, collapsedSubtitle: "\(perServing(recipe.totalCalories).formatted()) cal\(servings > 1 ? " per serving" : "")") {
+        CanopyScreen(title: title, headline: isEditing ? nil : name, collapsedSubtitle: "\(perServing(recipe.totalCalories).formatted()) cal\(servings > 1 ? " per serving" : "")") {
             CanopyFoodHeader(
                 calories: perServing(recipe.totalCalories),
                 caption: servings > 1 ? "calories per serving" : "calories",
@@ -143,7 +144,7 @@ struct CanopyRecipeView: View {
                     .submitLabel(.done)
             } else {
                 CanopyStackingRow(spacing: 12) {
-                    Text(name).font(.title3.weight(.semibold)).foregroundStyle(Canopy.ink)
+                    Text("Amount").font(.headline).foregroundStyle(Canopy.ink)
                     CanopyRowSpacer(minLength: 0)
                     CanopyServingButton(
                         name: name,
@@ -164,7 +165,7 @@ struct CanopyRecipeView: View {
 
             howToRow
 
-            CanopySectionTitle(title: "Ingredients", detail: recipe.ingredients.isEmpty ? nil : "\(recipe.ingredients.count)")
+            CanopySectionTitle(title: "Ingredients")
             ForEach($recipe.ingredients) { $ingredient in
                 ingredientRow($ingredient)
             }

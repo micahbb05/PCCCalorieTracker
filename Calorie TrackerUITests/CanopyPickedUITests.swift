@@ -8,7 +8,7 @@ final class CanopyPickedUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch() -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let parts = Calendar.current.dateComponents([.year, .month, .day], from: Date())
         let today = String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
         let yogurt = UUID().uuidString
@@ -42,7 +42,7 @@ final class CanopyPickedUITests: XCTestCase {
                 recipe("Berry Smoothie", [ingredient("Greek Yogurt", 150, source: yogurt, times: 0.5), ingredient("Berries", 145)]),
                 recipe("Toast", [ingredient("Bread", 160)]),
             ]),
-        ]
+        ] + extra
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         if deny.waitForExistence(timeout: 3) { deny.tap() }
@@ -95,6 +95,41 @@ final class CanopyPickedUITests: XCTestCase {
 
     @MainActor
     func testRecipeUpdateCanBeUndone() { correctFood(undo: true, shows: "420") }
+
+    /// The weight is 178 lb from body details, or the trend when this simulator has weigh-ins in Health.
+    @MainActor
+    func testProteinFollowsWeight() {
+        continueAfterFailure = false
+        let app = launch([
+            "-bmrSourceRaw", "bodyDetails", "-manualProfileAge", "30", "-manualProfileHeightFeet", "5",
+            "-manualProfileHeightInches", "10", "-manualProfileWeightPounds", "178", "-healthWeighInsData", "[]",
+        ])
+        tap(app.buttons["Goals"].firstMatch)
+        let protein = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Protein'")).firstMatch
+        for _ in 0..<4 where !protein.isHittable { app.swipeUp() }
+        tap(protein)
+        tap(app.buttons["Per pound"].firstMatch)
+        // Turning it on keeps the goal.
+        XCTAssertTrue(app.staticTexts["150 g a day"].firstMatch.waitForExistence(timeout: 5))
+        picture("Per pound")
+        tap(app.buttons["More, Grams per pound"].firstMatch)
+        let raised = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' g a day' AND label != '150 g a day'")).firstMatch
+        XCTAssertTrue(raised.waitForExistence(timeout: 5))
+        let goal = raised.label.replacingOccurrences(of: " a day", with: "")
+        picture("More per pound")
+        tap(app.buttons["Done"].firstMatch)
+        picture("Goals")
+        XCTAssertTrue(protein.label.contains("0.85 g per pound"), protein.label)
+        XCTAssertTrue(protein.label.contains(goal), protein.label)
+        // Fixed keeps the grams it had reached.
+        tap(protein)
+        tap(app.buttons["Fixed"].firstMatch)
+        picture("Per pound off")
+        tap(app.buttons["Done"].firstMatch)
+        XCTAssertTrue(protein.waitForExistence(timeout: 5))
+        XCTAssertFalse(protein.label.contains("per pound"), protein.label)
+        XCTAssertTrue(protein.label.contains(goal), protein.label)
+    }
 
     @MainActor
     func testChangedAmountCanBeUndone() {

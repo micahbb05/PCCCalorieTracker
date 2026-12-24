@@ -177,18 +177,28 @@ extension ContentView {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .listRowSeparator(.hidden)
 
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 7), spacing: 5) {
-            ForEach(Array(centralCalendar.veryShortStandaloneWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                Text(symbol)
-                    .font(.footnote)
-                    .foregroundStyle(Canopy.secondary)
+        // Not a lazy grid: the list measures one wrongly before it is on screen, then keeps changing its mind
+        // about the row's height, which makes scrolling jump.
+        let days = historyMonthDays
+        Grid(horizontalSpacing: 5, verticalSpacing: 5) {
+            GridRow {
+                ForEach(Array(centralCalendar.veryShortStandaloneWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                    Text(symbol)
+                        .font(.footnote)
+                        .foregroundStyle(Canopy.secondary)
+                        .frame(maxWidth: .infinity)
+                }
             }
-            ForEach(Array(historyMonthDays.enumerated()), id: \.offset) { _, date in
-                // The month's day list can end with the first of the next month.
-                if let date, centralCalendar.isDate(date, equalTo: displayedHistoryMonth, toGranularity: .month) {
-                    canopyCalendarDay(date)
-                } else {
-                    Color.clear.frame(height: 1)
+            ForEach(Array(stride(from: 0, to: days.count, by: 7)), id: \.self) { week in
+                GridRow {
+                    ForEach(week..<min(week + 7, days.count), id: \.self) { index in
+                        // The month's day list can end with the first of the next month.
+                        if let date = days[index], centralCalendar.isDate(date, equalTo: displayedHistoryMonth, toGranularity: .month) {
+                            canopyCalendarDay(date)
+                        } else {
+                            Color.clear.frame(height: 1)
+                        }
+                    }
                 }
             }
         }

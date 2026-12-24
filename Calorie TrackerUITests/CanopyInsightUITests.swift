@@ -75,7 +75,7 @@ final class CanopyInsightUITests: XCTestCase {
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
             "-hasCompletedOnboarding", "YES", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
-            "-manualBMRCalories", "2150", "-dailyEntryArchiveData", quoted(archive), "-dailyCalorieGoalArchiveData", quoted(goals),
+            "-manualBMRCalories", "2150", "-useWeekendDeficit", "NO", "-dailyEntryArchiveData", quoted(archive), "-dailyCalorieGoalArchiveData", quoted(goals),
             "-dailyBurnedCalorieArchiveData", quoted(burned), "-healthWeighInsData", quoted(weighIns), "-dailyExerciseArchiveData", quoted(workouts),
             "-recipesData", quoted([recipe("Ground Beef")]), "-nutrientGoalsData", quoted(["g_protein": 150]),
         ] + extra
@@ -206,9 +206,9 @@ final class CanopyInsightUITests: XCTestCase {
         let app = launch()
         for label in ["Add", "Recipes", "Rice Bowl"] { tap(app.buttons[label].firstMatch, in: app) }
         let toggle = app.switches["Save changes to recipe"].firstMatch
-        XCTAssertTrue(app.staticTexts["Brown Rice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Brown Rice"].waitForExistence(timeout: 5))
         XCTAssertFalse(toggle.exists)
-        app.staticTexts["Brown Rice"].swipeLeft()
+        app.buttons["Brown Rice"].swipeLeft()
         tap(app.buttons["Delete"].firstMatch, in: app)
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
@@ -218,8 +218,8 @@ final class CanopyInsightUITests: XCTestCase {
         tap(app.buttons.matching(starting("Log 240")).firstMatch, in: app)
         XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 5))
         tap(app.buttons["Rice Bowl"].firstMatch, in: app)
-        XCTAssertTrue(app.staticTexts["Ground Beef"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Brown Rice"].exists)
+        XCTAssertTrue(app.buttons["Ground Beef"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Brown Rice"].exists)
     }
 
     @MainActor

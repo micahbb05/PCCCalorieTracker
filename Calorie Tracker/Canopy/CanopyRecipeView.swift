@@ -398,7 +398,7 @@ struct CanopyRecipeView: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(item.name), \(calories)")
+                .accessibilityValue(calories)
                 .accessibilityHint("Changes its calories and nutrients")
                 CanopyStackingRow(spacing: 10) {
                     Button { beginCorrecting(item) } label: {

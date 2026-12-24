@@ -197,13 +197,17 @@ extension ContentView {
                 // Health was never read that day: resting burn is the best estimate available.
                 dailyBurnedCalorieArchive[lastCentralDayIdentifier] = caloriePlanningMode == .weightGoal
                     ? resolvedAdaptiveTDEECalories
-                    : max(resolvedBMRCalories + effectiveCalibrationOffset, 1)
+                    : restingBurnedCalories
             }
             dailyBurnedCalorieArchive[lastCentralDayIdentifier] = burnedCaloriesForDay(lastCentralDayIdentifier)
             dailyCalorieGoalArchive[lastCentralDayIdentifier] = calorieGoalForDay(lastCentralDayIdentifier)
-            dailyGoalTypeArchive[lastCentralDayIdentifier] = goalType.rawValue
+            // A weight plan has its own direction, apart from the calorie goal setting.
+            dailyGoalTypeArchive[lastCentralDayIdentifier] = goalTypeForDay(
+                caloriePlanningMode == .weightGoal ? currentCentralDay : lastCentralDayIdentifier
+            ).rawValue
             // Traveling west can move the date back; that day isn't finished, so don't balance it.
             if lastCentralDayIdentifier < currentCentralDay {
+                reconcileAdjustmentDay(lastCentralDayIdentifier)
                 applyCalorieBalanceForCompletedDay(lastCentralDayIdentifier)
             }
             lastCentralDayIdentifier = currentCentralDay
@@ -227,6 +231,7 @@ extension ContentView {
             selectedMenuType = menuService.currentMenuType()
             saveVenueMenus()
             syncHistorySelection(preferToday: true)
+            refreshLearnedBurn()
             // Push a zeroed snapshot immediately so the widget doesn't carry
             // yesterday's stale consumed/burned values into the new day.
             syncWidgetSnapshot(force: true)

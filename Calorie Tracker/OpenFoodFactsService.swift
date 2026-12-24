@@ -121,7 +121,7 @@ struct OpenFoodFactsServingParser {
             return "g"
         case "ounce", "ounces":
             return "oz"
-        case "floz":
+        case "floz", "fl oz":
             return "fl oz"
         case "fluid ounce", "fluid ounces":
             return "fl oz"
@@ -201,7 +201,7 @@ actor OpenFoodFactsService {
         self.session = URLSession(configuration: config)
     }
 
-    private struct DynamicNutriments: Decodable {
+    struct DynamicNutriments: Decodable {
         struct DynamicCodingKeys: CodingKey {
             let stringValue: String
             init?(stringValue: String) { self.stringValue = stringValue }
@@ -230,7 +230,7 @@ actor OpenFoodFactsService {
         }
     }
 
-    private struct OFFProduct: Decodable {
+    struct OFFProduct: Decodable {
         let code: String?
         let productName: String?
         let genericName: String?
@@ -299,6 +299,7 @@ actor OpenFoodFactsService {
                 "code",
                 "product_name",
                 "generic_name",
+                "brands",
                 "serving_quantity",
                 "serving_quantity_unit",
                 "serving_size",
@@ -360,7 +361,7 @@ actor OpenFoodFactsService {
                 throw OpenFoodFactsError.productNotFound
             }
 
-            guard let mapped = mapProduct(product, fallbackBarcode: decoded.code ?? normalizedBarcode) else {
+            guard let mapped = Self.mapProduct(product, fallbackBarcode: decoded.code ?? normalizedBarcode) else {
                 throw OpenFoodFactsError.productMissingNutrition
             }
             return mapped
@@ -375,7 +376,7 @@ actor OpenFoodFactsService {
 
     }
 
-    private func mapProduct(_ product: OFFProduct, fallbackBarcode: String?) -> OpenFoodFactsProduct? {
+    static func mapProduct(_ product: OFFProduct, fallbackBarcode: String?) -> OpenFoodFactsProduct? {
         let trimmedCode = product.code?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedBarcode = trimmedCode.isEmpty ? fallbackBarcode : trimmedCode
         let barcode = (resolvedBarcode ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -389,19 +390,9 @@ actor OpenFoodFactsService {
 
         let trimmedServingSize = product.servingSize?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let servingDescription = trimmedServingSize.isEmpty ? nil : trimmedServingSize
-        let servingQuantity = OpenFoodFactsServingParser.normalizedServingAmount(
-            quantity: product.servingQuantity,
-            servingSize: servingDescription
-        )
-        let servingUnit = OpenFoodFactsServingParser.normalizedServingUnit(
-            quantityUnit: product.servingQuantityUnit,
-            servingSize: servingDescription,
-            amount: servingQuantity
-        )
-        let mappedNutrients = mapNutrients(
-            from: product.nutriments?.values ?? [:],
-            preferServingValues: servingDescription != nil || product.servingQuantity != nil
-        )
+        let nutriments = product.nutriments?.values ?? [:]
+        let serving = servingBasis(for: product, description: servingDescription, nutriments: nutriments)
+        let mappedNutrients = mapNutrients(from: nutriments, serving: serving)
         let calories = mappedNutrients["calories"] ?? 0
         guard calories > 0 || mappedNutrients.contains(where: { $0.key != "calories" && $0.value > 0 }) else {
             return nil
@@ -411,57 +402,94 @@ actor OpenFoodFactsService {
             barcode: barcode,
             name: name,
             brand: {
-                let trimmed = product.brands?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                return trimmed.isEmpty ? nil : trimmed
+                // Several are listed as "Ferrero, Nutella".
+                let first = product.brands?.split(separator: ",").first?.trimmingCharacters(in: .whitespaces) ?? ""
+                return first.isEmpty ? nil : first
             }(),
             calories: calories,
             nutrientValues: mappedNutrients.filter { $0.key != "calories" },
-            servingAmount: servingQuantity,
-            servingUnit: servingUnit,
-            servingDescription: servingDescription,
+            servingAmount: serving.amount,
+            servingUnit: serving.unit,
+            servingDescription: serving.isListed ? servingDescription : nil,
             imageURL: URL(string: product.imageFrontSmallURL ?? product.imageFrontURL ?? "")
         )
     }
 
-    private func mapNutrients(from nutriments: [String: Double], preferServingValues: Bool) -> [String: Int] {
+    /// The amount a product's numbers are given for.
+    private struct ServingBasis {
+        let amount: Double
+        let unit: String
+        /// Hundreds of grams or millilitres in the serving. Nil when the label doesn't say.
+        let hundreds: Double?
+        /// False when the product lists no usable serving, so 100 g stands in for one.
+        let isListed: Bool
+    }
+
+    private static func servingBasis(
+        for product: OFFProduct, description: String?, nutriments: [String: Double]
+    ) -> ServingBasis {
+        let quantity = product.servingQuantity.flatMap { $0 > 0 ? $0 : nil }
+        let parsed = OpenFoodFactsServingParser.parsedServing(from: description, matchingAmount: quantity)
+        if let amount = quantity ?? parsed?.amount {
+            let unit = quantity == nil
+                ? parsed?.unit ?? "serving"
+                : OpenFoodFactsServingParser.normalizedServingUnit(
+                    quantityUnit: product.servingQuantityUnit, servingSize: description, amount: amount
+                )
+            // Cups and spoons hold different weights of different foods, so only exact units convert.
+            let isExact = ["g", "mg", "kg", "oz", "ml", "l", "fl oz"].contains(unit)
+            let hundreds = isExact ? normalizedRecipeMeasurement(amount: amount, unit: unit).map { $0.value / 100 } : nil
+            if hundreds != nil || nutriments.keys.contains(where: { $0.hasSuffix("_serving") }) {
+                return ServingBasis(amount: amount, unit: unit, hundreds: hundreds, isListed: true)
+            }
+        } else if nutriments.keys.contains(where: { $0.hasSuffix("_serving") }) {
+            return ServingBasis(amount: 1, unit: "serving", hundreds: nil, isListed: true)
+        }
+        guard nutriments.keys.contains(where: { $0.hasSuffix("_100g") }) else {
+            return ServingBasis(amount: 1, unit: "serving", hundreds: nil, isListed: true)
+        }
+        let isLiquid = ["ml", "l"].contains(product.servingQuantityUnit?.lowercased() ?? "")
+        return ServingBasis(amount: 100, unit: isLiquid ? "ml" : "g", hundreds: 1, isListed: false)
+    }
+
+    private static func mapNutrients(from nutriments: [String: Double], serving: ServingBasis) -> [String: Int] {
         var mapped: [String: Int] = [:]
 
-        func value(for candidates: [String]) -> Double? {
-            for key in candidates {
-                if let value = nutriments[key], value >= 0 {
-                    return value
-                }
+        func set(_ key: String, _ name: String, multiplier: Double = 1) {
+            func value(_ suffix: String) -> Double? { nutriments[name + suffix].flatMap { $0 >= 0 ? $0 : nil } }
+            let perHundred = value("_100g")
+            let amount: Double?
+            if serving.isListed, let perServing = value("_serving") {
+                amount = perServing
+            } else if let perHundred {
+                // Without a weight there is no way to turn this into one serving, so leave it out.
+                amount = serving.hundreds.map { perHundred * $0 }
+            } else {
+                amount = value("")
             }
-            return nil
+            guard let amount else { return }
+            mapped[key] = Int((amount * multiplier).rounded())
         }
 
-        func set(_ key: String, value: Double?, multiplier: Double = 1.0) {
-            guard let value, value >= 0 else { return }
-            mapped[key] = Int((value * multiplier).rounded())
-        }
-
-        func candidates(_ serving: String, _ perHundred: String, _ base: String) -> [String] {
-            preferServingValues ? [serving, perHundred, base] : [perHundred, base, serving]
-        }
-
-        set("calories", value: value(for: candidates("energy-kcal_serving", "energy-kcal_100g", "energy-kcal")))
-        set("g_protein", value: value(for: candidates("proteins_serving", "proteins_100g", "proteins")))
-        set("g_carbs", value: value(for: candidates("carbohydrates_serving", "carbohydrates_100g", "carbohydrates")))
-        set("g_fat", value: value(for: candidates("fat_serving", "fat_100g", "fat")))
-        set("g_saturated_fat", value: value(for: candidates("saturated-fat_serving", "saturated-fat_100g", "saturated-fat")))
-        set("g_trans_fat", value: value(for: candidates("trans-fat_serving", "trans-fat_100g", "trans-fat")))
-        set("g_fiber", value: value(for: candidates("fiber_serving", "fiber_100g", "fiber")))
-        set("g_sugar", value: value(for: candidates("sugars_serving", "sugars_100g", "sugars")))
-        set("g_added_sugar", value: value(for: candidates("added-sugars_serving", "added-sugars_100g", "added-sugars")))
-        set("mg_sodium", value: value(for: candidates("sodium_serving", "sodium_100g", "sodium")), multiplier: 1000)
-        set("mg_cholesterol", value: value(for: candidates("cholesterol_serving", "cholesterol_100g", "cholesterol")))
-        set("mg_potassium", value: value(for: candidates("potassium_serving", "potassium_100g", "potassium")))
-        set("mg_calcium", value: value(for: candidates("calcium_serving", "calcium_100g", "calcium")))
-        set("mg_iron", value: value(for: candidates("iron_serving", "iron_100g", "iron")))
-        set("mg_vitamin_c", value: value(for: candidates("vitamin-c_serving", "vitamin-c_100g", "vitamin-c")))
-        set("mcg_vitamin_a", value: value(for: candidates("vitamin-a_serving", "vitamin-a_100g", "vitamin-a")))
-        set("mcg_vitamin_d", value: value(for: candidates("vitamin-d_serving", "vitamin-d_100g", "vitamin-d")))
-
+        // Weights are always listed in grams, whatever unit the label uses.
+        let milligrams = 1_000.0, micrograms = 1_000_000.0
+        set("calories", "energy-kcal")
+        set("g_protein", "proteins")
+        set("g_carbs", "carbohydrates")
+        set("g_fat", "fat")
+        set("g_saturated_fat", "saturated-fat")
+        set("g_trans_fat", "trans-fat")
+        set("g_fiber", "fiber")
+        set("g_sugar", "sugars")
+        set("g_added_sugar", "added-sugars")
+        set("mg_sodium", "sodium", multiplier: milligrams)
+        set("mg_cholesterol", "cholesterol", multiplier: milligrams)
+        set("mg_potassium", "potassium", multiplier: milligrams)
+        set("mg_calcium", "calcium", multiplier: milligrams)
+        set("mg_iron", "iron", multiplier: milligrams)
+        set("mg_vitamin_c", "vitamin-c", multiplier: milligrams)
+        set("mcg_vitamin_a", "vitamin-a", multiplier: micrograms)
+        set("mcg_vitamin_d", "vitamin-d", multiplier: micrograms)
         return mapped
     }
 

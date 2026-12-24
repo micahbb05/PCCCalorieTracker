@@ -122,9 +122,12 @@ extension ContentView {
         hasScannedBarcodeInCurrentSheet = true
         isBarcodeLookupInFlight = true
         barcodeLookupError = nil
+        let lookupID = UUID()
+        barcodeLookupID = lookupID
 
         do {
             let product = try await openFoodFactsService.fetchProduct(for: barcode)
+            guard barcodeLookupID == lookupID else { return }
             isBarcodeLookupInFlight = false
             selectedFoodReviewMultiplier = 1.0
             DispatchQueue.main.async {
@@ -132,6 +135,7 @@ extension ContentView {
             }
             Haptics.notification(.success)
         } catch {
+            guard barcodeLookupID == lookupID else { return }
             isBarcodeLookupInFlight = false
             barcodeLookupError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             // Canopy's scanner stays paused and shows the error until the user scans again.
@@ -141,6 +145,14 @@ extension ContentView {
             }
             Haptics.notification(.warning)
         }
+    }
+
+    /// Leaving the scanner drops the lookup, so its food can't open over another screen or hold up the next scan.
+    func cancelBarcodeLookup() {
+        guard isBarcodeLookupInFlight else { return }
+        barcodeLookupID = UUID()
+        isBarcodeLookupInFlight = false
+        hasScannedBarcodeInCurrentSheet = false
     }
 
     enum USDASearchTrigger {

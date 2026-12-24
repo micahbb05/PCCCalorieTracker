@@ -38,7 +38,8 @@ extension ContentView {
             )
             if effectiveCalibrationOffset != 0 {
                 CanopyRow(
-                    "Smart adjustment", subtitle: "From your weigh-ins",
+                    "Smart adjustment",
+                    subtitle: adjustmentLedger.mode == .learned ? "From your food, weight, and activity" : "From your weigh-ins",
                     value: "\(effectiveCalibrationOffset < 0 ? "−" : "+")\(abs(effectiveCalibrationOffset).formatted())",
                     symbol: "slider.horizontal.3"
                 )

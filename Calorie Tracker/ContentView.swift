@@ -175,6 +175,7 @@ struct ContentView: View {
         _cloudSyncedTodayWorkouts = State(initialValue: launchCache.cloudSyncedTodayWorkouts)
         // Today's goal depends on these, so they have to be right on the very first frame.
         _calibrationState = State(initialValue: launchCache.calibrationState)
+        _adjustmentLedger = State(initialValue: .load())
         _weightGoalState = State(initialValue: launchCache.weightGoalState)
         _calorieBalanceState = State(initialValue: launchCache.calorieBalanceState)
         _entries = State(initialValue: launchCache.dailyEntryArchive[launchCache.todayDayIdentifier] ?? [])
@@ -508,6 +509,7 @@ struct ContentView: View {
     @State var exportShareURL: URL?
     @State var isShowingExportShareSheet = false
     @State var exportErrorMessage: String?
+    @State var isPreparingExport = false
     @Environment(\.scenePhase) var scenePhase
 
     @AppStorage("hasCompletedOnboarding") var hasCompletedOnboarding: Bool = false
@@ -588,6 +590,7 @@ struct ContentView: View {
     @AppStorage("venueMenuSignaturesData") var storedVenueMenuSignaturesData: String = ""
     @AppStorage("quickAddFoodsData") var storedQuickAddFoodsData: String = ""
     @AppStorage("recipesData") var storedRecipesData: String = ""
+    @AppStorage("syncMarksData") var storedSyncMarksData: String = ""
     @AppStorage("calibrationStateData") var storedCalibrationStateData: String = ""
     @AppStorage("weightGoalStateData") var storedWeightGoalStateData: String = ""
     @AppStorage("calorieBalanceStateData") var storedCalorieBalanceStateData: String = ""
@@ -621,7 +624,9 @@ struct ContentView: View {
     @State var dailyGoalTypeArchive: [String: String] = [:]
     @State var quickAddFoods: [QuickAddFood] = []
     @State var recipes: [Recipe] = []
+    @State var syncBaseline = SyncBaseline()
     @State var calibrationState: CalibrationState = .default
+    @State var adjustmentLedger = AdjustmentLedger()
     @State var weightGoalState: WeightGoalState = .default
     @State var calorieBalanceState: CalorieBalanceState = .default
     @State var healthWeighIns: [HealthWeighInDay] = []
@@ -635,6 +640,8 @@ struct ContentView: View {
 
     @State var isMenuSheetPresented = false
     @State var isBarcodeLookupInFlight = false
+    /// Tells the current lookup from one the user has left.
+    @State var barcodeLookupID = UUID()
     @State var barcodeLookupError: String?
     @State var hasScannedBarcodeInCurrentSheet = false
     @State var isUSDASearchPresented = false

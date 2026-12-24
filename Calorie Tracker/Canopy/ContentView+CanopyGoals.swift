@@ -518,9 +518,11 @@ extension ContentView {
                     .foregroundStyle(Canopy.secondary)
             }
         }
+        if calibrationState.isEnabled, canChooseAdjustmentMode { canopyAdjustmentMethods }
+        if calibrationState.isEnabled, adjustmentLedger.mode == .learned { canopyLearnedCorrections }
         Button { canopy.isShowingAdjustmentInfo = true } label: {
             HStack {
-                Text("How it's calculated").foregroundStyle(Canopy.ink)
+                Text(adjustmentLedger.mode == .learned ? "How Weekly is calculated" : "How it's calculated").foregroundStyle(Canopy.ink)
                 Spacer()
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
@@ -530,7 +532,11 @@ extension ContentView {
     }
 
     private var canopyAdjustmentText: String {
-        guard calibrationState.isEnabled else { return "Corrects burned calories using your weekly weigh-ins." }
+        guard calibrationState.isEnabled else { return "Corrects burned calories using your weigh-ins." }
+        if adjustmentLedger.mode == .learned, let estimate = adjustmentLedger.estimate {
+            if let burn = adjustmentLedger.setBurn { return "Set to about \(burn.formatted()) burned a day." }
+            return "You burn about \(estimate.averageBurn.formatted()) a day, give or take \(estimate.margin.formatted())."
+        }
         if calibrationState.lastRunStatus == .skipped, let reason = calibrationState.lastSkipReason, !reason.isEmpty {
             return "Waiting: \(reason)"
         }
@@ -591,15 +597,26 @@ extension ContentView {
     /// Keeps this much of the balance, and returns what puts the rest back.
     private func letGoOfCanopyBalance(keeping magnitude: Int) -> () -> Void {
         let before = calorieBalanceState
+        let otherBefore = adjustmentLedger.otherBalance
         calorieBalanceState.droppedBalanceCalories = 0
         adjustCalorieBalance(to: magnitude)
         let released = before.remainingBalanceCalories - calorieBalanceState.remainingBalanceCalories
+        let otherReleased = adjustmentLedger.otherBalance?.remainingBalanceCalories
         return {
             // Added back rather than restored, in case a day was counted in between.
             calorieBalanceState.remainingBalanceCalories = CalorieBalanceState.cappedBalance(
                 calorieBalanceState.remainingBalanceCalories + released
             ).balance
             calorieBalanceState.droppedBalanceCalories += before.droppedBalanceCalories
+            if let otherBefore, let otherReleased {
+                updateAdjustmentLedger {
+                    guard var other = $0.otherBalance else { return }
+                    other.remainingBalanceCalories = CalorieBalanceState.cappedBalance(
+                        other.remainingBalanceCalories + otherBefore.remainingBalanceCalories - otherReleased
+                    ).balance
+                    $0.otherBalance = other
+                }
+            }
             saveCalorieBalanceState()
             refreshTodayCalorieArchiveAfterBalanceChange()
         }

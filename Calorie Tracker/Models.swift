@@ -90,6 +90,16 @@ struct BMRProfile: Codable, Equatable {
     var isComplete: Bool {
         age > 0 && heightFeet > 0 && heightInches >= 0 && heightInches < 12 && weightPounds > 0
     }
+
+    /// What to fix in typed details before they are used, so a half-typed or mistaken number never sets a goal.
+    var problem: String? {
+        if !(13...100).contains(age) { return "Enter an age from 13 to 100." }
+        if !(3...8).contains(heightFeet) || !(0...11).contains(heightInches) {
+            return "Enter a height from 3 ft to 8 ft 11 in."
+        }
+        if !(60...700).contains(weightPounds) { return "Enter a weight from 60 to 700 lb." }
+        return nil
+    }
 }
 
 struct MealEntry: Identifiable, Codable, Equatable {

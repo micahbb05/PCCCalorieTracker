@@ -78,6 +78,7 @@ extension ContentView {
         calorieBalanceState.droppedBalanceCalories = 0
         calorieBalanceState.lastObservedDayIdentifier = nil
         calorieBalanceState.lastObservedDifferenceCalories = 0
+        updateAdjustmentLedger { $0.otherBalance = nil }
         saveCalorieBalanceState()
         refreshTodayCalorieArchiveAfterBalanceChange()
     }
@@ -86,6 +87,7 @@ extension ContentView {
     /// already counted isn't counted again.
     func adjustCalorieBalance(to magnitude: Int) {
         calorieBalanceState.reduceBalance(toMagnitude: magnitude)
+        updateAdjustmentLedger { $0.otherBalance?.reduceBalance(toMagnitude: magnitude) }
         saveCalorieBalanceState()
         refreshTodayCalorieArchiveAfterBalanceChange()
     }
@@ -106,11 +108,14 @@ extension ContentView {
             burned: burnedCaloriesForDay(identifier),
             isCutting: dayGoalType == .deficit
         )
+        // The two methods can count a day at different times, because synced balances only replace one of them.
+        let other = applyOtherBalance(for: identifier, balanceBefore: balanceBefore, isCutting: dayGoalType == .deficit)
         guard didApply else { return }
         saveCalorieBalanceState()
         if caloriePlanningMode == .calorieBased, !shouldUseSyncedPrimaryHealthSource {
             CompletedDayCorrection(
-                dayIdentifier: identifier, balanceBefore: balanceBefore, balanceAfter: calorieBalanceState
+                dayIdentifier: identifier, balanceBefore: balanceBefore, balanceAfter: calorieBalanceState,
+                otherBefore: other.before, otherAfter: other.after
             ).save()
         }
     }
@@ -124,14 +129,17 @@ extension ContentView {
         let burned = burnedCaloriesForDay(identifier)
         let isCutting = dayGoalType == .deficit
         let balance = calorieBalanceState
+        let pending = CompletedDayCorrection.load().flatMap { $0.dayIdentifier == identifier ? $0 : nil }
+        let otherBalance = recountOtherBalance(for: identifier, pending: pending, isCutting: isCutting)
 
-        if let pending = CompletedDayCorrection.load(), pending.dayIdentifier == identifier, pending.balanceAfter == balance {
+        if let pending, pending.balanceAfter == balance {
             // Still waiting on Health's final burn, so keep the correction matching the new balance.
             calorieBalanceState = pending.correctedBalance(
                 current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
             )
             CompletedDayCorrection(
-                dayIdentifier: identifier, balanceBefore: pending.balanceBefore, balanceAfter: calorieBalanceState
+                dayIdentifier: identifier, balanceBefore: pending.balanceBefore, balanceAfter: calorieBalanceState,
+                otherBefore: pending.otherBefore, otherAfter: otherBalance
             ).save()
         } else {
             calorieBalanceState.recountLastDay(
@@ -151,7 +159,6 @@ extension ContentView {
         startLiveInputTimeout()
         let day = correction.dayIdentifier
         let manualExercises = exercises(forDayIdentifier: day)
-        let calibrationOffset = dailyCalibrationOffsetArchive[day] ?? effectiveCalibrationOffset
         Task { @MainActor in
             defer {
                 isCorrectingCompletedDay = false
@@ -160,15 +167,21 @@ extension ContentView {
                 pushWatchSnapshot()
             }
             do {
-                let fullDayBurned = try await HealthKitReader.fullDayBurned(
+                let resting = resolvedBMRCalories
+                let formula = try await HealthKitReader.fullDayBurned(
                     on: day,
-                    bmr: resolvedBMRCalories,
+                    bmr: resting,
                     manualExercises: manualExercises,
                     profile: resolvedBMRProfile,
-                    calibrationOffset: calibrationOffset,
+                    adjustment: .none,
                     store: HKHealthStore()
                 )
-                applyCompletedDayCorrection(correction, fullDayBurned: fullDayBurned)
+                // Loaded again, since food or the adjustment method can change during the read.
+                applyCompletedDayCorrection(
+                    CompletedDayCorrection.load() ?? correction,
+                    fullDayBurned: formula.map { savedAdjustment(for: day).burned(formula: $0, resting: resting) },
+                    formula: formula
+                )
             } catch where HealthKitReader.isTemporarilyUnavailable(error) {
                 return // Phone is locked: keep the correction for the next time the app is active.
             } catch {
@@ -178,7 +191,17 @@ extension ContentView {
         }
     }
 
-    private func applyCompletedDayCorrection(_ correction: CompletedDayCorrection, fullDayBurned: Int?) {
+    /// The adjustment a finished day was saved with.
+    private func savedAdjustment(for day: String) -> BurnAdjustment {
+        if adjustmentLedger.mode == .learned, let saved = adjustmentLedger.days[day]?.learned { return saved.adjustment }
+        return dailyCalibrationOffsetArchive[day].map { BurnAdjustment(base: $0) } ?? burnAdjustment
+    }
+
+    private func applyCompletedDayCorrection(
+        _ correction: CompletedDayCorrection,
+        fullDayBurned: Int?,
+        formula: Int?
+    ) {
         let day = correction.dayIdentifier
         guard let fullDayBurned,
               let savedBurned = dailyBurnedCalorieArchive[day],
@@ -192,6 +215,9 @@ extension ContentView {
         dailyCalorieGoalArchive[day] = totals.goal
         saveDailyBurnedCalorieArchive()
         saveDailyCalorieGoalArchive()
+        reconcileAdjustmentDay(day, exactFormula: formula)
+        refreshLearnedBurn()
+        _ = recountOtherBalance(for: day, pending: correction, isCutting: dayGoalType == .deficit)
         calorieBalanceState = correction.correctedBalance(
             current: calorieBalanceState,
             consumed: dailyCalories(for: day),
@@ -553,6 +579,7 @@ extension ContentView {
         saveDailyBurnedCalorieArchive()
         saveDailyCalibrationOffsetArchive()
         saveDailyGoalTypeArchive()
+        recordAdjustmentDay()
 
         syncWidgetSnapshot()
     }
@@ -586,7 +613,7 @@ extension ContentView {
             consumed: totalCalories,
             goal: safeGoal,
             burned: burned,
-            baselineBurned: max(resolvedBMRCalories + effectiveCalibrationOffset, 1),
+            baselineBurned: restingBurnedCalories,
             settings: calorieGoalSettings,
             balance: calorieBalanceState
         )
@@ -724,6 +751,7 @@ extension ContentView {
             venueMenusData: storedVenueMenusData,
             venueMenuSignaturesData: storedVenueMenuSignaturesData,
             quickAddFoodsData: storedQuickAddFoodsData,
+            recipesData: storedRecipesData,
             calibrationStateData: storedCalibrationStateData,
             calorieBalanceStateData: storedCalorieBalanceStateData,
             healthWeighInsData: storedHealthWeighInsData,
@@ -755,6 +783,7 @@ extension ContentView {
         storedVenueMenusData = snapshot.venueMenusData
         storedVenueMenuSignaturesData = snapshot.venueMenuSignaturesData
         storedQuickAddFoodsData = snapshot.quickAddFoodsData
+        storedRecipesData = snapshot.recipesData
         storedCalibrationStateData = snapshot.calibrationStateData
         storedCalorieBalanceStateData = snapshot.calorieBalanceStateData
         storedHealthWeighInsData = snapshot.healthWeighInsData

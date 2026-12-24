@@ -44,6 +44,11 @@ enum HealthKitReader {
         profile: BMRProfile?,
         store: HKHealthStore
     ) async throws -> [ExerciseEntry] {
+        HealthKitWorkoutMapper.makeExerciseEntries(from: try await rawWorkouts(in: interval, store: store), profile: profile)
+    }
+
+    /// Every workout Health has, walks and duplicates included.
+    static func rawWorkouts(in interval: DateInterval, store: HKHealthStore) async throws -> [HKWorkout] {
         let samples = try await samples(
             of: HKObjectType.workoutType(),
             predicate: HKQuery.predicateForSamples(
@@ -52,7 +57,40 @@ enum HealthKitReader {
             sort: NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true),
             store: store
         )
-        return HealthKitWorkoutMapper.makeExerciseEntries(from: samples.compactMap { $0 as? HKWorkout }, profile: profile)
+        return samples.compactMap { $0 as? HKWorkout }
+    }
+
+    /// Totals for each day in one read. Days without data are left out.
+    static func dailyTotals(
+        for identifier: HKQuantityTypeIdentifier,
+        unit: HKUnit,
+        in interval: DateInterval,
+        store: HKHealthStore
+    ) async throws -> [String: Double] {
+        guard let type = HKObjectType.quantityType(forIdentifier: identifier) else { return [:] }
+        let calendar = CalorieModelEngine.calendar
+        return try await withCheckedThrowingContinuation { continuation in
+            let query = HKStatisticsCollectionQuery(
+                quantityType: type,
+                quantitySamplePredicate: HKQuery.predicateForSamples(withStart: interval.start, end: interval.end),
+                options: .cumulativeSum,
+                anchorDate: calendar.startOfDay(for: interval.start),
+                intervalComponents: DateComponents(day: 1)
+            )
+            query.initialResultsHandler = { _, collection, error in
+                if let error, (error as? HKError)?.code != .errorNoData {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                var totals: [String: Double] = [:]
+                for statistics in collection?.statistics() ?? [] {
+                    guard let sum = statistics.sumQuantity() else { continue }
+                    totals[CalorieModelEngine.dayIdentifier(for: statistics.startDate)] = sum.doubleValue(for: unit)
+                }
+                continuation.resume(returning: totals)
+            }
+            store.execute(query)
+        }
     }
 
     /// Calories burned over a whole finished day. Throws when Health can't be read right now.
@@ -61,7 +99,7 @@ enum HealthKitReader {
         bmr: Int,
         manualExercises: [ExerciseEntry],
         profile: BMRProfile?,
-        calibrationOffset: Int,
+        adjustment: BurnAdjustment,
         store: HKHealthStore
     ) async throws -> Int? {
         guard let interval = CalorieModelEngine.interval(ofDay: dayIdentifier) else { return nil }
@@ -75,7 +113,7 @@ enum HealthKitReader {
             ),
             exercises: manualExercises + workouts,
             profile: profile,
-            calibrationOffset: calibrationOffset
+            adjustment: adjustment
         )
     }
 

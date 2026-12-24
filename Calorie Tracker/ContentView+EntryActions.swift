@@ -673,14 +673,12 @@ extension ContentView {
     }
 
     func loadQuickAddFoods() {
-        guard
-            !storedQuickAddFoodsData.isEmpty,
-            let data = storedQuickAddFoodsData.data(using: .utf8),
-            let decoded = try? JSONDecoder().decode([QuickAddFood].self, from: data)
-        else {
+        guard !storedQuickAddFoodsData.isEmpty else {
             quickAddFoods = []
             return
         }
+        // Unreadable data isn't an empty list: treating it as one would delete the foods on every device.
+        guard let decoded = decodedArchive(storedQuickAddFoodsData, as: [QuickAddFood].self) else { return }
 
         quickAddFoods = decoded
         CalorieTrackerShortcuts.updateAppShortcutParameters()
@@ -692,14 +690,11 @@ extension ContentView {
     }
 
     func loadRecipes() {
-        guard
-            !storedRecipesData.isEmpty,
-            let data = storedRecipesData.data(using: .utf8),
-            let decoded = try? JSONDecoder().decode([Recipe].self, from: data)
-        else {
+        guard !storedRecipesData.isEmpty else {
             recipes = []
             return
         }
+        guard let decoded = decodedArchive(storedRecipesData, as: [Recipe].self) else { return }
         recipes = decoded
     }
 

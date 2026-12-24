@@ -68,7 +68,9 @@ extension ContentView {
             hasher.combine(entry.createdAt)
             hasher.combine(entry.mealGroup)
             hasher.combine(entry.calories)
+            hasher.combine(entry.nutrientValues)
             hasher.combine(entry.servingAmount)
+            hasher.combine(entry.servingUnit)
         }
         hasher.combine(dailyEntryArchive.count)
         hasher.combine(canopy.pastEdits)
@@ -90,6 +92,9 @@ extension ContentView {
             hasher.combine(food.id)
             hasher.combine(food.name)
             hasher.combine(food.calories)
+            hasher.combine(food.nutrientValues)
+            hasher.combine(food.servingAmount)
+            hasher.combine(food.servingUnit)
             hasher.combine(food.lastUsedAt)
         }
         hasher.combine(todayDayIdentifier)
@@ -380,6 +385,7 @@ extension ContentView {
             ) { code in
                 Task { await handleScannedBarcode(code) }
             }
+            .onDisappear(perform: cancelBarcodeLookup)
         }
     }
 
@@ -608,7 +614,7 @@ extension ContentView {
                     nutrients: activeNutrients
                 )
             } rows: {
-                CanopySectionTitle(title: "\(current.count) servings")
+                CanopySectionTitle(title: canopyTimesLogged(current.count))
                 ForEach(current) { entry in
                     Button {
                         foodLogEntryPickerContext = nil

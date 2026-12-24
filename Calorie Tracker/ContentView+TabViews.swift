@@ -311,6 +311,7 @@ extension ContentView {
             .padding(.bottom, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onDisappear(perform: cancelBarcodeLookup)
         .safeAreaInset(edge: .bottom) {
             Color.clear
                 .frame(height: Self.embeddedMenuBottomClearance)

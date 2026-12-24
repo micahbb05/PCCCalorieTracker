@@ -23,6 +23,7 @@ struct PersistentAppStateSnapshot: Equatable, Codable {
     var venueMenusData: String
     var venueMenuSignaturesData: String
     var quickAddFoodsData: String
+    var recipesData: String
     var calibrationStateData: String
     var calorieBalanceStateData: String
     var healthWeighInsData: String
@@ -36,6 +37,7 @@ struct PersistentAppStateSnapshot: Equatable, Codable {
         if !dailyEntryArchiveData.isEmpty { return true }
         if !dailyExerciseArchiveData.isEmpty { return true }
         if !quickAddFoodsData.isEmpty { return true }
+        if !recipesData.isEmpty { return true }
         if !trackedNutrientsData.isEmpty { return true }
         if !nutrientGoalsData.isEmpty { return true }
         if !healthWeighInsData.isEmpty { return true }
@@ -55,6 +57,7 @@ struct PersistentAppStateSnapshot: Equatable, Codable {
         + dailyCalorieGoalArchiveData.count
         + dailyBurnedCalorieArchiveData.count
         + quickAddFoodsData.count
+        + recipesData.count
         + healthWeighInsData.count
         + calibrationStateData.count
         + calorieBalanceStateData.count
@@ -87,6 +90,8 @@ final class PersistentAppStateRecord {
     var venueMenusData: String
     var venueMenuSignaturesData: String
     var quickAddFoodsData: String
+    /// Has a default so that stores saved before it existed still open.
+    var recipesData: String = ""
     var calibrationStateData: String
     var calorieBalanceStateData: String
     var healthWeighInsData: String
@@ -118,6 +123,7 @@ final class PersistentAppStateRecord {
         venueMenusData = snapshot.venueMenusData
         venueMenuSignaturesData = snapshot.venueMenuSignaturesData
         quickAddFoodsData = snapshot.quickAddFoodsData
+        recipesData = snapshot.recipesData
         calibrationStateData = snapshot.calibrationStateData
         calorieBalanceStateData = snapshot.calorieBalanceStateData
         healthWeighInsData = snapshot.healthWeighInsData
@@ -149,6 +155,7 @@ final class PersistentAppStateRecord {
         venueMenusData = snapshot.venueMenusData
         venueMenuSignaturesData = snapshot.venueMenuSignaturesData
         quickAddFoodsData = snapshot.quickAddFoodsData
+        recipesData = snapshot.recipesData
         calibrationStateData = snapshot.calibrationStateData
         calorieBalanceStateData = snapshot.calorieBalanceStateData
         healthWeighInsData = snapshot.healthWeighInsData
@@ -181,6 +188,7 @@ final class PersistentAppStateRecord {
             venueMenusData: venueMenusData,
             venueMenuSignaturesData: venueMenuSignaturesData,
             quickAddFoodsData: quickAddFoodsData,
+            recipesData: recipesData,
             calibrationStateData: calibrationStateData,
             calorieBalanceStateData: calorieBalanceStateData,
             healthWeighInsData: healthWeighInsData,
@@ -314,6 +322,7 @@ final class PersistentAppStateStore {
             venueMenusData: "",
             venueMenuSignaturesData: "",
             quickAddFoodsData: "",
+            recipesData: "",
             calibrationStateData: "",
             calorieBalanceStateData: "",
             healthWeighInsData: "",
@@ -382,6 +391,7 @@ final class PersistentAppStateStore {
             venueMenusData: string(forKey: "venueMenusData", defaults: defaults, fallback: fallback.venueMenusData),
             venueMenuSignaturesData: string(forKey: "venueMenuSignaturesData", defaults: defaults, fallback: fallback.venueMenuSignaturesData),
             quickAddFoodsData: string(forKey: "quickAddFoodsData", defaults: defaults, fallback: fallback.quickAddFoodsData),
+            recipesData: string(forKey: "recipesData", defaults: defaults, fallback: fallback.recipesData),
             calibrationStateData: string(forKey: "calibrationStateData", defaults: defaults, fallback: fallback.calibrationStateData),
             calorieBalanceStateData: string(forKey: "calorieBalanceStateData", defaults: defaults, fallback: fallback.calorieBalanceStateData),
             healthWeighInsData: string(forKey: "healthWeighInsData", defaults: defaults, fallback: fallback.healthWeighInsData),
@@ -432,6 +442,7 @@ final class PersistentAppStateStore {
             venueMenusData: preferredNonEmptyString(primary.venueMenusData, fallback: secondary.venueMenusData),
             venueMenuSignaturesData: preferredNonEmptyString(primary.venueMenuSignaturesData, fallback: secondary.venueMenuSignaturesData),
             quickAddFoodsData: preferredNonEmptyString(primary.quickAddFoodsData, fallback: secondary.quickAddFoodsData),
+            recipesData: preferredNonEmptyString(primary.recipesData, fallback: secondary.recipesData),
             calibrationStateData: preferredNonEmptyString(primary.calibrationStateData, fallback: secondary.calibrationStateData),
             calorieBalanceStateData: preferredNonEmptyString(primary.calorieBalanceStateData, fallback: secondary.calorieBalanceStateData),
             healthWeighInsData: mergedHealthWeighInsData(
@@ -555,6 +566,7 @@ final class PersistentAppStateStore {
         defaults.set(snapshot.venueMenusData, forKey: "venueMenusData")
         defaults.set(snapshot.venueMenuSignaturesData, forKey: "venueMenuSignaturesData")
         defaults.set(snapshot.quickAddFoodsData, forKey: "quickAddFoodsData")
+        defaults.set(snapshot.recipesData, forKey: "recipesData")
         defaults.set(snapshot.calibrationStateData, forKey: "calibrationStateData")
         defaults.set(snapshot.calorieBalanceStateData, forKey: "calorieBalanceStateData")
         defaults.set(snapshot.healthWeighInsData, forKey: "healthWeighInsData")

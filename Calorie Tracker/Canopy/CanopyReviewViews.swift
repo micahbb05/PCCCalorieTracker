@@ -149,6 +149,7 @@ struct CanopyExerciseView: View {
     @State private var minutes: Double
     @State private var miles: Double
     @State private var burned: Double
+    @State private var isZeroTyped = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -206,11 +207,11 @@ struct CanopyExerciseView: View {
             CanopySectionTitle(title: usesDistance ? "Distance" : type == .directCalories ? "Calories burned" : "Time")
             Group {
                 if usesDistance {
-                    CanopyAmountControl(amount: $miles, unit: "mi", common: [1, 2, 3, 5])
+                    CanopyAmountControl(amount: $miles, unit: "mi", common: [1, 2, 3, 5], isZeroTyped: $isZeroTyped)
                 } else if type == .directCalories {
-                    CanopyAmountControl(amount: $burned, unit: "cal", common: [100, 200, 300, 500])
+                    CanopyAmountControl(amount: $burned, unit: "cal", common: [100, 200, 300, 500], isZeroTyped: $isZeroTyped)
                 } else {
-                    CanopyAmountControl(amount: $minutes, unit: "min", common: [20, 30, 45, 60])
+                    CanopyAmountControl(amount: $minutes, unit: "min", common: [20, 30, 45, 60], isZeroTyped: $isZeroTyped)
                 }
             }
             .id(usesDistance ? "mi" : type == .directCalories ? "cal" : "min")
@@ -228,7 +229,7 @@ struct CanopyExerciseView: View {
                 ))
                 dismiss()
             }
-            .disabled(calories <= 0)
+            .disabled(calories <= 0 || isZeroTyped)
         }
     }
 

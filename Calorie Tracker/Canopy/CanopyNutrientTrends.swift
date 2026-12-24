@@ -1,0 +1,208 @@
+import SwiftUI
+
+/// One nutrient over a range: its daily average, and a bar for each day, week or month.
+struct CanopyNutrientTrend: Identifiable {
+    struct Bar: Identifiable, Equatable {
+        let id: String
+        let date: Date
+        /// The average of its days with food logged. Nil when there are none.
+        let amount: Int?
+    }
+
+    let nutrient: NutrientDefinition
+    let goal: Int
+    let range: ContentView.NetHistoryRange
+    let average: Int
+    let bars: [Bar]
+
+    var id: String { nutrient.key }
+
+    /// Nutrients to get enough of. The goal for any other is a limit.
+    private static let wanted: Set<String> = ["protein", "fiber", "potassium", "calcium", "iron"]
+
+    var isLimit: Bool {
+        let name = nutrient.key.split(separator: "_").dropFirst().joined(separator: "_")
+        return !Self.wanted.contains(name) && !name.hasPrefix("vitamin")
+    }
+
+    /// Such as "Reached on 4 of 7 days".
+    var summary: String {
+        let amounts = bars.compactMap(\.amount)
+        let met = amounts.count { isLimit ? $0 <= goal : $0 >= goal }
+        let unit = switch range.barSpan { case .day: "day"; case .week: "week"; case .month: "month" }
+        return "\(isLimit ? "Within goal" : "Reached") \(range.barSpan == .day ? "on" : "in") \(met) of \(amounts.count) \(unit)\(amounts.count == 1 ? "" : "s")"
+    }
+
+    /// Empty when no food was logged in the range.
+    static func trends(
+        for nutrients: [NutrientDefinition],
+        days: [ContentView.CalorieGraphPoint],
+        range: ContentView.NetHistoryRange,
+        calendar: Calendar,
+        goal: (String) -> Int,
+        totals: (String) -> [String: Int]
+    ) -> [CanopyNutrientTrend] {
+        let logged = days.filter { $0.calories > 0 }
+        guard !nutrients.isEmpty, !logged.isEmpty else { return [] }
+        let eaten = Dictionary(logged.map { ($0.dayIdentifier, totals($0.dayIdentifier)) }) { first, _ in first }
+        let groups = CanopyProgressBar.groups(days, by: range.barSpan, calendar: calendar)
+
+        return nutrients.map { nutrient in
+            func average(_ days: [ContentView.CalorieGraphPoint]) -> Int? {
+                let amounts = days.compactMap { eaten[$0.dayIdentifier].map { $0[nutrient.key] ?? 0 } }
+                return amounts.isEmpty ? nil : Int((Double(amounts.reduce(0, +)) / Double(amounts.count)).rounded())
+            }
+            return CanopyNutrientTrend(
+                nutrient: nutrient,
+                goal: goal(nutrient.key),
+                range: range,
+                average: average(logged) ?? 0,
+                bars: groups.compactMap { group in
+                    group.first.map { Bar(id: $0.dayIdentifier, date: $0.date, amount: average(group)) }
+                }
+            )
+        }
+    }
+}
+
+/// A nutrient on Progress. Tapping it opens a closer look.
+struct CanopyNutrientTrendRow: View {
+    let trend: CanopyNutrientTrend
+
+    @State private var isOpen = false
+    @State private var sheetHeight: CGFloat = 340
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Button { isOpen = true } label: {
+            HStack(spacing: 12) {
+                CanopyStackingRow(spacing: 12, stackedSpacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(trend.nutrient.name)
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Canopy.ink)
+                        Text("\(trend.average.formatted()) of \(trend.goal.formatted()) \(trend.nutrient.unit)")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(Canopy.secondary)
+                    }
+                    CanopyRowSpacer(minLength: 8)
+                    CanopyNutrientBars(trend: trend, height: 36, spacing: isWeek ? 4 : trend.bars.count > 25 ? 1 : 2)
+                        .frame(width: 112)
+                }
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(trend.nutrient.name)
+        .accessibilityValue("\(trend.average) of \(trend.goal) \(trend.nutrient.unit) a day")
+        .accessibilityAction { isOpen = true }
+        .sheet(isPresented: $isOpen) {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    ScrollView { detail }.presentationDetents([.large])
+                } else {
+                    detail
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { sheetHeight = $0 }
+                        .presentationDetents([.height(sheetHeight)])
+                }
+            }
+            .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var isWeek: Bool { trend.range == .sevenDays }
+
+    private var detail: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(trend.nutrient.name)
+                .font(.headline)
+                .foregroundStyle(Canopy.ink)
+                .accessibilityAddTraits(.isHeader)
+            CanopyStackingRow(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(trend.average.formatted()) \(trend.nutrient.unit)")
+                    .canopyBigNumber(40)
+                    .foregroundStyle(Canopy.ink)
+                Text("a day, goal \(trend.goal.formatted()) \(trend.nutrient.unit)").foregroundStyle(Canopy.secondary)
+            }
+            .monospacedDigit()
+            .padding(.top, 6)
+            .padding(.bottom, 20)
+            .accessibilityElement(children: .combine)
+            CanopyNutrientBars(trend: trend, height: 130, spacing: spacing).accessibilityHidden(true)
+            labels
+                .font(.footnote)
+                .foregroundStyle(Canopy.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .padding(.top, 8)
+                .accessibilityHidden(true)
+            Text(trend.summary)
+                .fontWeight(.medium)
+                .foregroundStyle(Canopy.ink)
+                .padding(.top, 20)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 28)
+        .padding(.bottom, 16)
+    }
+
+    private var spacing: CGFloat { isWeek ? 12 : trend.bars.count > 25 ? 3 : 5 }
+
+    @ViewBuilder
+    private var labels: some View {
+        if isWeek {
+            HStack(spacing: spacing) {
+                ForEach(trend.bars) { bar in
+                    Text(bar.date.formatted(.dateTime.weekday(typeSize.isAccessibilitySize ? .narrow : .abbreviated)))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+        } else {
+            CanopyRangeEnds(range: trend.range, first: trend.bars.first?.date, last: trend.bars.last?.date, note: note)
+        }
+    }
+
+    private var note: String? {
+        switch trend.range.barSpan {
+        case .day: nil
+        case .week: "Each bar is a week"
+        case .month: "Each bar is a month"
+        }
+    }
+}
+
+/// Bars with one line across at the goal.
+private struct CanopyNutrientBars: View {
+    let trend: CanopyNutrientTrend
+    let height: CGFloat
+    let spacing: CGFloat
+
+    var body: some View {
+        let top = Double(max(trend.bars.compactMap(\.amount).max() ?? 0, trend.goal, 1)) * 1.06
+        let radius = min(height / 20, 5)
+        HStack(alignment: .bottom, spacing: spacing) {
+            ForEach(trend.bars) { bar in
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(bar.amount == nil ? Canopy.fill : Canopy.nutrient(trend.nutrient.key))
+                    .frame(height: max(height * Double(bar.amount ?? 0) / top, 2))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: height, alignment: .bottom)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Canopy.secondary)
+                .frame(height: 1)
+                .offset(y: -height * Double(trend.goal) / top)
+        }
+    }
+}

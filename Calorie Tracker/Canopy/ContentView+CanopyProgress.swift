@@ -40,7 +40,8 @@ extension ContentView {
                 )
             }
         } rows: {
-            if let average, let burned { canopyNet(average - burned, burned: burned, range: range) }
+            if let average, let burned { canopyNet(average - burned, burned: burned) }
+            canopyNutrientTrends(points, range: range)
             canopyWeight(range)
             canopyAverageSplit(range)
             canopyCalendar
@@ -72,9 +73,8 @@ extension ContentView {
 
     // MARK: - Over the range
 
-    private func canopyNet(_ net: Int, burned: Int, range: NetHistoryRange) -> some View {
+    private func canopyNet(_ net: Int, burned: Int) -> some View {
         Button {
-            expandedHistoryChartRange = HistoryChartRange(rawValue: range.rawValue) ?? .thirtyDays
             isExpandedHistoryChartPresented = true
         } label: {
             CanopyRow(
@@ -86,6 +86,18 @@ extension ContentView {
         }
         .canopyTap(.plain)
         .accessibilityHint("Opens calorie trends")
+    }
+
+    @ViewBuilder
+    private func canopyNutrientTrends(_ points: [CalorieGraphPoint], range: NetHistoryRange) -> some View {
+        let trends = CanopyNutrientTrend.trends(
+            for: activeNutrients, days: points, range: range, calendar: centralCalendar,
+            goal: goalForNutrient, totals: nutrientTotals
+        )
+        if !trends.isEmpty {
+            CanopySectionTitle(title: "Nutrients")
+            ForEach(trends) { CanopyNutrientTrendRow(trend: $0) }
+        }
     }
 
     @ViewBuilder

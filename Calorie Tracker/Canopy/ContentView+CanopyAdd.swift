@@ -9,6 +9,8 @@ extension ContentView {
             caloriesLeft: displayedCalorieGoal.map { $0 - totalCalories },
             calorieGoal: calorieGoal,
             caloriesEaten: totalCalories,
+            caloriesBurned: burnedCaloriesToday,
+            goalType: goalTypeForDay(todayDayIdentifier),
             openingMeal: genericMealGroup(for: Date()),
             mealNow: { genericMealGroup(for: Date()) },
             libraryVersion: canopyLibraryVersion,
@@ -468,6 +470,27 @@ extension ContentView {
         return saveCanopyFood
     }
 
+    private func canopyFood(_ entry: MealEntry) -> CanopyFood {
+        CanopyFood(
+            name: entry.name,
+            calories: entry.calories,
+            nutrients: entry.nutrientValues,
+            servingAmount: entry.servingAmount,
+            servingUnit: entry.servingUnit,
+            origin: .logged(entry.loggedRecipe)
+        )
+    }
+
+    /// Changes only how much of a logged food was eaten; its calories and nutrients follow.
+    func changeCanopyAmount(of entry: MealEntry, to amount: Double) {
+        var food = canopyFood(entry)
+        if let recipe = entry.loggedRecipe { food.servingAmount = max(recipe.servingAmount, 0.01) }
+        updateCanopyEntry(canopyEntry(
+            CanopyPortion(food, amount: amount),
+            meal: entry.mealGroup, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset
+        ))
+    }
+
     /// Nutrients to edit: the tracked ones.
     func canopyEditEntry(_ entry: MealEntry) -> some View {
         CanopySheet {
@@ -484,14 +507,7 @@ extension ContentView {
             } else {
                 CanopyFoodEditor(
                     title: "Edit entry",
-                    portion: CanopyPortion(CanopyFood(
-                        name: entry.name,
-                        calories: entry.calories,
-                        nutrients: entry.nutrientValues,
-                        servingAmount: entry.servingAmount,
-                        servingUnit: entry.servingUnit,
-                        origin: .logged(nil)
-                    )),
+                    portion: CanopyPortion(canopyFood(entry)),
                     meal: entry.mealGroup,
                     action: .saveEntry,
                     nutrients: activeNutrients,

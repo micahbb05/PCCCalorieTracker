@@ -551,6 +551,54 @@ struct CanopyBar: View {
     }
 }
 
+/// Today's calories with the picked food after them in a lighter tone. Past the goal it changes color
+/// like the arc on Today, and a white mark shows where the goal was.
+struct CanopyGoalBar: View {
+    let eaten: Int
+    let planned: Int
+    let goal: Int
+    let split: CanopyArcSplit
+
+    private let height: CGFloat = 8
+
+    var body: some View {
+        let total = eaten + planned
+        let full = Double(split.isOverGoal ? max(total, 1) : max(goal, 1))
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            ZStack(alignment: .leading) {
+                Capsule().fill(Canopy.headTrack)
+                Capsule().fill(Canopy.arcWellOver)
+                    .frame(width: width)
+                    .opacity(split.isWellOver ? 1 : 0)
+                Capsule().fill(Canopy.arcOverGoal)
+                    .frame(width: width * split.slightEnd)
+                    .opacity(split.isOverGoal ? 1 : 0)
+                // Solid, so the colors under it don't show through.
+                Capsule().fill(Canopy.arc.opacity(0.45))
+                    .background { Capsule().fill(Canopy.headTrack) }
+                    .background { Capsule().fill(Canopy.head).opacity(split.isOverGoal ? 1 : 0) }
+                    .frame(width: width * min(Double(total) / full, split.goalEnd))
+                Capsule().fill(Canopy.arc)
+                    .frame(width: width * min(Double(eaten) / full, split.goalEnd))
+            }
+            .frame(height: height)
+            // Taller than the bar, so it is laid over it instead of stretching it.
+            .overlay(alignment: .leading) {
+                if split.isOverGoal {
+                    Capsule().fill(.white)
+                        .frame(width: 3, height: height + 8)
+                        .background { Capsule().fill(Canopy.head).padding(-2) }
+                        .offset(x: min(max(width * split.goalEnd - 1.5, 0), width - 3))
+                        .transition(.opacity)
+                }
+            }
+        }
+        .frame(height: height)
+        .animation(.spring(response: 0.5, dampingFraction: 0.9), value: total)
+    }
+}
+
 // MARK: - Touch feedback
 
 /// Any button style, with a light tap felt when the button is used.

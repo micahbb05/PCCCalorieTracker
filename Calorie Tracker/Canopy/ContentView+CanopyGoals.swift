@@ -7,7 +7,7 @@ extension ContentView {
     var canopyGoals: some View {
         CanopyScreen(
             title: "Goals",
-            collapsedSubtitle: canopyPreviewGoal.map { "\($0.formatted()) calories a day" }
+            collapsedSubtitle: canopyPreviewGoal.map { "\($0.formatted()) calories today" }
         ) {
             canopyGoalsHeader
         } rows: {

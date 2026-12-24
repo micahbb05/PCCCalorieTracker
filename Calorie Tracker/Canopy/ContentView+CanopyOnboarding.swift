@@ -95,18 +95,13 @@ struct CanopyBodyDetails: Equatable {
     }
 }
 
-/// The app's name in the setup bar, kept whole at accessibility sizes.
+/// The app's name in the setup bar.
 private struct CanopySetupTitle: View {
-    // Toolbar items don't see accessibility sizes in the environment, so this asks the system. Reading the size redraws it on a change.
-    @Environment(\.dynamicTypeSize) private var typeSize
-    private var isLarge: Bool {
-        typeSize.isAccessibilitySize || UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory
-    }
-
     var body: some View {
         Text("Calorie Tracker").font(.title3.bold())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .fixedSize(horizontal: isLarge, vertical: false)
+            // The bar offers too little room and would cut it short.
+            .fixedSize()
     }
 }
 

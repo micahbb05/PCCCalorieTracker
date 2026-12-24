@@ -86,40 +86,13 @@ extension ContentView {
 
     // MARK: - Charts
 
+    /// Shares Progress's range, so it opens on what was being looked at.
     var canopyCalorieTrends: some View {
-        let points = expandedCalorieGraphPoints.filter { $0.calories > 0 }
-        let eaten = points.isEmpty ? nil : points.reduce(0) { $0 + $1.calories } / points.count
-        let burned = points.isEmpty ? nil : points.reduce(0) { $0 + $1.burned } / points.count
-        return CanopyScreen(title: "Calorie trends", collapsedSubtitle: eaten.map { "\($0.formatted()) a day" }) {
-            canopyChartHeader(value: eaten?.formatted() ?? "--", caption: "calories a day on average")
-        } rows: {
-            Picker("Range", selection: $expandedHistoryChartRange) {
-                ForEach(HistoryChartRange.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .listRowSeparator(.hidden)
-            calorieChart(
-                points: expandedCalorieGraphPoints,
-                labelMode: .adaptive,
-                style: .line,
-                historyRange: expandedHistoryChartRange
-            )
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .frame(height: 300)
-            .listRowSeparator(.hidden)
-            CanopyStackingRow(spacing: 16) {
-                calorieTrendLegendChip(title: "Eaten", color: accent)
-                calorieTrendLegendChip(title: "Burned", color: AppTheme.info)
-                calorieTrendLegendChip(title: "Average", color: Canopy.secondary, isDashed: true)
-            }
-            .listRowSeparator(.hidden)
-            CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
-                canopyFigure("Eaten a day", eaten?.formatted() ?? "--")
-                canopyFigure("Burned a day", burned?.formatted() ?? "--")
-                canopyFigure("Days logged", points.count.formatted())
-            }
-            .padding(.top, 8)
-        }
+        let range = canopy.progressRange
+        return CanopyTrendsPage(
+            trend: CanopyTrend(days: graphPoints(dayCount: range.dayCount), range: range, calendar: centralCalendar),
+            range: $canopy.progressRange
+        )
     }
 
     var canopyWeightChange: some View {

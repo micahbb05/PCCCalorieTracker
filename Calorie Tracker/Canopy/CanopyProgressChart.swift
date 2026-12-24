@@ -37,24 +37,22 @@ struct CanopyProgressBar: Identifiable, Equatable {
     let burned: Int
     let level: CanopyLevel
 
-    /// Averages only the days with food logged, so a missed day doesn't look like eating less.
-    static func bars(
+    /// The days behind each bar.
+    static func groups(
         _ points: [ContentView.CalorieGraphPoint],
         by span: Span,
-        calendar: Calendar,
-        goalType: (String) -> ContentView.GoalType
-    ) -> [CanopyProgressBar] {
-        let groups: [[ContentView.CalorieGraphPoint]]
+        calendar: Calendar
+    ) -> [[ContentView.CalorieGraphPoint]] {
         switch span {
         case .day:
-            groups = points.map { [$0] }
+            return points.map { [$0] }
         case .week:
             // Counted back from the latest day, so the last bar is always a full week.
             let extra = points.count % 7
-            groups = (extra > 0 ? [Array(points.prefix(extra))] : [])
+            return (extra > 0 ? [Array(points.prefix(extra))] : [])
                 + stride(from: extra, to: points.count, by: 7).map { Array(points[$0..<$0 + 7]) }
         case .month:
-            groups = points.reduce(into: []) { groups, point in
+            return points.reduce(into: []) { groups, point in
                 if let last = groups.last?.last, calendar.isDate(last.date, equalTo: point.date, toGranularity: .month) {
                     groups[groups.count - 1].append(point)
                 } else {
@@ -62,7 +60,16 @@ struct CanopyProgressBar: Identifiable, Equatable {
                 }
             }
         }
-        return groups.compactMap { group in
+    }
+
+    /// Averages only the days with food logged, so a missed day doesn't look like eating less.
+    static func bars(
+        _ points: [ContentView.CalorieGraphPoint],
+        by span: Span,
+        calendar: Calendar,
+        goalType: (String) -> ContentView.GoalType
+    ) -> [CanopyProgressBar] {
+        groups(points, by: span, calendar: calendar).compactMap { group in
             guard let first = group.first, let last = group.last else { return nil }
             let logged = group.filter { $0.calories > 0 }
             let counted = logged.isEmpty ? group : logged
@@ -158,21 +165,12 @@ struct CanopyProgressChart: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Calories over \(range.title.lowercased())")
                 .accessibilityValue(summary)
-                VStack(spacing: 4) {
-                    HStack {
-                        Text(endLabel(bars.first))
-                        Spacer()
-                        if let note, !typeSize.isAccessibilitySize { Text(note) }
-                        Spacer()
-                        Text(endLabel(bars.last))
-                    }
-                    if let note, typeSize.isAccessibilitySize { Text(note) }
-                }
-                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
-                .font(.footnote)
-                .foregroundStyle(Canopy.headSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                CanopyRangeEnds(range: range, first: bars.first?.date, last: bars.last?.date, note: note)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                    .font(.footnote)
+                    .foregroundStyle(Canopy.headSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             key
         }
@@ -227,14 +225,6 @@ struct CanopyProgressChart: View {
         case .day: nil
         case .week: "Each bar is a week"
         case .month: "Each bar is a month"
-        }
-    }
-
-    private func endLabel(_ bar: CanopyProgressBar?) -> String {
-        guard let bar else { return "" }
-        return switch range.barSpan {
-        case .day, .week: bar.date.formatted(.dateTime.month(.abbreviated).day())
-        case .month: bar.date.formatted(.dateTime.month(.abbreviated).year())
         }
     }
 

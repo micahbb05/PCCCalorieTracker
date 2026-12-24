@@ -11,7 +11,7 @@ extension ContentView {
         let summary = canopyDaySummary
         return CanopyScreen(
             title: canopyDayTitle,
-            subtitle: date(fromCentralDayIdentifier: canopyDay)?.formatted(.dateTime.weekday(.wide).month(.wide).day()),
+            subtitle: canopyDaySubtitle,
             collapsedSubtitle: summary.value.map { "\($0.formatted()) \(summary.caption)" }
         ) {
             VStack(spacing: 24) {
@@ -55,7 +55,11 @@ extension ContentView {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Previous day", systemImage: "chevron.backward") { moveCanopyDay(by: -1) }
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                // From yesterday the arrow already leads back in one tap.
+                if isCanopyDayOlder {
+                    Button("Today") { withAnimation(.snappy) { canopy.shownDay = nil } }.tint(.white)
+                }
                 Button("Next day", systemImage: "chevron.forward") { moveCanopyDay(by: 1) }
                     .disabled(isCanopyDayToday)
             }
@@ -76,6 +80,19 @@ extension ContentView {
         if isCanopyDayToday { return "Today" }
         guard let date = date(fromCentralDayIdentifier: canopyDay) else { return "Day" }
         return centralCalendar.isDateInYesterday(date) ? "Yesterday" : date.formatted(.dateTime.weekday(.wide))
+    }
+
+    private var isCanopyDayOlder: Bool {
+        guard !isCanopyDayToday, let date = date(fromCentralDayIdentifier: canopyDay) else { return false }
+        return !centralCalendar.isDateInYesterday(date)
+    }
+
+    /// Older days have their weekday as the title. Leaving it out here keeps the title centred beside the Today button.
+    private var canopyDaySubtitle: String? {
+        let date = date(fromCentralDayIdentifier: canopyDay)
+        return isCanopyDayOlder
+            ? date?.formatted(.dateTime.month(.wide).day())
+            : date?.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
     private var canopyDaySummary: (value: Int?, caption: String, eaten: Int, goal: Int?, progress: Double) {
@@ -145,16 +162,21 @@ extension ContentView {
                 meal: meal.group,
                 detail: "\(meal.entries.reduce(0) { $0 + $1.calories }.formatted()) cal"
             )
-            ForEach(meal.entries) { canopyFoodRow($0) }
+            // Changing an amount changes the usual ID, which would close the serving sheet from under it.
+            ForEach(meal.entries, id: \.primaryEntry?.id) { canopyFoodRow($0) }
         }
     }
 
     private func canopyFoodRow(_ food: FoodLogDisplayEntry) -> some View {
-        Button { editCanopyFood(food) } label: {
-            CanopyLoggedFoodRow(name: food.name, amount: canopyFoodAmount(food), calories: food.calories)
+        CanopyLoggedFoodRow(
+            name: food.name,
+            count: food.servingCount > 1 ? "\(food.displayCount) servings" : nil,
+            serving: canopyServing(of: food),
+            calories: food.calories,
+            onEdit: { editCanopyFood(food) }
+        ) { amount in
+            if let entry = food.primaryEntry { changeCanopyAmount(of: entry, to: amount) }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Edits this food")
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyEntries(food.entries) }
                 .tint(.red)
@@ -177,17 +199,12 @@ extension ContentView {
         Haptics.selection()
     }
 
-    private func canopyFoodAmount(_ food: FoodLogDisplayEntry) -> String? {
-        if food.servingCount > 1 {
-            return "\(food.displayCount) servings"
-        }
-        if let amount = food.primaryEntry?.servingAmount, let unit = food.primaryEntry?.servingUnit {
-            return formattedDisplayServingWithUnit(amount, unit: unit)
-        }
-        if let recipe = food.primaryEntry?.loggedRecipe {
-            return CanopyUnit(recipe.servingUnit).text(recipe.servingAmount)
-        }
-        return nil
+    /// The amount that can be changed right on the row. Several servings of a food are picked from a list instead.
+    private func canopyServing(of food: FoodLogDisplayEntry) -> CanopyLoggedFoodRow.Serving? {
+        guard food.servingCount == 1, let entry = food.primaryEntry else { return nil }
+        if let recipe = entry.loggedRecipe { return .init(amount: recipe.servingAmount, unit: recipe.servingUnit) }
+        guard let amount = entry.servingAmount, let unit = entry.servingUnit else { return nil }
+        return .init(amount: amount, unit: unit)
     }
 
     // MARK: - Nutrients
@@ -267,11 +284,21 @@ extension ContentView {
     }
 }
 
-/// A logged food: its name with the amount beside it, then calories.
+/// A logged food: its name with the amount beside it, then calories. The amount opens its own sheet;
+/// everything else opens the food.
 struct CanopyLoggedFoodRow: View {
+    struct Serving {
+        let amount: Double
+        let unit: String
+    }
+
     let name: String
-    let amount: String?
+    /// Shown in place of the amount when several servings share the row.
+    let count: String?
+    let serving: Serving?
     let calories: Int
+    let onEdit: () -> Void
+    let onAmount: (Double) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -280,51 +307,72 @@ struct CanopyLoggedFoodRow: View {
             if typeSize.isAccessibilitySize { stacked } else { line }
         }
         .frame(minHeight: 24)
-        .contentShape(.rect)
-        .accessibilityElement(children: .combine)
+        .background {
+            // The gaps between the words belong to the food too.
+            Button(action: onEdit) { Color.clear.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func editing(_ text: Text) -> some View {
+        Button(action: onEdit) { text }.buttonStyle(.plain)
+    }
+
+    private var title: some View {
+        editing(Text(name).font(.body.weight(.medium)).foregroundStyle(Canopy.ink))
+            .accessibilityLabel(name)
+            .accessibilityValue([count, "\(calories.formatted()) calories"].compactMap(\.self).joined(separator: ", "))
+            .accessibilityHint("Edits this food")
+    }
+
+    @ViewBuilder
+    private var amount: some View {
+        if let serving {
+            CanopyServingButton(
+                name: name,
+                amount: serving.amount,
+                unit: serving.unit,
+                caloriesPerUnit: Double(calories) / max(serving.amount, 0.01),
+                requiresConfirmation: true,
+                look: .beside
+            ) { if $0 != serving.amount { onAmount($0) } }
+        } else if let count {
+            editing(Text(count).font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var total: some View {
+        editing(Text(calories.formatted()).font(.body).monospacedDigit().foregroundStyle(Canopy.ink))
+            .lineLimit(1)
+            .accessibilityHidden(true)
     }
 
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name)
-                .font(.body.weight(.medium))
-                .foregroundStyle(Canopy.ink)
+            title.multilineTextAlignment(.leading)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(amount ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(Canopy.secondary)
+                amount
                 Spacer(minLength: 0)
-                Text(calories.formatted())
-                    .font(.body)
-                    .foregroundStyle(Canopy.ink)
-                    .lineLimit(1)
-                    .layoutPriority(1)
+                total.layoutPriority(1)
             }
-            .monospacedDigit()
         }
     }
 
     private var line: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(name)
-                .font(.body.weight(.medium))
-                .foregroundStyle(Canopy.ink)
+            title
+                .multilineTextAlignment(.leading)
                 .lineLimit(2)
-            if let amount, !amount.isEmpty {
-                Text(amount)
-                    .font(.subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(Canopy.secondary)
+            if serving != nil || count != nil {
+                amount
                     .lineLimit(1)
                     .layoutPriority(1)
             }
             Spacer(minLength: 8)
-            Text(calories.formatted())
-                .font(.body)
-                .monospacedDigit()
-                .foregroundStyle(Canopy.ink)
-                .lineLimit(1)
-                .layoutPriority(2)
+            total.layoutPriority(2)
         }
     }
 }

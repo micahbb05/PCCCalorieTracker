@@ -96,7 +96,8 @@ extension ContentView {
         case .manual:
             canopyDetailField("Burned at rest", "cal", Binding(
                 get: { manualBMRCalories },
-                set: { storedManualBMRCalories = min(max($0, 800), 4000) }
+                // Zero is an emptied box, which keeps the last number.
+                set: { if $0 > 0 { storedManualBMRCalories = min(max($0, 800), 4000) } }
             ))
             canopyNote("Use this if you know your measured BMR.")
         }
@@ -142,13 +143,16 @@ extension ContentView {
             Text("Height").font(.body.weight(.medium)).foregroundStyle(Canopy.ink)
             CanopyRowSpacer(minLength: 8)
             canopyDetailBox("Height, feet", "ft", $storedManualProfileHeightFeet, width: 48)
-            canopyDetailBox("Height, inches", "in", $storedManualProfileHeightInches, width: 48)
+            canopyDetailBox("Height, inches", "in", $storedManualProfileHeightInches, width: 48, isBlank: storedManualProfileHeightFeet == 0 && storedManualProfileHeightInches == 0)
         }
         canopyDetailField("Weight", "lb", $storedManualProfileWeightPounds)
-        if let problem = canopyBodyDetailsProblem {
-            Text(problem)
+        if let note = CanopyBodyNote.note(
+            age: storedManualProfileAge, feet: storedManualProfileHeightFeet,
+            inches: storedManualProfileHeightInches, weight: storedManualProfileWeightPounds
+        ) {
+            Text(note.text)
                 .font(.subheadline)
-                .foregroundStyle(.red)
+                .foregroundStyle(note.isProblem ? .red : Canopy.secondary)
                 .listRowSeparator(.hidden)
         }
     }
@@ -161,9 +165,14 @@ extension ContentView {
         }
     }
 
-    private func canopyDetailBox(_ label: String, _ unit: String, _ value: Binding<Int>, width: CGFloat) -> some View {
-        HStack(spacing: 6) {
-            TextField("0", value: value, format: .number.grouping(.never))
+    private func canopyDetailBox(_ label: String, _ unit: String, _ value: Binding<Int>, width: CGFloat, isBlank: Bool? = nil) -> some View {
+        // Nothing entered yet is saved as zero, which would read as an answer.
+        let shown = Binding<Int?>(
+            get: { isBlank ?? (value.wrappedValue == 0) ? nil : value.wrappedValue },
+            set: { value.wrappedValue = $0 ?? 0 }
+        )
+        return HStack(spacing: 6) {
+            TextField("–", value: shown, format: .number.grouping(.never))
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
@@ -178,15 +187,6 @@ extension ContentView {
         }
     }
 
-    private var canopyBodyDetailsProblem: String? {
-        if !(13...100).contains(storedManualProfileAge) { return "Enter an age from 13 to 100." }
-        if !(3...8).contains(storedManualProfileHeightFeet) || !(0...11).contains(storedManualProfileHeightInches) {
-            return "Enter a height from 3 ft to 8 ft 11 in."
-        }
-        if !(60...700).contains(storedManualProfileWeightPounds) { return "Enter a weight from 60 to 700 lb." }
-        return nil
-    }
-
     private func fillCanopyBodyDetails() {
         guard let profile = effectiveHealthProfile?.bmrProfile else { return }
         storedManualProfileAge = profile.age
@@ -194,6 +194,20 @@ extension ContentView {
         storedManualProfileHeightInches = profile.heightInches
         storedManualProfileWeightPounds = profile.weightPounds
         storedManualProfileSexRaw = profile.sex.rawValue
+    }
+}
+
+/// What to say under the body details: what is missing, or what was typed wrong.
+enum CanopyBodyNote {
+    static func note(age: Int, feet: Int, inches: Int, weight: Int) -> (text: String, isProblem: Bool)? {
+        let hasHeight = feet != 0 || inches != 0
+        if age != 0, !(13...100).contains(age) { return ("Enter an age from 13 to 100.", true) }
+        if hasHeight, !(3...8).contains(feet) || !(0...11).contains(inches) {
+            return ("Enter a height from 3 ft to 8 ft 11 in.", true)
+        }
+        if weight != 0, !(60...700).contains(weight) { return ("Enter a weight from 60 to 700 lb.", true) }
+        let missing = [age == 0 ? "age" : nil, hasHeight ? nil : "height", weight == 0 ? "weight" : nil].compactMap(\.self)
+        return missing.isEmpty ? nil : ("Add your \(missing.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))).", false)
     }
 }
 

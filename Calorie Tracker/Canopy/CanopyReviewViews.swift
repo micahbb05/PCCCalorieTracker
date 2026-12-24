@@ -212,7 +212,7 @@ struct CanopyExerciseView: View {
             .listRowSeparator(.hidden)
         }
         .safeAreaBar(edge: .bottom) {
-            CanopyMainButton(title: "Add exercise") {
+            CanopyMainButton(title: calories > 0 ? "Add \(calories.formatted()) cal burned" : "Add exercise") {
                 let custom = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 onAdd(AddExerciseDraft(
                     exerciseType: type,

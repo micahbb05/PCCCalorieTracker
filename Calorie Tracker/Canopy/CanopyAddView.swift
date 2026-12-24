@@ -12,6 +12,8 @@ struct CanopyAddView: View {
     let caloriesLeft: Int?
     let calorieGoal: Int
     let caloriesEaten: Int
+    let caloriesBurned: Int
+    let goalType: ContentView.GoalType
     let openingMeal: MealGroup
     /// The meal for this moment, checked again each minute while the page is open.
     let mealNow: () -> MealGroup
@@ -124,12 +126,16 @@ struct CanopyAddView: View {
                 Text((leftAfter ?? 0) < 0 ? "over" : "left")
                     .foregroundStyle(Canopy.headSecondary)
             }
-            CanopyBar(
-                progress: Double(caloriesEaten) / Double(max(calorieGoal, 1)),
-                planned: Double(plannedCalories) / Double(max(calorieGoal, 1)),
-                color: Canopy.arc,
-                track: Canopy.headTrack,
-                height: 8
+            CanopyGoalBar(
+                eaten: caloriesEaten,
+                planned: plannedCalories,
+                goal: calorieGoal,
+                split: CanopyArcSplit(
+                    eaten: caloriesEaten + plannedCalories,
+                    goal: caloriesLeft == nil ? nil : calorieGoal,
+                    burned: caloriesBurned,
+                    goalType: goalType
+                )
             )
         }
         .frame(maxWidth: .infinity, alignment: .leading)

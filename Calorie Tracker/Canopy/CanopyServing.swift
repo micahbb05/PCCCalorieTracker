@@ -73,6 +73,8 @@ struct CanopyServingButton: View {
         case capsule
         /// Blue text, for rows where a capsule would be too much.
         case quiet
+        /// Quiet, right after a food's name. It takes no more room than its words, but can be tapped just past them.
+        case beside
     }
 
     let name: String
@@ -94,6 +96,7 @@ struct CanopyServingButton: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var calories: Int { Int((caloriesPerUnit * amount).rounded()) }
+    private var isQuiet: Bool { look != .capsule }
 
     var body: some View {
         let unitInfo = CanopyUnit(unit)
@@ -101,24 +104,26 @@ struct CanopyServingButton: View {
             draft = amount
             isOpen = true
         } label: {
-            let number = Text(CanopyUnit.number(amount)).fontWeight(look == .quiet ? .regular : .semibold)
+            let number = Text(CanopyUnit.number(amount)).fontWeight(isQuiet ? .regular : .semibold)
             let serving = Text("\(number) \(unitInfo.label(for: amount))")
-                .foregroundStyle(look == .quiet ? Canopy.accent : Canopy.servingText)
+                .foregroundStyle(isQuiet ? Canopy.accent : Canopy.servingText)
             // Only the part that can be changed is blue.
             let total = Text(showsCalories ? " · \(calories.formatted())" : "")
-                .foregroundStyle(look == .quiet ? Canopy.secondary : Canopy.servingText)
+                .foregroundStyle(isQuiet ? Canopy.secondary : Canopy.servingText)
             Text("\(serving)\(total)")
                 .font(.subheadline)
                 .monospacedDigit()
                 .canopyLineLimit(1)
                 .contentTransition(.numericText())
-                .padding(.horizontal, look == .quiet ? 0 : 12)
-                .padding(.vertical, 7)
-                .glassEffect(look == .quiet ? .identity : .regular.interactive(), in: .capsule)
-                .frame(minWidth: 44, minHeight: 44, alignment: look != .quiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
+                .padding(.horizontal, look == .beside ? 8 : isQuiet ? 0 : 12)
+                .padding(.vertical, look == .beside ? 12 : 7)
+                .glassEffect(isQuiet ? .identity : .regular.interactive(), in: .capsule)
+                .frame(minWidth: look == .beside ? nil : 44, minHeight: look == .beside ? nil : 44, alignment: !isQuiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
                 .contentShape(.rect)
         }
         .canopyTap(.plain)
+        .padding(.horizontal, look == .beside ? -8 : 0)
+        .padding(.vertical, look == .beside ? -12 : 0)
         .accessibilityLabel("Serving of \(name)")
         .accessibilityValue(showsCalories ? "\(unitInfo.text(amount)), \(calories.formatted()) calories" : unitInfo.text(amount))
         // A sheet rather than a popover: it rides above the keyboard instead of being re-anchored by it.

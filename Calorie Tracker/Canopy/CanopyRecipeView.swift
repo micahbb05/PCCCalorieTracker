@@ -134,7 +134,8 @@ struct CanopyRecipeView: View {
                 calories: perServing(recipe.totalCalories),
                 caption: servings > 1 ? "calories per serving" : "calories",
                 values: recipe.totalNutrients.mapValues(perServing),
-                nutrients: nutrients
+                nutrients: nutrients,
+                showsDots: false
             )
         } rows: {
             if isEditing {
@@ -150,7 +151,8 @@ struct CanopyRecipeView: View {
                         name: name,
                         amount: recipe.servingAmount,
                         unit: recipe.servingUnit,
-                        caloriesPerUnit: Double(recipe.totalCalories) / recipe.servingAmount
+                        caloriesPerUnit: Double(recipe.totalCalories) / recipe.servingAmount,
+                        look: .quiet
                     ) { new in
                         // What was eaten of the whole recipe, so every ingredient follows it.
                         let scale = new / recipe.servingAmount
@@ -385,48 +387,52 @@ struct CanopyRecipeView: View {
 
     private func ingredientRow(_ ingredient: Binding<RecipeIngredient>) -> some View {
         let item = ingredient.wrappedValue
-        return HStack(spacing: 12) {
-            Button { beginSwap(item) } label: {
-                CanopySymbol(name: "arrow.left.arrow.right")
-                    .frame(width: 38, height: 38)
-                    .background(Canopy.fill, in: .circle)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Swap \(item.name)")
-            CanopyStackingRow(spacing: 12) {
+        let calories = "\(item.loggedCalories.formatted()) cal"
+        return CanopyStackingRow(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
                 Button { beginCorrecting(item) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name).foregroundStyle(Canopy.ink).multilineTextAlignment(.leading).canopyLineLimit(2)
-                        Text("\(item.loggedCalories.formatted()) cal")
-                            .font(.subheadline)
+                    Text(item.name)
+                        .foregroundStyle(Canopy.ink)
+                        .multilineTextAlignment(.leading)
+                        .canopyLineLimit(2)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(item.name), \(calories)")
+                .accessibilityHint("Changes its calories and nutrients")
+                CanopyStackingRow(spacing: 12) {
+                    Button { beginCorrecting(item) } label: {
+                        Text(calories)
                             .monospacedDigit()
                             .foregroundStyle(Canopy.secondary)
                             .contentTransition(.numericText())
+                            .contentShape(.rect)
                     }
-                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    // The name's button already says it.
+                    .accessibilityHidden(true)
+                    swapButton(item)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Changes its calories and nutrients")
-                CanopyRowSpacer(minLength: 0)
-                CanopyServingButton(
-                    name: item.name,
-                    amount: item.loggedServingAmount,
-                    unit: item.servingUnit,
-                    caloriesPerUnit: Double(item.baseCalories) / item.baseServingAmount,
-                    allowsZero: true,
-                    servingSize: item.baseServingAmount,
-                    onChangeUnit: { change in
-                        var portion = CanopyPortion(CanopyFood(item), amount: item.loggedServingAmount)
-                        portion.changeUnit(change)
-                        withAnimation(.snappy) { ingredient.wrappedValue = RecipeIngredient(portion, id: item.id) }
-                    }
-                ) { new in
-                    withAnimation(.snappy) { ingredient.wrappedValue.logMultiplier = new / item.baseServingAmount }
-                }
-                .layoutPriority(1)
+                .font(.subheadline)
             }
+            CanopyRowSpacer(minLength: 0)
+            CanopyServingButton(
+                name: item.name,
+                amount: item.loggedServingAmount,
+                unit: item.servingUnit,
+                caloriesPerUnit: Double(item.baseCalories) / item.baseServingAmount,
+                allowsZero: true,
+                look: .quiet,
+                servingSize: item.baseServingAmount,
+                onChangeUnit: { change in
+                    var portion = CanopyPortion(CanopyFood(item), amount: item.loggedServingAmount)
+                    portion.changeUnit(change)
+                    withAnimation(.snappy) { ingredient.wrappedValue = RecipeIngredient(portion, id: item.id) }
+                }
+            ) { new in
+                withAnimation(.snappy) { ingredient.wrappedValue.logMultiplier = new / item.baseServingAmount }
+            }
+            .layoutPriority(1)
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button("Delete", systemImage: "trash", role: .destructive) { removeIngredient(item) }
@@ -439,6 +445,23 @@ struct CanopyRecipeView: View {
             Button("Delete", systemImage: "trash", role: .destructive) { removeIngredient(item) }
                 .tint(.red)
         }
+    }
+
+    private func swapButton(_ item: RecipeIngredient) -> some View {
+        Button { beginSwap(item) } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.left.arrow.right").font(.caption.weight(.medium))
+                Text("Swap")
+            }
+            // Gray, so the amount stands out as the thing to change.
+            .foregroundStyle(Canopy.secondary)
+            // Easier to tap than it looks, mostly downward so it stays off the name.
+            .padding(EdgeInsets(top: 10, leading: 8, bottom: 14, trailing: 16))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(EdgeInsets(top: -10, leading: -8, bottom: -14, trailing: -16))
+        .accessibilityLabel("Swap \(item.name)")
     }
 
     private func beginCorrecting(_ item: RecipeIngredient) {

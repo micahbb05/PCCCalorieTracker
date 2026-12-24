@@ -378,6 +378,7 @@ struct CanopyFoodHeader: View {
     var caption = "calories"
     let values: [String: Int]
     let nutrients: [NutrientDefinition]
+    var showsDots = true
 
     var body: some View {
         VStack(spacing: 18) {
@@ -396,7 +397,7 @@ struct CanopyFoodHeader: View {
                     ForEach(nutrients.prefix(3)) { nutrient in
                         VStack(spacing: 4) {
                             HStack(spacing: 6) {
-                                Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 7, height: 7)
+                                if showsDots { Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 7, height: 7) }
                                 Text("\(values[nutrient.key] ?? 0) \(nutrient.unit)")
                                     .fontWeight(.semibold)
                                     .monospacedDigit()

@@ -521,7 +521,7 @@ extension ContentView {
             saveCanopyRecipe(saved)
             onSaved()
             canopy.addShelf = .recipes
-            showQuickAddSaveConfirmation()
+            showQuickAddSaveConfirmation(isRecipe: true)
         }
     }
 

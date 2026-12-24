@@ -122,6 +122,9 @@ struct CanopyServingButton: View {
     @State private var isOpen = false
     @State private var draft: Double = 1
     @State private var isZeroTyped = false
+    /// The calories are being set, and the amount follows them.
+    @State private var isByCalories = false
+    @State private var typedCalories: Double = 0
     @State private var sheetHeight: CGFloat = 290
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -135,6 +138,7 @@ struct CanopyServingButton: View {
         let unitInfo = CanopyUnit(unit)
         Button {
             draft = amount
+            isByCalories = false
             isOpen = true
         } label: {
             let number = Text(CanopyUnit.number(amount)).fontWeight(isQuiet ? .regular : .semibold)
@@ -203,19 +207,58 @@ struct CanopyServingButton: View {
                     .foregroundStyle(Canopy.secondary)
                     .canopyCentered()
                     .canopyLineLimit(1)
-                Text("\(draftCalories.formatted()) cal")
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(Canopy.ink)
-                    .contentTransition(.numericText())
-                    .canopyCentered()
+                if caloriesPerUnit > 0 {
+                    Button(action: switchWhatIsSet) {
+                        other(isByCalories ? CanopyUnit(unit).text(isZeroTyped ? 0 : draft) : "\(draftCalories.formatted()) cal")
+                            .foregroundStyle(Canopy.accent)
+                            // Easier to hit, without moving anything.
+                            .contentShape(.rect.inset(by: -12))
+                    }
+                    .canopyTap(.plain)
+                    .accessibilityHint(isByCalories ? "Sets the amount instead" : "Sets the calories instead")
+                } else {
+                    other("\(draftCalories.formatted()) cal").foregroundStyle(Canopy.ink)
+                }
             }
-            CanopyAmountControl(
-                amount: $draft, unit: unit, allowsZero: allowsZero, recent: recent,
-                startsTyping: CanopyUnit(unit).opensKeyboard, isZeroTyped: $isZeroTyped
-            )
+            Group {
+                if isByCalories {
+                    CanopyAmountControl(
+                        amount: Binding(get: { typedCalories }, set: setCalories), unit: "cal", allowsZero: allowsZero,
+                        recent: recentCalories, startsTyping: true, isZeroTyped: $isZeroTyped
+                    )
+                } else {
+                    CanopyAmountControl(
+                        amount: $draft, unit: unit, allowsZero: allowsZero, recent: recent,
+                        startsTyping: CanopyUnit(unit).opensKeyboard, isZeroTyped: $isZeroTyped
+                    )
+                }
+            }
             .padding(.horizontal, 20)
         }
+    }
+
+    /// The one not being set: the calories, or the amount when it follows them.
+    private func other(_ text: String) -> some View {
+        Text(text)
+            .font(.headline)
+            .monospacedDigit()
+            .contentTransition(.numericText())
+            .canopyCentered()
+    }
+
+    private var recentCalories: [Double] {
+        recent.map { ($0 * caloriesPerUnit).rounded() }.reduce(into: []) { if $1 > 0, !$0.contains($1) { $0.append($1) } }
+    }
+
+    private func switchWhatIsSet() {
+        if !isByCalories { typedCalories = max((caloriesPerUnit * draft).rounded(), draft > 0 ? 1 : 0) }
+        isByCalories.toggle()
+    }
+
+    /// The amount is kept exact, so the calories stay the number that was set.
+    private func setCalories(_ calories: Double) {
+        typedCalories = calories
+        draft = calories / caloriesPerUnit
     }
 
     private var doneButton: some View {

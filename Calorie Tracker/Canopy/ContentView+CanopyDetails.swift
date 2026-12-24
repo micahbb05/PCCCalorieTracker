@@ -36,7 +36,7 @@ extension ContentView {
                                     goal: goalForNutrient(nutrient.key, on: day),
                                     unit: nutrient.unit,
                                     color: Canopy.nutrient(nutrient.key),
-                                    isPartial: !sources.missing.isEmpty
+                                    isOver: sources.isOver
                                 )
                             }
                         }

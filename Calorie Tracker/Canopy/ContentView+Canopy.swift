@@ -69,6 +69,8 @@ struct CanopyState {
     /// The full weight history is read from Health once per launch.
     var hasLoadedWeights = false
     var undo: CanopyUndo?
+    /// What was just saved is a recipe, not a food.
+    var savedRecipe = false
     /// Goes up when a past day's food changes, so the foods offered are worked out again.
     var pastEdits = 0
     var isShowingAllJobs = false
@@ -214,7 +216,7 @@ extension ContentView {
         let message: (text: String, isError: Bool)? = if let barcodeErrorToastMessage {
             (barcodeErrorToastMessage, true)
         } else if isQuickAddSaveConfirmationPresented {
-            ("Saved to your foods", false)
+            (canopy.savedRecipe ? "Saved to your recipes" : "Saved to your foods", false)
         } else if isAddConfirmationPresented {
             ("Added to today", false)
         } else {

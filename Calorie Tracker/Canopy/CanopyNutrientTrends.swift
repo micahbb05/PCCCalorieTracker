@@ -1,5 +1,16 @@
 import SwiftUI
 
+extension NutrientDefinition {
+    private static let limits: Set<String> = [
+        "g_fat", "g_saturated_fat", "g_trans_fat", "g_sugar", "g_added_sugar", "mg_sodium", "mg_cholesterol",
+    ]
+
+    /// The goal is a most, not something to reach. Going over any other nutrient is fine.
+    var isLimit: Bool { Self.limits.contains(key) }
+
+    func isOver(_ total: Int, goal: Int) -> Bool { isLimit && total > goal }
+}
+
 /// One nutrient over a range: its daily average, and a bar for each day, week or month.
 struct CanopyNutrientTrend: Identifiable {
     struct Bar: Identifiable, Equatable {
@@ -20,13 +31,7 @@ struct CanopyNutrientTrend: Identifiable {
 
     var id: String { nutrient.key }
 
-    /// Nutrients to get enough of. The goal for any other is a limit.
-    private static let wanted: Set<String> = ["protein", "fiber", "potassium", "calcium", "iron"]
-
-    var isLimit: Bool {
-        let name = nutrient.key.split(separator: "_").dropFirst().joined(separator: "_")
-        return !Self.wanted.contains(name) && !name.hasPrefix("vitamin")
-    }
+    var isLimit: Bool { nutrient.isLimit }
 
     /// Such as "Reached on 4 of 7 days".
     var summary: String {

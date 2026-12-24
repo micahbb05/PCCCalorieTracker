@@ -16,7 +16,6 @@ struct CanopySetup {
     var restingCalories = 1800
     var isConnecting = false
     var hasStarted = false
-    var isNewPlan = false
     /// Setup was opened again from Settings, so it was already finished once.
     var isReplay = false
     /// Continue was tapped before every detail was usable.
@@ -290,10 +289,6 @@ extension ContentView {
                 }
                 canopy.setup.showsMissingDetails = false
                 saveCanopyBody()
-                if canopy.setup.isNewPlan {
-                    caloriePlanningModeRaw = CaloriePlanningMode.calorieBased.rawValue
-                    canopy.setup.isNewPlan = false
-                }
                 canopy.setup.path = [.details, .goal]
             }
         }
@@ -545,7 +540,6 @@ extension ContentView {
         var setup = CanopySetup()
         setup.hasStarted = true
         setup.isReplay = canopy.setup.isReplay
-        setup.isNewPlan = UserDefaults.standard.object(forKey: "caloriePlanningModeRaw") == nil
         setup.restingCalories = min(max(storedManualBMRCalories, 800), 4000)
         let typed = manualBodyProfile
         if typed.isComplete {
@@ -567,10 +561,8 @@ extension ContentView {
         canopy.setup = setup
     }
 
-    /// Opens setup again. The current plan is written down first: until it has been changed once it is only a
-    /// default, and setup would take the missing setting for a new user and replace the plan.
+    /// Opens setup again, on the current plan.
     func replaySetup() {
-        UserDefaults.standard.set(caloriePlanningModeRaw, forKey: "caloriePlanningModeRaw")
         canopy.setup = CanopySetup()
         canopy.setup.isReplay = true
         hasCompletedOnboarding = false

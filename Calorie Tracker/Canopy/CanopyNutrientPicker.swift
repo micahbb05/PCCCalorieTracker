@@ -7,10 +7,13 @@ struct CanopyNutrientPicker: View {
 
     var body: some View {
         List {
-            CanopyNutrientChoices(nutrients: nutrients, trackedKeys: $trackedKeys)
-                .listRowBackground(Canopy.background)
-                .listRowSeparatorTint(Canopy.line)
-                .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
+            Group {
+                if trackedKeys.count > 1 { order }
+                CanopyNutrientChoices(nutrients: nutrients, trackedKeys: $trackedKeys)
+            }
+            .listRowBackground(Canopy.background)
+            .listRowSeparatorTint(Canopy.line)
+            .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
         }
         .listStyle(.plain)
         .environment(\.defaultMinListRowHeight, 1)
@@ -18,6 +21,37 @@ struct CanopyNutrientPicker: View {
         .background(Canopy.background)
         .navigationTitle("Nutrients")
         .navigationBarTitleDisplayMode(.inline)
+        .animation(.snappy, value: trackedKeys)
+    }
+
+    /// The tracked ones in the order they show everywhere, to drag into another.
+    @ViewBuilder
+    private var order: some View {
+        CanopySectionTitle(title: "Order")
+        ForEach(trackedKeys, id: \.self) { key in
+            HStack(spacing: 12) {
+                Text(CanopyNutrientChoices.title(NutrientCatalog.definition(for: key), among: nutrients))
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Canopy.ink)
+                Spacer(minLength: 8)
+                Image(systemName: "line.3.horizontal")
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                if key != trackedKeys.first { Button("Move up") { move(key, by: -1) } }
+                if key != trackedKeys.last { Button("Move down") { move(key, by: 1) } }
+            }
+            .listRowSeparator(.hidden, edges: key == trackedKeys.last ? .all : .top)
+        }
+        .onMove { trackedKeys.move(fromOffsets: $0, toOffset: $1) }
+    }
+
+    private func move(_ key: String, by step: Int) {
+        guard let index = trackedKeys.firstIndex(of: key), trackedKeys.indices.contains(index + step) else { return }
+        trackedKeys.swapAt(index, index + step)
     }
 }
 
@@ -68,7 +102,7 @@ struct CanopyNutrientChoices: View {
                 if isSetup {
                     Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 10, height: 10)
                 }
-                Text(title(nutrient))
+                Text(Self.title(nutrient, among: nutrients))
                     .font(.body.weight(.medium))
                     .foregroundStyle(Canopy.ink)
                 Spacer(minLength: 8)
@@ -87,7 +121,7 @@ struct CanopyNutrientChoices: View {
     }
 
     /// The unit only shows when it is what tells two nutrients apart.
-    private func title(_ nutrient: NutrientDefinition) -> String {
+    static func title(_ nutrient: NutrientDefinition, among nutrients: [NutrientDefinition]) -> String {
         let isRepeated = nutrients.contains { $0.key != nutrient.key && $0.name == nutrient.name }
         return isRepeated ? "\(nutrient.name) (\(nutrient.unit))" : nutrient.name
     }

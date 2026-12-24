@@ -866,8 +866,9 @@ extension ContentView {
     }
 
     @MainActor
-    func showQuickAddSaveConfirmation() {
+    func showQuickAddSaveConfirmation(isRecipe: Bool = false) {
         quickAddSaveConfirmationTask?.cancel()
+        canopy.savedRecipe = isRecipe
         Haptics.notification(.success)
 
         withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {

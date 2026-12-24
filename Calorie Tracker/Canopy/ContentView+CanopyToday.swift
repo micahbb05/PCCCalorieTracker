@@ -146,7 +146,7 @@ extension ContentView {
                             goal: goalForNutrient(nutrient.key, on: canopyDay),
                             unit: nutrient.unit,
                             color: Canopy.nutrient(nutrient.key),
-                            isPartial: !sources.missing.isEmpty
+                            isOver: sources.isOver
                         )
                     }
                 }
@@ -177,12 +177,17 @@ extension ContentView {
             .listRowSeparator(.hidden)
         }
         ForEach(meals, id: \.group.id) { meal in
-            CanopyFoodHeading(
-                title: meal.group.title,
-                symbol: Canopy.symbol(for: meal.group),
+            CanopyMealHeading(meal: CanopyMealNutrients(
                 meal: meal.group,
-                detail: "\(meal.entries.reduce(0) { $0 + $1.calories }.formatted()) cal"
-            )
+                calories: meal.entries.reduce(0) { $0 + $1.calories },
+                amounts: activeNutrients.map { nutrient in
+                    .init(
+                        nutrient: nutrient,
+                        total: meal.entries.reduce(0) { $0 + entryValue(for: nutrient.key, in: $1) },
+                        goal: goalForNutrient(nutrient.key, on: canopyDay)
+                    )
+                }
+            ))
             // Changing an amount changes the usual ID, which would close the serving sheet from under it.
             ForEach(meal.entries, id: \.primaryEntry?.id) { canopyFoodRow($0) }
         }

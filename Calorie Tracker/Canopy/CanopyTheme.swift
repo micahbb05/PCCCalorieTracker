@@ -11,6 +11,8 @@ enum Canopy {
     /// Calories slightly past the goal, and well past it. Stronger than carbs and fat, which sit below the arc.
     static let arcOverGoal = Color(rgb: 0xFFB454)
     static let arcWellOver = Color(rgb: 0xFF8A70)
+    /// A number past its limit, dark enough to read on the page.
+    static let overText = color(0xB45309, 0xFFB454)
 
     static let background = color(0xFFFFFF, 0x11141B)
     static let card = color(0xFFFFFF, 0x1A1F29)
@@ -193,6 +195,8 @@ struct CanopyFoodHeading: View {
     var meal: MealGroup?
     var detail: String?
     var bottomGap: CGFloat = 1
+    /// Set when the heading opens something.
+    var showsChevron = false
     /// Shows a plus at the end, read aloud as this.
     var addLabel: String?
     var onAdd: () -> Void = {}
@@ -218,6 +222,12 @@ struct CanopyFoodHeading: View {
                 .canopyTap(.plain)
                 .accessibilityLabel(addLabel)
             }
+            if showsChevron {
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .opacity(0.6)
+                    .accessibilityHidden(true)
+            }
         }
         // Larger than this, one word no longer fits a line.
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
@@ -227,8 +237,12 @@ struct CanopyFoodHeading: View {
         .background(Canopy.meal(meal ?? .lunch).opacity(0.15), in: .rect(cornerRadius: 11))
         .accessibilityElement(children: addLabel == nil ? .combine : .contain)
         .accessibilityAddTraits(.isHeader)
-        .listRowInsets(EdgeInsets(top: 17, leading: 14, bottom: bottomGap, trailing: 14))
+        .listRowInsets(Self.insets(bottomGap: bottomGap))
         .listRowSeparator(.hidden)
+    }
+
+    static func insets(bottomGap: CGFloat = 1) -> EdgeInsets {
+        EdgeInsets(top: 17, leading: 14, bottom: bottomGap, trailing: 14)
     }
 
     private var name: some View {
@@ -502,8 +516,8 @@ struct CanopyNutrientBar: View {
     let goal: Int
     let unit: String
     let color: Color
-    /// Some food doesn't list this nutrient, so there may be more.
-    var isPartial = false
+    /// The total is past a goal that is a limit.
+    var isOver = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -533,11 +547,11 @@ struct CanopyNutrientBar: View {
     }
 
     private var bar: some View {
-        CanopyBar(progress: Double(total) / Double(max(goal, 1)), color: color, track: Canopy.headTrack)
+        CanopyBar(progress: Double(total) / Double(max(goal, 1)), color: color, track: Canopy.headTrack, showsOver: isOver, mark: .white, surface: Canopy.head)
     }
 
     private var amount: some View {
-        Text("\(Text("\(total)\(isPartial ? "+" : "")").foregroundStyle(.white).fontWeight(.semibold)) / \(goal) \(unit)")
+        Text("\(Text("\(total)").foregroundStyle(isOver ? Canopy.arcOverGoal : .white).fontWeight(.semibold)) / \(goal) \(unit)")
             .font(.footnote)
             .monospacedDigit()
             .foregroundStyle(Canopy.headSecondary)
@@ -551,15 +565,34 @@ struct CanopyBar: View {
     let color: Color
     let track: Color
     var height: CGFloat = 5
+    /// Turns orange past the goal, with a mark where the goal was. Only for goals that are limits.
+    var showsOver = false
+    var mark = Canopy.ink
+    /// What the bar is on, to keep the mark apart from it.
+    var surface = Canopy.background
+
+    private var isOver: Bool { showsOver && progress > 1 }
 
     var body: some View {
         GeometryReader { proxy in
+            let goal = isOver ? proxy.size.width / progress : proxy.size.width
             let eaten = min(max(progress, 0), 1)
             let total = min(max(progress + planned, 0), 1)
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
                 Capsule().fill(color.opacity(0.45)).frame(width: proxy.size.width * total)
-                Capsule().fill(color).frame(width: proxy.size.width * eaten)
+                Capsule().fill(Canopy.arcOverGoal).opacity(isOver ? 1 : 0)
+                Capsule().fill(color).frame(width: isOver ? goal : proxy.size.width * eaten)
+            }
+            // Taller than the bar, so it is laid over it instead of stretching it.
+            .overlay(alignment: .leading) {
+                if isOver {
+                    Capsule().fill(mark)
+                        .frame(width: 2, height: height + 6)
+                        .background { Capsule().fill(surface).padding(-1.5) }
+                        .offset(x: min(max(goal - 1, 0), proxy.size.width - 2))
+                        .transition(.opacity)
+                }
             }
         }
         .frame(height: height)

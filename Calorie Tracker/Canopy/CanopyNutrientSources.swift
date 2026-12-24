@@ -35,9 +35,11 @@ struct CanopyNutrientSources {
     let missing: [Missing]
 
     var total: Int { sources.reduce(0) { $0 + $1.amount } }
+    /// Past a goal that is a limit.
+    var isOver: Bool { nutrient.isOver(total, goal: goal) }
     var isEstimate: Bool { sources.contains(where: \.isEstimate) }
     /// The total for speaking.
-    var spokenTotal: String { "\(isEstimate ? "about " : "")\(total)\(missing.isEmpty ? "" : " or more")" }
+    var spokenTotal: String { "\(isEstimate ? "about " : "")\(total)" }
 
     /// - Parameter amount: How much of the nutrient an entry has.
     init(_ nutrient: NutrientDefinition, goal: Int, entries: [MealEntry], amount: (MealEntry) -> Int) {
@@ -193,10 +195,10 @@ struct CanopyNutrientRow: View {
             HStack(spacing: 12) {
                 VStack(spacing: 8) {
                     LabeledContent(sources.nutrient.name) {
-                        Text("\(sources.total)\(sources.missing.isEmpty ? "" : "+") / \(sources.goal) \(sources.nutrient.unit)").monospacedDigit()
+                        amount.monospacedDigit()
                     }
                     if showsBar {
-                        CanopyBar(progress: Double(sources.total) / Double(max(sources.goal, 1)), color: Canopy.accent, track: Canopy.fill)
+                        CanopyBar(progress: Double(sources.total) / Double(max(sources.goal, 1)), color: Canopy.accent, track: Canopy.fill, showsOver: sources.isOver)
                     }
                 }
                 Image(systemName: "chevron.forward")
@@ -204,6 +206,12 @@ struct CanopyNutrientRow: View {
                     .foregroundStyle(.tertiary)
             }
         }
+    }
+
+    private var amount: Text {
+        let rest = " / \(sources.goal) \(sources.nutrient.unit)"
+        guard sources.isOver else { return Text("\(sources.total)\(rest)") }
+        return Text("\(Text("\(sources.total)").foregroundStyle(Canopy.overText).fontWeight(.semibold))\(rest)")
     }
 }
 
@@ -262,13 +270,13 @@ private struct CanopyNutrientSourcesSheet: View {
     }
 
     private var header: some View {
-        let total = "\(sources.isEstimate ? "about " : "")\(sources.total.formatted())\(sources.missing.isEmpty ? "" : "+")"
+        let total = "\(sources.isEstimate ? "about " : "")\(sources.total.formatted())"
         return VStack(alignment: .leading, spacing: 2) {
             Text(sources.nutrient.name)
                 .font(.headline)
                 .foregroundStyle(Canopy.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("\(Text(total).foregroundStyle(Canopy.ink).fontWeight(.semibold)) of \(sources.goal.formatted()) \(sources.nutrient.unit)")
+            Text("\(Text(total).foregroundStyle(sources.isOver ? Canopy.overText : Canopy.ink).fontWeight(.semibold)) of \(sources.goal.formatted()) \(sources.nutrient.unit)")
                 .monospacedDigit()
                 .foregroundStyle(Canopy.secondary)
                 .accessibilityLabel("\(sources.spokenTotal) of \(sources.goal) \(sources.nutrient.unit)")

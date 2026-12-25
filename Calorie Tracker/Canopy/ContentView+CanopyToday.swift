@@ -65,6 +65,7 @@ extension ContentView {
             }
         }
         .sensoryFeedback(.selection, trigger: canopyDay)
+        .task(id: canopyDay) { await loadCanopyActivity(on: canopyDay) }
     }
 
     private func moveCanopyDay(by days: Int) {
@@ -285,15 +286,19 @@ extension ContentView {
     @ViewBuilder
     private var canopyActivity: some View {
         // Workouts left out are still listed, so they can be counted again.
-        let logged = isCanopyDayToday ? exercises + originalTodayHealthWorkouts : exercises(forDayIdentifier: canopyDay)
+        let own = isCanopyDayToday ? exercises : exercises(forDayIdentifier: canopyDay)
+        let past = isCanopyDayToday ? nil : canopy.dayActivity[canopyDay]
+        let logged = own + (isCanopyDayToday ? originalTodayHealthWorkouts : past?.workouts ?? [])
         let changes = healthWorkoutChanges
-        let steps = isCanopyDayToday ? stepActivityService.todayStepCount : 0
-        let total = changes.applied(to: logged).reduce(0) { $0 + $1.calories } + (steps > 0 ? effectiveActivityCaloriesToday : 0)
+        // Without a saved total for the day, there is no walking number to show.
+        let burn = isCanopyDayToday ? nil : canopyDayBurn(on: canopyDay)
+        let steps = isCanopyDayToday ? stepActivityService.todayStepCount : burn == nil ? 0 : past?.steps ?? 0
+        let walking = isCanopyDayToday ? effectiveActivityCaloriesToday : burn?.walking ?? 0
+        let total = changes.applied(to: logged).reduce(0) { $0 + $1.calories } + (steps > 0 ? walking : 0)
         if !logged.isEmpty || steps > 0 || (isCanopyDayToday && isUsingSyncedHealthFallback) {
             CanopySectionTitle(title: "Activity", detail: "\(total.formatted()) cal")
             ForEach(logged.sorted { $0.createdAt > $1.createdAt }) { exercise in
-                // Past days only list what was logged here.
-                let isOwn = !isCanopyDayToday || exercises.contains { $0.id == exercise.id }
+                let isOwn = own.contains { $0.id == exercise.id }
                 let corrected = isOwn ? nil : changes.calories(for: exercise.id)
                 let row = CanopyRow(
                     exercise.displayTitle,
@@ -307,8 +312,8 @@ extension ContentView {
                         Button { canopy.sheet = .exercise(exercise) } label: { row }
                             .canopyTap(.plain)
                             .accessibilityHint("Edits this exercise")
-                    } else if shouldUseSyncedPrimaryHealthSource {
-                        // Another device works out today's burn, so it is corrected there.
+                    } else if !isCanopyDayToday || shouldUseSyncedPrimaryHealthSource {
+                        // A past day is already added up, and another device works out today's burn.
                         row.accessibilityElement(children: .combine)
                     } else {
                         Button { canopy.sheet = .healthWorkout(exercise) } label: { row }
@@ -327,7 +332,7 @@ extension ContentView {
                 CanopyRow(
                     "Walking",
                     subtitle: "\(steps.formatted()) steps",
-                    value: effectiveActivityCaloriesToday.formatted(),
+                    value: walking.formatted(),
                     symbol: "figure.walk"
                 )
                 .accessibilityElement(children: .combine)
@@ -339,6 +344,7 @@ extension ContentView {
                     .listRowSeparator(.hidden)
             }
         }
+        if !isCanopyDayToday { canopyDayBurnRow(on: canopyDay) }
     }
 
     // MARK: - Split

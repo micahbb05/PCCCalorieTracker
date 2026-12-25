@@ -20,6 +20,8 @@ struct CanopyState {
         case exercise(ExerciseEntry)
         /// Correcting a workout from Health, as Health has it.
         case healthWorkout(ExerciseEntry)
+        /// Where a past day's calories burned came from.
+        case burned(String)
         /// Asking whether a corrected food should change recipes too.
         case fixRecipes(CanopyRecipeFix)
 
@@ -36,6 +38,7 @@ struct CanopyState {
             case let .logAgain(entry): "again-\(entry.id)"
             case let .exercise(exercise): "exercise-\(exercise.id)"
             case let .healthWorkout(workout): "workout-\(workout.id)"
+            case let .burned(day): "burned-\(day)"
             case let .fixRecipes(fix): "fix-\(fix.id)"
             }
         }
@@ -70,6 +73,8 @@ struct CanopyState {
     var addPath: [ContentView.AddDestination] = []
     /// The day shown on Today. Nil means today, so it follows midnight.
     var shownDay: String?
+    /// Steps and workouts read from Health for past days.
+    var dayActivity: [String: CanopyDayActivity] = [:]
     /// The time covered by everything on Progress.
     var progressRange = ContentView.NetHistoryRange.sevenDays
     /// The full weight history is read from Health once per launch.

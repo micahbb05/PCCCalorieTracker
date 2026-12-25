@@ -357,6 +357,8 @@ extension ContentView {
             CanopyHealthWorkoutView(workout: workout, corrected: healthWorkoutChanges.calories(for: workout.id)) {
                 correctHealthWorkout(workout, to: $0)
             }
+        } else if case let .burned(day) = sheet {
+            CanopySheet(closesWithDone: true) { canopyBurned(on: day) }
         } else {
             canopyPageSheet(sheet)
         }
@@ -367,7 +369,7 @@ extension ContentView {
         let meal = genericMealGroup(for: Date())
         CanopySheet {
             switch sheet {
-            case .healthWorkout: EmptyView()
+            case .healthWorkout, .burned: EmptyView()
             case .manual:
                 CanopyFoodEditor(
                     title: "Enter manually",

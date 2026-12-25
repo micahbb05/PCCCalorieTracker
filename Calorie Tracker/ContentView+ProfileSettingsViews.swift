@@ -474,9 +474,11 @@ extension ContentView {
 
     final class ExportFileActivityItemSource: NSObject, UIActivityItemSource {
         private let fileURL: URL
+        private let fileType: UTType
 
         init(fileURL: URL) {
             self.fileURL = fileURL
+            fileType = fileURL.pathExtension == "csv" ? .commaSeparatedText : .json
         }
 
         func activityViewControllerPlaceholderItem(_ activityViewController: UIActivityViewController) -> Any {
@@ -488,7 +490,7 @@ extension ContentView {
         }
 
         func activityViewController(_ activityViewController: UIActivityViewController, dataTypeIdentifierForActivityType activityType: UIActivity.ActivityType?) -> String {
-            UTType.json.identifier
+            fileType.identifier
         }
 
         func activityViewController(_ activityViewController: UIActivityViewController, subjectForActivityType activityType: UIActivity.ActivityType?) -> String {
@@ -498,9 +500,11 @@ extension ContentView {
 
     final class CopyExportFileActivity: UIActivity {
         private let fileURL: URL
+        private let fileType: UTType
 
         init(fileURL: URL) {
             self.fileURL = fileURL
+            fileType = fileURL.pathExtension == "csv" ? .commaSeparatedText : .json
             super.init()
         }
 
@@ -533,7 +537,7 @@ extension ContentView {
             let provider = NSItemProvider()
             provider.suggestedName = fileURL.lastPathComponent
             provider.registerDataRepresentation(
-                forTypeIdentifier: UTType.json.identifier,
+                forTypeIdentifier: fileType.identifier,
                 visibility: .all
             ) { completion in
                 completion(data, nil)
@@ -547,7 +551,7 @@ extension ContentView {
                 return nil
             }
             provider.registerFileRepresentation(
-                forTypeIdentifier: UTType.json.identifier,
+                forTypeIdentifier: fileType.identifier,
                 fileOptions: [],
                 visibility: .all
             ) { completion in
@@ -559,14 +563,14 @@ extension ContentView {
         }
     }
 
-    func exportUserData() {
+    func exportUserData(asSpreadsheet: Bool = false) {
         guard !isPreparingExport else { return }
         isPreparingExport = true
         exportErrorMessage = nil
         Task { @MainActor in
             defer { isPreparingExport = false }
             do {
-                exportShareURL = try await makeUserDataExportFileURL()
+                exportShareURL = asSpreadsheet ? try makeSpreadsheetFileURL() : try await makeUserDataExportFileURL()
                 isShowingExportShareSheet = true
             } catch where HealthKitReader.isTemporarilyUnavailable(error) {
                 exportErrorMessage = "Health can't be read while your phone is locked. Try again."
@@ -686,12 +690,21 @@ extension ContentView {
         encoder.dateEncodingStrategy = .iso8601
         let data = try encoder.encode(payload)
 
+        return try Self.saveExport(data, named: "calorie-tracker-export", type: "json", at: payload.exportedAt)
+    }
+
+    /// Every food logged, for Numbers or Excel. It can't be restored from.
+    @MainActor
+    private func makeSpreadsheetFileURL() throws -> URL {
+        let log = PersistentAppStateStore.shared.exportSnapshot(defaults: .standard).map(Self.exportMealEntryArchive) ?? [:]
+        let data = FoodSpreadsheet.data(log, tracked: activeNutrients.map(\.key))
+        return try Self.saveExport(data, named: "calorie-tracker-foods", type: "csv", at: Date())
+    }
+
+    private static func saveExport(_ data: Data, named name: String, type: String, at date: Date) throws -> URL {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
-        let ts = formatter.string(from: payload.exportedAt)
-            .replacingOccurrences(of: ":", with: "-")
-        let filename = "calorie-tracker-export-\(ts).json"
-
+        let filename = "\(name)-\(formatter.string(from: date).replacingOccurrences(of: ":", with: "-")).\(type)"
         let fm = FileManager.default
         let base = (try? fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
             ?? fm.temporaryDirectory

@@ -214,9 +214,12 @@ struct CanopySearchResults<RowMenu: View>: View {
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
 
     var body: some View {
-        let typed = CanopyTypedAmount(query)
-        let mine = CanopyFoodLibrary.matches(library.foods, query: query, typed: typed)
+        let calories = CanopyTypedCalories(query)
+        let words = CanopyTypedCalories.words(in: query)
+        let typed = CanopyTypedAmount(words)
+        let mine = CanopyFoodLibrary.matches(library.foods, query: words, typed: typed)
         let plain = CanopyFoodLibrary.setting(typed, on: common.foods)
+        if let calories { row(calories.asFood) }
         if !mine.isEmpty {
             CanopyFoodHeading(title: "Your foods and recipes", symbol: "bookmark", bottomGap: 5)
             // Shorter once AI is asked, to keep its answer in view.
@@ -292,6 +295,7 @@ final class CanopyCommonSearch {
 
     /// What to look up for the text: the food without how much of it, so changing the amount doesn't search again.
     static func words(in query: String) -> String {
+        let query = CanopyTypedCalories.words(in: query)
         guard let food = CanopyTypedAmount(query)?.food, food.count >= 3 else { return query }
         return food
     }

@@ -413,4 +413,54 @@ final class CanopyInsightUITests: XCTestCase {
         tap(app.buttons["Undo"].firstMatch, in: app)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Hiking' AND label CONTAINS 'changed by you'")).firstMatch.waitForExistence(timeout: 5))
     }
+
+    @MainActor
+    func testPastDayShowsWhatItBurned() {
+        continueAfterFailure = false
+        let app = launch()
+        tap(app.buttons["Previous day"].firstMatch, in: app)
+        tap(app.buttons.matching(starting("Burned")).firstMatch, in: app, scrolls: true)
+        XCTAssertTrue(app.navigationBars["Calories you burned"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Weight Lifting, 45 min"].exists || app.staticTexts.matching(NSPredicate(format: "label CONTAINS '45 min'")).firstMatch.exists)
+        picture("past-burned")
+        app.buttons["Done"].firstMatch.tap()
+        picture("past-day")
+    }
+
+    @MainActor
+    func testTypedCaloriesCanBeLogged() {
+        continueAfterFailure = false
+        let app = launch()
+        tap(app.buttons["Add"].firstMatch, in: app)
+        let search = app.textFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("oatmeal 190 cal 6g protein")
+        let typed = app.buttons.matching(NSPredicate(format: "label == 'Oatmeal' AND value == '190 calories'")).firstMatch
+        tap(typed, in: app)
+        XCTAssertTrue(app.staticTexts["Your foods and recipes"].exists)
+        picture("typed-calories")
+        tap(app.buttons.matching(starting("Log 190")).firstMatch, in: app)
+        tap(app.buttons["Today"].firstMatch, in: app)
+        let logged = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Oatmeal'")).firstMatch
+        var tries = 0
+        while !logged.exists, tries < 6 { app.swipeUp(velocity: .slow); tries += 1 }
+        XCTAssertTrue(logged.exists)
+        picture("typed-calories-logged")
+    }
+
+    @MainActor
+    func testExportOffersASpreadsheet() {
+        continueAfterFailure = false
+        let app = launch()
+        tap(app.buttons["Goals"].firstMatch, in: app)
+        tap(app.buttons["Settings"].firstMatch, in: app)
+        tap(app.buttons["Export data"].firstMatch, in: app, scrolls: true)
+        let choice = app.buttons.matching(starting("Spreadsheet")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        picture("export-choices")
+        choice.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'calorie-tracker-foods'")).firstMatch.waitForExistence(timeout: 15))
+        picture("export-spreadsheet")
+    }
 }

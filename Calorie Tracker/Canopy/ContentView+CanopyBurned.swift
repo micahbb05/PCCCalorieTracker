@@ -63,8 +63,9 @@ extension ContentView {
         return steps > 0 ? "\(steps.formatted()) steps" : nil
     }
 
-    private var canopyExerciseDetail: String? {
-        let all = exercises + effectiveTodayHealthWorkouts
+    private var canopyExerciseDetail: String? { canopyExerciseDetail(exercises + effectiveTodayHealthWorkouts) }
+
+    func canopyExerciseDetail(_ all: [ExerciseEntry]) -> String? {
         guard let first = all.first else { return nil }
         guard all.count == 1 else { return "\(all.count) workouts" }
         return first.durationMinutes > 0 ? "\(first.displayTitle), \(first.durationMinutes) min" : first.displayTitle
@@ -212,8 +213,8 @@ enum CanopyBodyNote {
     }
 }
 
-/// Today's arc, split into what the calories were burned on.
-private struct CanopyBurnArc: View {
+/// A day's arc, split into what the calories were burned on.
+struct CanopyBurnArc: View {
     let parts: [(calories: Int, color: Color)]
     let value: Int?
     let caption: String

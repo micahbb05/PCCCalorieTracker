@@ -77,8 +77,15 @@ extension ContentView {
             ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
         }
         VStack(alignment: .leading, spacing: 4) {
-            Button {
-                exportUserData()
+            Menu {
+                Button { exportUserData(asSpreadsheet: true) } label: {
+                    Label("Spreadsheet", systemImage: "tablecells")
+                    Text("Every food, for Numbers or Excel")
+                }
+                Button { exportUserData() } label: {
+                    Label("Full copy", systemImage: "doc")
+                    Text("For restoring or giving to an AI")
+                }
             } label: {
                 CanopySettingLink(title: isPreparingExport ? "Preparing…" : "Export data", symbol: "square.and.arrow.up")
             }

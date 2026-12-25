@@ -116,8 +116,6 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     @State private var headerHeight: CGFloat = 300
     @State private var headlineHeight: CGFloat = 28
     @State private var isCollapsed = false
-    /// The navy header reaches the buttons at the bottom, as it can with large text.
-    @State private var isHeaderAtBottom = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -143,17 +141,6 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             return distance > 6 ? 1 : (distance < -6 ? -1 : 0)
         } action: { _, zone in
             if zone != 0 { isCollapsed = zone > 0 }
-        }
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            guard showsHeader else { return false }
-            let end = geometry.contentOffset.y + geometry.containerSize.height - geometry.contentInsets.bottom
-            return headerHeight - 28 > end - CanopyBottomFade.height
-        } action: { _, isAtBottom in
-            isHeaderAtBottom = isAtBottom
-        }
-        .overlay(alignment: .bottom) {
-            // White would show against the navy.
-            if !isHeaderAtBottom { CanopyBottomFade() }
         }
         .navigationTitle((isCollapsed ? headline : nil) ?? title)
         // A subtitle that changes loses its size limit at accessibility sizes and no longer fits the bar.
@@ -216,23 +203,6 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             .listRowSeparator(.hidden)
             // Reaches past the top so pulling down shows more navy.
             .listRowBackground(Canopy.head.padding(.top, -800))
-    }
-}
-
-/// Fades rows out just above the tab bar or the main button, so no words show through or around them.
-private struct CanopyBottomFade: View {
-    static let height: CGFloat = 20
-
-    var body: some View {
-        VStack(spacing: 0) {
-            LinearGradient(colors: [Canopy.background.opacity(0), Canopy.background], startPoint: .top, endPoint: .bottom)
-                .frame(height: Self.height)
-            Canopy.background
-                .frame(height: 0)
-                .background(Canopy.background, ignoresSafeAreaEdges: .bottom)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
 

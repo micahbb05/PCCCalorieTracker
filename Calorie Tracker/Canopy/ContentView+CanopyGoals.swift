@@ -869,8 +869,10 @@ struct CanopyGoalAmount: View {
 
     @State private var draft: Double
     @State private var text: String
+    @State private var pendingSave: Task<Void, Never>?
     @FocusState private var isTyping: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isInCanopyAmountSheet) private var isInSheet
 
     init(
         title: String,
@@ -939,10 +941,11 @@ struct CanopyGoalAmount: View {
         }
         .onChange(of: isTyping) { _, typing in
             if typing {
+                pendingSave?.cancel()
                 selectNumber()
             } else {
                 if let typed = parsed(text) { draft = clamped(typed) }
-                save()
+                if isInSheet { saveOnceSettled() } else { save() }
             }
         }
         // Closing the sheet mid-change keeps the change.
@@ -957,12 +960,25 @@ struct CanopyGoalAmount: View {
     }
 
     private func change(to new: Double) {
+        pendingSave?.cancel()
         draft = clamped(new)
         text = Self.plain(draft)
         onPreview(draft)
     }
 
+    /// Saving redraws the whole app, which made the sheet stutter as it slid away. If it is closing, it is gone by then
+    /// and has already saved.
+    private func saveOnceSettled() {
+        text = Self.plain(draft)
+        pendingSave?.cancel()
+        pendingSave = Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { save() }
+        }
+    }
+
     private func save() {
+        pendingSave?.cancel()
         text = Self.plain(draft)
         if draft != value { value = draft }
         onPreview(nil)
@@ -1037,6 +1053,8 @@ private struct CanopyGoalTypingBar: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .onKeyboardChange { isUp in withAnimation(.snappy) { isKeyboardUp = isUp } }
+            // The keyboard of a sheet doesn't count. It is still up as the sheet starts to close, so the button flashed.
+            .onKeyboardChange { isUp in withAnimation(.snappy) { isKeyboardUp = isUp && isEnabled } }
+            .onChange(of: isEnabled) { if !isEnabled { isKeyboardUp = false } }
     }
 }

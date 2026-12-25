@@ -67,6 +67,7 @@ struct CanopyAmountSheet<Content: View>: View {
                 .presentationDetents([.height(height)])
             }
         }
+        .environment(\.isInCanopyAmountSheet, true)
         .tint(Canopy.accent)
         .presentationDragIndicator(.visible)
         .closesFromTopWhileTyping()
@@ -88,6 +89,11 @@ struct CanopyAmountSheet<Content: View>: View {
         CanopyTypingButton(title: "Done") { dismiss() }
             .padding(.horizontal, 20)
     }
+}
+
+extension EnvironmentValues {
+    /// In a `CanopyAmountSheet`, where typing usually ends because the sheet is closing.
+    @Entry var isInCanopyAmountSheet = false
 }
 
 /// A page with several boxes to fill in. While typing, Next goes to the one after and Done puts the keyboard away.

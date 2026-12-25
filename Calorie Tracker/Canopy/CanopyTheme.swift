@@ -21,6 +21,8 @@ enum Canopy {
     static let servingText = color(0x103A80, 0x9CC0FF)
     static let secondary = color(0x5C6578, 0xA0A9BB)
     static let line = color(0xE6E9F0, 0x272D39)
+    /// The same line for sheets that turn to glass when half open: see-through, so it blends with what is behind.
+    static let glassLine = ink.opacity(0.1)
     /// Behind a food picked to log.
     static let picked = color(0xEAF1FE, 0x1B2740)
     static let accent = color(0x2A5BD0, 0x6190FA)

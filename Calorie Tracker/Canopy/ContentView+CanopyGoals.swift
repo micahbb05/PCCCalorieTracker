@@ -413,7 +413,7 @@ extension ContentView {
             List {
                 rows
                     .listRowBackground(Color.clear)
-                    .listRowSeparatorTint(Canopy.line)
+                    .listRowSeparatorTint(Canopy.glassLine)
                     .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
             }
             .listStyle(.plain)

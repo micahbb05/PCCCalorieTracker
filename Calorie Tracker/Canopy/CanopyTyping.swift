@@ -175,3 +175,46 @@ struct CanopyAmountRow: View {
         }
     }
 }
+
+// MARK: - Keyboard colour
+
+extension EnvironmentValues {
+    /// The phone's own light or dark, inside parts that are always drawn dark.
+    @Entry fileprivate var phoneColorScheme: ColorScheme?
+}
+
+extension View {
+    /// Draws a part dark in light mode too, like the navy header.
+    func canopyAlwaysDark() -> some View { modifier(CanopyAlwaysDark()) }
+
+    /// Gives a field the phone's light or dark keyboard. Goes right on the field, which otherwise asks for a dark
+    /// one wherever its surroundings are always dark. Its colours have to be set outside this.
+    func canopyKeyboardMatchesPhone() -> some View { modifier(CanopyKeyboardMatchesPhone()) }
+}
+
+private struct CanopyAlwaysDark: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.phoneColorScheme) private var phone
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.colorScheme, .dark)
+            .environment(\.phoneColorScheme, phone ?? colorScheme)
+    }
+}
+
+private struct CanopyKeyboardMatchesPhone: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.phoneColorScheme) private var phone
+
+    func body(content: Content) -> some View {
+        if let phone, colorScheme == .dark {
+            content
+                // The cursor stays the light blue that shows on navy.
+                .tint(Canopy.arc)
+                .environment(\.colorScheme, phone)
+        } else {
+            content
+        }
+    }
+}

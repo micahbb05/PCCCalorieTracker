@@ -204,6 +204,7 @@ struct AlpineAmount: View {
                         set: { value = min(max($0, range.lowerBound), range.upperBound) }
                     ), focus: $editing, field: true)
                     .canopyBigNumber(48, design: .rounded)
+                    .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.6)
                     adjust(50)

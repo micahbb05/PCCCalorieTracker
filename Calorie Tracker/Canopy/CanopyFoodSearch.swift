@@ -10,53 +10,58 @@ struct CanopySearchBar: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
+        HStack(spacing: 8) {
             HStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Canopy.headSecondary)
+                    .accessibilityHidden(true)
+                TextField(
+                    "Search",
+                    text: $text,
+                    prompt: Text(typeSize.isAccessibilitySize ? "Search" : "Search or describe").foregroundStyle(Canopy.headSecondary)
+                )
+                .canopyKeyboardMatchesPhone()
+                .foregroundStyle(.white)
+                .focused(isTyping)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .onSubmit(onSubmit)
+                if !text.isEmpty {
+                    Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
+                        .canopyTap(.plain)
+                        .labelStyle(.iconOnly)
                         .foregroundStyle(Canopy.headSecondary)
-                        .accessibilityHidden(true)
-                    TextField(
-                        "Search",
-                        text: $text,
-                        prompt: Text(typeSize.isAccessibilitySize ? "Search" : "Search or describe").foregroundStyle(Canopy.headSecondary)
-                    )
-                    .foregroundStyle(.white)
-                    .focused(isTyping)
-                    .submitLabel(.search)
-                    .autocorrectionDisabled()
-                    .onSubmit(onSubmit)
-                    if !text.isEmpty {
-                        Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
-                            .canopyTap(.plain)
-                            .labelStyle(.iconOnly)
-                            .foregroundStyle(Canopy.headSecondary)
-                    }
-                }
-                .buttonStyle(.plain)
-                // The bar keeps its height, beside buttons that do too.
-                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .padding(.leading, 14)
-                .padding(.trailing, 14)
-                .frame(height: typeSize.isAccessibilitySize ? 60 : 46)
-                .glassEffect(.regular.interactive(), in: .capsule)
-
-                // Large words need the whole bar once something is typed.
-                if !typeSize.isAccessibilitySize || text.isEmpty {
-                    Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
-                        .labelStyle(CanopyRoundGlass())
-                        .accessibilityLabel("Scan a barcode")
-                    Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
-                        .labelStyle(CanopyRoundGlass())
-                        .accessibilityLabel("Use a photo")
                 }
             }
             .buttonStyle(.plain)
+            // The bar keeps its height, beside buttons that do too.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .padding(.leading, 14)
+            .padding(.trailing, 14)
+            .frame(height: typeSize.isAccessibilitySize ? 60 : 46)
+            // Behind the field, not on it: glass makes a field dark, and its keyboard with it. The buttons' glass
+            // is grouped without it, as a group draws its glass over what isn't on glass itself.
+            .background { Color.clear.glassEffect(.regular.interactive(), in: .capsule) }
+
+            // Large words need the whole bar once something is typed.
+            if !typeSize.isAccessibilitySize || text.isEmpty {
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
+                            .labelStyle(CanopyRoundGlass())
+                            .accessibilityLabel("Scan a barcode")
+                        Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
+                            .labelStyle(CanopyRoundGlass())
+                            .accessibilityLabel("Use a photo")
+                    }
+                }
+            }
         }
+        .buttonStyle(.plain)
         .padding(.horizontal, 16)
         .padding(.top, 4)
         .padding(.bottom, 10)
-        .environment(\.colorScheme, .dark)
+        .canopyAlwaysDark()
         // Outside the dark environment, so it is the same navy as the header below.
         .background(Canopy.head)
     }

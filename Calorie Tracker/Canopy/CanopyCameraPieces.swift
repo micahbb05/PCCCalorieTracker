@@ -8,7 +8,7 @@ extension View {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbarVisibility(.hidden, for: .tabBar)
-            .environment(\.colorScheme, .dark)
+            .canopyAlwaysDark()
     }
 }
 
@@ -75,13 +75,16 @@ struct CanopyNoteBar: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundStyle(promptColor), axis: .vertical)
+                .canopyKeyboardMatchesPhone()
+                .foregroundStyle(colorScheme == .dark ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 .lineLimit(1...4)
                 .focused(isFocused)
                 .submitLabel(.done)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
                 .frame(minHeight: Self.height)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Self.height / 2))
+                // Behind the field, not on it: glass makes a field dark, and its keyboard with it.
+                .background { Color.clear.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Self.height / 2)) }
                 .onChange(of: text) { _, new in
                     // A field that grows takes return as a new line.
                     guard new.contains("\n") else { return }

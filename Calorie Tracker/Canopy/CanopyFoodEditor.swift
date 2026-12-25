@@ -554,12 +554,14 @@ struct CanopyNumberField<Field: Hashable>: View {
     @Binding var value: Int
     let focus: FocusState<Field>.Binding
     let field: Field
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 6) {
             CanopyNumberTextField(title: title, value: $value, focus: focus, field: field)
                 .multilineTextAlignment(.trailing)
-                .foregroundStyle(Canopy.ink)
+                // Fixed on dark pages, where the field itself can be light to match the keyboard.
+                .foregroundStyle(colorScheme == .dark ? Canopy.darkInk : Canopy.ink)
             Text(unit)
                 .foregroundStyle(Canopy.secondary)
                 .frame(minWidth: 26, alignment: .leading)
@@ -574,11 +576,13 @@ struct CanopyNumberTextField<Field: Hashable>: View {
     let focus: FocusState<Field>.Binding
     let field: Field
     @State private var text = ""
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isTyping: Bool { focus.wrappedValue == field }
 
     var body: some View {
-        TextField("0", text: $text)
+        TextField("0", text: $text, prompt: colorScheme == .dark ? Text("0").foregroundStyle(.white.opacity(0.3)) : nil)
+            .canopyKeyboardMatchesPhone()
             .keyboardType(.numberPad)
             .monospacedDigit()
             .focused(focus, equals: field)
@@ -698,7 +702,12 @@ struct CanopyActionText: View {
         HStack(spacing: 0) {
             // Left out when empty, so titles without a number are a single text.
             if start > title.startIndex { Text(title[..<start]).contentTransition(.identity) }
-            if start < end { Text(title[start..<end]).contentTransition(.numericText()) }
+            if start < end {
+                Text(title[start..<end])
+                    .contentTransition(.numericText())
+                    // The space before a number is drawn narrower than the ones between words.
+                    .padding(.leading, start > title.startIndex ? 1.5 : 0)
+            }
             if end < title.endIndex { Text(title[end...]).contentTransition(.identity) }
         }
         .font(.headline)

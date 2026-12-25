@@ -18,6 +18,7 @@ enum Canopy {
     static let card = color(0xFFFFFF, 0x1A1F29)
     static let fill = color(0xF1F4F9, 0x222835)
     static let ink = color(0x131A2B, 0xF1F4FA)
+    static let darkInk = Color(rgb: 0xF1F4FA)
     static let servingText = color(0x103A80, 0x9CC0FF)
     static let secondary = color(0x5C6578, 0xA0A9BB)
     static let line = color(0xE6E9F0, 0x272D39)
@@ -185,7 +186,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             .padding(.horizontal, 20)
             .padding(.top, 4)
             .padding(.bottom, 24)
-            .environment(\.colorScheme, .dark)
+            .canopyAlwaysDark()
             // Shorter than the sheet's corners, which are nearly straight by then, so the first row can sit higher.
             .padding(.bottom, 22)
             // With large text the list can make the row taller than the header; fill it, so no navy shows below the sheet's edge.

@@ -189,7 +189,7 @@ extension ContentView {
                     }
                 }
         }
-        .environment(\.colorScheme, .dark)
+        .canopyAlwaysDark()
         .tint(Canopy.arc)
         .onAppear(perform: startCanopySetup)
     }

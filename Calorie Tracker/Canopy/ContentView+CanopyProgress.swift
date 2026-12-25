@@ -8,13 +8,16 @@ extension ContentView {
     /// One range at the top covers everything below it, except the calendar.
     var canopyProgress: some View {
         let range = canopy.progressRange
-        let points = graphPoints(dayCount: range.dayCount)
+        let shown = CanopyProgressBar.shown(graphPoints(dayCount: range.dayCount), in: range)
+        let points = shown.points
+        // Food logging began after the range did.
+        let start = points.count < range.dayCount ? points.first?.date : nil
         let logged = points.filter { $0.calories > 0 }
         let average = logged.isEmpty ? nil : logged.reduce(0) { $0 + $1.calories } / logged.count
         let burned = logged.isEmpty ? nil : logged.reduce(0) { $0 + $1.burned } / logged.count
         return CanopyScreen(
             title: "Progress",
-            subtitle: "Last \(range.title.lowercased())",
+            subtitle: start.map { "Since \($0.formatted(.dateTime.month(.wide).day().year()))" } ?? "Last \(range.title.lowercased())",
             collapsedSubtitle: average.map { "\($0.formatted()) a day" }
         ) {
             VStack(spacing: 20) {
@@ -34,8 +37,9 @@ extension ContentView {
                 }
                 .accessibilityElement(children: .combine)
                 CanopyProgressChart(
-                    bars: CanopyProgressBar.bars(points, by: range.barSpan, calendar: centralCalendar, goalType: goalTypeForDay),
+                    bars: CanopyProgressBar.bars(points, by: shown.span, calendar: centralCalendar, goalType: goalTypeForDay),
                     range: range,
+                    span: shown.span,
                     onOpenDay: { presentedHistoryDaySummary = historySummary(for: $0) }
                 )
             }

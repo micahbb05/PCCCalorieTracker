@@ -307,8 +307,7 @@ struct CanopyFoodEditor: View {
                     title: nutrient.name, value: .constant(netCarbs),
                     focus: $focus, field: .nutrient(nutrient.key)
                 )
-                .font(.title3.weight(.semibold))
-                .fixedSize()
+                .modifier(CanopyHeaderNumberFont())
                 .allowsHitTesting(false)
                 .accessibilityRepresentation { Text("\(nutrient.name), \(netCarbs)") }
             } else {
@@ -316,8 +315,7 @@ struct CanopyFoodEditor: View {
                     title: nutrient.name, value: value(for: nutrient),
                     focus: $focus, field: .nutrient(nutrient.key)
                 )
-                .font(.title3.weight(.semibold))
-                .fixedSize()
+                .modifier(CanopyHeaderNumberFont())
             }
             Text(nutrient.unit).font(.subheadline).foregroundStyle(Canopy.headSecondary)
         }
@@ -420,6 +418,19 @@ private struct CanopyHeaderField: ViewModifier {
             .contentShape(.rect)
             .onTapGesture(perform: onTap)
             .animation(.snappy(duration: 0.2), value: isFocused)
+    }
+}
+
+/// A field with a number shrinks when it is allowed to, but its placeholder zero doesn't, so the zero looked bigger.
+/// This is the shrunken size, with no shrinking.
+private struct CanopyHeaderNumberFont: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        content
+            .font((typeSize.isAccessibilitySize ? Font.title3 : .callout).weight(.semibold))
+            .minimumScaleFactor(1)
+            .fixedSize()
     }
 }
 

@@ -6,21 +6,15 @@ struct CanopyNutrientPicker: View {
     @Binding var trackedKeys: [String]
 
     var body: some View {
-        List {
+        CanopyScreen(title: "Nutrients", showsHeader: false) {
+            EmptyView()
+        } rows: {
             Group {
                 if trackedKeys.count > 1 { order }
                 CanopyNutrientChoices(nutrients: nutrients, trackedKeys: $trackedKeys)
             }
-            .listRowBackground(Canopy.background)
-            .listRowSeparatorTint(Canopy.line)
             .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20))
         }
-        .listStyle(.plain)
-        .environment(\.defaultMinListRowHeight, 1)
-        .scrollContentBackground(.hidden)
-        .background(Canopy.background)
-        .navigationTitle("Nutrients")
-        .navigationBarTitleDisplayMode(.inline)
         .animation(.snappy, value: trackedKeys)
     }
 

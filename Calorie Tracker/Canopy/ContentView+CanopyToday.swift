@@ -44,10 +44,15 @@ extension ContentView {
                 // At accessibility text sizes it is at the top instead.
                 CanopyUsualTextOnly {
                     Button { canopy.sheet = .addToDay(canopyDay) } label: {
-                        Label("Add food", systemImage: "plus")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
+                        // Not a Label, whose icon a list draws in blue.
+                        HStack(spacing: 9) {
+                            Image(systemName: "plus")
+                            Text("Add food")
+                        }
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                     }
                     .canopyTap(.glassProminent)
                     .tint(Canopy.button)

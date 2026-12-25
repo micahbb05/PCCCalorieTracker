@@ -38,7 +38,9 @@ struct CanopyWeek {
         self.goalType = goalType
         let logged = days.filter { $0.calories > 0 }
         func average(_ total: Int) -> Int { Int((Double(total) / Double(logged.count)).rounded()) }
-        net = logged.isEmpty ? nil : average(logged.reduce(0) { $0 + $1.calories - $1.burned })
+        // Eaten and burned are averaged on their own, like on Progress, so both pages show the same number.
+        net = logged.isEmpty ? nil
+            : logged.reduce(0) { $0 + $1.calories } / logged.count - logged.reduce(0) { $0 + $1.burned } / logged.count
         protein = logged.isEmpty || proteinGoal == nil ? nil : average(logged.reduce(0) { $0 + (proteinByDay[$1.dayIdentifier] ?? 0) })
 
         var notes: [Note] = []

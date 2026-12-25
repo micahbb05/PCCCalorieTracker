@@ -26,6 +26,7 @@ struct CanopyNutrientTrend: Identifiable {
     /// The latest goal in the range.
     let goal: Int
     let range: ContentView.NetHistoryRange
+    let span: CanopyProgressBar.Span
     let average: Int
     let bars: [Bar]
 
@@ -37,8 +38,8 @@ struct CanopyNutrientTrend: Identifiable {
     var summary: String {
         let amounts = bars.filter { $0.amount != nil }
         let met = amounts.count { isLimit ? $0.amount ?? 0 <= $0.goal : $0.amount ?? 0 >= $0.goal }
-        let unit = switch range.barSpan { case .day: "day"; case .week: "week"; case .month: "month" }
-        return "\(isLimit ? "Within goal" : "Reached") \(range.barSpan == .day ? "on" : "in") \(met) of \(amounts.count) \(unit)\(amounts.count == 1 ? "" : "s")"
+        let unit = switch span { case .day: "day"; case .week: "week"; case .month: "month" }
+        return "\(isLimit ? "Within goal" : "Reached") \(span == .day ? "on" : "in") \(met) of \(amounts.count) \(unit)\(amounts.count == 1 ? "" : "s")"
     }
 
     /// Empty when no food was logged in the range.
@@ -53,7 +54,8 @@ struct CanopyNutrientTrend: Identifiable {
         let logged = days.filter { $0.calories > 0 }
         guard !nutrients.isEmpty, !logged.isEmpty else { return [] }
         let eaten = Dictionary(logged.map { ($0.dayIdentifier, totals($0.dayIdentifier)) }) { first, _ in first }
-        let groups = CanopyProgressBar.groups(days, by: range.barSpan, calendar: calendar)
+        let shown = CanopyProgressBar.shown(days, in: range)
+        let groups = CanopyProgressBar.groups(shown.points, by: shown.span, calendar: calendar)
 
         return nutrients.map { nutrient in
             func average(_ days: [ContentView.CalorieGraphPoint]) -> Int? {
@@ -70,6 +72,7 @@ struct CanopyNutrientTrend: Identifiable {
                 nutrient: nutrient,
                 goal: goal(nutrient.key, days.map(\.dayIdentifier).max() ?? ""),
                 range: range,
+                span: shown.span,
                 average: average(logged) ?? 0,
                 bars: groups.compactMap { group in
                     group.first.map { Bar(id: $0.dayIdentifier, date: $0.date, amount: average(group), goal: averageGoal(group)) }
@@ -181,12 +184,12 @@ struct CanopyNutrientTrendRow: View {
                 }
             }
         } else {
-            CanopyRangeEnds(range: trend.range, first: trend.bars.first?.date, last: trend.bars.last?.date, note: note)
+            CanopyRangeEnds(span: trend.span, first: trend.bars.first?.date, last: trend.bars.last?.date, note: note)
         }
     }
 
     private var note: String? {
-        switch trend.range.barSpan {
+        switch trend.span {
         case .day: nil
         case .week: "Each bar is a week"
         case .month: "Each bar is a month"

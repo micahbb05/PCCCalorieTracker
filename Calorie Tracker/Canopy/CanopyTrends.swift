@@ -18,6 +18,7 @@ struct CanopyTrend {
     }
 
     let range: ContentView.NetHistoryRange
+    let span: CanopyProgressBar.Span
     /// The first date of every slot.
     let dates: [Date]
     let points: [Point]
@@ -27,7 +28,9 @@ struct CanopyTrend {
 
     init(days: [ContentView.CalorieGraphPoint], range: ContentView.NetHistoryRange, calendar: Calendar) {
         self.range = range
-        let bars = CanopyProgressBar.bars(days, by: range.barSpan, calendar: calendar) { _ in .deficit }
+        let shown = CanopyProgressBar.shown(days, in: range)
+        span = shown.span
+        let bars = CanopyProgressBar.bars(shown.points, by: shown.span, calendar: calendar) { _ in .deficit }
         dates = bars.map(\.date)
         points = bars.enumerated().compactMap { slot, bar in
             bar.calories > 0 ? Point(slot: slot, date: bar.date, eaten: bar.calories, burned: bar.burned) : nil
@@ -58,7 +61,7 @@ struct CanopyTrend {
     }
 
     func name(of point: Point) -> String {
-        switch range.barSpan {
+        switch span {
         case .day: point.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
         case .week: "Week of \(point.date.formatted(.dateTime.month(.abbreviated).day()))"
         case .month: point.date.formatted(.dateTime.month(.wide).year())
@@ -272,12 +275,12 @@ private struct CanopyTrendChart: View {
                 }
             }
         } else {
-            CanopyRangeEnds(range: trend.range, first: trend.dates.first, last: trend.dates.last, note: note)
+            CanopyRangeEnds(span: trend.span, first: trend.dates.first, last: trend.dates.last, note: note)
         }
     }
 
     private var note: String? {
-        switch trend.range.barSpan {
+        switch trend.span {
         case .day: nil
         case .week: "Each point is a week"
         case .month: "Each point is a month"
@@ -295,7 +298,7 @@ private struct CanopyTrendChart: View {
 
 /// The dates at either end of a chart, with a note between them.
 struct CanopyRangeEnds: View {
-    let range: ContentView.NetHistoryRange
+    let span: CanopyProgressBar.Span
     let first: Date?
     let last: Date?
     var note: String?
@@ -317,7 +320,7 @@ struct CanopyRangeEnds: View {
 
     private func label(_ date: Date?) -> String {
         guard let date else { return "" }
-        return switch range.barSpan {
+        return switch span {
         case .day, .week: date.formatted(.dateTime.month(.abbreviated).day())
         case .month: date.formatted(.dateTime.month(.abbreviated).year())
         }

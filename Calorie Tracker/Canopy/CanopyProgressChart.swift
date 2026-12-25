@@ -37,6 +37,19 @@ struct CanopyProgressBar: Identifiable, Equatable {
     let burned: Int
     let level: CanopyLevel
 
+    /// The days a range has to show, and what each bar stands for. Ranges over a month start at the first day with
+    /// food logged instead of leaving room for the time before it, and use shorter bars until there is enough to fill them.
+    static func shown(
+        _ points: [ContentView.CalorieGraphPoint],
+        in range: ContentView.NetHistoryRange
+    ) -> (points: [ContentView.CalorieGraphPoint], span: Span) {
+        guard range.barSpan != .day, let first = points.firstIndex(where: { $0.calories > 0 }) else { return (points, range.barSpan) }
+        let days = Array(points[first...])
+        let span: Span = days.count <= ContentView.NetHistoryRange.thirtyDays.dayCount ? .day
+            : days.count <= ContentView.NetHistoryRange.sixMonths.dayCount ? .week : range.barSpan
+        return (days, span)
+    }
+
     /// The days behind each bar.
     static func groups(
         _ points: [ContentView.CalorieGraphPoint],
@@ -125,6 +138,7 @@ extension ContentView.NetHistoryRange {
 struct CanopyProgressChart: View {
     let bars: [CanopyProgressBar]
     let range: ContentView.NetHistoryRange
+    var span = CanopyProgressBar.Span.day
     var hint = "Opens the day summary"
     /// The day whose bar stands out from the rest.
     var selected: String?
@@ -170,7 +184,7 @@ struct CanopyProgressChart: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Calories over \(range.title.lowercased())")
                 .accessibilityValue(summary)
-                CanopyRangeEnds(range: range, first: bars.first?.date, last: bars.last?.date, note: note)
+                CanopyRangeEnds(span: span, first: bars.first?.date, last: bars.last?.date, note: note)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                     .font(.footnote)
                     .foregroundStyle(Canopy.headSecondary)
@@ -226,7 +240,7 @@ struct CanopyProgressChart: View {
     }
 
     private var note: String? {
-        switch range.barSpan {
+        switch span {
         case .day: nil
         case .week: "Each bar is a week"
         case .month: "Each bar is a month"
@@ -236,7 +250,7 @@ struct CanopyProgressChart: View {
     private var summary: String {
         let logged = bars.filter { $0.calories > 0 }
         guard !logged.isEmpty else { return "No food logged" }
-        let unit = switch range.barSpan { case .day: "days"; case .week: "weeks"; case .month: "months" }
+        let unit = switch span { case .day: "days"; case .week: "weeks"; case .month: "months" }
         return "\(logged.count { $0.level == .inGoal }) of \(logged.count) \(unit) in goal"
     }
 }

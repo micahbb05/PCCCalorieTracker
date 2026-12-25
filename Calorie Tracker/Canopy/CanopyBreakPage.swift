@@ -53,12 +53,7 @@ struct CanopyBreakPage: View {
             .accessibilityElement(children: .combine)
         } rows: {
             CanopySectionTitle(title: "Last day", isFirst: true)
-            DatePicker("Last day", selection: $lastDay, in: firstDate..., displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
-                .tint(Canopy.accent)
-                .environment(\.calendar, CalorieModelEngine.calendar)
-                .environment(\.timeZone, CalorieModelEngine.calendar.timeZone)
+            CanopyDayPicker(day: $lastDay, first: firstDate, calendar: CalorieModelEngine.calendar)
                 .sensoryFeedback(.selection, trigger: chosen)
                 .listRowSeparator(.hidden)
             if let next = CalorieModelEngine.dayIdentifier(after: chosen) {

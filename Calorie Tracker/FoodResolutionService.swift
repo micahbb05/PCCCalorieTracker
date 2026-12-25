@@ -314,6 +314,7 @@ struct FoodLoggingService {
         )
         archive[dayIdentifier(for: date), default: []].append(entry)
         saveDailyEntryArchive(archive)
+        SmartMealReminderService.shared.mealWasLogged(entry.mealGroup, on: dayIdentifier(for: date))
 
         if case let .saved(id) = portion.food.origin {
             var quickAdds = loadQuickAddFoods()

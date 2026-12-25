@@ -24,10 +24,22 @@ final class SmartMealReminderService {
     private static let notificationPrefix = "smart-meal-reminder."
     private let deliveredReminderDaysDefaultsKey = "smartMealReminderDeliveredDaysByMealGroup"
     private let scheduledDatesDefaultsKey = "smartMealReminderScheduledDates"
-    private static let lookbackDays = 14
+    private static let lookbackDays = 56
+    /// Tracking has to be recent, so old habits don't bring reminders back.
+    private static let recentDays = 14
     private static let minimumLoggedDays = 4
-    private static let minimumFrequency = 0.30
-    private static let reminderDelayMinutes = 45
+    /// How often a meal has to be eaten on days like this one.
+    private static let minimumLikelihood = 0.35
+    /// A day this many days ago counts half as much as today.
+    private static let habitHalfLifeDays = 21.0
+    /// How much a weekday says about a weekend, and the other way around.
+    private static let otherKindOfDayWeight = 0.2
+    private static let maximumSameWeekdayWeight = 10
+    /// How long after the usual time to wait. Steady meals get the shortest wait and irregular ones a longer one.
+    private static let waitMinutes = 30...90
+    private static let latestMinutes = 23 * 60 + 45
+    /// Later than this, a missed reminder isn't worth sending anymore.
+    private static let catchUpWindowMinutes = 120
     private static let catchUpDelaySeconds: TimeInterval = 90
     /// Reminders only change while the app runs, so the days after today are set ahead. They stop after this
     /// many days without opening it.
@@ -155,28 +167,28 @@ final class SmartMealReminderService {
         deliveredToday: Set<MealGroup>
     ) -> [ReminderTarget] {
         let loggedToday = Set((dailyEntryArchive[todayDayIdentifier] ?? []).map(\.mealGroup))
-        let historyByGroup = historicalFirstLogMinutesByMealGroup(
-            now: now,
-            calendar: calendar,
-            dailyEntryArchive: dailyEntryArchive
-        )
+        let history = pastDays(now: now, calendar: calendar, dailyEntryArchive: dailyEntryArchive)
         let startOfToday = calendar.startOfDay(for: now)
 
         var targets: [ReminderTarget] = []
-        for group in remindableMealGroups {
-            guard let sampleTimes = historyByGroup[group], qualifiesAsUsual(sampleTimes) else { continue }
-            let minutes = min(median(sampleTimes) + reminderDelayMinutes, 23 * 60 + 45)
+        for (index, group) in remindableMealGroups.enumerated() {
+            guard history.filter({ $0.age <= recentDays && $0.meals.contains(group) }).count >= minimumLoggedDays
+            else { continue }
+            // Once a later meal is logged, this one was most likely skipped.
+            let isPast = !loggedToday.isDisjoint(with: remindableMealGroups[index...])
 
             for offset in 0...daysAhead {
                 guard let day = calendar.date(byAdding: .day, value: offset, to: startOfToday),
+                      let minutes = reminderMinutes(for: group, on: day, calendar: calendar, history: history),
                       let usual = calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day)
                 else { continue }
 
                 var fireDate = usual
                 if offset == 0 {
-                    guard !loggedToday.contains(group), !deliveredToday.contains(group) else { continue }
+                    guard !isPast, !deliveredToday.contains(group) else { continue }
                     if usual <= now {
-                        guard let latest = calendar.date(bySettingHour: 23, minute: 45, second: 0, of: day), now < latest
+                        guard now.timeIntervalSince(usual) <= Double(catchUpWindowMinutes * 60),
+                              let latest = calendar.date(bySettingHour: 23, minute: 45, second: 0, of: day), now < latest
                         else { continue }
                         fireDate = now.addingTimeInterval(catchUpDelaySeconds)
                     }
@@ -189,45 +201,110 @@ final class SmartMealReminderService {
         return targets.sorted { $0.fireDate < $1.fireDate }
     }
 
-    private static func historicalFirstLogMinutesByMealGroup(
+    /// What was logged on one past day.
+    private struct PastDay {
+        let age: Int
+        let weekday: Int
+        let meals: Set<MealGroup>
+        /// When each meal was first logged. A meal added on another day has no time.
+        let firstMinutes: [MealGroup: Int]
+    }
+
+    /// Every day since tracking began, up to the lookback. Days with nothing logged count too.
+    private static func pastDays(
         now: Date,
         calendar: Calendar,
         dailyEntryArchive: [String: [MealEntry]]
-    ) -> [MealGroup: [Int]] {
-        var historyByGroup: [MealGroup: [Int]] = [:]
+    ) -> [PastDay] {
+        var days: [PastDay] = []
+        for age in 1...lookbackDays {
+            guard let day = calendar.date(byAdding: .day, value: -age, to: now) else { continue }
+            let identifier = dayID(for: day, calendar: calendar)
+            let entries = dailyEntryArchive[identifier] ?? []
 
-        for offset in 1...lookbackDays {
-            guard let day = calendar.date(byAdding: .day, value: -offset, to: now) else { continue }
-            let dayIdentifier = dayID(for: day, calendar: calendar)
-            let entries = dailyEntryArchive[dayIdentifier] ?? []
-            guard !entries.isEmpty else { continue }
-
-            var firstLogMinutesByGroup: [MealGroup: Int] = [:]
+            var firstMinutes: [MealGroup: Int] = [:]
             for entry in entries {
-                let minutes = minutesIntoDay(entry.createdAt, calendar: calendar)
-                if let existing = firstLogMinutesByGroup[entry.mealGroup] {
-                    firstLogMinutesByGroup[entry.mealGroup] = min(existing, minutes)
-                } else {
-                    firstLogMinutesByGroup[entry.mealGroup] = minutes
-                }
+                var local = calendar
+                if let offset = entry.timeZoneOffset, let zone = TimeZone(secondsFromGMT: offset) { local.timeZone = zone }
+                guard dayID(for: entry.createdAt, calendar: local) == identifier else { continue }
+                let minutes = minutesIntoDay(entry.createdAt, calendar: local)
+                firstMinutes[entry.mealGroup] = min(minutes, firstMinutes[entry.mealGroup] ?? minutes)
             }
-
-            for (group, minutes) in firstLogMinutesByGroup {
-                historyByGroup[group, default: []].append(minutes)
-            }
+            days.append(PastDay(
+                age: age, weekday: calendar.component(.weekday, from: day),
+                meals: Set(entries.map(\.mealGroup)), firstMinutes: firstMinutes
+            ))
         }
-
-        return historyByGroup
+        guard let first = days.lastIndex(where: { !$0.meals.isEmpty }) else { return [] }
+        return Array(days[...first])
     }
 
-    private static func qualifiesAsUsual(_ sampleTimes: [Int]) -> Bool {
-        guard sampleTimes.count >= minimumLoggedDays else { return false }
-        let frequency = Double(sampleTimes.count) / Double(lookbackDays)
-        return frequency >= minimumFrequency
+    /// When to remind about a meal on a day, or nil when it isn't usually eaten on days like that.
+    ///
+    /// Weekends learn from weekends and weekdays from weekdays. The same day of the week counts for more the more
+    /// weeks there are to learn from, and recent weeks count for more than old ones.
+    private static func reminderMinutes(
+        for group: MealGroup,
+        on day: Date,
+        calendar: Calendar,
+        history: [PastDay]
+    ) -> Int? {
+        let weekday = calendar.component(.weekday, from: day)
+        let sameWeekdayCount = history.filter { $0.weekday == weekday }.count
+        let sameWeekdayWeight = Double(min(max(sameWeekdayCount * 2, 1), maximumSameWeekdayWeight))
+
+        var total = 0.0
+        var eaten = 0.0
+        var times: [(minutes: Int, weight: Double)] = []
+        for past in history {
+            var weight = pow(0.5, Double(past.age) / habitHalfLifeDays)
+            if past.weekday == weekday {
+                weight *= sameWeekdayWeight
+            } else if isWeekend(past.weekday) != isWeekend(weekday) {
+                weight *= otherKindOfDayWeight
+            }
+            total += weight
+            guard past.meals.contains(group) else { continue }
+            eaten += weight
+            if let minutes = past.firstMinutes[group] { times.append((minutes, weight)) }
+        }
+        guard total > 0, eaten / total >= minimumLikelihood, !times.isEmpty else { return nil }
+
+        let usual = time(before: 0.5, of: times)
+        // By this time it's logged on most days, so by then it was probably forgotten.
+        let wait = time(before: 0.8, of: times) + 15 - usual
+        return min(usual + min(max(wait, waitMinutes.lowerBound), waitMinutes.upperBound), latestMinutes)
+    }
+
+    /// The time by which a share of the meals, by weight, had been logged.
+    private static func time(before share: Double, of times: [(minutes: Int, weight: Double)]) -> Int {
+        let sorted = times.sorted { $0.minutes < $1.minutes }
+        let goal = sorted.reduce(0) { $0 + $1.weight } * share
+        var sum = 0.0
+        for time in sorted {
+            sum += time.weight
+            if sum >= goal { return time.minutes }
+        }
+        return sorted.last?.minutes ?? 0
+    }
+
+    private static func isWeekend(_ weekday: Int) -> Bool {
+        weekday == 1 || weekday == 7
+    }
+
+    /// Takes back a meal's reminder when it's logged with the app closed, by Siri or on the Watch.
+    func mealWasLogged(_ mealGroup: MealGroup, on dayIdentifier: String) {
+        notificationCenter.removePendingNotificationRequests(
+            withIdentifiers: [Self.notificationID(for: mealGroup, on: dayIdentifier)]
+        )
     }
 
     private func notificationID(for target: ReminderTarget) -> String {
-        "\(Self.notificationPrefix)\(target.mealGroup.rawValue).\(target.dayIdentifier)"
+        Self.notificationID(for: target.mealGroup, on: target.dayIdentifier)
+    }
+
+    private static func notificationID(for mealGroup: MealGroup, on dayIdentifier: String) -> String {
+        "\(notificationPrefix)\(mealGroup.rawValue).\(dayIdentifier)"
     }
 
     /// Meals already reminded about today. iOS forgets a notification once it is tapped or cleared, so one whose
@@ -287,15 +364,5 @@ final class SmartMealReminderService {
     private static func minutesIntoDay(_ date: Date, calendar: Calendar) -> Int {
         let components = calendar.dateComponents([.hour, .minute], from: date)
         return (components.hour ?? 0) * 60 + (components.minute ?? 0)
-    }
-
-    private static func median(_ values: [Int]) -> Int {
-        guard !values.isEmpty else { return 0 }
-        let sorted = values.sorted()
-        let middle = sorted.count / 2
-        if sorted.count.isMultiple(of: 2) {
-            return (sorted[middle - 1] + sorted[middle]) / 2
-        }
-        return sorted[middle]
     }
 }

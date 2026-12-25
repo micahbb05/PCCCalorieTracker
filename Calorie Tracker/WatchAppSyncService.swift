@@ -143,6 +143,11 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 guard WatchFoodStore().receive(request) else { return }
+                if request.action == .add, let meal = MealGroup(rawValue: request.meal) {
+                    SmartMealReminderService.shared.mealWasLogged(
+                        meal, on: CalorieModelEngine.dayIdentifier(for: request.date)
+                    )
+                }
                 NotificationCenter.default.post(name: WatchFoodStore.didReceive, object: nil)
                 // Does nothing while the app is open.
                 Task { _ = await BackgroundWidgetRefreshService.shared.refreshSnapshot() }

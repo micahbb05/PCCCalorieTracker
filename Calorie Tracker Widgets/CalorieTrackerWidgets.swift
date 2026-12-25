@@ -848,6 +848,7 @@ struct CalorieTrackerWidgets: WidgetBundle {
         #endif
         #if os(iOS)
         SmartLogLiveActivityWidget()
+        CookTimerLiveActivityWidget()
         #endif
     }
 }

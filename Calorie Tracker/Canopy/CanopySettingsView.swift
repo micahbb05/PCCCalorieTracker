@@ -103,6 +103,9 @@ extension ContentView {
         Link(destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!) {
             CanopySettingLink(title: "Privacy policy", symbol: "arrow.up.forward")
         }
+        Link(destination: CommonFoods.website) {
+            CanopySettingLink(title: "Food data from OpenNutrition", symbol: "arrow.up.forward")
+        }
         Button { replaySetup() } label: {
             CanopySettingLink(title: "Go through setup again", symbol: "arrow.counterclockwise")
         }

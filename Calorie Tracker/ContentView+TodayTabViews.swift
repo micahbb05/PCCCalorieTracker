@@ -545,7 +545,7 @@ extension ContentView {
         entryNameText = ""
         entryCaloriesText = ""
         barcodeLookupError = nil
-        for nutrient in activeNutrients {
+        for nutrient in typedNutrients {
             nutrientInputTexts[nutrient.key] = ""
         }
         focusedField = nil

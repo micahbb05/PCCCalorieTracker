@@ -1,0 +1,24 @@
+# OpenNutrition entries left out because their numbers are wrong or their serving misleads.
+Iced Coffee
+Coffee, Sweetened
+Sweetened Iced Coffee Drink
+Unsweetened Almond Milk
+Almond Milk
+Unsweetened Coconut Milk
+Cold Brewed Oolong Tea
+Mushroom Broth
+Tea
+Black Tea
+White Rice
+Steamed Rice
+Jasmine Rice
+Cheese Pizza
+Pepperoni Pizza
+Refried Beans
+Cappuccino
+Shrimp
+Ribeye
+Ribeye Steak
+Pasta with Cheese Sauce
+Shrimp Tacos
+Beef Quesadilla

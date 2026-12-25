@@ -1,0 +1,134 @@
+# The first foods shown for the most searched words, best first.
+# word, other word: Food | Food | Food     (~ marks a USDA food from usda.tsv)
+chicken: Chicken Breast, Boneless Skinless, Cooked | ~Chicken thigh, skinless, cooked | Rotisserie Chicken | Boneless Skinless Chicken Breast, Raw | Chicken Nuggets | Chicken Tenders | Chicken Wings
+chicken breast, chicken breasts, grilled chicken breast, grilled chicken: Chicken Breast, Boneless Skinless, Cooked | Boneless Skinless Chicken Breast, Raw | Boneless Skin-On Chicken Breast, Cooked
+boneless skinless chicken breast, skinless chicken breast: Chicken Breast, Boneless Skinless, Cooked | Boneless Skinless Chicken Breast, Raw
+chicken thigh, thigh: ~Chicken thigh, skinless, cooked | Chicken Thighs, Boneless Skinless, Raw | ~Chicken thigh, with skin, cooked | Bone-In Skin-On Chicken Thighs, Raw
+boneless skinless chicken thigh, skinless chicken thigh, boneless chicken thigh: ~Chicken thigh, skinless, cooked | Chicken Thighs, Boneless Skinless, Raw
+chicken wing, wing: Baked Chicken Wings | Chicken Wings | Baked Chicken Wings
+chicken drumstick, drumstick: Skinless Chicken Drumsticks, Cooked | Chicken Drumsticks, Skin-On, Cooked
+chicken tender: Chicken Tenders | Breaded Chicken Tenders, Cooked
+ground chicken: ~Ground chicken, cooked | Ground Chicken, Raw
+turkey: Roasted Turkey Breast | Oven-Roasted Turkey, Sliced | ~Ground turkey, cooked | Ground Turkey, Raw | Turkey Sandwich
+turkey breast: Roasted Turkey Breast | Oven-Roasted Turkey, Sliced | Turkey Breast, Raw
+ground turkey: ~Ground turkey, cooked | Ground Turkey, Raw
+beef: 80% Lean Ground Beef, Cooked | ~Sirloin steak, cooked | Roast Beef | 80% Lean Ground Beef, Raw | Beef Jerky | Beef Stew
+ground beef, hamburger meat: 80% Lean Ground Beef, Cooked | 80% Lean Ground Beef, Raw | ~93% lean ground beef, cooked | 93% Extra Lean Ground Beef, Raw | ~85% lean ground beef, cooked
+80 20 ground beef: 80% Lean Ground Beef, Cooked | 80% Lean Ground Beef, Raw
+93 7 ground beef: ~93% lean ground beef, cooked | 93% Extra Lean Ground Beef, Raw
+85 15 ground beef: ~85% lean ground beef, cooked | 85% Lean Ground Beef, Raw
+90 10 ground beef: 90% Extra Lean Ground Beef, Cooked | 90% Extra Lean Ground Beef
+steak, beef steak: ~Sirloin steak, cooked | ~Ribeye steak, cooked | ~New York strip steak, cooked | ~Filet mignon, cooked | ~Flank steak, cooked | ~Skirt steak, cooked
+sirloin, sirloin steak: ~Sirloin steak, cooked | Beef Sirloin Steak, Raw
+ribeye, ribeye steak, rib eye: ~Ribeye steak, cooked | Ribeye Steak, Raw
+new york strip, ny strip, strip steak: ~New York strip steak, cooked
+filet, filet mignon, tenderloin steak: ~Filet mignon, cooked | Tenderloin Steak, Raw
+flank steak: ~Flank steak, cooked | Flank Steak, Raw
+skirt steak: ~Skirt steak, cooked | Skirt Steak, Raw
+pork: ~Pork chop, cooked | ~Pork tenderloin, cooked | Pulled Pork | Bacon, Cooked | Pork Ribs
+pork chop: ~Pork chop, cooked | Pork Chop, Raw
+pork tenderloin: ~Pork tenderloin, cooked | Pork Tenderloin, Raw
+bacon: Bacon, Cooked | Turkey Bacon, Cooked | Bacon, Raw
+ham: Deli Ham, Sliced | Ham | Ham and Cheese Sandwich
+sausage: Breakfast Sausages, Cooked | Turkey Sausage, Cooked | Pork Sausages, Cooked
+lamb: ~Lamb chop, cooked | Lamb Loin Roast
+fish: Baked Salmon | Baked Cod | Baked Tilapia | Fish Sticks | Fish Tacos
+salmon: Atlantic Salmon, Cooked | Atlantic Salmon, Raw | Smoked Salmon | Canned Salmon
+tuna: Canned Tuna, Drained | Tuna Salad | Tuna Steak | Yellowfin Tuna, Raw
+shrimp: Cooked Shrimp | Shrimp, Raw | Popcorn Shrimp
+tilapia: Tilapia, Cooked | Tilapia, Raw
+cod: Cod, Cooked | Cod, Raw
+egg: Large Eggs | Egg Whites | Scrambled Eggs | Hard-Boiled Eggs | Fried Egg
+scrambled egg: Scrambled Eggs
+tofu: Tofu | Extra Firm Tofu | Silken Tofu
+milk: Whole Milk | 2% Reduced-Fat Milk | Nonfat Milk | Oat Milk | ~Almond milk, unsweetened | 1% Low-Fat Milk
+skim milk, fat free milk: Nonfat Milk
+almond milk: ~Almond milk, unsweetened | Sweetened Almond Milk
+yogurt: Greek Yogurt | Whole Milk Yogurt | Low-Fat Yogurt | Nonfat Yogurt
+greek yogurt: Greek Yogurt | Whole Milk Greek Yogurt | Flavored Greek Yogurt
+cheese: Cheddar Cheese | Whole Milk Mozzarella Cheese | American Cheese | Parmesan Cheese | Swiss Cheese | Feta Cheese | Cream Cheese
+cottage cheese: Cottage Cheese | 1% Low-fat Cottage Cheese
+rice: Rice, Cooked | ~Brown rice, cooked | Brown Rice | Rice Cakes | Fried Rice
+white rice, cooked rice, steamed rice, jasmine rice, basmati rice: Rice, Cooked | Basmati Rice
+brown rice: ~Brown rice, cooked | Brown Rice
+pasta, spaghetti, penne, macaroni: ~Pasta, cooked | Spaghetti | ~Whole wheat pasta, cooked | Pasta with Tomato Sauce
+noodle: ~Pasta, cooked | Egg Noodles, Cooked | Rice Noodles, Cooked
+quinoa: ~Quinoa, cooked | Quinoa
+couscous: ~Couscous, cooked | Couscous
+oat, oatmeal: Rolled Oats | ~Oatmeal, cooked with water | Overnight Oats | Instant Oatmeal
+cereal: Original Cheerios | Granola | Cinnamon Toast Cereal | Multigrain Cereal
+bread: White Bread | Whole Wheat Bread | Sourdough Bread | Multigrain Bread | Garlic Bread
+toast: White Bread | Whole Wheat Bread | Avocado Toast | French Toast
+bagel: Plain Bagel | Everything Bagel | Lox and Cream Cheese Bagel
+tortilla: Enriched Flour Tortilla | Corn Tortillas | Low-Carb Tortilla
+potato: ~Baked potato | Mashed Potatoes | Roasted Potatoes | French Fries | Potatoes | Potato Chips
+sweet potato: ~Sweet potato, baked | Sweet Potatoes | Sweet Potato Fries
+french fry, fry: Fries | Sweet Potato Fries | Curly Fries
+chip: Potato Chips | Tortilla Chips | Corn Chips
+bean: ~Black beans, cooked | Pinto Beans, Cooked | Refried Beans, Canned | Green Beans | Baked Beans
+black bean: ~Black beans, cooked | Black Beans, Canned and Drained | Black Beans, Dry
+pinto bean: Pinto Beans, Cooked | Pinto Beans, Dry
+kidney bean: ~Kidney beans, cooked | Kidney Beans, Dry
+chickpea, garbanzo bean: ~Chickpeas, cooked | Chickpeas, Canned and Drained | Chickpeas, Dry
+lentil: Lentils, Cooked | Lentil Soup
+green bean: Green Beans | ~Green beans, cooked | Green Beans, Canned
+broccoli: Broccoli | ~Broccoli, cooked | Broccoli, Frozen
+carrot: Carrots | Baby Carrots | ~Carrots, cooked
+spinach: Spinach | Spinach, Cooked
+asparagus: Asparagus | ~Asparagus, cooked
+corn: ~Corn, cooked | Corn on the Cob | Canned Sweet Corn
+pea: ~Green peas, cooked | Green Peas, Frozen
+lettuce: Romaine Lettuce | Iceberg Lettuce
+tomato: Tomatoes | Cherry Tomatoes | Tomato Sauce
+onion: Onions | Red Onions | Onion Rings
+pepper: Red Bell Pepper | Green Bell Peppers | Jalapeño Peppers
+cucumber: Cucumber | Cucumber Salad
+mushroom: Mushrooms | Portobello Mushrooms
+banana: Banana | Banana Bread
+apple: Apples | Apple Juice | Unsweetened Applesauce
+orange: Orange | Orange Juice | Clementines
+berry: Strawberries | Blueberries | Raspberries | Blackberries
+grape: Grapes | Red Grapes
+avocado: Avocado | Guacamole | Avocado Toast
+peanut butter: Peanut Butter | Peanut Butter and Jelly Sandwich
+butter: Butter | Peanut Butter | Almond Butter
+oil: Olive Oil | Avocado Oil | Vegetable Oil | Canola Oil
+nut: Mixed Nuts | Almonds | Cashews | Walnuts | Pistachios
+almond: Almonds | Almond Butter | ~Almond milk, unsweetened
+sugar: Granulated Sugar | Brown Sugar | Powdered Sugar
+protein, protein powder, whey: Whey Protein Powder | Protein Bar | Chocolate Protein Shake
+protein bar: Protein Bar | Protein Granola Bars
+pizza: ~Cheese pizza | ~Pepperoni pizza | Sausage Pizza | Margherita Pizza
+burger, hamburger: ~Hamburger | Classic Cheeseburger | Turkey Burger | Veggie Burger
+cheeseburger: Classic Cheeseburger | Bacon Cheeseburger
+hot dog: Plain Hot Dog | Beef Hot Dogs | Chicken Hot Dogs
+sandwich: Turkey Sandwich | Chicken Sandwich | Grilled Cheese Sandwich | Club Sandwich | BLT Sandwich
+taco: Beef Tacos | Chicken Tacos | Fish Tacos | Taco Salad
+burrito: Beef Burritos | Chicken Burritos | Bean and Cheese Burritos | Breakfast Burritos
+quesadilla: Cheese Quesadillas | Chicken Quesadillas
+soup: Chicken Noodle Soup | Tomato Soup | Vegetable Soup | Lentil Soup
+salad: Garden Salad | Caesar Salad | Greek Salad | Cobb Salad | Chicken Caesar Salad
+coffee: Coffee | Coffee, With Milk | Latte | ~Cappuccino
+latte: Latte | Iced Latte | Chai Latte
+tea: Green Tea | Iced Tea | Sweet Tea | Chai Tea
+juice: Orange Juice | Apple Juice | Cranberry Juice
+soda, coke, cola, pop: Cola | Diet Cola | Regular Lemon-Lime Soda
+beer: Beer | Light Beer
+wine: Red Wine | White Wine | Rosé Wine
+smoothie: Fruit Smoothie | Protein Smoothie | Green Smoothie
+ice cream: Vanilla Ice Cream | Chocolate Ice Cream | Ice Cream Sandwich
+cookie: Chocolate Chip Cookies | Oatmeal Cookies | Sugar Cookies
+cake: Chocolate Cake | Vanilla Cake | Carrot Cake | Cheesecake
+chocolate: Dark Chocolate | Milk Chocolate
+donut, doughnut: Glazed Donut | Chocolate Frosted Donut
+muffin: Blueberry Muffin | Chocolate Chip Muffin | Plain English Muffins
+pancake: Pancakes | Buttermilk Pancakes | Protein Pancakes
+waffle: Plain Waffle | Belgian Waffles | Waffles, Frozen
+cracker: Saltine Crackers | Wheat Crackers | Cheese Crackers
+granola: Granola | Granola Bar | Low-Fat Granola
+cheese pizza: ~Cheese pizza | Cheese Pizza, Frozen
+pepperoni pizza: ~Pepperoni pizza | Pepperoni Pizza, Frozen
+2 milk: 2% Reduced-Fat Milk
+1 milk: 1% Low-Fat Milk
+chili: Chili Con Carne | Tex-Mex Chili | Chili Mac and Cheese
+protein shake: Vanilla Protein Shake | Chocolate Protein Shake

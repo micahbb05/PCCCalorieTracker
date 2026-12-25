@@ -712,6 +712,16 @@ extension ContentView {
                     refreshTodayCalorieArchiveAfterBalanceChange()
                 }
             ),
+            countsOverGoal: Binding(
+                get: { calorieBalanceState.countsOverGoal },
+                set: { newValue in
+                    // A day that has ended still counts the way it was tracked.
+                    if isDayRolloverPending { applyCentralTimeTransitions(forceMenuReload: false) }
+                    calorieBalanceState.countsOverGoal = newValue
+                    saveCalorieBalanceState()
+                    refreshTodayCalorieArchiveAfterBalanceChange()
+                }
+            ),
             plainGoal: shown.map { $0 + calorieBalanceDailyAdjustmentCalories },
             isCutting: goalTypeForDay(todayDayIdentifier) == .deficit,
             dropped: calorieBalanceState.droppedBalanceCalories,

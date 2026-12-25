@@ -89,6 +89,7 @@ extension ContentView {
                             }
                         ),
                         isCalorieBalancingForCut: goalTypeForDay(todayDayIdentifier) == .deficit,
+                        calorieBalanceCountsOverGoal: calorieBalanceState.countsOverGoal,
                         calorieBalanceRemainingCalories: calorieBalanceState.remainingBalanceCalories,
                         calorieBalanceDailyAdjustmentCalories: calorieBalanceDailyAdjustmentCalories,
                         calorieBalanceEstimatedDays: calorieBalanceState.estimatedDaysRemaining,

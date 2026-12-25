@@ -152,6 +152,7 @@ struct CanopyAddView: View {
         .onAppear {
             categories.load()
             CanopyCamera.shared.prepare()
+            _ = CommonFoods.shared
         }
     }
 
@@ -275,9 +276,25 @@ struct CanopyAddView: View {
                 .canopyTap(.plain)
             empty("Build a recipe from its ingredients, then log any amount of it.")
         } else {
-            CanopyFoodHeading(title: "Your recipes", symbol: "book.closed", bottomGap: 5, addLabel: "New recipe") { onEditRecipe(nil) }
+            // Not the meal being logged to, for the same reason as the suggestions.
+            let (usual, others) = library.recipes(for: currentMeal)
+            // The plus sits on whichever group comes first.
+            if usual.isEmpty || others.isEmpty {
+                CanopyFoodHeading(title: "Your recipes", symbol: "book.closed", bottomGap: 5, addLabel: "New recipe") { onEditRecipe(nil) }
+                recipeRows(usual + others)
+            } else {
+                CanopyFoodHeading(
+                    title: "Your \(currentMeal.pluralTitle)", symbol: Canopy.symbol(for: currentMeal), meal: currentMeal,
+                    bottomGap: 5, addLabel: "New recipe"
+                ) { onEditRecipe(nil) }
+                recipeRows(usual)
+                CanopyFoodHeading(title: "Other recipes", symbol: "book.closed", bottomGap: 5)
+                recipeRows(others)
+            }
         }
-        let foods = library.foods.filter { if case .recipe = $0.origin { true } else { false } }
+    }
+
+    private func recipeRows(_ foods: [CanopyFood]) -> some View {
         ForEach(foods) { food in
             pickRow(food)
                 .swipeActions(edge: .trailing) {

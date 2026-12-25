@@ -1,7 +1,7 @@
 import Foundation
 
 /// A word prepared for comparing letter by letter.
-struct CanopySearchWord {
+nonisolated struct CanopySearchWord {
     let letters: [UInt8]
     /// One bit per letter used, to rule out most words without comparing them.
     let used: UInt64
@@ -118,7 +118,7 @@ struct CanopyFoodQuery {
     }
 
     /// Letters missing, added, wrong or swapped between what was typed and this word, or the start of it.
-    static func typos(_ typed: CanopySearchWord, in word: CanopySearchWord, atMost limit: Int) -> Int? {
+    nonisolated static func typos(_ typed: CanopySearchWord, in word: CanopySearchWord, atMost limit: Int) -> Int? {
         let a = typed.letters, b = word.letters
         guard limit > 0, a.count >= 4, b.count >= 3, a.count <= b.count + limit,
               // Every letter typed that isn't in the word at all is a typo of its own.

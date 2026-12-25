@@ -311,6 +311,7 @@ extension ContentView {
             if WatchAppSyncService.shared.hasWatchApp { updateWatchFoods() }
         }
         guard newPhase == .active else { return }
+        CanopyCooking.shared.refresh()
         adoptBackgroundCalorieArchives()
         adoptShortcutLogs()
         applyCentralTimeTransitions(forceMenuReload: false)

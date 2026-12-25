@@ -78,6 +78,11 @@ struct CanopyFoodEditor: View {
         _originalMeal = State(initialValue: meal)
     }
 
+    /// Carbs and fiber, when net carbs is tracked without them. They are what it is worked out from.
+    private var addedParts: [NutrientDefinition] {
+        NetCarbs.typed(for: nutrients).filter { !nutrients.contains($0) }
+    }
+
     private var hasNutrition: Bool { portion.calories > 0 || portion.nutrients.values.contains { $0 > 0 } }
 
     private var hasChanges: Bool {
@@ -94,7 +99,7 @@ struct CanopyFoodEditor: View {
 
     /// The number after the one being typed, in the order they are shown.
     private var nextField: Field? {
-        let order = [.calories] + nutrients.map { Field.nutrient($0.key) }
+        let order = [.calories] + (nutrients.filter { $0.key != NetCarbs.key } + addedParts).map { Field.nutrient($0.key) }
         guard let focus, let index = order.firstIndex(of: focus), index + 1 < order.count else { return nil }
         return order[index + 1]
     }
@@ -156,17 +161,29 @@ struct CanopyFoodEditor: View {
                 .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
             }
 
-            if nutrients.count > 3 {
+            let others = nutrients.dropFirst(3) + addedParts
+            if !others.isEmpty {
                 CanopySectionTitle(title: "Other nutrients")
-                ForEach(nutrients.dropFirst(3)) { nutrient in
-                    LabeledContent(nutrient.name) {
-                        CanopyNumberField(
-                            title: nutrient.name, unit: nutrient.unit, value: value(for: nutrient),
-                            focus: $focus, field: .nutrient(nutrient.key)
-                        )
+                ForEach(others) { nutrient in
+                    if nutrient.key == NetCarbs.key {
+                        LabeledContent(nutrient.name) {
+                            HStack(spacing: 6) {
+                                Text(netCarbs.formatted()).monospacedDigit().foregroundStyle(Canopy.ink)
+                                Text(nutrient.unit)
+                                    .foregroundStyle(Canopy.secondary)
+                                    .frame(minWidth: 26, alignment: .leading)
+                            }
+                        }
+                    } else {
+                        LabeledContent(nutrient.name) {
+                            CanopyNumberField(
+                                title: nutrient.name, unit: nutrient.unit, value: value(for: nutrient),
+                                focus: $focus, field: .nutrient(nutrient.key)
+                            )
+                        }
+                        .contentShape(.rect)
+                        .onTapGesture { focus = .nutrient(nutrient.key) }
                     }
-                    .contentShape(.rect)
-                    .onTapGesture { focus = .nutrient(nutrient.key) }
                 }
             }
 
@@ -245,12 +262,24 @@ struct CanopyFoodEditor: View {
                     ForEach(nutrients.prefix(3)) { nutrient in
                         VStack(spacing: 3) {
                             HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                CanopyNumberTextField(
-                                    title: nutrient.name, value: value(for: nutrient),
-                                    focus: $focus, field: .nutrient(nutrient.key)
-                                )
-                                .font(.title3.weight(.semibold))
-                                .fixedSize()
+                                if nutrient.key == NetCarbs.key {
+                                    // The same field, so it's drawn like the ones beside it, but it can't be typed in.
+                                    CanopyNumberTextField(
+                                        title: nutrient.name, value: .constant(netCarbs),
+                                        focus: $focus, field: .nutrient(nutrient.key)
+                                    )
+                                    .font(.title3.weight(.semibold))
+                                    .fixedSize()
+                                    .allowsHitTesting(false)
+                                    .accessibilityRepresentation { Text("\(nutrient.name), \(netCarbs)") }
+                                } else {
+                                    CanopyNumberTextField(
+                                        title: nutrient.name, value: value(for: nutrient),
+                                        focus: $focus, field: .nutrient(nutrient.key)
+                                    )
+                                    .font(.title3.weight(.semibold))
+                                    .fixedSize()
+                                }
                                 Text(nutrient.unit).font(.subheadline).foregroundStyle(Canopy.headSecondary)
                             }
                             HStack(spacing: 5) {
@@ -264,7 +293,9 @@ struct CanopyFoodEditor: View {
                         .padding(.vertical, 10)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity)
-                        .modifier(CanopyHeaderField(isFocused: focus == .nutrient(nutrient.key)) { focus = .nutrient(nutrient.key) })
+                        .modifier(CanopyTypedField(isTyped: nutrient.key != NetCarbs.key, isFocused: focus == .nutrient(nutrient.key)) {
+                            focus = .nutrient(nutrient.key)
+                        })
                     }
                 }
             }
@@ -272,11 +303,13 @@ struct CanopyFoodEditor: View {
         .foregroundStyle(.white)
     }
 
+    private var netCarbs: Int { portion.nutrients.nutrient(NetCarbs.key) ?? 0 }
+
     private func value(for nutrient: NutrientDefinition) -> Binding<Int> {
         value(Binding(
             get: { portion.food.nutrients[nutrient.key] ?? 0 },
             set: {
-                portion.food.nutrients[nutrient.key] = $0
+                portion.food.nutrients.setNutrient(nutrient.key, to: $0)
                 portion.food.estimatedNutrients?.removeAll { $0 == nutrient.key }
             }
         ))
@@ -370,6 +403,17 @@ private struct CanopyHeaderField: ViewModifier {
     }
 }
 
+/// A number in the header, boxed only when it can be typed.
+private struct CanopyTypedField: ViewModifier {
+    let isTyped: Bool
+    let isFocused: Bool
+    let onTap: () -> Void
+
+    func body(content: Content) -> some View {
+        if isTyped { content.modifier(CanopyHeaderField(isFocused: isFocused, onTap: onTap)) } else { content }
+    }
+}
+
 // MARK: - Pieces shared by the food screens
 
 /// Calories and the first three nutrients on navy.
@@ -378,27 +422,19 @@ struct CanopyFoodHeader: View {
     var caption = "calories"
     let values: [String: Int]
     let nutrients: [NutrientDefinition]
-    var showsDots = true
+    /// Shows the calories itself, when they can be changed.
+    var changer: CanopyServingButton?
 
     var body: some View {
         VStack(spacing: 18) {
-            VStack(spacing: 0) {
-                Text(calories.formatted())
-                    .canopyBigNumber(52)
-                    .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText(value: Double(calories)))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                Text(caption).foregroundStyle(Canopy.headSecondary)
-            }
+            if let changer { changer } else { CanopyFoodTotal(calories: calories, caption: caption) }
             if !nutrients.isEmpty {
                 CanopyStackingRow(spacing: 12, stackedAlignment: .center, stackedSpacing: 10) {
                     ForEach(nutrients.prefix(3)) { nutrient in
                         VStack(spacing: 4) {
                             HStack(spacing: 6) {
-                                if showsDots { Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 7, height: 7) }
-                                Text("\(values[nutrient.key] ?? 0) \(nutrient.unit)")
+                                Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 7, height: 7)
+                                Text("\(values.nutrient(nutrient.key) ?? 0) \(nutrient.unit)")
                                     .fontWeight(.semibold)
                                     .monospacedDigit()
                                     .foregroundStyle(.white)
@@ -415,6 +451,34 @@ struct CanopyFoodHeader: View {
             }
         }
         .animation(.snappy, value: calories)
+    }
+}
+
+/// The big number at the top of a food's page.
+struct CanopyFoodTotal: View {
+    let calories: Int
+    var caption = "calories"
+    /// Draws the box that typed numbers have, for when tapping it changes the calories.
+    var isBoxed = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(calories.formatted())
+                .canopyBigNumber(52)
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .contentTransition(.numericText(value: Double(calories)))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text(caption).foregroundStyle(Canopy.headSecondary)
+        }
+        .padding(.top, isBoxed ? 6 : 0)
+        .padding(.bottom, isBoxed ? 12 : 0)
+        .frame(maxWidth: isBoxed ? .infinity : nil)
+        .background(Color.white.opacity(isBoxed ? 0.09 : 0), in: .rect(cornerRadius: 18, style: .continuous))
+        // Off the name above it.
+        .padding(.top, isBoxed ? 8 : 0)
+        .contentShape(.rect)
     }
 }
 

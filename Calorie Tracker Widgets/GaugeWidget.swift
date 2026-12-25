@@ -31,6 +31,7 @@ private enum GaugePalette {
         switch key {
         case "g_protein": return GaugeReading.Tone.goal.color
         case "g_carbs": return Color(uiColor: UIColor(hex: 0xF6CB80))
+        case "g_net_carbs": return Color(uiColor: UIColor(hex: 0xE4E08A))
         case "g_fat": return Color(uiColor: UIColor(hex: 0xF3A6B4))
         default: return Color(uiColor: UIColor(hex: 0xA8DCC4))
         }

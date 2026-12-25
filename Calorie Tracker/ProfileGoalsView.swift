@@ -137,6 +137,7 @@ struct ProfileGoalsView: View {
     let adaptiveProgressText: String
     @Binding var isCalorieBalancingEnabled: Bool
     let isCalorieBalancingForCut: Bool
+    let calorieBalanceCountsOverGoal: Bool
     let calorieBalanceRemainingCalories: Int
     let calorieBalanceDailyAdjustmentCalories: Int
     let calorieBalanceEstimatedDays: Int
@@ -1233,7 +1234,7 @@ struct ProfileGoalsView: View {
         guard isCalorieBalancingEnabled else {
             if calorieBalanceRemainingCalories == 0 {
                 return isCalorieBalancingForCut
-                    ? "Off, but observing. Turn it on to balance out calories you eat above what you burn."
+                    ? "Off, but observing. Turn it on to balance out calories you eat above \(calorieBalanceCountsOverGoal ? "your goal" : "what you burn")."
                     : "Off, but observing. Turn it on to smooth future over/under days."
             }
             return "Off, but observing. \(abs(calorieBalanceRemainingCalories)) saved calories are ready to smooth when enabled."
@@ -1241,7 +1242,7 @@ struct ProfileGoalsView: View {
 
         guard calorieBalanceRemainingCalories != 0 else {
             return isCalorieBalancingForCut
-                ? "On. Only calories you eat above what you burn get balanced out."
+                ? "On. Only calories you eat above \(calorieBalanceCountsOverGoal ? "your goal" : "what you burn") get balanced out."
                 : "On. No balance to adjust."
         }
 

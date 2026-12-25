@@ -112,6 +112,8 @@ extension ContentView {
             openAddDestination(.barcode)
         case "ai":
             openAddDestination(.aiPhoto)
+        case "cooking" where AppUI.isCanopy:
+            openCanopyCooking()
         default:
             canopy.shownDay = nil
             selectedTab = .today

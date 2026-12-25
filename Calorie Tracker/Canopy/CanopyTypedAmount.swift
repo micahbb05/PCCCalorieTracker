@@ -73,7 +73,10 @@ struct CanopyTypedAmount: Equatable {
     private static func value(of token: String) -> Double? {
         guard token.first?.isASCIIDigit == true, token.allSatisfy({ $0.isASCIIDigit || ".,/".contains($0) }) else { return nil }
         let parts = token.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        if parts.count == 2, let top = Double(parts[0]), let bottom = Double(parts[1]), bottom > 0 { return top / bottom }
+        if parts.count == 2, let top = Double(parts[0]), let bottom = Double(parts[1]), bottom > 0 {
+            // "80/20" is how lean ground beef is.
+            return top + bottom == 100 ? nil : top / bottom
+        }
         guard parts.count == 1 else { return nil }
         // "1,000" is a thousand and "1,5" is one and a half.
         let groups = token.split(separator: ",", omittingEmptySubsequences: false)
@@ -130,6 +133,13 @@ struct CanopyTypedAmount: Equatable {
     func applied(to food: CanopyFood) -> CanopyFood? {
         var food = food
         if let unit, Self.measures[unit] != nil || unit == "fl oz" {
+            // A cup of rice or a medium banana, whose weight is known.
+            if let metric = food.metricServing, let typed = normalizedRecipeMeasurement(amount: 1, unit: unit),
+               normalizedRecipeMeasurement(amount: 1, unit: food.servingUnit)?.isWeight != typed.isWeight,
+               normalizedRecipeMeasurement(amount: 1, unit: metric.unit)?.isWeight == typed.isWeight {
+                food.servingAmount = metric.amount
+                food.servingUnit = metric.unit
+            }
             guard let own = normalizedRecipeMeasurement(amount: 1, unit: food.servingUnit) else { return nil }
             // "8 oz milk" means fluid ounces.
             let typedUnit = unit == "oz" && !own.isWeight ? "fl oz" : unit
@@ -162,7 +172,8 @@ struct CanopyTypedAmount: Equatable {
         if own.contains(where: typed.contains) { return true }
         // "2 bananas" of "Banana", which only says one serving. "3 eggs" isn't three servings of an egg sandwich.
         let isPlain = own.allSatisfy { ["serving", "each", "ea", "item", "piece", "unit"].contains($0) || Self.sizes.contains($0) }
-        return isPlain && food.searchName.split(separator: " ").map { Self.singular(String($0)) } == typed
+        // "2 big macs" are two burgers.
+        return (isPlain || food.menuName != nil) && CanopyFoodLibrary.normalized(food.menuName ?? food.name).split(separator: " ").map { Self.singular(String($0)) } == typed
     }
 }
 

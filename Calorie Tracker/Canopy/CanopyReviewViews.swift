@@ -48,7 +48,7 @@ struct CanopyEstimateView: View {
         CanopyScreen(title: "Check your food", collapsedSubtitle: "\(calories.formatted()) cal") {
             CanopyFoodHeader(
                 calories: calories,
-                values: portions.reduce(into: [:]) { totals, portion in totals.merge(portion.nutrients, uniquingKeysWith: +) },
+                values: NetCarbs.totals(portions.map(\.nutrients)),
                 nutrients: nutrients
             )
         } rows: {

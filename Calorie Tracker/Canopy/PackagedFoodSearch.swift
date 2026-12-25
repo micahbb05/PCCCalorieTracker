@@ -130,7 +130,7 @@ actor PackagedFoodSearch {
             "g_sugar": scaled("sugars"),
             "g_added_sugar": scaled("added-sugars"),
             "mg_sodium": scaled("sodium", 1000),
-        ].compactMapValues { $0 }
+        ].compactMapValues { $0 }.withFiberOutsideCarbs(NetCarbs.leavesFiberOut(barcode: code))
 
         let brand = hit.brands.first
             .map { $0.hasPrefix("xx:") ? String($0.dropFirst(3)) : $0 }?

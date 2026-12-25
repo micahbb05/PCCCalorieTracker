@@ -1,0 +1,357 @@
+import Foundation
+
+/// Everyday, prepared and restaurant foods that come with the app, so search needs no connection.
+/// The file is made by `scripts/common_foods/build.py`.
+nonisolated final class CommonFoods: Sendable {
+    /// Read once, away from the main thread.
+    static let shared = Task.detached(priority: .userInitiated) { () -> CommonFoods? in
+        guard let url = Bundle.main.url(forResource: "CommonFoods", withExtension: "tsv"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return CommonFoods(text)
+    }
+
+    static let website = URL(string: "https://www.opennutrition.app")!
+
+    /// Searches away from the main thread, so typing stays smooth.
+    static func results(for text: String) async -> Results {
+        let foods = await shared.value
+        return await Task.detached(priority: .userInitiated) { foods?.search(text) ?? Results() }.value
+    }
+
+    struct Entry: Sendable {
+        enum Kind: Substring, Sendable { case everyday = "e", prepared = "p", restaurant = "r", usda = "u" }
+
+        let id: String
+        let name: String
+        /// The restaurant.
+        let brand: String
+        /// "Medium", when the food comes in several.
+        let size: String
+        let kind: Kind
+        /// How many public databases it was checked against.
+        let sources: Int
+        let amount: Double
+        let unit: String
+        /// What `amount` weighs, or its volume.
+        let metricAmount: Double
+        let metricUnit: String
+        let calories: Double
+        fileprivate let nutrientText: Substring
+        let words: [String]
+        let aliases: [Substring]
+
+        /// For `amount`. Those the source doesn't list are left out.
+        var nutrients: [String: Double] {
+            var found: [String: Double] = [:]
+            for (key, value) in zip(CommonFoods.nutrientKeys, nutrientText.split(separator: " ")) {
+                if let number = Double(value) { found[key] = number }
+            }
+            return found
+        }
+    }
+
+    /// A restaurant food in every size it comes in, smallest first.
+    struct Sizes: Sendable {
+        let entries: [Entry]
+        /// The one offered first.
+        let usual: Int
+    }
+
+    struct Results: Sendable {
+        /// Best first. Only a few are meant to be shown at once.
+        var foods: [Entry] = []
+        var restaurantFoods: [Sizes] = []
+        /// The restaurant that was typed.
+        var restaurant: String?
+        /// `restaurantFoods` is the restaurant's whole menu.
+        var isMenu = false
+
+        var isEmpty: Bool { foods.isEmpty && restaurantFoods.isEmpty }
+    }
+
+    private static let nutrientKeys = [
+        "g_protein", "g_carbs", "g_fat", "g_saturated_fat", "g_trans_fat", "g_fiber", "g_sugar", "g_added_sugar", "mg_sodium", "mg_cholesterol",
+        "mg_potassium", "mg_calcium", "mg_iron", "mg_vitamin_c", "mcg_vitamin_a", "mcg_vitamin_d",
+    ]
+
+    private struct Restaurant {
+        let name: String
+        let aliases: [[String]]
+    }
+
+    private struct Pick {
+        let key: String
+        let foods: [Int]
+    }
+
+    private let entries: [Entry]
+    private let restaurants: [Restaurant]
+    /// The foods chosen by hand for common words.
+    private let picks: [Pick]
+    private let pickIndex: [String: Int]
+    private let picked: Set<Int>
+    /// Which foods have each word in their name.
+    private let index: [String: [Int]]
+    private let vocabulary: [(word: String, letters: CanopySearchWord)]
+    private let aliasIndex: [String: [Int]]
+    /// Words that only restaurants use, such as "frappuccino".
+    private let restaurantWords: Set<String>
+
+    init(_ text: String) {
+        var entries: [Entry] = [], restaurants: [Restaurant] = [], lines: [(key: String, ids: [Substring])] = []
+        for line in text.split(separator: "\n") {
+            switch line.first {
+            case "#": continue
+            case "!":
+                let parts = line.dropFirst().split(separator: "\t")
+                restaurants.append(Restaurant(name: String(parts[0]), aliases: parts[1].split(separator: "|").map { $0.split(separator: " ").map(String.init) }))
+            case "@":
+                let parts = line.dropFirst().split(separator: "\t")
+                lines.append((String(parts[0]), parts[1].split(separator: " ")))
+            default:
+                let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
+                guard parts.count == 14, let kind = Entry.Kind(rawValue: parts[4]), let amount = Double(parts[6]), let metric = Double(parts[8]),
+                      let calories = Double(parts[10]) else { continue }
+                entries.append(Entry(
+                    id: String(parts[0]), name: String(parts[1]), brand: String(parts[2]), size: String(parts[3]), kind: kind, sources: Int(parts[5]) ?? 0,
+                    amount: amount, unit: String(parts[7]), metricAmount: metric, metricUnit: String(parts[9]), calories: calories,
+                    nutrientText: parts[11], words: parts[12].split(separator: " ").map(String.init), aliases: parts[13].split(separator: "|")
+                ))
+            }
+        }
+        var index: [String: [Int]] = [:], aliasIndex: [String: [Int]] = [:], generic: Set<String> = [], brands: [String: Set<String>] = [:]
+        for (offset, entry) in entries.enumerated() {
+            for word in Set(entry.words) {
+                index[word, default: []].append(offset)
+                if entry.kind == .restaurant { brands[word, default: []].insert(entry.brand) } else { generic.insert(word) }
+            }
+            for alias in entry.aliases {
+                aliasIndex[String(alias), default: []].append(offset)
+                generic.formUnion(alias.split(separator: " ").map(String.init))
+            }
+        }
+        let byID = Dictionary(entries.enumerated().map { ($1.id[...], $0) }, uniquingKeysWith: { first, _ in first })
+        self.entries = entries
+        self.restaurants = restaurants
+        picks = lines.map { Pick(key: $0.key, foods: $0.ids.compactMap { byID[$0] }) }
+        pickIndex = Dictionary(lines.enumerated().map { (Self.key($1.key.split(separator: " ").map(String.init)), $0) }, uniquingKeysWith: { first, _ in first })
+        picked = Set(picks.flatMap(\.foods))
+        self.index = index
+        self.aliasIndex = aliasIndex
+        vocabulary = index.keys.sorted().map { ($0, CanopySearchWord($0)) }
+        restaurantWords = Set(brands.filter { $1.count <= 2 && $0.count > 3 && !generic.contains($0) }.keys)
+    }
+
+    // MARK: - Searching
+
+    func search(_ text: String) -> Results {
+        let typed = Self.words(text)
+        guard !typed.isEmpty else { return Results() }
+        var results = Results()
+        var rest = typed
+        if let (restaurant, left) = restaurant(in: typed) {
+            results.restaurant = restaurant.name
+            let isOwn = { (offset: Int) in self.entries[offset].brand == restaurant.name }
+            if !left.isEmpty { results.restaurantFoods = restaurantFoods(left, where: isOwn) }
+            if results.restaurantFoods.isEmpty {
+                // Its menu is there to look through when what was typed isn't on it.
+                results.isMenu = true
+                results.restaurantFoods = sizes(entries.indices.filter(isOwn), for: [])
+            } else {
+                rest = []
+            }
+        }
+        if !rest.isEmpty {
+            // Typos are fixed first, so "bananna" gets the foods chosen for "banana".
+            rest = rest.enumerated().map { position, word in
+                index[word] != nil || (position == rest.count - 1 && !known(startingWith: word).isEmpty) ? word : corrected(word) ?? word
+            }
+            results.foods = foods(rest).map { entries[$0] }
+            if results.restaurant == nil { results.restaurantFoods = unnamedRestaurantFoods(rest, hasOthers: !results.foods.isEmpty) }
+        }
+        return results
+    }
+
+    /// The restaurant typed, and the words besides it. "chipo" is already Chipotle.
+    private func restaurant(in typed: [String]) -> (Restaurant, rest: [String])? {
+        var best: (restaurant: Restaurant, range: Range<Int>)?
+        for restaurant in restaurants {
+            for alias in restaurant.aliases where alias.count <= typed.count && alias.count > best?.range.count ?? 0 {
+                for start in 0...(typed.count - alias.count) where Array(typed[start..<start + alias.count]) == alias {
+                    best = (restaurant, start..<start + alias.count)
+                }
+            }
+        }
+        if best == nil, typed.joined(separator: " ").count >= 5, index[typed.last!] == nil {
+            let text = typed.joined(separator: " ")
+            best = restaurants.first { $0.aliases.contains { $0.joined(separator: " ").hasPrefix(text) } }.map { ($0, typed.indices) }
+        }
+        guard let best else { return nil }
+        var rest = typed
+        rest.removeSubrange(best.range)
+        return (best.restaurant, rest)
+    }
+
+    /// Every food whose name has all of the words, where the last may be unfinished and others misspelled. Nil when a word is unknown.
+    private func matches(_ typed: [String], where isAllowed: (Int) -> Bool) -> [Int]? {
+        var found: Set<Int>?
+        for (position, word) in typed.enumerated() {
+            var foods = (index[word] ?? []).filter(isAllowed)
+            if foods.isEmpty, position == typed.count - 1, word.count >= 2 {
+                foods = known(startingWith: word).flatMap { index[$0] ?? [] }.filter(isAllowed)
+            }
+            if foods.isEmpty { foods = (corrected(word).flatMap { index[$0] } ?? []).filter(isAllowed) }
+            guard !foods.isEmpty else { return nil }
+            found = found?.intersection(foods) ?? Set(foods)
+        }
+        return found.map(Array.init)
+    }
+
+    private func known(startingWith start: String) -> [String] {
+        var low = 0, high = vocabulary.count
+        while low < high {
+            let middle = (low + high) / 2
+            if vocabulary[middle].word < start { low = middle + 1 } else { high = middle }
+        }
+        return vocabulary[low...].prefix { $0.word.hasPrefix(start) }.map(\.word)
+    }
+
+    /// The likeliest word for a misspelled one.
+    private func corrected(_ word: String) -> String? {
+        guard word.count >= 5, index[word] == nil, !word.contains(where: \.isNumber) else { return nil }
+        let letters = CanopySearchWord(word)
+        var best: (word: String, typos: Int, foods: Int)?
+        for known in vocabulary {
+            guard let typos = CanopyFoodQuery.typos(letters, in: known.letters, atMost: min(word.count < 7 ? 1 : 2, best?.typos ?? .max)) else { continue }
+            let foods = index[known.word]?.count ?? 0
+            if let best, (best.typos, -best.foods) <= (typos, -foods) { continue }
+            best = (known.word, typos, foods)
+        }
+        return best?.word
+    }
+
+    private static let longest = 20
+
+    private func foods(_ typed: [String]) -> [Int] {
+        var found = chosen(for: typed)
+        let query = Set(typed)
+        let isFood = { (offset: Int) in self.entries[offset].kind != .restaurant }
+        // An unfinished word counts as typed, whatever it turns out to be.
+        let last = typed.last!
+        func extras(_ entry: Entry) -> [String] {
+            entry.words.filter { word in !query.contains(word) && !Self.expected.contains(word) && !(index[last] == nil && word.hasPrefix(last)) }
+        }
+        var ranked = (matches(typed, where: isFood) ?? []).map { (offset: $0, extras: Set(extras(entries[$0])).count) }
+        // Close ones are enough. Further off is a different food, worth showing only when it's all there is.
+        let closest = ranked.map(\.extras).min() ?? 0
+        let limit = found.isEmpty ? max(closest, 1) : 1
+        ranked.removeAll { $0.extras > limit }
+        if found.isEmpty, ranked.isEmpty || closest > 0 {
+            // "frijoles negros" is another name for black beans.
+            let known = Set(ranked.map(\.offset))
+            ranked += (aliasIndex[typed.joined(separator: " ")] ?? []).filter { !known.contains($0) }.map { ($0, 0) }
+        }
+        ranked.sort { a, b in
+            let (x, y) = (entries[a.offset], entries[b.offset])
+            func order(_ entry: Entry, _ offset: Int, _ extras: Int) -> (Int, Int, Int, Int, Int, Int) {
+                (extras, picked.contains(offset) ? 0 : 1, entry.kind == .prepared ? 1 : 0, -entry.sources, entry.words.count, offset)
+            }
+            return order(x, a.offset, a.extras) < order(y, b.offset, b.extras)
+        }
+        var shown = Set(found)
+        for (offset, _) in ranked where found.count < Self.longest && shown.insert(offset).inserted {
+            if !found.contains(where: { isSame(offset, as: $0) }) { found.append(offset) }
+        }
+        return found
+    }
+
+    private func chosen(for typed: [String]) -> [Int] {
+        if let pick = pickIndex[Self.key(typed)] { return picks[pick].foods }
+        let text = typed.joined(separator: " ")
+        guard text.count >= 3, index[typed.last!] == nil || typed.count == 1 && index[text]!.count < 3 else { return [] }
+        return picks.first { $0.key.hasPrefix(text) }?.foods ?? []
+    }
+
+    /// A more particular name for what is already listed, with the same calories: Fuji apples after apples.
+    private func isSame(_ offset: Int, as other: Int) -> Bool {
+        let (a, b) = (entries[offset], entries[other])
+        let (mine, theirs) = (a.calories / max(a.metricAmount, 1), b.calories / max(b.metricAmount, 1))
+        return Self.state(a) == Self.state(b) && abs(mine - theirs) <= theirs * 0.08 && Set(b.words).subtracting(Self.expected).isSubset(of: a.words)
+    }
+
+    private static func state(_ entry: Entry) -> Int {
+        let words = Set(entry.words)
+        if words.contains("raw") { return 1 }
+        if words.contains("dry") { return 2 }
+        return words.isDisjoint(with: ["cooked", "baked", "grilled", "roasted", "fried"]) ? 0 : 3
+    }
+
+    /// Without a restaurant's name, only foods that belong to one: "big mac" or "frappuccino", not "black beans".
+    private func unnamedRestaurantFoods(_ typed: [String], hasOthers: Bool) -> [Sizes] {
+        let last = typed.last!
+        let isNamed = typed.contains(where: restaurantWords.contains)
+            || (last.count >= 4 && index[last] == nil && known(startingWith: last).allSatisfy(restaurantWords.contains))
+        guard isNamed || !hasOthers else { return [] }
+        return Array(restaurantFoods(typed) { self.entries[$0].kind == .restaurant }.prefix(Self.longest))
+    }
+
+    /// "large" in "large fries" is the size to offer first.
+    private func restaurantFoods(_ typed: [String], where isAllowed: (Int) -> Bool) -> [Sizes] {
+        if let found = matches(typed, where: isAllowed), !found.isEmpty { return sizes(found, for: Set(typed)) }
+        let names = typed.filter { !Self.sizeWords.contains($0) }
+        guard !names.isEmpty, names.count < typed.count, let found = matches(names, where: isAllowed) else { return [] }
+        return sizes(found, for: Set(names), preferring: typed.first(where: Self.sizeWords.contains))
+    }
+
+    private static let sizeWords: Set<String> = ["small", "medium", "large", "tall", "grande", "venti", "trenta", "short", "mini", "footlong", "regular", "kid"]
+
+    /// Puts the sizes of one food together, closest names first.
+    private func sizes(_ found: [Int], for typed: Set<String>, preferring preferred: String? = nil) -> [Sizes] {
+        Dictionary(grouping: found) { entries[$0].brand + "\t" + entries[$0].name }.values
+            .map { offsets -> (sizes: Sizes, extras: Int, name: String) in
+                let foods = offsets.map { entries[$0] }.sorted { ($0.calories, $0.metricAmount, $0.size) < ($1.calories, $1.metricAmount, $1.size) }
+                let usual = ((preferred.map { [$0] } ?? []) + Self.usualSizes).lazy.compactMap { size in foods.firstIndex { $0.size.lowercased().hasPrefix(size) } }.first
+                return (Sizes(entries: foods, usual: usual ?? (foods.count - 1) / 2), Set(foods[0].words).subtracting(typed).count, foods[0].name)
+            }
+            .sorted { typed.isEmpty ? $0.name < $1.name : ($0.extras, $0.name) < ($1.extras, $1.name) }
+            .map(\.sizes)
+    }
+
+    private static let usualSizes = ["medium", "grande", "regular", "6 inch", "full", "whole"]
+
+    // MARK: - Words
+
+    /// Words that don't make it another food.
+    private static let expected: Set<String> = ["raw", "cooked", "whole", "boneless", "skinless", "lean", "extra", "reduced", "fat", "large", "without", "skin"]
+    private static let skipped: Set<String> = ["a", "an", "the", "of", "with", "and", "some", "my", "in", "on", "for", "or", "plain", "fresh", "n"]
+
+    private static func key(_ words: [String]) -> String { words.sorted().joined(separator: " ") }
+
+    /// Lowercase words without plural endings, the same as `words` in the script that makes the file.
+    static func words(_ text: String) -> [String] {
+        let plain = text.filter { !"'\u{2019}\u{2018}`®™".contains($0) }
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
+            .lowercased()
+            .replacingOccurrences(of: "\\bin[ -]n[ -]out\\b", with: "innout", options: .regularExpression)
+            .replacingOccurrences(of: "low[ -]fat", with: "lowfat", options: .regularExpression)
+            .replacingOccurrences(of: "non[ -]?fat|fat[ -]free", with: "nonfat", options: .regularExpression)
+        var found: [String] = []
+        for part in plain.split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber)) }) {
+            var word = String(part)
+            if skipped.contains(word) { continue }
+            // "80/20" is 80% lean.
+            if let number = Int(word), let before = found.last.flatMap({ Int($0) }), number < 100, before < 100, number + before == 100 { continue }
+            if word == "chilis" {
+                // The restaurant. Chili is a food.
+            } else if word.count > 4, word.hasSuffix("ies") {
+                word = word.dropLast(3) + "y"
+            } else if word.count > 4, word.hasSuffix("oes") {
+                word.removeLast(2)
+            } else if word.count > 3, word.hasSuffix("s"), !word.hasSuffix("ss"), !word.hasSuffix("us") {
+                word.removeLast()
+            }
+            found.append(word)
+        }
+        return found
+    }
+}

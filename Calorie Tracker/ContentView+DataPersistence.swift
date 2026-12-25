@@ -132,7 +132,7 @@ extension ContentView {
         let pending = CompletedDayCorrection.load().flatMap { $0.dayIdentifier == identifier ? $0 : nil }
         let otherBalance = recountOtherBalance(for: identifier, pending: pending, isCutting: isCutting)
 
-        if let pending, pending.balanceAfter == balance {
+        if let pending, pending.balanceAfter.isSameBalance(as: balance) {
             // Still waiting on Health's final burn, so keep the correction matching the new balance.
             calorieBalanceState = pending.correctedBalance(
                 current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
@@ -567,11 +567,7 @@ extension ContentView {
     }
 
     func nutrientTotals(for identifier: String) -> [String: Int] {
-        entries(forDayIdentifier: identifier).reduce(into: [:]) { partialResult, entry in
-            for (key, value) in entry.nutrientValues {
-                partialResult[key, default: 0] += value
-            }
-        }
+        NetCarbs.totals(entries(forDayIdentifier: identifier).map(\.nutrientValues))
     }
 
     func calorieGoalForDay(_ identifier: String) -> Int {
@@ -941,31 +937,34 @@ extension ContentView {
             .map { NutrientCatalog.definition(for: $0) }
     }
 
+    /// The nutrients asked for when typing a food's numbers.
+    var typedNutrients: [NutrientDefinition] { NetCarbs.typed(for: activeNutrients) }
+
     var manualEntryGridRows: [[ManualEntryGridField]] {
-        guard !activeNutrients.isEmpty else {
+        guard !typedNutrients.isEmpty else {
             return [[.calories]]
         }
 
-        if activeNutrients.count.isMultiple(of: 2) {
+        if typedNutrients.count.isMultiple(of: 2) {
             var rows: [[ManualEntryGridField]] = [[.calories]]
-            for startIndex in stride(from: 0, to: activeNutrients.count, by: 2) {
+            for startIndex in stride(from: 0, to: typedNutrients.count, by: 2) {
                 rows.append([
-                    .nutrient(activeNutrients[startIndex]),
-                    .nutrient(activeNutrients[startIndex + 1])
+                    .nutrient(typedNutrients[startIndex]),
+                    .nutrient(typedNutrients[startIndex + 1])
                 ])
             }
             return rows
         }
 
-        var rows: [[ManualEntryGridField]] = [[.calories, .nutrient(activeNutrients[0])]]
-        for startIndex in stride(from: 1, to: activeNutrients.count, by: 2) {
-            if startIndex + 1 < activeNutrients.count {
+        var rows: [[ManualEntryGridField]] = [[.calories, .nutrient(typedNutrients[0])]]
+        for startIndex in stride(from: 1, to: typedNutrients.count, by: 2) {
+            if startIndex + 1 < typedNutrients.count {
                 rows.append([
-                    .nutrient(activeNutrients[startIndex]),
-                    .nutrient(activeNutrients[startIndex + 1])
+                    .nutrient(typedNutrients[startIndex]),
+                    .nutrient(typedNutrients[startIndex + 1])
                 ])
             } else {
-                rows.append([.nutrient(activeNutrients[startIndex])])
+                rows.append([.nutrient(typedNutrients[startIndex])])
             }
         }
         return rows

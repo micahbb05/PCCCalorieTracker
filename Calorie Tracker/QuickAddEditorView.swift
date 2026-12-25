@@ -1590,7 +1590,7 @@ struct QuickAddEditorView: View {
     }
 
     static func editableNutrientDefinitions(for item: QuickAddFood?, trackedNutrientKeys: [String]) -> [NutrientDefinition] {
-        let tracked = Set(trackedNutrientKeys.map { $0.lowercased() })
+        let tracked = Set(NetCarbs.typedKeys(for: trackedNutrientKeys.map { $0.lowercased() }))
         let stored = Set(
             (item?.nutrientValues ?? [:]).compactMap { key, value in
                 let normalized = key.lowercased()
@@ -1599,7 +1599,7 @@ struct QuickAddEditorView: View {
         )
         let keys = tracked.union(stored)
         return keys
-            .filter { $0 != "calories" }
+            .filter { $0 != "calories" && $0 != NetCarbs.fiberOutsideCarbs }
             .map { NutrientCatalog.definition(for: $0) }
             .sorted { lhs, rhs in
                 let lhsRank = NutrientCatalog.preferredOrder.firstIndex(of: lhs.key) ?? Int.max
@@ -2086,8 +2086,7 @@ struct QuickAddBaseServingSheetView: View {
     }
 
     private var editableNutrients: [NutrientDefinition] {
-        trackedNutrientKeys
-            .map { $0.lowercased() }
+        NetCarbs.typedKeys(for: trackedNutrientKeys.map { $0.lowercased() })
             .filter { $0 != "calories" && !NutrientCatalog.nonTrackableKeys.contains($0) }
             .reduce(into: [String]()) { keys, key in
                 if !keys.contains(key) {

@@ -6,22 +6,31 @@ struct CanopyRecipeSteps: View {
     let recipe: Recipe
     let steps: [String]
     let page: URL?
+    /// The step to open at.
+    var startStep: Int?
     private let guide: CanopyCookingGuide
 
     @State private var cooking = CanopyCooking.shared
 
-    init(recipe: Recipe, steps: [String], page: URL?) {
+    init(recipe: Recipe, steps: [String], page: URL?, startStep: Int? = nil) {
         self.recipe = recipe
         self.steps = steps
         self.page = page
+        self.startStep = startStep
         guide = CanopyCookingGuide(steps: steps, ingredients: recipe.ingredients.map(\.name))
     }
 
     private var progress: CanopyCooking.Progress { cooking.progress(on: recipe.id, steps: steps) }
 
     var body: some View {
+        ScrollViewReader { reader in
+            list.onAppear { if let startStep, startStep > 0 { reader.scrollTo(startStep, anchor: .center) } }
+        }
+    }
+
+    private var list: some View {
         let progress = progress
-        List {
+        return List {
             Group {
                 // Without any amounts in the steps, it would change nothing.
                 if guide.steps.contains(where: { !$0.mentions.isEmpty }) { amountRow }
@@ -167,19 +176,24 @@ struct CanopyRecipeSteps: View {
         if let timer {
             CanopyTimerClock(ends: [timer.end]) { now in
                 let isDone = now >= timer.end
-                Button {
-                    Haptics.impact(.light)
-                    withAnimation(.snappy) { cooking.stop(timer, of: recipe.id, steps: steps) }
+                Menu {
+                    Button("Add 1 minute", systemImage: "plus") {
+                        Haptics.impact(.light)
+                        withAnimation(.snappy) { cooking.addMinute(to: timer.id) }
+                    }
+                    Button(isDone ? "Clear timer" : "Stop timer", systemImage: isDone ? "checkmark" : "xmark") {
+                        Haptics.impact(.light)
+                        withAnimation(.snappy) { cooking.stop(timer.id) }
+                    }
                 } label: {
                     timerLabel(isDone ? Text("\(length) done") : timer.countdown, isOn: true, symbol: isDone ? "checkmark" : "timer")
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint(isDone ? "Clears the timer" : "Stops the timer")
             }
         } else {
             Button {
                 Haptics.impact(.light)
-                withAnimation(.snappy) { cooking.start(seconds, step: step, of: recipe.id, named: recipe.name, steps: steps) }
+                withAnimation(.snappy) { cooking.start(seconds, step: step, of: recipe, steps: steps, page: page) }
             } label: {
                 timerLabel(Text(length), isOn: false)
             }
@@ -201,11 +215,6 @@ struct CanopyRecipeSteps: View {
         .padding(.vertical, 4)
         .contentShape(.rect)
     }
-}
-
-extension CanopyCooking.CookTimer {
-    /// Counts down by itself.
-    var countdown: Text { Text(timerInterval: end.addingTimeInterval(-Double(seconds))...end, countsDown: true) }
 }
 
 /// Redraws when a timer ends. The countdowns move by themselves.
@@ -253,5 +262,42 @@ struct CanopyRecipeStepsRow: View {
         var row = CanopyRow("How to make it", value: value, symbol: "book", showsChevron: true)
         row.liveValue = live
         return row
+    }
+}
+
+/// The next timer to end, above the tabs. Opens its recipe's steps.
+struct CanopyCookingBar: View {
+    let running: [CanopyCooking.Running]
+    /// Only the time, beside something else.
+    var isCompact = false
+    let open: (CanopyCooking.Running) -> Void
+
+    var body: some View {
+        CanopyTimerClock(ends: running.map(\.timer.end)) { now in
+            if let next = CanopyCooking.next(in: running, at: now) { bar(next, now) }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private func bar(_ running: CanopyCooking.Running, _ now: Date) -> some View {
+        Button { open(running) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "frying.pan").foregroundStyle(Canopy.accent).accessibilityHidden(true)
+                if !isCompact {
+                    Text(running.recipe.name.isEmpty ? "Cooking" : running.recipe.name).foregroundStyle(Canopy.ink)
+                    Spacer(minLength: 4)
+                }
+                (now >= running.timer.end ? Text("Done") : running.timer.countdown)
+                    .monospacedDigit()
+                    .foregroundStyle(Canopy.accent)
+                    .layoutPriority(1)
+            }
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the recipe's steps")
     }
 }

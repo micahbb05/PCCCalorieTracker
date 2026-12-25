@@ -123,6 +123,7 @@ extension ContentView {
 
         var library = CanopyFoodLibrary()
         library.foods = foods
+        library.recipeMeals = CanopyFoodLibrary.usualMeals(of: recipes, history: history)
         let now = Date()
         let ranked = CanopyFoodSuggestions.rankedNames(
             now: now,
@@ -359,6 +360,13 @@ extension ContentView {
             }
         } else if case let .burned(day) = sheet {
             CanopySheet(closesWithDone: true) { canopyBurned(on: day) }
+        } else if case let .cooking(running) = sheet {
+            CanopySheet(closesWithDone: true) {
+                CanopyRecipeSteps(
+                    recipe: running.recipe, steps: running.steps, page: running.recipe.page, startStep: running.timer.step
+                )
+            }
+            .presentationDragIndicator(.visible)
         } else {
             canopyPageSheet(sheet)
         }
@@ -369,7 +377,7 @@ extension ContentView {
         let meal = genericMealGroup(for: Date())
         CanopySheet {
             switch sheet {
-            case .healthWorkout, .burned: EmptyView()
+            case .healthWorkout, .burned, .cooking: EmptyView()
             case .manual:
                 CanopyFoodEditor(
                     title: "Enter manually",
@@ -640,7 +648,7 @@ extension ContentView {
             CanopyScreen(title: picker.title) {
                 CanopyFoodHeader(
                     calories: current.reduce(0) { $0 + $1.calories },
-                    values: current.reduce(into: [:]) { $0.merge($1.nutrientValues, uniquingKeysWith: +) },
+                    values: NetCarbs.totals(current.map(\.nutrientValues)),
                     nutrients: activeNutrients
                 )
             } rows: {

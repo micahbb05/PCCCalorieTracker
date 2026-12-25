@@ -162,6 +162,44 @@ final class CanopyDailyUpdatesTests: XCTestCase {
         XCTAssertEqual(foods.first { $0.name == "Stew" }?.isNewRecipe, true)
     }
 
+    func testRecipesForThisMealComeFirst() {
+        let beef = RecipeIngredient(name: "Beef", baseCalories: 800, baseNutrients: [:], baseServingAmount: 16, servingUnit: "oz")
+        func recipe(_ name: String) -> Recipe { Recipe(name: name, ingredients: [beef], servingAmount: 4) }
+        let chili = recipe("Chili"), otherChili = recipe("Chili"), oats = recipe("Oats"), wrap = recipe("Wrap"), new = recipe("New")
+        var history: [MealEntry] = []
+        func log(_ recipe: Recipe, _ meal: MealGroup, _ times: Int = 1) {
+            for _ in 0..<times {
+                history.append(CanopyPortion(CanopyFood(recipe)).entry(meal: meal, date: Date(timeIntervalSince1970: 1e9 - Double(history.count)), timeZoneOffset: nil))
+            }
+        }
+        log(chili, .dinner, 3)
+        log(oats, .breakfast, 9)
+        log(oats, .dinner)
+        log(wrap, .lunch, 2)
+        log(wrap, .dinner)
+        // Older than the latest 20, so an old habit no longer counts.
+        log(chili, .lunch, 17)
+        log(chili, .breakfast, 40)
+        // Logged without its recipe, so only the name says which it was.
+        history.append(MealEntry(id: UUID(), name: "wrap", calories: 200, nutrientValues: [:], createdAt: Date(timeIntervalSince1970: 1), mealGroup: .dinner))
+
+        let recipes = [chili, otherChili, oats, wrap, new]
+        let meals = CanopyFoodLibrary.usualMeals(of: recipes, history: history)
+        XCTAssertEqual(meals[chili.id], [.lunch])
+        XCTAssertEqual(meals[oats.id], [.breakfast])
+        XCTAssertEqual(meals[wrap.id], [.lunch, .dinner])
+        XCTAssertNil(meals[otherChili.id])
+        XCTAssertNil(meals[new.id])
+
+        var library = CanopyFoodLibrary()
+        library.foods = recipes.map { CanopyFood($0) } + [food("Rice")]
+        library.recipeMeals = meals
+        XCTAssertEqual(library.recipes(for: .lunch).usual.map(\.name), ["Chili", "Wrap"])
+        XCTAssertEqual(library.recipes(for: .lunch).others.count, 3)
+        XCTAssertTrue(library.recipes(for: .snack).usual.isEmpty)
+        XCTAssertEqual(MealGroup.allCases.map(\.pluralTitle), ["breakfasts", "lunches", "dinners", "snacks"])
+    }
+
     func testSiriHearsTheAmountInTheSentence() {
         let matcher = SpokenFoodMatcher(foods: [food("Eggs"), food("7 Up"), food("2% Milk")])
         func taken(_ query: String) -> FoodResolutionRequest {

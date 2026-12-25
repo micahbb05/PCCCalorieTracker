@@ -69,7 +69,7 @@ struct CanopyNutrientChoices: View {
 
         init(_ key: String) {
             switch key {
-            case "g_protein", "g_carbs", "g_fat": self = .macros
+            case "g_protein", "g_carbs", NetCarbs.key, "g_fat": self = .macros
             case "mg_cholesterol": self = .details
             default: self = key.hasPrefix("g_") ? .details : .minerals
             }
@@ -102,9 +102,14 @@ struct CanopyNutrientChoices: View {
                 if isSetup {
                     Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 10, height: 10)
                 }
-                Text(Self.title(nutrient, among: nutrients))
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Canopy.ink)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(Self.title(nutrient, among: nutrients))
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Canopy.ink)
+                    if nutrient.key == NetCarbs.key {
+                        Text("Carbs minus fiber").font(.subheadline).foregroundStyle(Canopy.secondary)
+                    }
+                }
                 Spacer(minLength: 8)
                 Image(systemName: isTracked ? "checkmark.circle.fill" : "circle")
                     .font(.title3)

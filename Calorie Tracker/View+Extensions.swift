@@ -96,7 +96,7 @@ struct ServingNutrientGridCard: View {
             .compactMap { key -> NutrientRow? in
                 let definition = NutrientCatalog.definition(for: key)
                 let scaledValue: String?
-                if let rawValue = nutrientValues[key] {
+                if let rawValue = nutrientValues.nutrient(key) {
                     scaledValue = "\(Int((Double(rawValue) * multiplier).rounded()))"
                 } else {
                     if showNAForMissingNutrients {

@@ -29,6 +29,8 @@ enum Canopy {
 
     static let protein = Color(rgb: 0x9CC0FF)
     static let carbs = Color(rgb: 0xF6CB80)
+    /// Near carbs, but told apart when both show.
+    static let netCarbs = Color(rgb: 0xE4E08A)
     static let fat = Color(rgb: 0xF3A6B4)
     static let other = Color(rgb: 0xA8DCC4)
 
@@ -36,6 +38,7 @@ enum Canopy {
         switch key {
         case "g_protein": return protein
         case "g_carbs": return carbs
+        case NetCarbs.key: return netCarbs
         case "g_fat": return fat
         default: return other
         }

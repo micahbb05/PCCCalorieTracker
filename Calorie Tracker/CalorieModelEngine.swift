@@ -256,7 +256,8 @@ extension CalorieBalanceState {
         }
 
         let contribution = Self.completedDayContribution(
-            consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+            consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
+            countsOverGoal: countsOverGoal
         )
         let capped = Self.cappedBalance(Self.proposedBalance(
             remaining: remainingBalanceCalories,
@@ -266,6 +267,7 @@ extension CalorieBalanceState {
         ))
         lastObservedDayIdentifier = identifier
         lastObservedDifferenceCalories = contribution
+        lastObservedCountsOverGoal = countsOverGoal
         // Calories dropped from a balance that has since been paid off are old news.
         if abs(remainingBalanceCalories) < Self.minimumDailyAdjustment { droppedBalanceCalories = 0 }
         droppedBalanceCalories += capped.dropped
@@ -281,12 +283,20 @@ extension CalorieBalanceState {
     ) {
         guard lastObservedDayIdentifier == identifier, !isPaused else { return }
         let contribution = Self.completedDayContribution(
-            consumed: consumed, goal: goal, burned: burned, isCutting: isCutting
+            consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
+            countsOverGoal: lastObservedCountsOverGoal
         )
         guard contribution != lastObservedDifferenceCalories else { return }
         let balance = remainingBalanceCalories - lastObservedDifferenceCalories + contribution
         remainingBalanceCalories = Self.cappedBalance(isCutting ? max(balance, 0) : balance).balance
         lastObservedDifferenceCalories = contribution
+    }
+
+    /// The same balance, whatever is chosen for the days after it.
+    func isSameBalance(as other: CalorieBalanceState) -> Bool {
+        var other = other
+        other.countsOverGoal = countsOverGoal
+        return self == other
     }
 
     /// Of two synced copies, keeps the one that has counted the most recent day.
@@ -346,11 +356,12 @@ struct CompletedDayCorrection: Codable, Equatable {
         isCutting: Bool,
         isPaused: Bool = false
     ) -> CalorieBalanceState {
-        guard current == balanceAfter else { return current }
+        guard current.isSameBalance(as: balanceAfter) else { return current }
         var corrected = balanceBefore
         corrected.applyCompletedDay(
             dayIdentifier, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting, isPaused: isPaused
         )
+        corrected.countsOverGoal = current.countsOverGoal
         return corrected
     }
 }

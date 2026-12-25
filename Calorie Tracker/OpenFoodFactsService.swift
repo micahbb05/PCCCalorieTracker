@@ -393,6 +393,7 @@ actor OpenFoodFactsService {
         let nutriments = product.nutriments?.values ?? [:]
         let serving = servingBasis(for: product, description: servingDescription, nutriments: nutriments)
         let mappedNutrients = mapNutrients(from: nutriments, serving: serving)
+            .withFiberOutsideCarbs(NetCarbs.leavesFiberOut(barcode: barcode))
         let calories = mappedNutrients["calories"] ?? 0
         guard calories > 0 || mappedNutrients.contains(where: { $0.key != "calories" && $0.value > 0 }) else {
             return nil

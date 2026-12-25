@@ -1,5 +1,34 @@
 import SwiftUI
 
+/// An amount being changed on a recipe's page, before its sheet closes.
+/// Only what shows the total reads this, so dragging the ruler doesn't redraw the whole page.
+@Observable
+final class CanopyRecipeDraft {
+    /// Calories for all of it.
+    var calories: Double?
+    /// How much of the recipe.
+    var serving: Double?
+    var ingredient: Ingredient?
+
+    struct Ingredient: Equatable {
+        let id: UUID
+        let amount: Double
+    }
+
+    /// The recipe as it would be if the sheet closed now, or nil when nothing is being changed.
+    func applied(to recipe: Recipe, exact: Recipe) -> Recipe? {
+        if let calories { return exact.reaching(calories: calories).inWholeGrams() }
+        if let serving {
+            // Opening the sheet changes nothing by itself.
+            return abs(serving - recipe.servingAmount) < 0.000001 ? nil : exact.scaled(by: serving / recipe.servingAmount)
+        }
+        guard let ingredient, let index = recipe.ingredients.firstIndex(where: { $0.id == ingredient.id }) else { return nil }
+        var copy = recipe
+        copy.ingredients[index].logMultiplier = ingredient.amount / copy.ingredients[index].baseServingAmount
+        return copy
+    }
+}
+
 /// Builds, edits, logs and corrects recipes.
 struct CanopyRecipeView: View {
     enum Mode {
@@ -35,6 +64,10 @@ struct CanopyRecipeView: View {
     @State private var isServingAutomatic: Bool
     /// How much of the recipe is being logged, so changes can be saved at its full size.
     @State private var portion = 1.0
+    /// Ingredients rounded to a weight when the calories were set, with their exact amounts.
+    /// Later changes start from those, so nothing drifts, and rounding doesn't count as a change to the recipe.
+    @State private var rounded: [UUID: (shown: RecipeIngredient, exact: RecipeIngredient)] = [:]
+    @State private var draft = CanopyRecipeDraft()
     @State private var savesChanges = false
     @State private var showsServing = false
     @State private var isZeroTyped = false
@@ -128,15 +161,70 @@ struct CanopyRecipeView: View {
 
     private func perServing(_ amount: Int) -> Int { Int((Double(amount) / servings).rounded()) }
 
+    /// Before any rounding to whole grams.
+    private var exactRecipe: Recipe {
+        var exact = recipe
+        exact.ingredients = recipe.ingredients.map { ingredient in
+            if let was = rounded[ingredient.id], was.shown == ingredient { was.exact } else { ingredient }
+        }
+        return exact
+    }
+
+    /// Changes how much of the recipe it is, so every ingredient follows.
+    private func setServing(_ amount: Double) {
+        let scale = amount / recipe.servingAmount
+        withAnimation(.snappy) {
+            recipe = exactRecipe.scaled(by: scale)
+            rounded = [:]
+            portion *= scale
+        }
+    }
+
+    private func setCalories(_ calories: Double) {
+        let exact = exactRecipe
+        guard exact.totalCalories > 0 else { return }
+        let new = exact.reaching(calories: calories), shown = new.inWholeGrams()
+        withAnimation(.snappy) {
+            recipe = shown
+            rounded = Dictionary(zip(shown.ingredients, new.ingredients).map { ($0.id, ($0, $1)) }, uniquingKeysWith: { first, _ in first })
+            portion *= calories / Double(exact.totalCalories)
+        }
+    }
+
+    private func servingButton(total: CanopyFoodTotal? = nil) -> CanopyServingButton {
+        CanopyServingButton(
+            name: name,
+            amount: recipe.servingAmount,
+            unit: recipe.servingUnit,
+            caloriesPerUnit: Double(recipe.totalCalories) / recipe.servingAmount,
+            look: .quiet,
+            total: total,
+            onSetCalories: setCalories,
+            onDraftCalories: { [draft] in draft.calories = $0 },
+            onDraft: { [draft] in draft.serving = $0 },
+            onChange: setServing
+        )
+    }
+
+    private func subtitle(_ recipe: Recipe) -> String {
+        "\(perServing(recipe.totalCalories).formatted()) cal\(servings > 1 ? " per serving" : "")"
+    }
+
     var body: some View {
-        CanopyScreen(title: title, headline: isEditing ? nil : name, collapsedSubtitle: "\(perServing(recipe.totalCalories).formatted()) cal\(servings > 1 ? " per serving" : "")") {
-            CanopyFoodHeader(
-                calories: perServing(recipe.totalCalories),
-                caption: servings > 1 ? "calories per serving" : "calories",
-                values: recipe.totalNutrients.mapValues(perServing),
-                nutrients: nutrients,
-                showsDots: false
-            )
+        CanopyScreen(
+            title: title, headline: isEditing ? nil : name, collapsedSubtitle: subtitle(recipe),
+            liveSubtitle: { draft.applied(to: recipe, exact: exactRecipe).map(subtitle) }
+        ) {
+            CanopyRecipeHeader(draft: draft, recipe: recipe, exact: exactRecipe) { recipe in
+                let calories = perServing(recipe.totalCalories)
+                CanopyFoodHeader(
+                    calories: calories,
+                    caption: servings > 1 ? "calories per serving" : "calories",
+                    values: NetCarbs.totals([recipe.totalNutrients]).mapValues(perServing),
+                    nutrients: nutrients,
+                    changer: isEditing ? nil : servingButton(total: CanopyFoodTotal(calories: calories, isBoxed: true))
+                )
+            }
         } rows: {
             if isEditing {
                 TextField("Recipe name", text: $name)
@@ -147,21 +235,7 @@ struct CanopyRecipeView: View {
                 CanopyStackingRow(spacing: 12) {
                     Text("Amount").font(.headline).foregroundStyle(Canopy.ink)
                     CanopyRowSpacer(minLength: 0)
-                    CanopyServingButton(
-                        name: name,
-                        amount: recipe.servingAmount,
-                        unit: recipe.servingUnit,
-                        caloriesPerUnit: Double(recipe.totalCalories) / recipe.servingAmount,
-                        look: .quiet
-                    ) { new in
-                        // What was eaten of the whole recipe, so every ingredient follows it.
-                        let scale = new / recipe.servingAmount
-                        withAnimation(.snappy) {
-                            recipe = recipe.scaled(by: scale)
-                            portion *= scale
-                        }
-                    }
-                    .layoutPriority(1)
+                    servingButton().layoutPriority(1)
                 }
             }
 
@@ -193,7 +267,7 @@ struct CanopyRecipeView: View {
             if nutrients.count > 3 {
                 CanopySectionTitle(title: "Other nutrients")
                 ForEach(nutrients.dropFirst(3)) { nutrient in
-                    LabeledContent(nutrient.name, value: "\(perServing(recipe.totalNutrients[nutrient.key] ?? 0)) \(nutrient.unit)")
+                    LabeledContent(nutrient.name, value: "\(perServing(recipe.totalNutrients.nutrient(nutrient.key) ?? 0)) \(nutrient.unit)")
                         .monospacedDigit()
                 }
             }
@@ -280,7 +354,7 @@ struct CanopyRecipeView: View {
             guard let savedRecipe else { return howTo ?? recipe }
             let part = originalRecipe.servingAmount / savedRecipe.servingAmount * portion
             guard part > 0 else { return savedRecipe }
-            whole = recipe.scaled(by: 1 / part)
+            whole = exactRecipe.scaled(by: 1 / part)
             whole.servingAmount = savedRecipe.servingAmount
             whole.servingUnit = savedRecipe.servingUnit
         // A logged recipe is what was eaten; the steps make the saved one.
@@ -308,7 +382,7 @@ struct CanopyRecipeView: View {
 
     /// The saved recipe with the changes made here, or nil when there are none to save.
     private var changedSavedRecipe: Recipe? {
-        savedRecipe?.withChanges(from: originalRecipe, to: recipe, portion: portion)
+        savedRecipe?.withChanges(from: originalRecipe, to: exactRecipe, portion: portion)
     }
 
     /// The recipe with its trimmed name and unit.
@@ -442,6 +516,7 @@ struct CanopyRecipeView: View {
                 caloriesPerUnit: Double(item.baseCalories) / item.baseServingAmount,
                 allowsZero: true,
                 look: .quiet,
+                onDraft: { [draft] in draft.ingredient = $0.map { .init(id: item.id, amount: $0) } },
                 servingSize: item.baseServingAmount,
                 onChangeUnit: { change in
                     var portion = CanopyPortion(CanopyFood(item), amount: item.loggedServingAmount)
@@ -506,6 +581,16 @@ struct CanopyRecipeView: View {
         renderer.scale = 3
         shareItem = renderer.uiImage.map(ShareImage.init)
     }
+}
+
+/// Follows an amount while it is being changed, without redrawing the ingredients.
+private struct CanopyRecipeHeader<Content: View>: View {
+    let draft: CanopyRecipeDraft
+    let recipe: Recipe
+    let exact: Recipe
+    @ViewBuilder let content: (Recipe) -> Content
+
+    var body: some View { content(draft.applied(to: recipe, exact: exact) ?? recipe) }
 }
 
 /// The plus tab's search in a sheet: for a recipe's ingredients, or for food logged to a past day.

@@ -127,6 +127,12 @@ struct CanopyServingButton: View {
     var look = Look.capsule
     /// Puts the calories after the amount.
     var showsCalories = false
+    /// Takes the button's place, for the calories at the top of a page. The sheet then starts with the calories.
+    var total: CanopyFoodTotal?
+    /// Takes the place of `onChange` when calories were set, for foods whose parts have to be weighed too.
+    var onSetCalories: ((Double) -> Void)?
+    /// Follows the calories being set, and gets nil when the amount is used instead or the sheet closes.
+    var onDraftCalories: (Double?) -> Void = { _ in }
     /// Follows the amount while the sheet is open, and gets nil when it closes.
     var onDraft: (Double?) -> Void = { _ in }
     /// One serving in `unit`, to start from when the unit is changed. The amount itself when nil.
@@ -150,6 +156,8 @@ struct CanopyServingButton: View {
     /// The calories are being set, and the amount follows them.
     @State private var isByCalories = false
     @State private var typedCalories: Double = 0
+    /// The calories to reach, until the amount is changed directly.
+    @State private var calorieGoal: Double?
     @State private var sheetHeight: CGFloat = 290
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -161,6 +169,7 @@ struct CanopyServingButton: View {
 
     /// In `unit`, whatever unit the sheet shows.
     private var openAmount: Double? { isOpen ? (isZeroTyped ? 0 : draft / ratio) : nil }
+    private var openCalories: Double? { isOpen && !isZeroTyped ? calorieGoal : nil }
 
     var body: some View {
         let unitInfo = CanopyUnit(unit)
@@ -172,30 +181,18 @@ struct CanopyServingButton: View {
             isChangingUnit = false
             isDone = false
             isByCalories = false
+            calorieGoal = nil
+            if total != nil, caloriesPerUnit > 0 { switchWhatIsSet() }
             isOpen = true
         } label: {
-            let number = Text(CanopyUnit.number(amount)).fontWeight(isQuiet ? .regular : .semibold)
-            let serving = Text("\(number) \(unitInfo.label(for: amount))")
-                .foregroundStyle(isQuiet ? Canopy.accent : Canopy.servingText)
-            // Only the part that can be changed is blue.
-            let total = Text(showsCalories ? " · \(calories.formatted())" : "")
-                .foregroundStyle(isQuiet ? Canopy.secondary : Canopy.servingText)
-            Text("\(serving)\(total)")
-                .font(.subheadline)
-                .monospacedDigit()
-                .canopyLineLimit(1)
-                .contentTransition(.numericText())
-                .padding(.horizontal, look == .beside ? 8 : isQuiet ? 0 : 12)
-                .padding(.vertical, look == .beside ? 12 : 7)
-                .glassEffect(isQuiet ? .identity : .regular.interactive(), in: .capsule)
-                .frame(minWidth: look == .beside ? nil : 44, minHeight: look == .beside ? nil : 44, alignment: !isQuiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
-                .contentShape(.rect)
+            if let total { total } else { amountLabel(unitInfo) }
         }
         .canopyTap(.plain)
         .padding(.horizontal, look == .beside ? -8 : 0)
         .padding(.vertical, look == .beside ? -12 : 0)
-        .accessibilityLabel("Serving of \(name)")
-        .accessibilityValue(showsCalories ? "\(unitInfo.text(amount)), \(calories.formatted()) calories" : unitInfo.text(amount))
+        .accessibilityLabel(total.map { "\($0.calories.formatted()) \($0.caption)" } ?? "Serving of \(name)")
+        .accessibilityValue(total != nil ? "" : showsCalories ? "\(unitInfo.text(amount)), \(calories.formatted()) calories" : unitInfo.text(amount))
+        .accessibilityHint(total != nil ? "Sets the calories" : "")
         // A sheet rather than a popover: it rides above the keyboard instead of being re-anchored by it.
         .sheet(isPresented: $isOpen) {
             Group {
@@ -227,16 +224,43 @@ struct CanopyServingButton: View {
             .closesFromTopWhileTyping()
         }
         .onChange(of: openAmount) { _, amount in onDraft(amount) }
-        .onDisappear { if isOpen { onDraft(nil) } }
+        .onChange(of: openCalories) { _, calories in onDraftCalories(calories) }
+        .onDisappear {
+            guard isOpen else { return }
+            onDraft(nil)
+            onDraftCalories(nil)
+        }
         .onChange(of: isOpen) { _, open in
             // Existing ingredient and review editors still save edits on swipe.
-            if !requiresConfirmation, !open, !isDone, draft != opened.amount || draftUnit != unit { save() }
+            if !requiresConfirmation, !open, !isDone, draft != opened.amount || draftUnit != unit || calorieGoal != nil { save() }
         }
+    }
+
+    @ViewBuilder
+    private func amountLabel(_ unitInfo: CanopyUnit) -> some View {
+        let number = Text(CanopyUnit.number(amount)).fontWeight(isQuiet ? .regular : .semibold)
+        let serving = Text("\(number) \(unitInfo.label(for: amount))")
+            .foregroundStyle(isQuiet ? Canopy.accent : Canopy.servingText)
+        // Only the part that can be changed is blue.
+        let total = Text(showsCalories ? " · \(calories.formatted())" : "")
+            .foregroundStyle(isQuiet ? Canopy.secondary : Canopy.servingText)
+        Text("\(serving)\(total)")
+            .font(.subheadline)
+            .monospacedDigit()
+            .canopyLineLimit(1)
+            .contentTransition(.numericText())
+            .padding(.horizontal, look == .beside ? 8 : isQuiet ? 0 : 12)
+            .padding(.vertical, look == .beside ? 12 : 7)
+            .glassEffect(isQuiet ? .identity : .regular.interactive(), in: .capsule)
+            .frame(minWidth: look == .beside ? nil : 44, minHeight: look == .beside ? nil : 44, alignment: !isQuiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
+            .contentShape(.rect)
     }
 
     private func save() {
         if draftUnit != unit, let onChangeUnit {
             onChangeUnit(CanopyUnitChange(unit: draftUnit, ratio: ratio, amount: draft))
+        } else if let calorieGoal, let onSetCalories {
+            onSetCalories(calorieGoal)
         } else {
             onChange(draft)
         }
@@ -300,7 +324,7 @@ struct CanopyServingButton: View {
                     )
                 } else {
                     CanopyAmountControl(
-                        amount: $draft, unit: draftUnit, allowsZero: allowsZero,
+                        amount: Binding(get: { draft }, set: setAmount), unit: draftUnit, allowsZero: allowsZero,
                         startsTyping: CanopyUnit(draftUnit).opensKeyboard, isZeroTyped: $isZeroTyped
                     )
                 }
@@ -331,8 +355,16 @@ struct CanopyServingButton: View {
         isByCalories.toggle()
     }
 
+    private func setAmount(_ amount: Double) {
+        // The control shows two decimals, and can hand the same amount back rounded.
+        guard abs(amount - draft) > 0.005 else { return }
+        draft = amount
+        calorieGoal = nil
+    }
+
     private func setCalories(_ calories: Double) {
         typedCalories = calories
+        calorieGoal = calories
         draft = CanopyUnit(draftUnit).measurable(calories / draftCaloriesPerUnit)
     }
 
@@ -371,6 +403,8 @@ struct CanopyAmountControl: View {
     @State private var bottom: Double = 0
     @State private var top: Double = 0
     @State private var selecting: Task<Void, Never>?
+    /// The last change came from the keyboard, so the text is already ahead of the amount.
+    @State private var isAmountTyped = false
     @FocusState private var isTyping: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -400,7 +434,7 @@ struct CanopyAmountControl: View {
                 nudgeButton("More", "plus") { info.nextAmount(after: amount) }
             }
             CanopyRuler(
-                value: $amount, mark: info.mark, top: max(info.top, top),
+                value: Binding(get: { amount }, set: pick), mark: info.mark, top: max(info.top, top),
                 first: Int((bottom / info.mark).rounded()), lowest: info.lowestMark
             )
                 .id("\(info.name) \(top)")
@@ -409,7 +443,7 @@ struct CanopyAmountControl: View {
                     ForEach(common, id: \.self) { value in
                         Button(info.text(value)) {
                             isTyping = false
-                            amount = value
+                            pick(value)
                         }
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -432,15 +466,20 @@ struct CanopyAmountControl: View {
             if startsTyping { isTyping = true }
         }
         .onChange(of: amount) { _, new in
-            // Typing sets the amount itself, so a different number came from the ruler or a button.
-            guard parsed(text) != new else { return }
+            // Typing sets the amount itself. While typing quickly this can arrive after the next digit,
+            // and must not put the shorter number back.
+            guard !(isTyping && isAmountTyped), parsed(text) != new else { return }
             text = plain(new)
             if isTyping { selectNumber() }
         }
         .onChange(of: text) { _, new in
             let value = parsed(new)
             isZeroTyped.wrappedValue = value.map { !info.accepts($0) } ?? false
-            if let value, info.accepts(value), value != amount { amount = min(value, 100_000) }
+            if let value, info.accepts(value), value != amount {
+                isAmountTyped = isTyping
+                amount = min(value, 100_000)
+                if value > 100_000 { text = plain(100_000) }
+            }
         }
         .onDisappear { isZeroTyped.wrappedValue = false }
         .onChange(of: isTyping) { _, typing in
@@ -450,6 +489,12 @@ struct CanopyAmountControl: View {
                 text = plain(amount)
             }
         }
+    }
+
+    /// Sets the amount with the ruler or a button.
+    private func pick(_ value: Double) {
+        isAmountTyped = false
+        amount = value
     }
 
     /// Selected, so typing replaces the number.
@@ -466,7 +511,7 @@ struct CanopyAmountControl: View {
     private func nudgeButton(_ title: String, _ symbol: String, to value: @escaping () -> Double) -> some View {
         Button {
             isTyping = false
-            amount = (value() * 100).rounded() / 100
+            pick((value() * 100).rounded() / 100)
             Haptics.selection()
         } label: {
             Image(systemName: symbol)

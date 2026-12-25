@@ -130,7 +130,7 @@ struct CanopyRecipeFixView: View {
         let calories = (old: change.old.totalCalories, new: change.new.totalCalories, unit: "cal")
         guard calories.old == calories.new else { return calories }
         let old = change.old.totalNutrients, new = change.new.totalNutrients
-        let rest = Set(old.keys).union(new.keys).sorted().map(NutrientCatalog.definition(for:))
+        let rest = Set(old.keys).union(new.keys).subtracting(NutrientCatalog.nonTrackableKeys).sorted().map(NutrientCatalog.definition(for:))
         guard let changed = (nutrients + rest).first(where: { old[$0.key, default: 0] != new[$0.key, default: 0] }) else { return calories }
         return (old[changed.key] ?? 0, new[changed.key] ?? 0, "\(changed.unit) \(changed.name.lowercased())")
     }

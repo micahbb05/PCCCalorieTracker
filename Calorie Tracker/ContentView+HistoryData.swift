@@ -205,7 +205,7 @@ extension ContentView {
 
     var parsedNutrientInputs: [String: Int]? {
         var result: [String: Int] = [:]
-        for nutrient in activeNutrients {
+        for nutrient in typedNutrients {
             let text = nutrientInputTexts[nutrient.key] ?? ""
             guard let parsed = parseInputValue(text) else { return nil }
             result[nutrient.key] = parsed
@@ -217,7 +217,7 @@ extension ContentView {
         if !entryCaloriesText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return true
         }
-        return activeNutrients.contains {
+        return typedNutrients.contains {
             !(nutrientInputTexts[$0.key] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }

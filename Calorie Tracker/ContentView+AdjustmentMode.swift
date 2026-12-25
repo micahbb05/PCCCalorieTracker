@@ -153,7 +153,7 @@ extension ContentView {
         let consumed = dailyCalories(for: identifier)
         let goal = totals?.goal ?? calorieGoalForDay(identifier)
         let burned = totals?.burned ?? burnedCaloriesForDay(identifier)
-        if let pending, let before = pending.otherBefore, let after = pending.otherAfter, after == balance {
+        if let pending, let before = pending.otherBefore, let after = pending.otherAfter, after.isSameBalance(as: balance) {
             balance = CompletedDayCorrection(dayIdentifier: identifier, balanceBefore: before, balanceAfter: after)
                 .correctedBalance(
                     current: balance, consumed: consumed, goal: goal, burned: burned, isCutting: isCutting,
@@ -218,6 +218,7 @@ extension ContentView {
 
         var kept = balanceBefore
         kept.isEnabled = calorieBalanceState.isEnabled
+        kept.countsOverGoal = calorieBalanceState.countsOverGoal
         let other = adjustmentLedger.balance(for: adjustmentLedger.mode.other, inUse: calorieBalanceState)
         if adjustmentLedger.otherBalance != nil, calorieBalanceState == other, calorieBalanceState != kept {
             calorieBalanceState = kept

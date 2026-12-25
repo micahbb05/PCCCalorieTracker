@@ -715,7 +715,7 @@ extension ContentView {
             let nutrientValues = NutrientCatalog.acceptedImportedNutrientValues(item.nutrients)
             let displayedKeys = trackedNutrientKeys
                 .map { $0.lowercased() }
-                .filter { nutrientValues[$0] != nil }
+                .filter { nutrientValues.nutrient($0) != nil }
             presentFoodReview(
                 FoodReviewItem(
                     name: item.name,

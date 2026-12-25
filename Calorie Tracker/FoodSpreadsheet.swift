@@ -4,7 +4,9 @@ import Foundation
 enum FoodSpreadsheet {
     /// - Parameter tracked: The nutrients to put first. Any others that foods have come after.
     static func csv(_ log: [String: [MealEntry]], tracked: [String]) -> String {
-        let used = Set(log.values.joined().flatMap(\.nutrientValues.keys))
+        var used = Set(log.values.joined().flatMap(\.nutrientValues.keys)).subtracting([NetCarbs.fiberOutsideCarbs])
+        // Worked out from carbs, never saved with a food.
+        if tracked.contains(NetCarbs.key), used.contains(NetCarbs.carbs) { used.insert(NetCarbs.key) }
         let others = used.subtracting(tracked).map { NutrientCatalog.definition(for: $0) }.sorted { $0.name < $1.name }
         var seen = Set<String>()
         let nutrients = tracked.filter { used.contains($0) && seen.insert($0).inserted }.map { NutrientCatalog.definition(for: $0) } + others
@@ -16,7 +18,7 @@ enum FoodSpreadsheet {
                 rows.append([
                     day, time(of: entry), entry.mealGroup.title, entry.name, amount.map(number) ?? "",
                     amount == nil ? "" : entry.loggedRecipe?.servingUnit ?? entry.servingUnit ?? "", String(entry.calories),
-                ] + nutrients.map { nutrient in entry.nutrientValues[nutrient.key].map { String($0) } ?? "" })
+                ] + nutrients.map { nutrient in entry.nutrientValues.nutrient(nutrient.key).map { String($0) } ?? "" })
             }
         }
         return rows.map { $0.map(field).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"

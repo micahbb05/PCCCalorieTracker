@@ -4,6 +4,7 @@ enum NutrientCatalog {
     private static let known: [String: NutrientDefinition] = [
         "g_protein": NutrientDefinition(key: "g_protein", name: "Protein", unit: "g", defaultGoal: 150, minGoal: 10, maxGoal: 400, step: 5),
         "g_carbs": NutrientDefinition(key: "g_carbs", name: "Carbs", unit: "g", defaultGoal: 250, minGoal: 10, maxGoal: 700, step: 5),
+        "g_net_carbs": NutrientDefinition(key: "g_net_carbs", name: "Net Carbs", unit: "g", defaultGoal: 200, minGoal: 10, maxGoal: 700, step: 5),
         "g_fat": NutrientDefinition(key: "g_fat", name: "Fat", unit: "g", defaultGoal: 70, minGoal: 10, maxGoal: 250, step: 5),
         "g_saturated_fat": NutrientDefinition(key: "g_saturated_fat", name: "Saturated Fat", unit: "g", defaultGoal: 20, minGoal: 0, maxGoal: 120, step: 1),
         "g_trans_fat": NutrientDefinition(key: "g_trans_fat", name: "Trans Fat", unit: "g", defaultGoal: 2, minGoal: 0, maxGoal: 30, step: 1),
@@ -22,9 +23,9 @@ enum NutrientCatalog {
     ]
 
     static let preferredOrder: [String] = [
-        "g_protein", "g_carbs", "g_fat", "g_fiber", "g_sugar", "mg_sodium"
+        "g_protein", "g_carbs", "g_net_carbs", "g_fat", "g_fiber", "g_sugar", "mg_sodium"
     ]
-    static let nonTrackableKeys: Set<String> = ["calories", "re_vitamin_a"]
+    static let nonTrackableKeys: Set<String> = ["calories", "re_vitamin_a", NetCarbs.fiberOutsideCarbs]
     static let defaultExcludedBecauseConsistentlyNull: Set<String> = [
         "mg_potassium",
         "g_added_sugar",
@@ -42,7 +43,7 @@ enum NutrientCatalog {
     }
 
     static var importableKeySet: Set<String> {
-        Set(known.keys)
+        Set(known.keys).subtracting([NetCarbs.key])
     }
 
     static func acceptedImportedNutrientValues(_ nutrientValues: [String: Int]) -> [String: Int] {

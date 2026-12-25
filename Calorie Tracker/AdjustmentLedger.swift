@@ -113,6 +113,7 @@ struct AdjustmentLedger: Codable, Equatable {
     func balance(for mode: AdjustmentMode, inUse: CalorieBalanceState) -> CalorieBalanceState {
         guard mode != self.mode, var other = otherBalance else { return inUse }
         other.isEnabled = inUse.isEnabled
+        other.countsOverGoal = inUse.countsOverGoal
         return other
     }
 

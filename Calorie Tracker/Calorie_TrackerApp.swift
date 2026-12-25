@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         KeyboardSwipeDismissal.shared.start()
         FirebaseBootstrap.configureIfAvailable()
         UNUserNotificationCenter.current().delegate = self
+        CanopyCooking.shared.connectActivity()
         application.registerForRemoteNotifications()
         application.setMinimumBackgroundFetchInterval(UIApplication.backgroundFetchIntervalMinimum)
         HealthKitBackgroundObserver.shared.start()

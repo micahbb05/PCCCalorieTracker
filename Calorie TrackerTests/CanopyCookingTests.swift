@@ -77,14 +77,21 @@ final class CanopyCookingTests: XCTestCase {
 
     // MARK: - Progress
 
+    private let steps = ["One.", "Two."]
+
+    private func emptyDefaults(_ name: String = #function) throws -> UserDefaults {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
     func testProgressIsStillThereLaterAndStartsOverTheNextDay() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
-        defaults.removePersistentDomain(forName: #function)
-        let id = UUID(), steps = ["One.", "Two."], now = Date()
+        let defaults = try emptyDefaults()
+        let recipe = Recipe(name: "Bowl"), id = recipe.id, now = Date()
         let cooking = CanopyCooking(defaults: defaults, rings: false)
         cooking.toggle(0, of: id, steps: steps, now: now)
         cooking.setAmount(2, of: id, steps: steps, now: now)
-        cooking.start(480, step: 1, of: id, named: "Bowl", steps: steps, now: now)
+        cooking.start(480, step: 1, of: recipe, steps: steps, now: now)
 
         let reopened = CanopyCooking(defaults: defaults, rings: false)
         let progress = reopened.progress(on: id, steps: steps, now: now.addingTimeInterval(3600))
@@ -97,15 +104,60 @@ final class CanopyCookingTests: XCTestCase {
     }
 
     func testTickingAStepEndsItsTimer() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
-        defaults.removePersistentDomain(forName: #function)
-        let id = UUID(), steps = ["One.", "Two."]
+        let recipe = Recipe(name: "Bowl"), cooking = CanopyCooking(defaults: try emptyDefaults(), rings: false)
+        cooking.start(60, step: 0, of: recipe, steps: steps)
+        cooking.start(90, step: 1, of: recipe, steps: steps)
+        cooking.toggle(0, of: recipe.id, steps: steps)
+        XCTAssertEqual(cooking.progress(on: recipe.id, steps: steps).timers.map(\.step), [1])
+        XCTAssertEqual(cooking.running.map(\.timer.step), [1])
+        cooking.stop(try XCTUnwrap(cooking.running.first).id)
+        XCTAssertTrue(cooking.progress(on: recipe.id, steps: steps).timers.isEmpty)
+        XCTAssertTrue(cooking.running.isEmpty)
+    }
+
+    func testAddingAMinute() throws {
+        let recipe = Recipe(name: "Bowl"), now = Date(), cooking = CanopyCooking(defaults: try emptyDefaults(), rings: false)
+        cooking.start(60, step: 0, of: recipe, steps: steps, now: now)
+        let id = try XCTUnwrap(cooking.running.first).id
+        cooking.addMinute(to: id, now: now)
+        XCTAssertEqual(cooking.running.map(\.timer.end), [now.addingTimeInterval(120)])
+        // Once it's done, the minute counts from now.
+        cooking.addMinute(to: id, now: now.addingTimeInterval(300))
+        let timer = try XCTUnwrap(cooking.running.first).timer
+        XCTAssertEqual(timer.end, now.addingTimeInterval(360))
+        XCTAssertEqual(timer.start, now)
+        XCTAssertEqual(timer.seconds, 60)
+        cooking.addMinute(to: UUID(), now: now)
+        XCTAssertEqual(cooking.running.count, 1)
+    }
+
+    func testRunningTimersComeFromEveryRecipeAndLeadBackToIt() throws {
+        let defaults = try emptyDefaults(), now = Date(), page = URL(string: "https://example.com/soup")
         let cooking = CanopyCooking(defaults: defaults, rings: false)
-        cooking.start(60, step: 0, of: id, named: "", steps: steps)
-        cooking.start(90, step: 1, of: id, named: "", steps: steps)
-        cooking.toggle(0, of: id, steps: steps)
-        XCTAssertEqual(cooking.progress(on: id, steps: steps).timers.map(\.step), [1])
-        cooking.stop(try XCTUnwrap(cooking.progress(on: id, steps: steps).timers.first), of: id, steps: steps)
-        XCTAssertTrue(cooking.progress(on: id, steps: steps).timers.isEmpty)
+        // Ended too long ago to still show.
+        cooking.start(60, step: 0, of: Recipe(name: "Old"), steps: steps, now: now.addingTimeInterval(-3600))
+        cooking.start(900, step: 1, of: Recipe(name: "Bowl"), steps: steps, now: now)
+        cooking.start(300, step: 0, of: Recipe(name: "Soup"), steps: ["Boil."], page: page, now: now)
+
+        let running = CanopyCooking(defaults: defaults, rings: false).running
+        XCTAssertEqual(running.map(\.recipe.name), ["Soup", "Bowl"])
+        XCTAssertEqual(running.map(\.stepText), ["Boil.", "Two."])
+        XCTAssertEqual(running.first?.recipe.page, page)
+
+        // A finished timer doesn't hide one still going.
+        XCTAssertEqual(CanopyCooking.next(in: running, at: now)?.recipe.name, "Soup")
+        XCTAssertEqual(CanopyCooking.next(in: running, at: now.addingTimeInterval(400))?.recipe.name, "Bowl")
+        XCTAssertEqual(CanopyCooking.next(in: running, at: now.addingTimeInterval(1000))?.recipe.name, "Bowl")
+        XCTAssertNil(CanopyCooking.next(in: [], at: now))
+    }
+
+    func testTimersFromBeforeThisUpdateStillLoad() throws {
+        let defaults = try emptyDefaults(), id = UUID(), now = Date().timeIntervalSinceReferenceDate
+        let timer = #"{"id":"\#(UUID())","step":1,"seconds":60,"end":\#(now + 60)}"#
+        let old = #"["\#(id)",{"steps":["One.","Two."],"done":[0],"updated":\#(now),"timers":[\#(timer)]}]"#
+        defaults.set(Data(old.utf8), forKey: "canopyCookingData")
+        let progress = CanopyCooking(defaults: defaults, rings: false).progress(on: id, steps: steps)
+        XCTAssertEqual(progress.done, [0])
+        XCTAssertEqual(progress.timers.count, 1)
     }
 }

@@ -223,9 +223,8 @@ struct PlateEstimateResultView: View {
                         .disabled(isUpdating)
 
                         let totals = totalNutritionFacts
-                        let availableTotalNutrientKeys = Set(totals.nutrientValues.keys.map { $0.lowercased() })
                         let displayedTotalNutrientKeys = trackedNutrientKeys.filter {
-                            availableTotalNutrientKeys.contains($0.lowercased())
+                            totals.nutrientValues.nutrient($0.lowercased()) != nil
                         }
                         ServingNutrientGridCard(
                             title: "Total Nutrition Info",

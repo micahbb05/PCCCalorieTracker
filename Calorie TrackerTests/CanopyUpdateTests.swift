@@ -115,6 +115,45 @@ final class CanopyUpdateTests: XCTestCase {
         XCTAssertEqual(less.totalCalories, 60 + 75)
     }
 
+    private var bowl: Recipe {
+        Recipe(name: "Bowl", ingredients: [
+            ingredient("Chicken", 301, 170, "g"), ingredient("Rice", 274, 75, "g"), ingredient("Egg", 72, 1, "large"),
+            ingredient("Salt", 0, 0.4, "g"), ingredient("Oil", 40, 5, "ml"),
+        ])
+    }
+
+    func testSettingCaloriesUsesWholeGrams() {
+        let saved = bowl
+        let exact = saved.reaching(calories: 500)
+        let shown = exact.inWholeGrams()
+        XCTAssertEqual(shown.ingredients.map(\.loggedServingAmount)[0], (170 * 500.0 / 687).rounded(), accuracy: 0.0001)
+        XCTAssertEqual(shown.ingredients.map(\.loggedServingAmount)[1], (75 * 500.0 / 687).rounded(), accuracy: 0.0001)
+        // Other units stay exact, and a pinch isn't dropped.
+        XCTAssertEqual(shown.ingredients[2], exact.ingredients[2])
+        XCTAssertEqual(shown.ingredients[3], exact.ingredients[3])
+        XCTAssertEqual(shown.ingredients[4], exact.ingredients[4])
+        XCTAssertEqual(Double(shown.totalCalories), 500, accuracy: 3)
+        // The exact amounts are still just a portion of the saved recipe, so there is nothing to save.
+        XCTAssertNil(saved.withChanges(from: saved, to: exact, portion: 500 / Double(saved.totalCalories)))
+        XCTAssertEqual(Recipe(name: "Empty").reaching(calories: 500).totalCalories, 0)
+    }
+
+    func testTotalFollowsWhatIsBeingChanged() throws {
+        let recipe = bowl, draft = CanopyRecipeDraft()
+        XCTAssertNil(draft.applied(to: recipe, exact: recipe))
+        draft.serving = 1
+        XCTAssertNil(draft.applied(to: recipe, exact: recipe))
+        draft.serving = 2
+        XCTAssertEqual(draft.applied(to: recipe, exact: recipe)?.totalCalories, 1374)
+        draft.calories = 500
+        XCTAssertEqual(draft.applied(to: recipe, exact: recipe), recipe.reaching(calories: 500).inWholeGrams())
+        (draft.serving, draft.calories) = (nil, nil)
+        draft.ingredient = .init(id: recipe.ingredients[0].id, amount: 85)
+        XCTAssertEqual(draft.applied(to: recipe, exact: recipe)?.totalCalories, 151 + 274 + 72 + 40)
+        draft.ingredient = .init(id: UUID(), amount: 85)
+        XCTAssertNil(draft.applied(to: recipe, exact: recipe))
+    }
+
     func testSavedWeightFollowsTheIngredients() throws {
         var saved = Recipe(name: "Bowl", ingredients: [ingredient("Beef", 240, 100, "g"), ingredient("Rice", 150, 100, "g")])
         saved.useAutomaticServing()

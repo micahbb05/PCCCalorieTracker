@@ -4,6 +4,8 @@ import SwiftUI
 struct CanopyBalancePage: View {
     let balance: Int
     @Binding var isOn: Bool
+    /// While losing weight, whether calories count from the goal instead of from what was burned.
+    @Binding var countsOverGoal: Bool
     /// Today's goal without any balancing. Nil until Health has been read.
     let plainGoal: Int?
     let isCutting: Bool
@@ -16,11 +18,12 @@ struct CanopyBalancePage: View {
     @State private var undo: (text: String, restore: () -> Void)?
 
     init(
-        balance: Int, isOn: Binding<Bool>, plainGoal: Int?, isCutting: Bool, dropped: Int, today: Date,
-        onLetGo: @escaping (Int) -> (() -> Void)
+        balance: Int, isOn: Binding<Bool>, countsOverGoal: Binding<Bool>, plainGoal: Int?, isCutting: Bool,
+        dropped: Int, today: Date, onLetGo: @escaping (Int) -> (() -> Void)
     ) {
         self.balance = balance
         _isOn = isOn
+        _countsOverGoal = countsOverGoal
         self.plainGoal = plainGoal
         self.isCutting = isCutting
         self.dropped = dropped
@@ -46,6 +49,11 @@ struct CanopyBalancePage: View {
             }
             .sensoryFeedback(.selection, trigger: isOn)
             goalRow(days)
+            if isCutting {
+                CanopySectionTitle(title: "Count calories over")
+                choiceRow("What you burn", detail: "Eating up to your burn is fine", overGoal: false)
+                choiceRow("Your goal", detail: "Every calorie past your goal counts", overGoal: true)
+            }
             if dropped != 0, balance != 0 {
                 CanopyRow(
                     title: "Over the \(CalorieBalanceState.maximumBalance.formatted()) limit",
@@ -108,7 +116,8 @@ struct CanopyBalancePage: View {
     private func caption(_ days: [Int]) -> String {
         if amount == 0 {
             if total != 0 { return "Your goal goes back to normal" }
-            return isCutting ? "Days you eat over your burn show up here" : "Days over or under your goal show up here"
+            guard isCutting else { return "Days over or under your goal show up here" }
+            return "Days you eat over your \(countsOverGoal ? "goal" : "burn") show up here"
         }
         let side = isOver ? "over" : "under"
         if days.isEmpty { return "calories \(side), too few to change your goal" }
@@ -147,6 +156,26 @@ struct CanopyBalancePage: View {
         .monospacedDigit()
         .frame(minHeight: 30)
         .accessibilityElement(children: .combine)
+    }
+
+    private func choiceRow(_ title: String, detail: String, overGoal: Bool) -> some View {
+        let isSelected = countsOverGoal == overGoal
+        return Button {
+            guard !isSelected else { return }
+            Haptics.impact(.light)
+            countsOverGoal = overGoal
+        } label: {
+            HStack(spacing: 12) {
+                CanopyRow(title: title, subtitle: detail)
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(Canopy.accent) : AnyShapeStyle(.tertiary))
+                    .accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var keepSlider: some View {

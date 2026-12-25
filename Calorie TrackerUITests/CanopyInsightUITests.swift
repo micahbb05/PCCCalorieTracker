@@ -116,6 +116,23 @@ final class CanopyInsightUITests: XCTestCase {
     }
 
     @MainActor
+    func testBalanceCanCountFromTheGoal() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-calorieBalanceStateData", quoted(["isEnabled": true, "remainingBalanceCalories": 640])])
+        tap(app.buttons["Goals"].firstMatch, in: app)
+        tap(app.buttons.matching(starting("Balance out over days")).firstMatch, in: app, scrolls: true)
+        let burn = app.buttons.matching(starting("What you burn")).firstMatch
+        let goal = app.buttons.matching(starting("Your goal")).firstMatch
+        XCTAssertTrue(burn.waitForExistence(timeout: 5))
+        XCTAssertTrue(burn.isSelected)
+        picture("balance-burn")
+        tap(goal, in: app)
+        XCTAssertTrue(goal.isSelected)
+        XCTAssertFalse(burn.isSelected)
+        picture("balance-goal")
+    }
+
+    @MainActor
     func testSwapsPutPastOnesFirst() {
         continueAfterFailure = false
         let app = launch()

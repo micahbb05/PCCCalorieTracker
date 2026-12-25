@@ -108,4 +108,12 @@ final class PastBurnCaloriesAndSpreadsheetTests: XCTestCase {
         )
         XCTAssertEqual(FoodSpreadsheet.data(log, tracked: []).prefix(3), Data([0xEF, 0xBB, 0xBF]))
     }
+
+    func testSpreadsheetWorksOutNetCarbs() {
+        let bar = entry("Bar", 200, ["g_carbs": 20, "g_fiber": 9, NetCarbs.fiberOutsideCarbs: 9], amount: 1, unit: "bar", at: 1_798_110_000)
+        XCTAssertEqual(
+            FoodSpreadsheet.csv(["2026-12-24": [bar]], tracked: ["g_net_carbs", "g_carbs"]),
+            "Date,Time,Meal,Food,Amount,Unit,Calories,Net Carbs (g),Carbs (g),Fiber (g)\r\n2026-12-24,11:00,Lunch,Bar,1,bar,200,20,20,9\r\n"
+        )
+    }
 }

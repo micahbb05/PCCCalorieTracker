@@ -136,11 +136,11 @@ extension ContentView {
         if key == "g_protein" {
             return entry.nutrientValues[key] ?? entry.protein
         }
-        return entry.nutrientValues[key] ?? 0
+        return entry.nutrientValues.nutrient(key) ?? 0
     }
 
     func entryValue(for key: String, in entry: FoodLogDisplayEntry) -> Int {
-        entry.nutrientValues[key] ?? 0
+        entry.nutrientValues.nutrient(key) ?? 0
     }
 
     func totalNutrient(for key: String) -> Int {
@@ -148,7 +148,7 @@ extension ContentView {
     }
 
     func editableNutrients(for entry: MealEntry) -> [NutrientDefinition] {
-        let keys = Set(activeNutrients.map(\.key))
+        let keys = Set(typedNutrients.map(\.key))
         return keys
             .map { NutrientCatalog.definition(for: $0) }
             .sorted { lhs, rhs in
@@ -275,7 +275,7 @@ extension ContentView {
 
     func syncInputFieldsToTrackedNutrients() {
         var next: [String: String] = [:]
-        for nutrient in activeNutrients {
+        for nutrient in typedNutrients {
             next[nutrient.key] = nutrientInputTexts[nutrient.key] ?? ""
         }
         nutrientInputTexts = next
@@ -1014,11 +1014,7 @@ extension ContentView {
         return grouped.map { groupedEntry in
             let sortedGroupEntries = groupedEntry.entries.sorted { $0.createdAt > $1.createdAt }
             let totalCalories = sortedGroupEntries.reduce(0) { $0 + $1.calories }
-            let totalNutrients = sortedGroupEntries.reduce(into: [String: Int]()) { partialResult, entry in
-                for (key, value) in entry.nutrientValues {
-                    partialResult[key, default: 0] += value
-                }
-            }
+            let totalNutrients = NetCarbs.totals(sortedGroupEntries.map(\.nutrientValues))
 
             return FoodLogDisplayEntry(
                 entries: sortedGroupEntries,

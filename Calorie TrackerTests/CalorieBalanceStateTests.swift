@@ -19,6 +19,47 @@ final class CalorieBalanceStateTests: XCTestCase {
         XCTAssertEqual(contribution(consumed: 2_100), 100)
     }
 
+    func testCutCanCountFromTheGoal() {
+        func contribution(_ consumed: Int, goal: Int = 1_800, isCutting: Bool = true) -> Int {
+            CalorieBalanceState.completedDayContribution(
+                consumed: consumed, goal: goal, burned: 2_000, isCutting: isCutting, countsOverGoal: true
+            )
+        }
+        XCTAssertEqual(contribution(1_900), 100)
+        XCTAssertEqual(contribution(2_100), 300)
+        XCTAssertEqual(contribution(1_700), 0)
+        // A day saved up for.
+        XCTAssertEqual(contribution(2_300, goal: 2_200), 100)
+        XCTAssertEqual(contribution(1_700, isCutting: false), -100)
+    }
+
+    func testANewChoiceStartsFromToday() throws {
+        var before = CalorieBalanceState.default
+        before.isEnabled = true
+        var state = before
+        state.applyCompletedDay("2026-12-01", consumed: 2_300, goal: 1_800, burned: 2_000, isCutting: true)
+        let correction = CompletedDayCorrection(dayIdentifier: "2026-12-01", balanceBefore: before, balanceAfter: state)
+        state.countsOverGoal = true
+        XCTAssertEqual(state.remainingBalanceCalories, 300)
+        state = try JSONDecoder().decode(CalorieBalanceState.self, from: JSONEncoder().encode(state))
+        XCTAssertTrue(state.countsOverGoal)
+
+        // Yesterday's food and Health's final count still go by what was burned.
+        let corrected = correction.correctedBalance(
+            current: state, consumed: 2_300, goal: 1_900, burned: 2_100, isCutting: true
+        )
+        XCTAssertEqual(corrected.remainingBalanceCalories, 200)
+        XCTAssertTrue(corrected.countsOverGoal)
+        state.recountLastDay("2026-12-01", consumed: 2_200, goal: 1_800, burned: 2_000, isCutting: true)
+        XCTAssertEqual(state.remainingBalanceCalories, 200)
+
+        // 50 paid off, then 100 over the goal.
+        state.applyCompletedDay("2026-12-02", consumed: 1_900, goal: 1_800, burned: 2_000, isCutting: true)
+        XCTAssertEqual(state.remainingBalanceCalories, 250)
+        state.recountLastDay("2026-12-02", consumed: 1_950, goal: 1_800, burned: 2_000, isCutting: true)
+        XCTAssertEqual(state.remainingBalanceCalories, 300)
+    }
+
     func testOtherGoalsStillBalanceAgainstGoal() {
         XCTAssertEqual(contribution(consumed: 1_900, isCutting: false), 100)
         XCTAssertEqual(contribution(consumed: 1_700, isCutting: false), -100)
@@ -71,6 +112,7 @@ final class CalorieBalanceStateTests: XCTestCase {
         let state = try JSONDecoder().decode(CalorieBalanceState.self, from: Data(json.utf8))
         XCTAssertEqual(state.remainingBalanceCalories, 700)
         XCTAssertEqual(state.dailyAdjustmentCalories, 100)
+        XCTAssertFalse(state.countsOverGoal)
     }
 
     func testPlannedAdjustmentsListEachDay() {

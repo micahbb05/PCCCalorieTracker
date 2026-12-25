@@ -121,7 +121,7 @@ extension ContentView {
         let isToday = day == todayDayIdentifier
         return CanopyNutrientSources(
             nutrient, goal: goalForNutrient(nutrient.key, on: day), entries: isToday ? entries : entries(forDayIdentifier: day)
-        ) { isToday ? entryValue(for: nutrient.key, in: $0) : $0.nutrientValues[nutrient.key] ?? 0 }
+        ) { isToday ? entryValue(for: nutrient.key, in: $0) : $0.nutrientValues.nutrient(nutrient.key) ?? 0 }
     }
 
     var canopyNutrientFiller: CanopyNutrientFiller {

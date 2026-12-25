@@ -20,6 +20,10 @@ struct CanopyFood: Identifiable {
     var servingUnit: String
     /// What the package calls `servingAmount`, such as 1 slice.
     var servingCount: CanopyServingCount?
+    /// What `servingAmount` weighs, or its volume, when its unit doesn't say.
+    var metricServing: (amount: Double, unit: String)?
+    /// What the restaurant calls it, without the restaurant or the size that `name` has.
+    var menuName: String?
     /// The amount offered first: what was eaten last time, or the serving itself.
     var usualAmount: Double
     /// Logged before, so the usual amount is what was eaten.
@@ -236,6 +240,26 @@ extension Recipe {
         return copy
     }
 
+    /// Every ingredient changed by the same share, to come to these calories.
+    func reaching(calories: Double) -> Recipe {
+        totalCalories > 0 ? scaled(by: calories / Double(totalCalories)) : self
+    }
+
+    /// With ingredients measured in grams at the nearest whole one. Other units stay exact.
+    /// So does less than half a gram, which rounding would drop.
+    func inWholeGrams() -> Recipe {
+        var copy = self
+        copy.ingredients = ingredients.map { ingredient in
+            var ingredient = ingredient
+            let grams = ingredient.loggedServingAmount.rounded()
+            if grams > 0, ["g", "gram", "grams", "grms"].contains(CanopyUnit(ingredient.servingUnit).name.replacing(".", with: "")) {
+                ingredient.logMultiplier = grams / ingredient.baseServingAmount
+            }
+            return ingredient
+        }
+        return copy
+    }
+
     /// Whether this is some amount of `other`, with nothing else different.
     func isPortion(of other: Recipe) -> Bool {
         guard id == other.id, let scale = scale(of: other) else { return false }
@@ -368,6 +392,34 @@ struct CanopyFoodLibrary {
     /// Distinct logged foods, newest first.
     var recent: [CanopyFood] = []
     var suggestions: [MealGroup: [CanopyFood]] = [:]
+    /// The meals each saved recipe is usually logged to. One that was never logged has none.
+    var recipeMeals: [UUID: Set<MealGroup>] = [:]
+
+    /// Saved recipes, latest used first, with the ones usually logged to this meal apart from the rest.
+    func recipes(for meal: MealGroup) -> (usual: [CanopyFood], others: [CanopyFood]) {
+        var usual: [CanopyFood] = [], others: [CanopyFood] = []
+        for food in foods {
+            guard case let .recipe(recipe) = food.origin else { continue }
+            if recipeMeals[recipe.id]?.contains(meal) == true { usual.append(food) } else { others.append(food) }
+        }
+        return (usual, others)
+    }
+
+    /// A meal is usual for a recipe when at least a third of its latest logs were to it, so one can have two.
+    /// - Parameter history: Past entries, newest first.
+    static func usualMeals(of recipes: [Recipe], history: [MealEntry]) -> [UUID: Set<MealGroup>] {
+        let saved = Set(recipes.map(\.id))
+        let byName = Dictionary(grouping: recipes, by: { $0.name.lowercased() }).mapValues { $0.map(\.id) }
+        var logs: [UUID: [MealGroup]] = [:]
+        for entry in history {
+            // Two recipes can share a name, so the one that was logged comes before any that only sound like it.
+            let ids = if let id = entry.loggedRecipe?.id, saved.contains(id) { [id] } else { byName[entry.name.lowercased()] ?? [] }
+            for id in ids where logs[id, default: []].count < 20 { logs[id, default: []].append(entry.mealGroup) }
+        }
+        return logs.mapValues { meals in
+            Set(MealGroup.allCases.filter { meal in meals.count { $0 == meal } * 3 >= meals.count })
+        }
+    }
 
     /// Every food that can be logged, most recent first, each with the amount eaten last time.
     /// - Parameter history: Past entries, newest first.

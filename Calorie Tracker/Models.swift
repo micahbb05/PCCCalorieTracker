@@ -21,6 +21,9 @@ enum MealGroup: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// "dinners", for more than one.
+    var pluralTitle: String { self == .lunch ? "lunches" : title.lowercased() + "s" }
+
     var logSortRank: Int {
         switch self {
         case .breakfast:
@@ -764,6 +767,10 @@ struct CalorieBalanceState: Codable, Equatable {
     var droppedBalanceCalories: Int
     var lastObservedDayIdentifier: String?
     var lastObservedDifferenceCalories: Int
+    /// While losing weight, counts calories over the goal instead of only those over what was burned.
+    var countsOverGoal = false
+    /// How the last finished day was counted. Fixing that day later keeps to it, so a new choice starts from today.
+    var lastObservedCountsOverGoal = false
 
     static let `default` = CalorieBalanceState(
         isEnabled: false,
@@ -781,6 +788,8 @@ struct CalorieBalanceState: Codable, Equatable {
         case droppedBalanceCalories
         case lastObservedDayIdentifier
         case lastObservedDifferenceCalories
+        case countsOverGoal
+        case lastObservedCountsOverGoal
     }
 
     init(
@@ -807,6 +816,8 @@ struct CalorieBalanceState: Codable, Equatable {
         droppedBalanceCalories = try container.decodeIfPresent(Int.self, forKey: .droppedBalanceCalories) ?? 0
         lastObservedDayIdentifier = try container.decodeIfPresent(String.self, forKey: .lastObservedDayIdentifier)
         lastObservedDifferenceCalories = try container.decodeIfPresent(Int.self, forKey: .lastObservedDifferenceCalories) ?? 0
+        countsOverGoal = try container.decodeIfPresent(Bool.self, forKey: .countsOverGoal) ?? false
+        lastObservedCountsOverGoal = try container.decodeIfPresent(Bool.self, forKey: .lastObservedCountsOverGoal) ?? false
     }
 
     var dailyAdjustmentCalories: Int {
@@ -851,11 +862,14 @@ struct CalorieBalanceState: Codable, Equatable {
         }
     }
 
-    /// Calories a completed day adds to the balance. On a cut, only calories eaten above
-    /// burned count: a smaller deficit than planned (or a bigger one) is never balanced. A day saved up
+    /// Calories a completed day adds to the balance. On a cut, only calories eaten above burned count,
+    /// or above the goal if that was chosen. Eating less is never balanced. A day saved up
     /// for can have a goal above burned, and eating up to that was already paid for.
-    static func completedDayContribution(consumed: Int, goal: Int, burned: Int, isCutting: Bool) -> Int {
-        isCutting ? max(consumed - max(burned, goal), 0) : consumed - goal
+    static func completedDayContribution(
+        consumed: Int, goal: Int, burned: Int, isCutting: Bool, countsOverGoal: Bool = false
+    ) -> Int {
+        guard isCutting else { return consumed - goal }
+        return max(consumed - (countsOverGoal ? goal : max(burned, goal)), 0)
     }
 
     /// Balance after a completed day, before capping. A cut never carries a

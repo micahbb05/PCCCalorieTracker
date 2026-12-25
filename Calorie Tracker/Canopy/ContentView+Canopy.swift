@@ -24,6 +24,8 @@ struct CanopyState {
         case burned(String)
         /// Asking whether a corrected food should change recipes too.
         case fixRecipes(CanopyRecipeFix)
+        /// The steps of a recipe with a timer going.
+        case cooking(CanopyCooking.Running)
 
         var id: String {
             switch self {
@@ -40,6 +42,7 @@ struct CanopyState {
             case let .healthWorkout(workout): "workout-\(workout.id)"
             case let .burned(day): "burned-\(day)"
             case let .fixRecipes(fix): "fix-\(fix.id)"
+            case let .cooking(running): "cooking-\(running.recipe.id)"
             }
         }
     }
@@ -97,7 +100,7 @@ extension ContentView {
     // MARK: - Shell
 
     var canopyShell: some View {
-        let jobs = aiJobStatusRows
+        let jobs = aiJobStatusRows, timers = CanopyCooking.shared.running
         return TabView(selection: canopyTab) {
             Tab("Today", systemImage: "fork.knife", value: AppTab.today) {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .today) { AnyView(canopyToday) }.equatable() }
@@ -121,13 +124,23 @@ extension ContentView {
         .onChange(of: selectedTab) { old, _ in
             if old == .today { canopy.shownDay = nil }
         }
-        .tabViewBottomAccessory(isEnabled: !jobs.isEmpty) {
-            if let first = jobs.first {
-                canopyJobAccessory(first, others: jobs.count - 1)
+        .tabViewBottomAccessory(isEnabled: !jobs.isEmpty || !timers.isEmpty) {
+            HStack(spacing: 0) {
+                if !timers.isEmpty {
+                    CanopyCookingBar(running: timers, isCompact: !jobs.isEmpty) {
+                        Haptics.impact(.light)
+                        canopy.sheet = .cooking($0)
+                    }
+                    .padding(.leading, 16)
+                    .padding(.trailing, jobs.isEmpty ? 16 : 0)
+                }
+                if let first = jobs.first {
+                    canopyJobAccessory(first, others: jobs.count - 1)
+                }
             }
         }
         .overlay(alignment: .bottom) {
-            canopyToast.padding(.bottom, jobs.isEmpty ? 74 : 134)
+            canopyToast.padding(.bottom, jobs.isEmpty && timers.isEmpty ? 74 : 134)
         }
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
@@ -149,6 +162,16 @@ extension ContentView {
     /// The role that sets the plus apart from the other tabs as its own round button.
     private var canopyPlusRole: TabRole {
         if #available(iOS 27.0, *) { .prominent } else { .search }
+    }
+
+    /// Opens the steps of the recipe whose timer ends next, from the Lock Screen. Anything already open stays,
+    /// which is often those same steps.
+    func openCanopyCooking() {
+        guard hasCompletedOnboarding, let timer = CanopyCooking.next(in: CanopyCooking.shared.running) else { return }
+        let isShowingSheet = UIApplication.shared.connectedScenes.contains {
+            ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil
+        }
+        if !isShowingSheet { canopy.sheet = .cooking(timer) }
     }
 
     // MARK: - AI work in progress

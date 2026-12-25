@@ -77,6 +77,8 @@ struct CanopyPickRow: View {
     var isIngredient = false
     /// Search allows two, to tell similar foods apart.
     var nameLines = 1
+    /// A restaurant's food, in every size it comes in. `food` is the one offered or picked.
+    var menuItem: CanopyMenuItem?
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
     var onOpenRecipe: ((Recipe) -> Void)?
 
@@ -98,11 +100,11 @@ struct CanopyPickRow: View {
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(food.name)
+                        Text(menuItem.map { $0.title(for: isPicked ? food : nil) } ?? food.name)
                             .font(.body.weight(isPicked ? .semibold : .medium))
                             .foregroundStyle(isPicked ? Canopy.accent : Canopy.ink)
                             .lineLimit(typeSize.isAccessibilitySize ? nil : nameLines)
-                        if food.isNew, let brand = food.source, !brand.isEmpty {
+                        if food.isNew, let brand = food.source, !brand.isEmpty, menuItem?.isInMenu != true {
                             Text(brand)
                                 .font(.subheadline)
                                 .foregroundStyle(Canopy.secondary)
@@ -138,7 +140,10 @@ struct CanopyPickRow: View {
             .accessibilityAddTraits(isPicked ? .isSelected : [])
 
             // A recipe's amount is set on its own page.
-            if !opensRecipe {
+            if let menuItem, menuItem.sizes.count > 1, !isPicked {
+                sizeMenu(menuItem)
+                    .layoutPriority(1)
+            } else if !opensRecipe {
                 CanopyServingButton(
                     name: food.name,
                     amount: portion.amount,
@@ -180,6 +185,29 @@ struct CanopyPickRow: View {
         )
     }
 
+    /// Where other foods have their amount. Choosing a size picks it.
+    private func sizeMenu(_ item: CanopyMenuItem) -> some View {
+        Menu {
+            ForEach(item.sizes, id: \.food.id) { size in
+                Button("\(size.label) · \(CanopyPortion(size.food).calories.formatted())") {
+                    withAnimation(.snappy) { picked.append(CanopyPortion(size.food)) }
+                    Haptics.selection()
+                }
+            }
+        } label: {
+            let label = item.sizes.first { $0.food.id == food.id }?.label ?? ""
+            Text("\(Text(label).foregroundStyle(Canopy.accent))\(Text(" · \(CanopyPortion(food).calories.formatted())").foregroundStyle(Canopy.secondary))")
+                .font(.subheadline)
+                .monospacedDigit()
+                .canopyLineLimit(1)
+                .frame(minWidth: 44, minHeight: 44, alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+                .contentShape(.rect)
+        }
+        .menuOrder(.fixed)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Size of \(item.name)")
+    }
+
     private var opensRecipe: Bool { onOpenRecipe != nil && food.recipe != nil }
 
     /// A recipe already picked is unpicked like any other food.
@@ -200,7 +228,7 @@ struct CanopyPickRow: View {
     }
 }
 
-/// Your own foods, then a few plain foods, then what AI finds.
+/// Your own foods, then a few common ones, then what AI finds.
 struct CanopySearchResults<RowMenu: View>: View {
     let query: String
     let library: CanopyFoodLibrary
@@ -225,13 +253,70 @@ struct CanopySearchResults<RowMenu: View>: View {
             // Shorter once AI is asked, to keep its answer in view.
             ForEach(mine.prefix(ai.state == .idle ? 8 : 3)) { row($0) }
         }
+        let menu = common.menu.map { $0.setting(typed) }
+        if let restaurant = common.menuOf {
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife", bottomGap: 5)
+            menuRow(restaurant)
+            if common.isMenuOpen { ForEach(menu) { row($0) } }
+        } else if !menu.isEmpty {
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife", bottomGap: 5)
+            ForEach(menu.prefix(common.showsAllMenu ? menu.count : 3)) { row($0) }
+            if menu.count > 3, !common.showsAllMenu { showMore { common.showsAllMenu = true } }
+        }
         if !plain.isEmpty {
             CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass", bottomGap: 5)
-            ForEach(plain.prefix(ai.state == .idle ? 5 : 3)) { row($0) }
+            ForEach(plain.prefix(common.showsAllFoods ? plain.count : 3)) { row($0) }
+            if plain.count > 3, !common.showsAllFoods { showMore { common.showsAllFoods = true } }
         } else if common.state == .loading, mine.isEmpty, ai.state == .idle {
             waiting("Searching…")
         }
         aiSection
+        if common.needsCredit {
+            // Its license asks for this wherever its foods are shown.
+            Link("Food data from OpenNutrition", destination: CommonFoods.website)
+                .font(.footnote)
+                .foregroundStyle(Canopy.secondary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .listRowSeparator(.hidden)
+        }
+    }
+
+    private func menuRow(_ restaurant: String) -> some View {
+        Button {
+            Haptics.impact(.light)
+            withAnimation(.snappy) { common.isMenuOpen.toggle() }
+        } label: {
+            HStack {
+                Text("\(restaurant) menu").font(.body.weight(.medium)).foregroundStyle(Canopy.ink)
+                Spacer(minLength: 8)
+                Image(systemName: common.isMenuOpen ? "chevron.down" : "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
+        .listRowSeparator(.hidden)
+        .accessibilityValue(common.isMenuOpen ? "Open" : "Closed")
+    }
+
+    private func showMore(_ action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy, action) } label: {
+            Text("Show more")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Canopy.accent)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .listRowSeparator(.hidden)
+    }
+
+    private func row(_ item: CanopyMenuItem) -> some View {
+        let food = item.sizes.first { size in picked.contains { $0.id == size.food.id } }?.food ?? item.usual
+        return CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, nameLines: 2, menuItem: item).contextMenu { rowMenu(food) }
     }
 
     @ViewBuilder
@@ -284,13 +369,57 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 }
 
-/// Plain, unbranded foods for the text being typed.
+/// A restaurant's food, in every size it comes in.
+struct CanopyMenuItem: Identifiable {
+    /// Without the restaurant.
+    let name: String
+    /// The restaurant's name is already above it.
+    let isInMenu: Bool
+    var sizes: [(label: String, food: CanopyFood)]
+    var usual: CanopyFood
+
+    var id: String { sizes[0].food.id }
+
+    init(_ item: CommonFoods.Sizes, isInMenu: Bool) {
+        name = item.entries[0].name
+        self.isInMenu = isInMenu
+        // "Large (1/8 pizza)" is "Large", unless that says two things.
+        let short = item.entries.map { $0.size.components(separatedBy: " (")[0] }
+        let labels = Set(short).count == short.count ? short : item.entries.map(\.size)
+        sizes = zip(labels, item.entries).map { ($0, CanopyFood($1, size: item.entries.count > 1 ? $0 : "")) }
+        usual = sizes[item.usual].food
+    }
+
+    /// Says which size, once one is picked.
+    func title(for picked: CanopyFood?) -> String {
+        guard sizes.count > 1, let label = sizes.first(where: { $0.food.id == picked?.id })?.label else { return name }
+        return "\(name), \(label.lowercased())"
+    }
+
+    /// In the amount typed.
+    func setting(_ typed: CanopyTypedAmount?) -> CanopyMenuItem {
+        guard let typed else { return self }
+        var item = self
+        item.sizes = sizes.map { ($0.label, typed.applied(to: $0.food) ?? $0.food) }
+        item.usual = typed.applied(to: usual) ?? usual
+        return item
+    }
+}
+
+/// Common and restaurant foods for the text being typed. They come with the app; the online database is only asked when they have nothing.
 @Observable
 final class CanopyCommonSearch {
     enum State { case idle, loading, loaded }
 
     private(set) var foods: [CanopyFood] = []
+    private(set) var menu: [CanopyMenuItem] = []
+    /// The restaurant whose whole menu `menu` is.
+    private(set) var menuOf: String?
+    private(set) var needsCredit = false
     private(set) var state = State.idle
+    var showsAllFoods = false
+    var showsAllMenu = false
+    var isMenuOpen = false
     private var cache: [String: [CanopyFood]] = [:]
 
     /// What to look up for the text: the food without how much of it, so changing the amount doesn't search again.
@@ -303,8 +432,15 @@ final class CanopyCommonSearch {
     func search(_ text: String) async {
         let key = text.lowercased()
         guard key.count >= 3 else {
-            foods = []
+            show(CommonFoods.Results())
             state = .idle
+            return
+        }
+        let results = await CommonFoods.results(for: key)
+        guard !Task.isCancelled else { return }
+        show(results)
+        guard results.isEmpty else {
+            state = .loaded
             return
         }
         if let known = cache[key] {
@@ -314,7 +450,7 @@ final class CanopyCommonSearch {
         }
         state = .loading
         do {
-            // Your own foods match at once; the online search waits for a pause in typing.
+            // Waits for a pause in typing.
             try await Task.sleep(for: .milliseconds(450))
             let matches = try await GenericFoodSearch().search(text)
             try Task.checkCancellation()
@@ -327,6 +463,32 @@ final class CanopyCommonSearch {
             foods = []
             state = .loaded
         }
+    }
+
+    private func show(_ results: CommonFoods.Results) {
+        foods = results.foods.map { CanopyFood($0) }
+        menu = results.restaurantFoods.map { CanopyMenuItem($0, isInMenu: results.isMenu) }
+        menuOf = results.isMenu ? results.restaurant : nil
+        needsCredit = !results.isEmpty
+        showsAllFoods = false
+        showsAllMenu = false
+        isMenuOpen = false
+    }
+}
+
+extension CanopyFood {
+    /// `size` is named when the food comes in several.
+    init(_ entry: CommonFoods.Entry, size: String = "") {
+        // "McDonald's Big Mac" still says where it's from once logged.
+        let restaurant = entry.brand.isEmpty || entry.name.hasPrefix(entry.brand) ? "" : entry.brand + " "
+        self.init(
+            id: entry.id, name: restaurant + entry.name + (size.isEmpty ? "" : ", " + size.lowercased()), source: entry.brand.isEmpty ? nil : entry.brand,
+            calories: 0, nutrients: [:], servingAmount: entry.amount, servingUnit: entry.unit, origin: .packaged
+        )
+        calories = entry.calories
+        nutrients = entry.nutrients
+        metricServing = (entry.metricAmount, entry.metricUnit)
+        menuName = entry.brand.isEmpty ? nil : entry.name
     }
 }
 

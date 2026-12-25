@@ -304,7 +304,7 @@ final class BackgroundWidgetRefreshService {
             .prefix(3)
             .map { key in
                 let definition = NutrientCatalog.definition(for: key)
-                let total = max(entries.reduce(0) { $0 + ($1.nutrientValues[key] ?? 0) }, 0)
+                let total = max(entries.reduce(0) { $0 + ($1.nutrientValues.nutrient(key) ?? 0) }, 0)
                 let goal = max(state.nutrientGoals[key] ?? definition.defaultGoal, 1)
                 return .init(
                     key: key,

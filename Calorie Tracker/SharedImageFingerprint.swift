@@ -10,8 +10,9 @@ nonisolated struct SharedImageFingerprint: Codable, Equatable, Sendable {
     private static let rows = 96
     /// Brightness difference (0–255) at which a cell counts as changed.
     private static let cellTolerance = 20
-    /// Share of cells that may differ, to absorb JPEG and resampling noise.
-    private static let maxChangedFraction = 0.01
+    /// Cells that may differ. Resizing and JPEG change none this much, while a screenshot of the same page
+    /// with other numbers changes only a few. Too strict offers a picture twice; too loose hides a new one.
+    private static let maxChangedCells = 2
 
     let aspectRatio: Double
     let cells: Data
@@ -52,7 +53,7 @@ nonisolated struct SharedImageFingerprint: Codable, Equatable, Sendable {
         let changed = zip(cells, other.cells).reduce(into: 0) { count, pair in
             if abs(Int(pair.0) - Int(pair.1)) > Self.cellTolerance { count += 1 }
         }
-        return Double(changed) <= Double(cells.count) * Self.maxChangedFraction
+        return changed <= Self.maxChangedCells
     }
 }
 

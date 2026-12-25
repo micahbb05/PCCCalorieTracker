@@ -16,8 +16,10 @@ final class SharedImageFingerprintTests: XCTestCase {
     func testDoesNotMatchDifferentOrScrolledScreenshots() throws {
         let original = try fingerprint(screenshot(calories: 420).pngData())
         let other = try fingerprint(screenshot(calories: 610, food: "Chicken burrito bowl").pngData())
+        let otherNumbers = try fingerprint(screenshot(calories: 610).pngData())
         let scrolled = try fingerprint(screenshot(calories: 420, offset: 300).pngData())
         XCTAssertFalse(original.matches(other))
+        XCTAssertFalse(original.matches(otherNumbers))
         XCTAssertFalse(original.matches(scrolled))
     }
 

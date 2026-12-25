@@ -12,8 +12,9 @@ extension ContentView {
             canopyGoalsHeader
         } rows: {
             AnyView(canopyPlan)
-            AnyView(canopyNutrientGoals)
+            // Before the nutrients, which rarely change.
             AnyView(canopyFineTuning)
+            AnyView(canopyNutrientGoals)
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -266,6 +267,7 @@ extension ContentView {
             .controlSize(.large)
             .sensoryFeedback(.selection, trigger: direction)
             .disabled(breakPlan != nil)
+            .canopyFirstRow()
             .listRowSeparator(.hidden)
         }
         Group {
@@ -324,12 +326,20 @@ extension ContentView {
         Binding(get: { Double(value.wrappedValue) }, set: { if isCurrent() { value.wrappedValue = Int($0.rounded()) } })
     }
 
-    private func canopyGoalRow(_ title: String, _ value: String, subtitle: String? = nil, opens sheet: CanopyState.GoalSheet) -> some View {
+    /// A setting that can be on or off says which with its colour too.
+    private func canopyGoalRow(
+        _ title: String, _ value: String, subtitle: String? = nil, isOn: Bool? = nil, opens sheet: CanopyState.GoalSheet
+    ) -> some View {
         Button {
             dismissKeyboard()
             canopy.goalSheet = sheet
         } label: {
-            CanopyRow(title: title, subtitle: subtitle, value: value, showsChevron: true)
+            CanopyRow(
+                title: title, subtitle: subtitle, showsChevron: true,
+                liveValue: Text(value)
+                    .fontWeight(isOn == true ? .semibold : .regular)
+                    .foregroundStyle(isOn == nil ? Canopy.ink : isOn == true ? Canopy.accent : Canopy.secondary)
+            ) { EmptyView() }
                 .frame(minHeight: 30)
         }
         .canopyTap(.plain)
@@ -481,22 +491,24 @@ extension ContentView {
                 useWeekendDeficit
                     ? "\(storedWeekendDeficitCalories.formatted()) \(goalType == .surplus ? "above" : "below") burned"
                     : "Same every day",
+                isOn: useWeekendDeficit,
                 opens: .weekends
             )
         }
         if basis != .fixed {
-            canopyGoalRow("Balance out over days", canopyBalanceSummary, opens: .balance)
+            canopyGoalRow("Balance out over days", canopyBalanceSummary, isOn: calorieBalanceState.isEnabled && breakPlan == nil, opens: .balance)
                 .disabled(breakPlan != nil)
-            canopyGoalRow("Save up", canopySaveUpSummary, opens: .saveUp)
+            canopyGoalRow("Save up", canopySaveUpSummary, isOn: saveUpPlan != nil, opens: .saveUp)
             // Maintaining is already eating what you burn.
             if breakPlan != nil || canopyDirection != .maintain {
                 canopyGoalRow(
-                    "Take a break", breakPlan?.summary(on: todayDayIdentifier) ?? "Off", opens: .takeBreak
+                    "Take a break", breakPlan?.summary(on: todayDayIdentifier) ?? "Off",
+                    isOn: breakPlan != nil, opens: .takeBreak
                 )
             }
         }
         if basis == .burned {
-            canopyGoalRow("Smart adjustment", calibrationState.isEnabled ? "On" : "Off", opens: .adjustment)
+            canopyGoalRow("Smart adjustment", calibrationState.isEnabled ? "On" : "Off", isOn: calibrationState.isEnabled, opens: .adjustment)
         }
         canopyGoalRow("Calories you burn", burnedCaloriesToday.formatted(), opens: .burned)
     }
@@ -534,14 +546,18 @@ extension ContentView {
         if trackedNutrientKeys.isEmpty {
             canopyNote("None tracked. Tap Choose to add some.")
         }
-        ForEach(trackedNutrientKeys, id: \.self) { key in
+        CanopyNutrientGoalList(goals: trackedNutrientKeys.map { key in
             let nutrient = NutrientCatalog.definition(for: key)
-            canopyGoalRow(
-                nutrient.name,
-                "\((nutrientGoals[key] ?? nutrient.defaultGoal).formatted()) \(nutrient.unit)",
-                subtitle: key == ProteinByWeight.nutrientKey && proteinPerPound > 0 ? ProteinByWeight.text(proteinPerPound) : nil,
-                opens: .nutrient(key)
+            return .init(
+                key: key,
+                name: nutrient.name,
+                amount: (nutrientGoals[key] ?? nutrient.defaultGoal).formatted(),
+                unit: nutrient.unit,
+                detail: key == ProteinByWeight.nutrientKey && proteinPerPound > 0 ? ProteinByWeight.text(proteinPerPound) : nil
             )
+        }) { key in
+            dismissKeyboard()
+            canopy.goalSheet = .nutrient(key)
         }
     }
 
@@ -761,6 +777,89 @@ extension ContentView {
             saveCalorieBalanceState()
             refreshTodayCalorieArchiveAfterBalanceChange()
         }
+    }
+}
+
+/// The nutrient goals as a compact block. Accessibility text sizes get a full row for each.
+private struct CanopyNutrientGoalList: View {
+    struct Goal: Identifiable {
+        let key: String
+        let name: String
+        let amount: String
+        let unit: String
+        /// What the goal is worked out from.
+        let detail: String?
+        var id: String { key }
+    }
+
+    let goals: [Goal]
+    let onOpen: (String) -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Three across, ending in twos rather than leaving one alone.
+    private var lines: [[Goal]] {
+        var rest = goals[...]
+        var lines: [[Goal]] = []
+        while !rest.isEmpty {
+            let count = rest.count == 4 ? 2 : min(3, rest.count)
+            lines.append(Array(rest.prefix(count)))
+            rest = rest.dropFirst(count)
+        }
+        return lines
+    }
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            ForEach(goals) { goal in
+                Button { onOpen(goal.key) } label: {
+                    CanopyRow(title: goal.name, subtitle: goal.detail, value: "\(goal.amount) \(goal.unit)", showsChevron: true)
+                }
+                .canopyTap(.plain)
+            }
+        } else if !goals.isEmpty {
+            VStack(spacing: 8) {
+                ForEach(lines, id: \.first?.key) { line in
+                    HStack(spacing: 8) {
+                        ForEach(line) { tile($0) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 10, trailing: 20))
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    private func tile(_ goal: Goal) -> some View {
+        Button { onOpen(goal.key) } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Circle().fill(Canopy.nutrient(goal.key)).frame(width: 7, height: 7)
+                    Text(goal.name).font(.subheadline).foregroundStyle(Canopy.secondary)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(goal.amount).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Canopy.ink)
+                    Text(goal.unit).font(.subheadline).foregroundStyle(Canopy.secondary)
+                }
+                if let detail = goal.detail {
+                    Text(detail).font(.footnote).foregroundStyle(Canopy.secondary)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Canopy.fill, in: .rect(cornerRadius: 16))
+            .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(goal.name)
+        .accessibilityValue(["\(goal.amount) \(goal.unit)", goal.detail].compactMap(\.self).joined(separator: ", "))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen(goal.key) }
     }
 }
 

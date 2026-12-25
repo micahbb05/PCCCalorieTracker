@@ -189,6 +189,7 @@ struct CanopyAddView: View {
         .canopyMenuBox()
         .sensoryFeedback(.selection, trigger: shelf)
         .labelsHidden()
+        .canopyFirstRow()
         .listRowSeparator(.hidden)
 
         switch shelf {

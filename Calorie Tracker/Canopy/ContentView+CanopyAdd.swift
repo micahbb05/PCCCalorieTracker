@@ -652,7 +652,7 @@ extension ContentView {
                     nutrients: activeNutrients
                 )
             } rows: {
-                CanopySectionTitle(title: canopyTimesLogged(current.count))
+                CanopySectionTitle(title: canopyTimesLogged(current.count), isFirst: true)
                 ForEach(current) { entry in
                     Button {
                         foodLogEntryPickerContext = nil

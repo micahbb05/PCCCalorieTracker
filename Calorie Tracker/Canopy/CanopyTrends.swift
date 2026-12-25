@@ -108,7 +108,7 @@ struct CanopyTrendsPage: View {
                 figure("Eaten", eaten, color: Canopy.accent)
                 figure("Burned", burned, color: Canopy.secondary)
             }
-            .padding(.top, 8)
+            .canopyFirstRow()
             .listRowSeparator(.hidden)
             if trend.points.isEmpty {
                 Text("Log food to compare what you eat with what you burn.")

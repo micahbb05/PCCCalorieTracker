@@ -141,7 +141,7 @@ struct CanopyWeekReview: View {
                 figure("Weight", weightChange.map { "\(CanopyWeightTrend.signed($0)) lb" })
                 if let protein = week.protein { figure("Protein a day", "\(protein) g") }
             }
-            .padding(.top, 6)
+            .canopyFirstRow()
             if !week.notes.isEmpty {
                 CanopySectionTitle(title: "Worth noticing")
                 ForEach(week.notes, content: note)

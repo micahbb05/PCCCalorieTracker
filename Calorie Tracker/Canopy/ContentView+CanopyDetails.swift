@@ -49,7 +49,7 @@ extension ContentView {
                 canopyFigure("Burned", burned.formatted())
                 canopyFigure("Eaten less burned", (summary.totalCalories - burned).formatted(.number.sign(strategy: .always(includingZero: false))))
             }
-            .padding(.top, 6)
+            .canopyFirstRow()
             if split.count > 1 {
                 CanopySectionTitle(title: "Where calories came from")
                 CanopyMealSplit(split: split).listRowSeparator(.hidden)

@@ -82,8 +82,6 @@ struct CanopyPickRow: View {
     @Binding var picked: [CanopyPortion]
     /// Picking for a recipe, where any food can be in any unit, or none of it.
     var isIngredient = false
-    /// Search allows two, to tell similar foods apart.
-    var nameLines = 1
     /// A restaurant's food, in every size it comes in. `food` is the one offered or picked.
     var menuItem: CanopyMenuItem?
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
@@ -110,7 +108,9 @@ struct CanopyPickRow: View {
                         Text(menuItem.map { $0.title(for: isPicked ? food : nil) } ?? food.name)
                             .font(.body.weight(isPicked ? .semibold : .medium))
                             .foregroundStyle(isPicked ? Canopy.accent : Canopy.ink)
-                            .lineLimit(typeSize.isAccessibilitySize ? nil : nameLines)
+                            .multilineTextAlignment(.leading)
+                            // Two, to tell similar foods apart.
+                            .canopyLineLimit(2)
                         if food.isNew, let brand = food.source, !brand.isEmpty, menuItem?.isInMenu != true {
                             Text(brand)
                                 .font(.subheadline)
@@ -330,7 +330,7 @@ struct CanopySearchResults<RowMenu: View>: View {
 
     private func row(_ item: CanopyMenuItem) -> some View {
         let food = item.sizes.first { size in picked.contains { $0.id == size.food.id } }?.food ?? item.usual
-        return CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, nameLines: 2, menuItem: item).contextMenu { rowMenu(food) }
+        return CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, menuItem: item).contextMenu { rowMenu(food) }
     }
 
     @ViewBuilder
@@ -371,7 +371,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     private func row(_ food: CanopyFood) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, nameLines: 2, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
+        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
     }
 
     private func waiting(_ text: String) -> some View {

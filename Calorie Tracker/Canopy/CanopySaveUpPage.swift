@@ -45,7 +45,7 @@ struct CanopySaveUpPage: View {
             header(shown)
         } rows: {
             if !hasBegun {
-                CanopySectionTitle(title: "Days", detail: days.count > 1 ? "\(days.count) picked" : nil)
+                CanopySectionTitle(title: "Days", detail: days.count > 1 ? "\(days.count) picked" : nil, isFirst: true)
                 dayChoices.listRowSeparator(.hidden)
                 CanopySectionTitle(title: "Extra calories", detail: days.count > 1 ? "each day, \((amount * days.count).formatted()) in all" : nil)
                 stepper.listRowSeparator(.hidden)

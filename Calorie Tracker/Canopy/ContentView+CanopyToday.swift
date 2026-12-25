@@ -183,6 +183,8 @@ extension ContentView {
             }
             .listRowSeparator(.hidden)
         }
+        // A screenshot being read is shown above the food.
+        let isTop = !(isCanopyDayToday && nutritionScreenshotDetector.isActive)
         ForEach(meals, id: \.group.id) { meal in
             CanopyMealHeading(meal: CanopyMealNutrients(
                 meal: meal.group,
@@ -194,7 +196,7 @@ extension ContentView {
                         goal: goalForNutrient(nutrient.key, on: canopyDay)
                     )
                 }
-            ))
+            ), isFirst: isTop && meal.group == meals.first?.group)
             // Changing an amount changes the usual ID, which would close the serving sheet from under it.
             ForEach(meal.entries, id: \.primaryEntry?.id) { canopyFoodRow($0) }
         }
@@ -406,25 +408,33 @@ struct CanopyLoggedFoodRow: View {
         Button(action: onEdit) { text }.buttonStyle(.plain)
     }
 
-    private var title: some View {
-        editing(Text(name).font(.body.weight(.medium)).foregroundStyle(Canopy.ink))
+    private var nameText: Text { Text(name).font(.body.weight(.medium)).foregroundStyle(Canopy.ink) }
+
+    private var title: some View { labeled(nameText) }
+
+    private func labeled(_ text: Text) -> some View {
+        editing(text)
             .accessibilityLabel(name)
             .accessibilityValue([count, "\(calories.formatted()) calories"].compactMap(\.self).joined(separator: ", "))
             .accessibilityHint("Edits this food")
     }
 
+    private func servingButton(_ serving: Serving, look: CanopyServingButton.Look) -> some View {
+        CanopyServingButton(
+            name: name,
+            amount: serving.amount,
+            unit: serving.unit,
+            caloriesPerUnit: serving.calories / max(serving.amount, 0.01),
+            requiresConfirmation: true,
+            look: look,
+            onChangeUnit: onChangeUnit
+        ) { if $0 != serving.amount { onAmount($0) } }
+    }
+
     @ViewBuilder
     private var amount: some View {
         if let serving {
-            CanopyServingButton(
-                name: name,
-                amount: serving.amount,
-                unit: serving.unit,
-                caloriesPerUnit: serving.calories / max(serving.amount, 0.01),
-                requiresConfirmation: true,
-                look: .beside,
-                onChangeUnit: onChangeUnit
-            ) { if $0 != serving.amount { onAmount($0) } }
+            servingButton(serving, look: .beside)
         } else if let count {
             editing(Text(count).font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary))
                 .accessibilityHidden(true)
@@ -448,19 +458,51 @@ struct CanopyLoggedFoodRow: View {
         }
     }
 
+    /// The name with its amount after the last word, however many lines the name takes.
+    private var nameAndAmount: Text {
+        guard let words = serving.map({ CanopyUnit($0.unit).text($0.amount) }) ?? count else { return nameText }
+        // Its own words stay together on one line.
+        let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
+            .font(.subheadline)
+            .monospacedDigit()
+            .foregroundStyle(serving == nil ? Canopy.secondary : Canopy.accent)
+            .customAttribute(CanopyAmountWords())
+        return Text("\(nameText)  \(amount)")
+    }
+
     private var line: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            title
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            labeled(nameAndAmount)
                 .multilineTextAlignment(.leading)
-                .lineLimit(2)
-            if serving != nil || count != nil {
-                amount
-                    .lineLimit(1)
-                    .layoutPriority(1)
-            }
-            Spacer(minLength: 8)
-            total.layoutPriority(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                    // The amount is drawn with the name; its button lies over those words.
+                    if let serving, let text = layouts.first, let words = CanopyAmountWords.frame(in: text.layout) {
+                        GeometryReader { proxy in
+                            let origin = proxy[text.origin]
+                            servingButton(serving, look: .over)
+                                .fixedSize()
+                                .position(x: origin.x + words.midX, y: origin.y + words.midY)
+                        }
+                    }
+                }
+            Spacer(minLength: 12)
+            total.layoutPriority(1)
         }
+    }
+}
+
+/// Marks the amount inside a food's name, to find where it was drawn.
+private nonisolated struct CanopyAmountWords: TextAttribute {
+    static func frame(in layout: Text.Layout) -> CGRect? {
+        var frame: CGRect?
+        for line in layout {
+            for run in line where run[CanopyAmountWords.self] != nil {
+                let bounds = run.typographicBounds.rect
+                frame = frame?.union(bounds) ?? bounds
+            }
+        }
+        return frame
     }
 }
 

@@ -17,8 +17,14 @@ struct CanopyMealNutrients {
 /// A meal's heading on a day's page, which opens what the meal gave.
 struct CanopyMealHeading: View {
     let meal: CanopyMealNutrients
+    /// Right under the page's header.
+    var isFirst = false
 
     @State private var isOpen = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At accessibility text sizes the button to log food comes first.
+    private var startsPage: Bool { isFirst && !typeSize.isAccessibilitySize }
 
     private var heading: CanopyFoodHeading {
         CanopyFoodHeading(
@@ -26,7 +32,8 @@ struct CanopyMealHeading: View {
             symbol: Canopy.symbol(for: meal.meal),
             meal: meal.meal,
             detail: "\(meal.calories.formatted()) cal",
-            showsChevron: !meal.amounts.isEmpty
+            showsChevron: !meal.amounts.isEmpty,
+            isFirst: startsPage
         )
     }
 
@@ -38,7 +45,7 @@ struct CanopyMealHeading: View {
             Button { isOpen = true } label: { heading.contentShape(.rect) }
                 .canopyTap(.plain)
                 .accessibilityHint("Shows its nutrients")
-                .listRowInsets(CanopyFoodHeading.insets())
+                .listRowInsets(CanopyFoodHeading.insets(isFirst: startsPage))
                 .listRowSeparator(.hidden)
                 .sheet(isPresented: $isOpen) { CanopyMealSheet(meal: meal) }
         }

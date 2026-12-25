@@ -52,7 +52,7 @@ struct CanopyEstimateView: View {
                 nutrients: nutrients
             )
         } rows: {
-            CanopySectionTitle(title: portions.count == 1 ? "1 food" : "\(portions.count) foods")
+            CanopySectionTitle(title: portions.count == 1 ? "1 food" : "\(portions.count) foods", isFirst: true)
             if portions.isEmpty {
                 Text("No foods were found. Close this and try another photo or description.")
                     .font(.subheadline)
@@ -240,7 +240,7 @@ struct CanopyExerciseView: View {
                     }
                 }
             }
-            .padding(.top, 8)
+            .canopyFirstRow()
             .listRowSeparator(.hidden)
             if type == .directCalories {
                 TextField("Name, such as basketball", text: $name)

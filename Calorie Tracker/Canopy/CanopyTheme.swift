@@ -135,7 +135,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         // Leave a dead band so small inset changes cannot repeatedly flip the subtitle.
         .onScrollGeometryChange(for: Int.self) { geometry in
             guard showsHeader, collapsedSubtitle != nil || headline != nil else { return -1 }
-            let end = headline == nil ? headerHeight - 72 : headlineHeight
+            let end = headline == nil ? headerHeight - 66 : headlineHeight
             let distance = geometry.contentOffset.y + geometry.contentInsets.top - end
             return distance > 6 ? 1 : (distance < -6 ? -1 : 0)
         } action: { _, zone in
@@ -186,14 +186,15 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             .padding(.top, 4)
             .padding(.bottom, 24)
             .environment(\.colorScheme, .dark)
-            .padding(.bottom, 28)
+            // Shorter than the sheet's corners, which are nearly straight by then, so the first row can sit higher.
+            .padding(.bottom, 22)
             // With large text the list can make the row taller than the header; fill it, so no navy shows below the sheet's edge.
             .frame(maxHeight: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .top)
             .overlay(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous)
                     .fill(Canopy.background)
                     .frame(height: 28)
-                    .offset(y: 0.5)
+                    .offset(y: 6.5)
             }
             .clipped()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { headerHeight = $0 }
@@ -224,6 +225,8 @@ struct CanopyFoodHeading: View {
     var bottomGap: CGFloat = 1
     /// Set when the heading opens something.
     var showsChevron = false
+    /// Right under the page's header.
+    var isFirst = false
     /// Shows a plus at the end, read aloud as this.
     var addLabel: String?
     var onAdd: () -> Void = {}
@@ -264,12 +267,12 @@ struct CanopyFoodHeading: View {
         .background(Canopy.meal(meal ?? .lunch).opacity(0.15), in: .rect(cornerRadius: 11))
         .accessibilityElement(children: addLabel == nil ? .combine : .contain)
         .accessibilityAddTraits(.isHeader)
-        .listRowInsets(Self.insets(bottomGap: bottomGap))
+        .listRowInsets(Self.insets(bottomGap: bottomGap, isFirst: isFirst))
         .listRowSeparator(.hidden)
     }
 
-    static func insets(bottomGap: CGFloat = 1) -> EdgeInsets {
-        EdgeInsets(top: 17, leading: 14, bottom: bottomGap, trailing: 14)
+    static func insets(bottomGap: CGFloat = 1, isFirst: Bool = false) -> EdgeInsets {
+        EdgeInsets(top: isFirst ? Canopy.firstRowTop : 17, leading: 14, bottom: bottomGap, trailing: 14)
     }
 
     private var name: some View {
@@ -294,6 +297,8 @@ struct CanopyFoodHeading: View {
 struct CanopySectionTitle: View {
     let title: String
     var detail: String?
+    /// Right under the page's header.
+    var isFirst = false
 
     var body: some View {
         CanopyStackingRow(alignment: .firstTextBaseline) {
@@ -309,8 +314,20 @@ struct CanopySectionTitle: View {
                     .foregroundStyle(Canopy.secondary)
             }
         }
-        .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 6, trailing: 20))
+        .listRowInsets(EdgeInsets(top: isFirst ? Canopy.firstRowTop : 20, leading: 20, bottom: 6, trailing: 20))
         .listRowSeparator(.hidden)
+    }
+}
+
+extension Canopy {
+    /// Above the first row of a page. The header's white edge already adds some space there.
+    static let firstRowTop: CGFloat = 2
+}
+
+extension View {
+    /// For the first row under a page's header, which needs less space above it than the rows between others.
+    func canopyFirstRow() -> some View {
+        listRowInsets(EdgeInsets(top: Canopy.firstRowTop, leading: 20, bottom: 10, trailing: 20))
     }
 }
 

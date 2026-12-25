@@ -115,6 +115,8 @@ struct CanopyServingButton: View {
         case quiet
         /// Quiet, right after a food's name. It takes no more room than its words, but can be tapped just past them.
         case beside
+        /// Beside, over the same words already drawn in the name's text, so it draws nothing itself.
+        case over
     }
 
     let name: String
@@ -163,6 +165,7 @@ struct CanopyServingButton: View {
 
     private var calories: Int { Int((caloriesPerUnit * amount).rounded()) }
     private var isQuiet: Bool { look != .capsule }
+    private var isBeside: Bool { look == .beside || look == .over }
     /// Calories in one of the unit being used in the sheet.
     private var draftCaloriesPerUnit: Double { opened.caloriesPerUnit / ratio }
     private var draftCalories: Int { isZeroTyped ? 0 : Int((draftCaloriesPerUnit * draft).rounded()) }
@@ -188,8 +191,8 @@ struct CanopyServingButton: View {
             if let total { total } else { amountLabel(unitInfo) }
         }
         .canopyTap(.plain)
-        .padding(.horizontal, look == .beside ? -8 : 0)
-        .padding(.vertical, look == .beside ? -12 : 0)
+        .padding(.horizontal, isBeside ? -8 : 0)
+        .padding(.vertical, isBeside ? -12 : 0)
         .accessibilityLabel(total.map { "\($0.calories.formatted()) \($0.caption)" } ?? "Serving of \(name)")
         .accessibilityValue(total != nil ? "" : showsCalories ? "\(unitInfo.text(amount)), \(calories.formatted()) calories" : unitInfo.text(amount))
         .accessibilityHint(total != nil ? "Sets the calories" : "")
@@ -240,7 +243,7 @@ struct CanopyServingButton: View {
     private func amountLabel(_ unitInfo: CanopyUnit) -> some View {
         let number = Text(CanopyUnit.number(amount)).fontWeight(isQuiet ? .regular : .semibold)
         let serving = Text("\(number) \(unitInfo.label(for: amount))")
-            .foregroundStyle(isQuiet ? Canopy.accent : Canopy.servingText)
+            .foregroundStyle(look == .over ? Color.clear : isQuiet ? Canopy.accent : Canopy.servingText)
         // Only the part that can be changed is blue.
         let total = Text(showsCalories ? " · \(calories.formatted())" : "")
             .foregroundStyle(isQuiet ? Canopy.secondary : Canopy.servingText)
@@ -249,10 +252,10 @@ struct CanopyServingButton: View {
             .monospacedDigit()
             .canopyLineLimit(1)
             .contentTransition(.numericText())
-            .padding(.horizontal, look == .beside ? 8 : isQuiet ? 0 : 12)
-            .padding(.vertical, look == .beside ? 12 : 7)
+            .padding(.horizontal, isBeside ? 8 : isQuiet ? 0 : 12)
+            .padding(.vertical, isBeside ? 12 : 7)
             .glassEffect(isQuiet ? .identity : .regular.interactive(), in: .capsule)
-            .frame(minWidth: look == .beside ? nil : 44, minHeight: look == .beside ? nil : 44, alignment: !isQuiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
+            .frame(minWidth: isBeside ? nil : 44, minHeight: isBeside ? nil : 44, alignment: !isQuiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
             .contentShape(.rect)
     }
 

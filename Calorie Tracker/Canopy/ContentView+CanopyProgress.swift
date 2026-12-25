@@ -85,6 +85,7 @@ extension ContentView {
             )
         }
         .canopyTap(.plain)
+        .canopyFirstRow()
         .accessibilityHint("Opens calorie trends")
     }
 

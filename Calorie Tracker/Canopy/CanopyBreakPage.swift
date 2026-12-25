@@ -52,7 +52,7 @@ struct CanopyBreakPage: View {
             }
             .accessibilityElement(children: .combine)
         } rows: {
-            CanopySectionTitle(title: "Last day")
+            CanopySectionTitle(title: "Last day", isFirst: true)
             DatePicker("Last day", selection: $lastDay, in: firstDate..., displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .labelsHidden()

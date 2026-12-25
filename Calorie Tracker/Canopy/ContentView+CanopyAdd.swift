@@ -534,15 +534,6 @@ extension ContentView {
         ))
     }
 
-    /// Renames what a logged food was measured in. Its calories and nutrients stay.
-    func changeCanopyUnit(of entry: MealEntry, _ change: CanopyUnitChange) {
-        var portion = CanopyPortion(CanopyFood(entry))
-        portion.changeUnit(change)
-        updateCanopyEntry(canopyEntry(
-            portion, meal: entry.mealGroup, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset
-        ))
-    }
-
     /// Nutrients to edit: the tracked ones.
     func canopyEditEntry(_ entry: MealEntry) -> some View {
         CanopySheet {

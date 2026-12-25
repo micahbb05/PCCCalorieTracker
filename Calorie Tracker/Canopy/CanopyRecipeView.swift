@@ -730,14 +730,14 @@ struct CanopyFoodPicker: View {
                 Text(errorText).font(.subheadline).foregroundStyle(.red).listRowSeparator(.hidden)
             }
             if !found.isEmpty {
-                CanopySectionTitle(title: "Just found")
+                CanopyFoodHeading(title: "Just found", symbol: "sparkles", bottomGap: 5)
                 ForEach(found) { pickRow($0) }
             }
             if trimmedQuery.isEmpty {
-                section("Used here before", swaps.used)
-                section("Suggested swaps", swaps.suggested)
+                section("Used here before", symbol: "clock", swaps.used)
+                section("Suggested swaps", symbol: "arrow.left.arrow.right", swaps.suggested)
                 let shown = Set((swaps.used + swaps.suggested).map { CanopySwaps.key($0.name) })
-                section("Your foods", Array(library.foods.lazy.filter { !shown.contains(CanopySwaps.key($0.name)) }.prefix(40)))
+                section("Your foods", symbol: "bookmark", Array(library.foods.lazy.filter { !shown.contains(CanopySwaps.key($0.name)) }.prefix(40)))
             } else {
                 CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, isIngredient: pickingIngredient, onAskAI: askAI, onOpenRecipe: recipeOpener) { unchangedButton($0) }
             }
@@ -843,9 +843,9 @@ struct CanopyFoodPicker: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ foods: [CanopyFood]) -> some View {
+    private func section(_ title: String, symbol: String, _ foods: [CanopyFood]) -> some View {
         if !foods.isEmpty {
-            CanopySectionTitle(title: title)
+            CanopyFoodHeading(title: title, symbol: symbol, bottomGap: 5)
             ForEach(foods) { pickRow($0) }
         }
     }

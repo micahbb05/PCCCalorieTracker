@@ -100,6 +100,23 @@ final class CalorieModelEngineTests: XCTestCase {
         XCTAssertEqual(app.consumedCalories, 0)
     }
 
+    /// The night a break ends, what it went past its room by reaches the goal everywhere at once.
+    func testBreakExtraMatchesWhetherOrNotTheAppWasOpened() {
+        var state = state()
+        let monday = "2026-12-21", tomorrow = "2026-12-23"
+        state.breakPlan = BreakPlan(firstDay: monday, lastDay: tuesday)
+        state.calorieBalanceState = balance(0, observed: monday)
+        for (day, calories) in [(monday, 2_700), (tuesday, 2_500)] {
+            state.burnedArchive[day] = 2_000
+            state.goalArchive[day] = 2_000
+            state.dailyEntryArchive[day] = [meal(calories, on: day)]
+        }
+        // 1,200 over with room for 400, paid off at 100 a day.
+        XCTAssertEqual(snapshot(state).goalCalories, 2_000)
+        XCTAssertEqual(snapshot(state).nextDayGoalCalories, bmr - 500 - 100)
+        XCTAssertEqual(snapshot(state, today: tomorrow).goalCalories, bmr - 500 - 100)
+    }
+
     func testNextDayUsesWeekendAmount() {
         var state = state()
         state.weekendCalories = 200

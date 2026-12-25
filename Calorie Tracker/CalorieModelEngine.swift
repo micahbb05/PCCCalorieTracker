@@ -147,10 +147,11 @@ enum CalorieModelEngine {
         var breakPlan: BreakPlan?
 
         /// A fixed goal doesn't follow what is burned, so there is nothing to take a break from.
-        func isOnBreak(on identifier: String) -> Bool {
-            guard planningMode == .weightGoal || goalType != .fixed else { return false }
-            return breakPlan?.contains(identifier) == true
+        var usableBreak: BreakPlan? {
+            planningMode == .weightGoal || goalType != .fixed ? breakPlan : nil
         }
+
+        func isOnBreak(on identifier: String) -> Bool { usableBreak?.contains(identifier) == true }
 
         /// A break counts as maintaining: a surplus of zero.
         func goalType(on identifier: String) -> ContentView.GoalType {
@@ -214,7 +215,8 @@ enum CalorieModelEngine {
     // MARK: Next day
 
     /// What tomorrow looks like before any food or activity. The widget switches to this at
-    /// midnight without needing the app to run.
+    /// midnight without needing the app to run. `earlierBreakOver` is what the break's days before
+    /// this one went over by.
     static func nextDayBaseline(
         after identifier: String,
         consumed: Int,
@@ -222,7 +224,8 @@ enum CalorieModelEngine {
         burned: Int,
         baselineBurned: Int,
         settings: GoalSettings,
-        balance: CalorieBalanceState
+        balance: CalorieBalanceState,
+        earlierBreakOver: Int = 0
     ) -> (goal: Int, burned: Int)? {
         guard let nextDay = dayIdentifier(after: identifier) else { return nil }
         var nextBalance = balance
@@ -230,6 +233,10 @@ enum CalorieModelEngine {
             identifier, consumed: consumed, goal: goal, burned: burned, isCutting: settings.goalType == .deficit,
             isPaused: settings.isOnBreak(on: identifier)
         )
+        if let plan = settings.usableBreak, plan.contains(identifier) {
+            let over = earlierBreakOver + BreakPlan.difference(consumed: consumed, goal: goal)
+            nextBalance.settleBreak(plan, over: over, today: nextDay)
+        }
         let nextBurned = settings.planningMode == .weightGoal ? settings.weightGoalTDEE : baselineBurned
         return (settings.goal(burned: nextBurned, on: nextDay, balance: nextBalance), nextBurned)
     }
@@ -249,7 +256,7 @@ extension CalorieBalanceState {
     ) -> Bool {
         if let lastObservedDayIdentifier, lastObservedDayIdentifier >= identifier { return false }
         if isPaused {
-            // A day on a break neither adds to the balance nor pays any of it off.
+            // A day on a break neither adds to the balance nor pays any of it off. See `settleBreak`.
             lastObservedDayIdentifier = identifier
             lastObservedDifferenceCalories = 0
             return true

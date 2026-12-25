@@ -50,6 +50,96 @@ final class CanopyDailyUpdatesTests: XCTestCase {
         XCTAssertEqual(state.remainingBalanceCalories, 700)
     }
 
+    func testTheWordingIncludesTheLastDay() {
+        let day = BreakPlan(firstDay: first, lastDay: first)
+        XCTAssertEqual(day.startTitle, "Take a break today")
+        XCTAssertEqual(day.summary(on: first), "Today only")
+        XCTAssertEqual(day.note(on: first), "On a break today")
+        let shown = CanopyBreakPage.day(last)
+        XCTAssertEqual(plan.startTitle, "Take a break through \(shown)")
+        XCTAssertEqual(plan.summary(on: first), "Through \(shown)")
+        XCTAssertEqual(plan.note(on: first), "On a break through \(CanopyBreakPage.day(last, weekday: true))")
+        XCTAssertEqual(plan.summary(on: last), "Last day")
+        XCTAssertEqual(plan.note(on: last), "Last day of your break")
+    }
+
+    // MARK: - Eating over on a break
+
+    private let plan = BreakPlan(firstDay: "2026-12-24", lastDay: "2026-12-30")
+
+    private func ended(_ remaining: Int = 0, over: Int) -> CalorieBalanceState {
+        var state = balance(remaining)
+        state.lastObservedDayIdentifier = last
+        state.settleBreak(plan, over: over, today: after)
+        return state
+    }
+
+    func testOnlyWhatIsPastTheAllowanceIsAdded() {
+        XCTAssertEqual(plan.allowance, 1_400)
+        XCTAssertEqual(ended(over: 2_000).remainingBalanceCalories, 600)
+        XCTAssertEqual(ended(300, over: 2_000).remainingBalanceCalories, 900)
+        XCTAssertEqual(ended(300, over: 1_400).remainingBalanceCalories, 300)
+        XCTAssertEqual(ended(300, over: -5_000).remainingBalanceCalories, 300)
+    }
+
+    func testABreakAddsNothingUntilItEndsAndThenOnlyOnce() {
+        var state = balance(0)
+        state.lastObservedDayIdentifier = "2026-12-29"
+        state.settleBreak(plan, over: 3_000, today: last)
+        XCTAssertEqual(state.remainingBalanceCalories, 0)
+        state.applyCompletedDay(last, consumed: 2600, goal: 2600, burned: 2600, isCutting: false, isPaused: true)
+        state.settleBreak(plan, over: 2_000, today: after)
+        state.settleBreak(plan, over: 2_000, today: after)
+        XCTAssertEqual(state.remainingBalanceCalories, 600)
+    }
+
+    func testFixingABreakDayChangesWhatWasAdded() throws {
+        var state = ended(300, over: 2_000)
+        state = try JSONDecoder().decode(CalorieBalanceState.self, from: JSONEncoder().encode(state))
+        state.settleBreak(plan, over: 1_500, today: after)
+        XCTAssertEqual(state.remainingBalanceCalories, 400)
+        state.settleBreak(plan, over: 0, today: after)
+        XCTAssertEqual(state.remainingBalanceCalories, 300)
+        // Once the next day is counted, the balance is already being paid off.
+        state.applyCompletedDay(after, consumed: 2000, goal: 2100, burned: 2600, isCutting: true)
+        let settled = state
+        state.settleBreak(plan, over: 5_000, today: "2027-01-01")
+        XCTAssertEqual(state, settled)
+    }
+
+    func testTheBalanceLimitStillHolds() {
+        var state = ended(500, over: 5_000)
+        XCTAssertEqual(state.remainingBalanceCalories, CalorieBalanceState.maximumBalance)
+        XCTAssertEqual(state.droppedBalanceCalories, 2_000)
+        state.settleBreak(plan, over: 0, today: after)
+        XCTAssertEqual(state.remainingBalanceCalories, 500)
+        XCTAssertEqual(state.droppedBalanceCalories, 0)
+    }
+
+    func testEndingEarlyLeavesLessRoom() throws {
+        let short = try XCTUnwrap(plan.ended(on: "2026-12-26"))
+        var state = balance(0)
+        state.lastObservedDayIdentifier = "2026-12-25"
+        state.settleBreak(short, over: 1_000, today: "2026-12-26")
+        XCTAssertEqual(state.remainingBalanceCalories, 600)
+    }
+
+    func testLighterDaysEvenOutAndUnloggedDaysDoNot() {
+        let eaten = [first: 4_000, "2026-12-25": 2_000, "2026-12-26": 0, "2026-12-27": 9_000]
+        let goals = [first: 2_600, "2026-12-25": 2_600, "2026-12-26": 2_600]
+        XCTAssertEqual(plan.over(before: after, consumed: { eaten[$0] ?? 0 }, goal: { goals[$0] }), 800)
+        XCTAssertEqual(plan.over(before: "2026-12-25", consumed: { eaten[$0] ?? 0 }, goal: { goals[$0] }), 1_400)
+    }
+
+    func testTheWidgetCountsTheExtraTheDayAfter() {
+        let next = CalorieModelEngine.nextDayBaseline(
+            after: last, consumed: 3_600, goal: 2_600, burned: 2_600, baselineBurned: 1_900,
+            settings: settings(), balance: balance(0), earlierBreakOver: 1_100
+        )
+        // 700 past the room, paid off at 100 a day.
+        XCTAssertEqual(next?.goal, 1_400)
+    }
+
     func testTheWidgetGoesBackTheDayAfter() {
         let next = CalorieModelEngine.nextDayBaseline(
             after: last, consumed: 1000, goal: 2600, burned: 2600, baselineBurned: 1900, settings: settings(), balance: balance(0)

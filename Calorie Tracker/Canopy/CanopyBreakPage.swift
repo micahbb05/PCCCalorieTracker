@@ -9,6 +9,8 @@ struct CanopyBreakPage: View {
     /// Whether that goal is exactly what is burned, with nothing saved up.
     let isBurn: Bool
     let today: String
+    /// Calories over so far on this break.
+    let over: Int
     /// The usual goal on a day, such as "400 below burned".
     let usualGoal: (String) -> String
     let onSave: (BreakPlan?) -> Void
@@ -17,13 +19,14 @@ struct CanopyBreakPage: View {
     @Environment(\.dismiss) private var dismiss
 
     init(
-        plan: BreakPlan?, goal: Int?, isBurn: Bool, today: String,
+        plan: BreakPlan?, goal: Int?, isBurn: Bool, today: String, over: Int,
         usualGoal: @escaping (String) -> String, onSave: @escaping (BreakPlan?) -> Void
     ) {
         self.plan = plan
         self.goal = goal
         self.isBurn = isBurn
         self.today = today
+        self.over = over
         self.usualGoal = usualGoal
         self.onSave = onSave
         let start = CalorieModelEngine.date(fromDayIdentifier: today) ?? Date()
@@ -32,6 +35,7 @@ struct CanopyBreakPage: View {
     }
 
     private var chosen: String { CalorieModelEngine.dayIdentifier(for: lastDay) }
+    private var allowance: Int { BreakPlan(until: chosen, from: today, changing: plan).allowance }
     private var hasChanges: Bool { plan?.lastDay != chosen }
     private var firstDate: Date { CalorieModelEngine.date(fromDayIdentifier: today) ?? Date() }
 
@@ -61,6 +65,11 @@ struct CanopyBreakPage: View {
                 CanopyRow(title: "From \(Self.day(next, weekday: true))", value: usualGoal(next))
                     .frame(minHeight: 30)
             }
+            CanopyRow(
+                title: plan == nil ? "Room to go over" : "Over so far",
+                subtitle: "Anything past \(allowance.formatted()) is added to your balance after the break",
+                value: plan == nil ? allowance.formatted() : "\(over.formatted()) of \(allowance.formatted())"
+            )
             if let plan {
                 Button("End break now", role: .destructive) {
                     onSave(plan.ended(on: today))
@@ -75,7 +84,7 @@ struct CanopyBreakPage: View {
         }
         .safeAreaBar(edge: .bottom) {
             if hasChanges {
-                CanopyMainButton(title: "Take a break until \(Self.day(chosen))") {
+                CanopyMainButton(title: BreakPlan(until: chosen, from: today, changing: plan).startTitle) {
                     onSave(BreakPlan(until: chosen, from: today, changing: plan))
                     Haptics.notification(.success)
                     dismiss()
@@ -91,5 +100,26 @@ struct CanopyBreakPage: View {
         if weekday { style = style.weekday(.abbreviated) }
         style.timeZone = CalorieModelEngine.calendar.timeZone
         return date.formatted(style)
+    }
+}
+
+/// "Through" rather than "until", since the last day is part of the break.
+extension BreakPlan {
+    private var isOneDay: Bool { firstDay == lastDay }
+
+    var startTitle: String {
+        isOneDay ? "Take a break today" : "Take a break through \(CanopyBreakPage.day(lastDay))"
+    }
+
+    /// For the row on the Goals page.
+    func summary(on today: String) -> String {
+        if isOneDay { return "Today only" }
+        return lastDay == today ? "Last day" : "Through \(CanopyBreakPage.day(lastDay))"
+    }
+
+    func note(on today: String) -> String {
+        if isOneDay { return "On a break today" }
+        return lastDay == today
+            ? "Last day of your break" : "On a break through \(CanopyBreakPage.day(lastDay, weekday: true))"
     }
 }

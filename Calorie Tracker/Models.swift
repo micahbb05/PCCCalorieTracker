@@ -771,6 +771,8 @@ struct CalorieBalanceState: Codable, Equatable {
     var countsOverGoal = false
     /// How the last finished day was counted. Fixing that day later keeps to it, so a new choice starts from today.
     var lastObservedCountsOverGoal = false
+    /// What the latest finished break added.
+    var breakExtra: BreakExtra?
 
     static let `default` = CalorieBalanceState(
         isEnabled: false,
@@ -790,6 +792,7 @@ struct CalorieBalanceState: Codable, Equatable {
         case lastObservedDifferenceCalories
         case countsOverGoal
         case lastObservedCountsOverGoal
+        case breakExtra
     }
 
     init(
@@ -818,6 +821,7 @@ struct CalorieBalanceState: Codable, Equatable {
         lastObservedDifferenceCalories = try container.decodeIfPresent(Int.self, forKey: .lastObservedDifferenceCalories) ?? 0
         countsOverGoal = try container.decodeIfPresent(Bool.self, forKey: .countsOverGoal) ?? false
         lastObservedCountsOverGoal = try container.decodeIfPresent(Bool.self, forKey: .lastObservedCountsOverGoal) ?? false
+        breakExtra = try container.decodeIfPresent(BreakExtra.self, forKey: .breakExtra)
     }
 
     var dailyAdjustmentCalories: Int {

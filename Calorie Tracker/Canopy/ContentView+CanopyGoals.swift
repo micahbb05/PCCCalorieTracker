@@ -491,7 +491,7 @@ extension ContentView {
             // Maintaining is already eating what you burn.
             if breakPlan != nil || canopyDirection != .maintain {
                 canopyGoalRow(
-                    "Take a break", breakPlan.map { "Until \(CanopyBreakPage.day($0.lastDay))" } ?? "Off", opens: .takeBreak
+                    "Take a break", breakPlan?.summary(on: todayDayIdentifier) ?? "Off", opens: .takeBreak
                 )
             }
         }
@@ -651,6 +651,8 @@ extension ContentView {
                 goal: shouldDeferCalorieDisplay ? nil : goal,
                 isBurn: goal == burned,
                 today: todayDayIdentifier,
+                // Today only counts once it's over, since the rest of it hasn't been eaten yet.
+                over: max(breakOver(before: todayDayIdentifier) + max(totalCalories - goal, 0), 0),
                 usualGoal: { canopyUsualGoal(on: $0, "burned") },
                 onSave: setBreakPlan
             )
@@ -664,7 +666,7 @@ extension ContentView {
                 .font(.largeTitle)
                 .foregroundStyle(Canopy.accent)
                 .accessibilityHidden(true)
-            Text("On a break until \(CanopyBreakPage.day(plan.lastDay, weekday: true))")
+            Text(plan.note(on: todayDayIdentifier))
                 .font(.headline)
                 .foregroundStyle(Canopy.ink)
             Text("Then back to \(canopyUsualGoal(on: next, "what you burn")).")
@@ -693,7 +695,10 @@ extension ContentView {
     }
 
     private func setBreakPlan(_ plan: BreakPlan?) {
+        // A day that has ended still counts the way it was tracked.
+        if isDayRolloverPending { applyCentralTimeTransitions(forceMenuReload: false) }
         storedBreakPlanData = plan.flatMap { StableJSON.string($0) } ?? ""
+        settleBreak()
         refreshTodayCalorieArchiveAfterBalanceChange()
         pushWatchSnapshot()
     }

@@ -110,6 +110,8 @@ extension ContentView {
         )
         // The two methods can count a day at different times, because synced balances only replace one of them.
         let other = applyOtherBalance(for: identifier, balanceBefore: balanceBefore, isCutting: dayGoalType == .deficit)
+        // After the correction is saved, which only covers this one day.
+        defer { settleBreak() }
         guard didApply else { return }
         saveCalorieBalanceState()
         if caloriePlanningMode == .calorieBased, !shouldUseSyncedPrimaryHealthSource {
@@ -122,6 +124,13 @@ extension ContentView {
 
     /// Food added to or removed from a finished day changes what it left to balance.
     func recountCalorieBalance(afterChanging identifier: String) {
+        // Any of a break's days can change what it adds.
+        defer {
+            if settleBreak() {
+                refreshTodayCalorieArchiveAfterBalanceChange()
+                pushWatchSnapshot()
+            }
+        }
         guard calorieBalanceState.lastObservedDayIdentifier == identifier else { return }
         let dayGoalType = finishedGoalType(identifier)
         let consumed = dailyCalories(for: identifier)
@@ -229,6 +238,37 @@ extension ContentView {
             isPaused: isOnBreak(day)
         )
         saveCalorieBalanceState()
+        settleBreak()
+    }
+
+    /// Calories over on the break's days before this one, less those under.
+    func breakOver(before day: String) -> Int {
+        calorieGoalSettings.usableBreak?.over(
+            before: day, consumed: { dailyCalories(for: $0) }, goal: { dailyCalorieGoalArchive[$0] }
+        ) ?? 0
+    }
+
+    /// Brings what a break adds to both balances up to date. Returns whether the one in use changed.
+    @discardableResult
+    func settleBreak() -> Bool {
+        guard let plan = calorieGoalSettings.usableBreak else { return false }
+        let today = todayDayIdentifier
+        updateAdjustmentLedger { ledger in
+            let mode = ledger.mode.other, days = ledger.days
+            ledger.otherBalance?.settleBreak(
+                plan,
+                over: plan.over(
+                    before: today, consumed: { dailyCalories(for: $0) },
+                    goal: { days[$0]?[mode]?.goal ?? dailyCalorieGoalArchive[$0] }
+                ),
+                today: today
+            )
+        }
+        let before = calorieBalanceState
+        calorieBalanceState.settleBreak(plan, over: breakOver(before: today), today: today)
+        guard calorieBalanceState != before else { return false }
+        saveCalorieBalanceState()
+        return true
     }
 
     func loadHealthWeighIns() {
@@ -661,7 +701,8 @@ extension ContentView {
             burned: burned,
             baselineBurned: restingBurnedCalories,
             settings: calorieGoalSettings,
-            balance: calorieBalanceState
+            balance: calorieBalanceState,
+            earlierBreakOver: breakOver(before: todayDayIdentifier)
         )
         let nutrientSummaries = trackedNutrientKeys
             .filter { !NutrientCatalog.nonTrackableKeys.contains($0.lowercased()) }

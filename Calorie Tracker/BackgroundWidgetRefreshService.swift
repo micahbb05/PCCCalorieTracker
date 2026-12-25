@@ -206,7 +206,8 @@ final class BackgroundWidgetRefreshService {
             burned: burned,
             baselineBurned: baselineBurned,
             settings: settings,
-            balance: balance
+            balance: balance,
+            earlierBreakOver: breakOver(before: today, state: state, settings: settings)
         )
 
         return WidgetCalorieSnapshot(
@@ -246,7 +247,20 @@ final class BackgroundWidgetRefreshService {
             isCutting: lastDayGoalType == .deficit,
             isPaused: settings.isOnBreak(on: lastDay)
         )
+        if let plan = settings.usableBreak {
+            balance.settleBreak(plan, over: breakOver(before: today, state: state, settings: settings), today: today)
+        }
         return balance
+    }
+
+    private static func breakOver(
+        before day: String, state: StoredState, settings: CalorieModelEngine.GoalSettings
+    ) -> Int {
+        settings.usableBreak?.over(
+            before: day,
+            consumed: { entries(for: $0, state: state).reduce(0) { $0 + $1.calories } },
+            goal: { state.goalArchive[$0] }
+        ) ?? 0
     }
 
     /// Mirrors `ContentView.burnAdjustment`.

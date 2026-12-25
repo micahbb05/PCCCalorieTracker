@@ -45,7 +45,7 @@ struct CanopyEstimateView: View {
     private var calories: Int { portions.reduce(0) { $0 + $1.calories } }
 
     var body: some View {
-        CanopyScreen(title: "Check your food", collapsedSubtitle: "\(calories.formatted()) cal") {
+        CanopyScreen(title: "Check your food", collapsedSubtitle: "\(calories.formatted()) cal", fadesBehindButton: true) {
             CanopyFoodHeader(
                 calories: calories,
                 values: NetCarbs.totals(portions.map(\.nutrients)),
@@ -226,7 +226,7 @@ struct CanopyExerciseView: View {
     }
 
     var body: some View {
-        CanopyScreen(title: editing == nil ? "Add exercise" : "Edit exercise", collapsedSubtitle: "\(calories.formatted()) cal") {
+        CanopyScreen(title: editing == nil ? "Add exercise" : "Edit exercise", collapsedSubtitle: "\(calories.formatted()) cal", fadesBehindButton: true) {
             CanopyFoodHeader(calories: calories, caption: "calories burned", values: [:], nutrients: [])
         } rows: {
             Group {

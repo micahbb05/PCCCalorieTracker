@@ -218,7 +218,8 @@ struct CanopyRecipeView: View {
     var body: some View {
         CanopyScreen(
             title: title, headline: isEditing ? nil : name, collapsedSubtitle: subtitle(recipe),
-            liveSubtitle: { draft.applied(to: recipe, exact: exactRecipe).map(subtitle) }
+            liveSubtitle: { draft.applied(to: recipe, exact: exactRecipe).map(subtitle) },
+            fadesBehindButton: true
         ) {
             CanopyRecipeHeader(draft: draft, recipe: recipe, exact: exactRecipe) { recipe in
                 let calories = perServing(recipe.totalCalories)

@@ -111,7 +111,7 @@ struct CanopyFoodEditor: View {
     }
 
     var body: some View {
-        CanopyScreen(title: title, collapsedSubtitle: "\(portion.calories.formatted()) cal") {
+        CanopyScreen(title: title, collapsedSubtitle: "\(portion.calories.formatted()) cal", fadesBehindButton: true) {
             nutritionHeader
         } rows: {
             VStack(alignment: .leading, spacing: 2) {

@@ -12,7 +12,9 @@ final class SmallFixesTests: XCTestCase {
     private func entry(_ amount: Double?, _ unit: String?, at date: Date = Date(), meal: MealGroup = .lunch) -> MealEntry {
         MealEntry(
             id: UUID(), name: "Food", calories: 100, nutrientValues: [:], servingAmount: amount, servingUnit: unit,
-            createdAt: date, mealGroup: meal
+            createdAt: date, mealGroup: meal,
+            // Otherwise it takes the zone of the computer running the tests.
+            timeZoneOffset: calendar.timeZone.secondsFromGMT(for: date)
         )
     }
 

@@ -833,7 +833,7 @@ struct CanopyGoalAmount: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 12) {
-                nudgeButton("Less", "minus", by: -1)
+                CanopyUsualTextOnly { nudgeButton("Less", "minus", by: -1) }
                 VStack(spacing: 0) {
                     TextField("0", text: $text)
                         .canopyBigNumber(42)
@@ -846,18 +846,22 @@ struct CanopyGoalAmount: View {
                     if !typeSize.isAccessibilitySize { unitText }
                 }
                 .frame(maxWidth: .infinity)
-                nudgeButton("More", "plus", by: 1)
+                CanopyUsualTextOnly { nudgeButton("More", "plus", by: 1) }
             }
-            if typeSize.isAccessibilitySize { unitText }
-            CanopyRuler(
-                value: Binding(get: { draft }, set: { isTyping = false; change(to: $0) }),
-                mark: step,
-                top: range.upperBound,
-                first: Int(range.lowerBound / step),
-                lowest: range.lowerBound > 0 ? 1 : 0,
-                spacing: spacing,
-                onRest: { if !isTyping { save() } }
-            )
+            if typeSize.isAccessibilitySize {
+                unitText
+                CanopyLargeNudges { largeNudge("Less", "minus", by: -1) } plus: { largeNudge("More", "plus", by: 1) }
+            } else {
+                CanopyRuler(
+                    value: Binding(get: { draft }, set: { isTyping = false; change(to: $0) }),
+                    mark: step,
+                    top: range.upperBound,
+                    first: Int(range.lowerBound / step),
+                    lowest: range.lowerBound > 0 ? 1 : 0,
+                    spacing: spacing,
+                    onRest: { if !isTyping { save() } }
+                )
+            }
         }
         .onChange(of: value) { _, new in
             guard new != draft else { return }
@@ -901,15 +905,22 @@ struct CanopyGoalAmount: View {
     }
 
     /// To the next mark, so a typed 152 goes to 155 or 150.
+    private func nudge(by direction: Double) {
+        isTyping = false
+        let marks = draft / step
+        let next = direction > 0 ? (marks + 0.001).rounded(.down) + 1 : (marks - 0.001).rounded(.up) - 1
+        change(to: max(next * step, range.lowerBound > 0 ? step : 0))
+        save()
+        Haptics.selection()
+    }
+
+    private func largeNudge(_ label: String, _ symbol: String, by direction: Double) -> some View {
+        Button { nudge(by: direction) } label: { CanopyLargeNudges<EmptyView, EmptyView>.symbol(symbol) }
+            .accessibilityLabel("\(label), \(title)")
+    }
+
     private func nudgeButton(_ label: String, _ symbol: String, by direction: Double) -> some View {
-        Button {
-            isTyping = false
-            let marks = draft / step
-            let next = direction > 0 ? (marks + 0.001).rounded(.down) + 1 : (marks - 0.001).rounded(.up) - 1
-            change(to: max(next * step, range.lowerBound > 0 ? step : 0))
-            save()
-            Haptics.selection()
-        } label: {
+        Button { nudge(by: direction) } label: {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)

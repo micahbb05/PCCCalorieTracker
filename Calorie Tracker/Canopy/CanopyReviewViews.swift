@@ -104,8 +104,7 @@ struct CanopyEstimateView: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            CanopySectionTitle(title: "Meal", detail: mealDetail)
-            CanopyMealPicker(meal: $meal).listRowSeparator(.hidden)
+            CanopyMealRows(meal: $meal, detail: mealDetail)
         }
         .animation(.snappy, value: portions.count)
         .animation(.snappy, value: isUpdating)
@@ -114,7 +113,9 @@ struct CanopyEstimateView: View {
             AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, portions) }
         }
         .safeAreaBar(edge: .bottom) {
-            CanopyMainButton(title: "Log \(calories.formatted()) cal to \(meal.title.lowercased())") { onLog(portions, meal) }
+            CanopyMainButton(
+                title: "Log \(calories.formatted()) cal to \(meal.title.lowercased())", shortTitle: "Log \(calories.formatted()) cal"
+            ) { onLog(portions, meal) }
                 .disabled(portions.isEmpty)
         }
         .canopySheet(item: $editing) { portion in

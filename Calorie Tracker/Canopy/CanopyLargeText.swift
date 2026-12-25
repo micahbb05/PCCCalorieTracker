@@ -151,4 +151,131 @@ private struct CanopyCenteredText: ViewModifier {
 
 extension View {
     func canopyCentered() -> some View { modifier(CanopyCenteredText()) }
+
+    /// Boxes a menu on white at accessibility sizes, so it looks like something to tap.
+    func canopyMenuBox() -> some View { modifier(CanopyMenuBox()) }
+}
+
+// MARK: - Simpler controls
+
+private struct CanopyMenuBox: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        if typeSize.isAccessibilitySize {
+            content
+                .padding(.vertical, 6)
+                .background(Canopy.fill, in: .rect(cornerRadius: 16, style: .continuous))
+        } else {
+            content
+        }
+    }
+}
+
+/// Shown only at accessibility text sizes.
+struct CanopyLargeTextOnly<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize { content }
+    }
+}
+
+/// Left out at accessibility text sizes, where something simpler takes its place.
+struct CanopyUsualTextOnly<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if !typeSize.isAccessibilitySize { content }
+    }
+}
+
+/// Wide minus and plus buttons under a number. They take the place of the small round ones and the ruler,
+/// whose fine marks are hard to see and to drag.
+struct CanopyLargeNudges<Minus: View, Plus: View>: View {
+    @ViewBuilder let minus: Minus
+    @ViewBuilder let plus: Plus
+
+    var body: some View {
+        HStack(spacing: 12) {
+            minus
+            plus
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(Canopy.accent)
+        .buttonRepeatBehavior(.enabled)
+    }
+
+    static func symbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 30, weight: .bold))
+            .frame(maxWidth: .infinity, minHeight: 52)
+    }
+}
+
+/// The way to log food, at the top of a day. The plus in the tab bar stays small at every text size.
+struct CanopyLogFoodButton: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        CanopyLargeTextOnly {
+            Button(action: action) {
+                HStack(spacing: 12) {
+                    Image(systemName: "plus")
+                    Text("Log food").lineLimit(1).minimumScaleFactor(0.6)
+                }
+                .font(.title3.weight(.bold))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                .frame(maxWidth: .infinity, minHeight: 56)
+            }
+            .canopyTap(.glassProminent)
+            .tint(Canopy.button)
+            .accessibilityLabel(label)
+            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .listRowSeparator(.hidden)
+        }
+    }
+}
+
+/// The meal on a food's page: a heading over its choices, or one line with a menu at accessibility text sizes.
+struct CanopyMealRows: View {
+    @Binding var meal: MealGroup
+    var detail: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            CanopyMealLine(meal: $meal, detail: detail)
+        } else {
+            CanopySectionTitle(title: "Meal", detail: detail)
+            CanopyMealPicker(meal: $meal).listRowSeparator(.hidden)
+        }
+    }
+}
+
+struct CanopyMealLine: View {
+    @Binding var meal: MealGroup
+    var detail: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            CanopyFittingRow {
+                Text("Meal").fontWeight(.medium).foregroundStyle(Canopy.ink)
+            } trailing: {
+                Picker("Meal", selection: $meal) {
+                    ForEach(MealGroup.logDisplayOrder) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .tint(Canopy.accent)
+            }
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(Canopy.secondary) }
+        }
+        .sensoryFeedback(.selection, trigger: meal)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+    }
 }

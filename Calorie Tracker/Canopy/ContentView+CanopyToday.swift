@@ -30,6 +30,9 @@ extension ContentView {
                 canopyHeaderNutrients
             }
         } rows: {
+            CanopyLogFoodButton(label: isCanopyDayToday ? "Log food" : "Add food to \(canopyDayPhrase(canopyDay))") {
+                if isCanopyDayToday { selectedTab = .add } else { canopy.sheet = .addToDay(canopyDay) }
+            }
             if isCanopyDayToday, nutritionScreenshotDetector.isActive {
                 nutritionScreenshotSection
             }
@@ -38,17 +41,20 @@ extension ContentView {
             canopyActivity
             canopyDaySplit
             if !isCanopyDayToday {
-                Button { canopy.sheet = .addToDay(canopyDay) } label: {
-                    Label("Add food", systemImage: "plus")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                // At accessibility text sizes it is at the top instead.
+                CanopyUsualTextOnly {
+                    Button { canopy.sheet = .addToDay(canopyDay) } label: {
+                        Label("Add food", systemImage: "plus")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .canopyTap(.glassProminent)
+                    .tint(Canopy.button)
+                    .accessibilityLabel("Add food to \(canopyDayPhrase(canopyDay))")
+                    .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))
+                    .listRowSeparator(.hidden)
                 }
-                .canopyTap(.glassProminent)
-                .tint(Canopy.button)
-                .accessibilityLabel("Add food to \(canopyDayPhrase(canopyDay))")
-                .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))
-                .listRowSeparator(.hidden)
             }
         }
         .toolbar {

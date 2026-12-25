@@ -26,7 +26,8 @@ struct CanopyLogAgainView: View {
                     .multilineTextAlignment(.center)
                     .canopyLineLimit(2)
                 CanopyAmountControl(amount: $portion.amount, unit: portion.food.servingUnit, isZeroTyped: $isZeroTyped)
-                CanopyMealPicker(meal: $meal)
+                CanopyUsualTextOnly { CanopyMealPicker(meal: $meal) }
+                CanopyLargeTextOnly { CanopyMealLine(meal: $meal) }
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -37,7 +38,10 @@ struct CanopyLogAgainView: View {
         .navigationTitle("Log again")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaBar(edge: .bottom) {
-            CanopyMainButton(title: "Log \(portion.calories.formatted()) cal to today's \(meal.title.lowercased())") {
+            CanopyMainButton(
+                title: "Log \(portion.calories.formatted()) cal to today's \(meal.title.lowercased())",
+                shortTitle: "Log \(portion.calories.formatted()) cal"
+            ) {
                 onLog(portion, meal)
                 dismiss()
             }

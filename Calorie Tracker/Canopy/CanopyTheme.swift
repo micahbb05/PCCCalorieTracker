@@ -254,8 +254,8 @@ struct CanopyFoodHeading: View {
                     .accessibilityHidden(true)
             }
         }
-        // Larger than this, one word no longer fits a line.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+        // Smaller than the foods under it, which matter more.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .foregroundStyle(Canopy.foodHeading(meal))
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
@@ -451,8 +451,12 @@ struct CanopyGauge: View {
     var body: some View {
         VStack(spacing: 6) {
             arc
-            if showsCaptionBelow { captionText }
-            if showsDetailBelow { detailText }
+            if showsCaptionBelow {
+                // The arc shows how much is eaten; leaving the words out keeps the foods in view.
+                captionText.accessibilityLabel([caption, detail].compactMap(\.self).joined(separator: ", "))
+            } else if showsDetailBelow {
+                detailText
+            }
         }
         .canopyCentered()
         .animation(.spring(response: 0.6, dampingFraction: 0.9), value: progress)

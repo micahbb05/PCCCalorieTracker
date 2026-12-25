@@ -412,7 +412,7 @@ struct CanopyAmountControl: View {
         let info = CanopyUnit(unit, allowsZero: allowsZero)
         VStack(spacing: 12) {
             HStack(spacing: 12) {
-                nudgeButton("Less", "minus") { info.previousAmount(before: amount) }
+                CanopyUsualTextOnly { nudgeButton("Less", "minus") { info.previousAmount(before: amount) } }
                 CanopyStackingRow(alignment: .firstTextBaseline, spacing: 6, stackedAlignment: .center, stackedSpacing: 0) {
                     TextField(plain(amount), text: $text)
                         .font(.system(.largeTitle, weight: .semibold))
@@ -431,13 +431,21 @@ struct CanopyAmountControl: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(.rect)
                 .onTapGesture { isTyping = true }
-                nudgeButton("More", "plus") { info.nextAmount(after: amount) }
+                CanopyUsualTextOnly { nudgeButton("More", "plus") { info.nextAmount(after: amount) } }
             }
-            CanopyRuler(
-                value: Binding(get: { amount }, set: pick), mark: info.mark, top: max(info.top, top),
-                first: Int((bottom / info.mark).rounded()), lowest: info.lowestMark
-            )
-                .id("\(info.name) \(top)")
+            if typeSize.isAccessibilitySize {
+                CanopyLargeNudges {
+                    largeNudge("Less", "minus") { info.previousAmount(before: amount) }
+                } plus: {
+                    largeNudge("More", "plus") { info.nextAmount(after: amount) }
+                }
+            } else {
+                CanopyRuler(
+                    value: Binding(get: { amount }, set: pick), mark: info.mark, top: max(info.top, top),
+                    first: Int((bottom / info.mark).rounded()), lowest: info.lowestMark
+                )
+                    .id("\(info.name) \(top)")
+            }
             if !common.isEmpty {
                 CanopyStackingRow(spacing: 8, stackedAlignment: .center, stackedSpacing: 10) {
                     ForEach(common, id: \.self) { value in
@@ -508,12 +516,19 @@ struct CanopyAmountControl: View {
         }
     }
 
+    private func nudge(to value: Double) {
+        isTyping = false
+        pick((value * 100).rounded() / 100)
+        Haptics.selection()
+    }
+
+    private func largeNudge(_ title: String, _ symbol: String, to value: @escaping () -> Double) -> some View {
+        Button { nudge(to: value()) } label: { CanopyLargeNudges<EmptyView, EmptyView>.symbol(symbol) }
+            .accessibilityLabel(title)
+    }
+
     private func nudgeButton(_ title: String, _ symbol: String, to value: @escaping () -> Double) -> some View {
-        Button {
-            isTyping = false
-            pick((value() * 100).rounded() / 100)
-            Haptics.selection()
-        } label: {
+        Button { nudge(to: value()) } label: {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)

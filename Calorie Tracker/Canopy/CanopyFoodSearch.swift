@@ -7,6 +7,7 @@ struct CanopySearchBar: View {
     let onSubmit: () -> Void
     let onBarcode: () -> Void
     let onPhoto: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         GlassEffectContainer(spacing: 8) {
@@ -18,7 +19,7 @@ struct CanopySearchBar: View {
                     TextField(
                         "Search",
                         text: $text,
-                        prompt: Text("Search or describe").foregroundStyle(Canopy.headSecondary)
+                        prompt: Text(typeSize.isAccessibilitySize ? "Search" : "Search or describe").foregroundStyle(Canopy.headSecondary)
                     )
                     .foregroundStyle(.white)
                     .focused(isTyping)
@@ -37,15 +38,18 @@ struct CanopySearchBar: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.leading, 14)
                 .padding(.trailing, 14)
-                .frame(height: 46)
+                .frame(height: typeSize.isAccessibilitySize ? 60 : 46)
                 .glassEffect(.regular.interactive(), in: .capsule)
 
-                Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
-                    .labelStyle(CanopyRoundGlass())
-                    .accessibilityLabel("Scan a barcode")
-                Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
-                    .labelStyle(CanopyRoundGlass())
-                .accessibilityLabel("Use a photo")
+                // Large words need the whole bar once something is typed.
+                if !typeSize.isAccessibilitySize || text.isEmpty {
+                    Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
+                        .labelStyle(CanopyRoundGlass())
+                        .accessibilityLabel("Scan a barcode")
+                    Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
+                        .labelStyle(CanopyRoundGlass())
+                        .accessibilityLabel("Use a photo")
+                }
             }
             .buttonStyle(.plain)
         }
@@ -59,11 +63,14 @@ struct CanopySearchBar: View {
 }
 
 private struct CanopyRoundGlass: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     func makeBody(configuration: Configuration) -> some View {
+        let isLarge = typeSize.isAccessibilitySize
         configuration.icon
-            .font(.system(size: 19, weight: .medium))
+            .font(.system(size: isLarge ? 27 : 19, weight: .medium))
             .foregroundStyle(.white)
-            .frame(width: 46, height: 46)
+            .frame(width: isLarge ? 60 : 46, height: isLarge ? 60 : 46)
             .glassEffect(.regular.interactive(), in: .circle)
             .contentShape(.circle)
     }
@@ -93,7 +100,7 @@ struct CanopyPickRow: View {
         CanopyStackingRow(spacing: 12, stackedSpacing: 0) {
             Button(action: tap) {
                 HStack(spacing: 9) {
-                    if isPicked {
+                    if isPicked, !typeSize.isAccessibilitySize {
                         Image(systemName: "checkmark")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(Canopy.accent)
@@ -129,6 +136,13 @@ struct CanopyPickRow: View {
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(.tertiary)
                         }
+                    }
+                    if typeSize.isAccessibilitySize, isPicked || !opensRecipe {
+                        // Shows that tapping the food adds it.
+                        Image(systemName: isPicked ? "checkmark.circle.fill" : "plus.circle")
+                            .font(.system(size: 34, weight: .medium))
+                            .foregroundStyle(Canopy.accent)
+                            .accessibilityHidden(true)
                     }
                 }
                 .frame(minHeight: 44)

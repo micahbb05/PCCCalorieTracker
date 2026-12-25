@@ -46,6 +46,7 @@ struct CanopyFoodEditor: View {
     @State private var isZeroTyped = false
     @State private var isAddingDetails = false
     @FocusState private var focus: Field?
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
 
     init(
@@ -188,9 +189,7 @@ struct CanopyFoodEditor: View {
             }
 
             if meal != nil {
-                CanopySectionTitle(title: "Meal", detail: mealDetail)
-                CanopyMealPicker(meal: Binding(get: { meal ?? .snack }, set: { meal = $0 }))
-                    .listRowSeparator(.hidden)
+                CanopyMealRows(meal: Binding(get: { meal ?? .snack }, set: { meal = $0 }), detail: mealDetail)
             }
 
             if !amountScales {
@@ -228,6 +227,7 @@ struct CanopyFoodEditor: View {
         .safeAreaBar(edge: .bottom) {
             CanopyMainButton(
                 title: action.title(calories: portion.calories, meal: meal),
+                shortTitle: action.title(calories: portion.calories, meal: nil),
                 onNext: nextField.map { next in { focus = next } }
             ) {
                 onDone(portion, meal)
@@ -260,36 +260,31 @@ struct CanopyFoodEditor: View {
             if !nutrients.isEmpty {
                 CanopyStackingRow(spacing: 10, stackedAlignment: .center, stackedSpacing: 10) {
                     ForEach(nutrients.prefix(3)) { nutrient in
-                        VStack(spacing: 3) {
-                            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                                if nutrient.key == NetCarbs.key {
-                                    // The same field, so it's drawn like the ones beside it, but it can't be typed in.
-                                    CanopyNumberTextField(
-                                        title: nutrient.name, value: .constant(netCarbs),
-                                        focus: $focus, field: .nutrient(nutrient.key)
-                                    )
-                                    .font(.title3.weight(.semibold))
-                                    .fixedSize()
-                                    .allowsHitTesting(false)
-                                    .accessibilityRepresentation { Text("\(nutrient.name), \(netCarbs)") }
-                                } else {
-                                    CanopyNumberTextField(
-                                        title: nutrient.name, value: value(for: nutrient),
-                                        focus: $focus, field: .nutrient(nutrient.key)
-                                    )
-                                    .font(.title3.weight(.semibold))
-                                    .fixedSize()
+                        Group {
+                            if typeSize.isAccessibilitySize {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(nutrient.name)
+                                        .foregroundStyle(Canopy.headSecondary)
+                                        .minimumScaleFactor(0.5)
+                                        .accessibilityHidden(true)
+                                    Spacer(minLength: 0)
+                                    headerNumber(nutrient).layoutPriority(1)
                                 }
-                                Text(nutrient.unit).font(.subheadline).foregroundStyle(Canopy.headSecondary)
+                                .padding(.horizontal, 10)
+                            } else {
+                                VStack(spacing: 3) {
+                                    headerNumber(nutrient)
+                                    HStack(spacing: 5) {
+                                        Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 7, height: 7)
+                                        Text(nutrient.name).font(.footnote).foregroundStyle(Canopy.headSecondary)
+                                    }
+                                    .accessibilityHidden(true)
+                                }
                             }
-                            HStack(spacing: 5) {
-                                Circle().fill(Canopy.nutrient(nutrient.key)).frame(width: 7, height: 7)
-                                Text(nutrient.name).font(.footnote).foregroundStyle(Canopy.headSecondary)
-                            }
-                            .accessibilityHidden(true)
                         }
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        // A text field shrinks even when it has room.
+                        .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.8)
                         .padding(.vertical, 10)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity)
@@ -301,6 +296,31 @@ struct CanopyFoodEditor: View {
             }
         }
         .foregroundStyle(.white)
+    }
+
+    /// One nutrient's number in the header, typed in place.
+    private func headerNumber(_ nutrient: NutrientDefinition) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if nutrient.key == NetCarbs.key {
+                // The same field, so it's drawn like the ones beside it, but it can't be typed in.
+                CanopyNumberTextField(
+                    title: nutrient.name, value: .constant(netCarbs),
+                    focus: $focus, field: .nutrient(nutrient.key)
+                )
+                .font(.title3.weight(.semibold))
+                .fixedSize()
+                .allowsHitTesting(false)
+                .accessibilityRepresentation { Text("\(nutrient.name), \(netCarbs)") }
+            } else {
+                CanopyNumberTextField(
+                    title: nutrient.name, value: value(for: nutrient),
+                    focus: $focus, field: .nutrient(nutrient.key)
+                )
+                .font(.title3.weight(.semibold))
+                .fixedSize()
+            }
+            Text(nutrient.unit).font(.subheadline).foregroundStyle(Canopy.headSecondary)
+        }
     }
 
     private var netCarbs: Int { portion.nutrients.nutrient(NetCarbs.key) ?? 0 }
@@ -424,12 +444,28 @@ struct CanopyFoodHeader: View {
     let nutrients: [NutrientDefinition]
     /// Shows the calories itself, when they can be changed.
     var changer: CanopyServingButton?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 18) {
             if let changer { changer } else { CanopyFoodTotal(calories: calories, caption: caption) }
-            if !nutrients.isEmpty {
-                CanopyStackingRow(spacing: 12, stackedAlignment: .center, stackedSpacing: 10) {
+            if !nutrients.isEmpty, typeSize.isAccessibilitySize {
+                // One line each, so the food itself isn't pushed off the screen.
+                VStack(spacing: 6) {
+                    ForEach(nutrients.prefix(3)) { nutrient in
+                        CanopyFittingRow {
+                            Text(nutrient.name).foregroundStyle(Canopy.headSecondary)
+                        } trailing: {
+                            Text("\(values.nutrient(nutrient.key) ?? 0) \(nutrient.unit)")
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            } else if !nutrients.isEmpty {
+                HStack(spacing: 12) {
                     ForEach(nutrients.prefix(3)) { nutrient in
                         VStack(spacing: 4) {
                             HStack(spacing: 6) {
@@ -580,11 +616,14 @@ struct CanopyNumberTextField<Field: Hashable>: View {
 /// way on to the next number or out of the keyboard, rather than a second bar with its own Done button.
 struct CanopyMainButton: View {
     let title: String
+    /// Used at accessibility text sizes, where the full title would be long and shrunken.
+    var shortTitle: String?
     /// Moves to the next number. Nil when there is none, which offers to hide the keyboard instead.
     var onNext: (() -> Void)?
     let action: () -> Void
 
     @State private var isKeyboardUp = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 10) {
@@ -610,8 +649,8 @@ struct CanopyMainButton: View {
                 .transition(.opacity)
             }
             Button(action: action) {
-                CanopyActionText(title: title)
-                    .frame(maxWidth: .infinity)
+                CanopyActionText(title: (typeSize.isAccessibilitySize ? shortTitle : nil) ?? title)
+                    .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 48 : nil)
                     .padding(.vertical, 6)
             }
             .canopyTap(.glassProminent)

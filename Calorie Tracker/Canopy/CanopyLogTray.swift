@@ -33,7 +33,7 @@ private struct CanopyLogTray: ViewModifier {
                 if isEnabled, !picked.isEmpty { bar }
             }
             .fullScreenCover(isPresented: $isListing) {
-                CanopyPickedList(picked: $picked, meal: meal, onClose: { showList(false) }, onSaveRecipe: { name in
+                CanopyPickedList(picked: $picked, meal: $meal, onClose: { showList(false) }, onSaveRecipe: { name in
                     showList(false)
                     onSaveRecipe(name)
                 }) {
@@ -51,16 +51,12 @@ private struct CanopyLogTray: ViewModifier {
         withTransaction(transaction) { isListing = isShown }
     }
 
-    /// One capsule, or at accessibility text sizes two lines, so the button still says what it logs.
+    /// One capsule. At accessibility text sizes the meal moves to the list of picked foods, so Log gets the room.
     private var bar: some View {
         Group {
             if typeSize.isAccessibilitySize {
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        countButton
-                        mealMenu
-                        Spacer(minLength: 0)
-                    }
+                HStack(spacing: 8) {
+                    countButton.dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     logButton
                 }
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -96,7 +92,7 @@ private struct CanopyLogTray: ViewModifier {
             .lineLimit(1)
             .foregroundStyle(Canopy.accent)
             .padding(.horizontal, 14)
-            .frame(minHeight: 48)
+            .frame(minHeight: typeSize.isAccessibilitySize ? 60 : 48)
             .background(Canopy.picked, in: .capsule)
             .contentShape(.capsule)
         }
@@ -135,11 +131,12 @@ private struct CanopyLogTray: ViewModifier {
             HStack(spacing: 5) {
                 Text("Log")
                 Text(calories.formatted()).monospacedDigit().contentTransition(.numericText())
+                CanopyLargeTextOnly { Text("cal") }
             }
-            .font(.headline)
+            .font(typeSize.isAccessibilitySize ? .headline.weight(.bold) : .headline)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 0.8)
+            .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 48 : nil)
             .padding(.vertical, 6)
         }
         .canopyTap(.glassProminent)
@@ -155,7 +152,7 @@ private struct CanopyLogTray: ViewModifier {
 /// bottom edge, so only its top moves.
 private struct CanopyPickedList: View {
     @Binding var picked: [CanopyPortion]
-    let meal: MealGroup
+    @Binding var meal: MealGroup
     let onClose: () -> Void
     let onSaveRecipe: (String) -> Void
     let onLog: () -> Void
@@ -180,7 +177,7 @@ private struct CanopyPickedList: View {
                     .contentShape(.rect)
                     .onTapGesture { close() }
                     .accessibilityHidden(true)
-                panel(tallest: screen.size.height - (typeSize.isAccessibilitySize ? 270 : 190))
+                panel(tallest: screen.size.height - (typeSize.isAccessibilitySize ? 330 : 190))
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { panelHeight = $0 }
                     .padding(Self.margin)
                     .offset(y: isShown ? drag : panelHeight + 60)
@@ -230,6 +227,12 @@ private struct CanopyPickedList: View {
             .frame(height: min(rowsHeight, max(tallest - (picked.count > 1 ? 48 : 0), 120)))
             // One food is nothing to combine.
             if picked.count > 1 { saveRecipeButton }
+            CanopyLargeTextOnly {
+                CanopyMealLine(meal: $meal)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+            }
             logButton
         }
         .clipShape(Self.shape)
@@ -269,7 +272,7 @@ private struct CanopyPickedList: View {
     private var logButton: some View {
         let calories = picked.reduce(0) { $0 + $1.calories }
         return Button { close(then: onLog) } label: {
-            CanopyActionText(title: "Log \(calories.formatted()) to \(meal.title.lowercased())")
+            CanopyActionText(title: typeSize.isAccessibilitySize ? "Log \(calories.formatted()) cal" : "Log \(calories.formatted()) to \(meal.title.lowercased())")
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }

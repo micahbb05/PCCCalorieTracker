@@ -65,6 +65,7 @@ struct CanopyAddView: View {
     @State private var ai = CanopyAISearch()
     @State private var categories = CanopyFoodCategories()
     @FocusState private var isTyping: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var currentMeal: MealGroup { remindedMeal ?? latestMeal ?? openingMeal }
@@ -74,7 +75,8 @@ struct CanopyAddView: View {
     var body: some View {
         CanopyScreen(
             title: "Add",
-            subtitle: isBrowsing ? nil : leftText(picked),
+            // A subtitle that changes loses its size limit at accessibility sizes, and would jump out of the bar.
+            subtitle: isBrowsing || typeSize.isAccessibilitySize ? nil : leftText(picked),
             collapsedSubtitle: leftText(picked),
             liveSubtitle: { amountDraft.portion == nil ? nil : leftText(amountDraft.applied(to: picked)) },
             showsHeader: isBrowsing,
@@ -184,6 +186,7 @@ struct CanopyAddView: View {
             ForEach(Shelf.allCases) { Text($0.rawValue).tag($0) }
         }
         .canopySegmented()
+        .canopyMenuBox()
         .sensoryFeedback(.selection, trigger: shelf)
         .labelsHidden()
         .listRowSeparator(.hidden)

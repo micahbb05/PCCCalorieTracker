@@ -17,6 +17,7 @@ struct CanopyLeftHeader: View {
     let protein: CanopyProteinToday?
     let picked: [CanopyPortion]
     let draft: CanopyAmountDraft
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var planned: [CanopyPortion] { draft.applied(to: picked) }
     private var caloriesLeft: Int? { caloriesLeftNow.map { $0 - plannedCalories } }
@@ -42,7 +43,8 @@ struct CanopyLeftHeader: View {
                 )
             }
             .accessibilityLabel(caloriesLeft.map { "\(abs($0).formatted()) calories \($0 < 0 ? "over goal" : "left")" } ?? "Calories left unknown")
-            if let protein {
+            // Today still shows protein. Here it would push the foods off the screen.
+            if let protein, !typeSize.isAccessibilitySize {
                 let left = protein.goal - protein.eaten - plannedProtein
                 column(left > 0 ? "\(left.formatted()) g" : "Reached", left > 0 ? "protein left" : "protein") {
                     CanopyBar(

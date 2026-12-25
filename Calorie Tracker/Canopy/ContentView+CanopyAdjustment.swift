@@ -89,9 +89,9 @@ extension ContentView {
             }
         }
         if let burn = adjustmentLedger.setBurn {
-            CanopyStepperRow(
-                title: "Average burned", unit: "cal",
-                value: Binding(get: { burn }, set: { setLearnedBurn($0) }),
+            CanopyAmountRow(
+                title: "Average burned", unit: "calories a day",
+                value: Binding(get: { Double(burn) }, set: { setLearnedBurn(Int($0.rounded())) }),
                 range: 1000...6000, step: 10
             )
         }

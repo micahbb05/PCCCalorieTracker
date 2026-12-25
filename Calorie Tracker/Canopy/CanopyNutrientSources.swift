@@ -400,12 +400,12 @@ private struct CanopyNutrientSourcesSheet: View {
                         .accessibilityLabel("\(nutrient.name) in \(food.name)")
                     Text(nutrient.unit).foregroundStyle(Canopy.secondary)
                 }
-                Button("Save", systemImage: "checkmark") { isTyping = false }
-                    .labelStyle(.iconOnly)
+                // In the place of the Add that opened it.
+                Button("Save") { isTyping = false }
                     .fontWeight(.semibold)
                     .buttonStyle(.borderless)
                     .tint(Canopy.accent)
-                    .frame(minWidth: 32, minHeight: 44)
+                    .frame(minHeight: 44)
             } else {
                 Button("Add") { startTyping(food) }
                     .fontWeight(.semibold)

@@ -24,17 +24,12 @@ extension ContentView {
                     Label("Settings", systemImage: "gearshape")
                 }
             }
-            canopyKeyboardDone
         }
+        .modifier(CanopyGoalTypingBar(
+            title: canopyPreviewGoal.map { "Set goal to \($0.formatted()) cal" } ?? "Set goal",
+            isEnabled: canopy.goalSheet == nil
+        ))
         .canopySheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
-    }
-
-    @ToolbarContentBuilder
-    var canopyKeyboardDone: some ToolbarContent {
-        ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button("Done") { dismissKeyboard() }
-        }
     }
 
     // MARK: - Header
@@ -366,7 +361,7 @@ extension ContentView {
         case .nutrient(ProteinByWeight.nutrientKey):
             let protein = NutrientCatalog.definition(for: ProteinByWeight.nutrientKey)
             let weight = proteinGoalWeight
-            canopyGoalSheet(protein.name, detents: [.height(weight == nil ? 270 : 365), .large]) {
+            CanopyAmountSheet(title: "\(protein.name) goal") {
                 CanopyProteinGoal(
                     nutrient: protein,
                     goal: Binding(
@@ -379,7 +374,7 @@ extension ContentView {
             }
         case let .nutrient(key):
             let nutrient = NutrientCatalog.definition(for: key)
-            canopyGoalSheet(nutrient.name, detents: [.height(270), .large]) {
+            CanopyAmountSheet(title: "\(nutrient.name) goal") {
                 CanopyGoalAmount(
                     title: nutrient.name, unit: "\(nutrient.unit) a day",
                     value: Binding(
@@ -391,7 +386,7 @@ extension ContentView {
                 .listRowSeparator(.hidden)
             }
         case .weekends:
-            canopyGoalSheet("Some days", detents: [.medium, .large]) { canopyWeekends }
+            CanopyAmountSheet(title: "Some days") { canopyWeekends }
         case .balance:
             CanopySheet(closesWithDone: true) { canopyBalancing }
         case .saveUp:
@@ -431,7 +426,6 @@ extension ContentView {
             .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { canopyKeyboardDone }
         }
         .canopyDetents(detents)
         .presentationDragIndicator(.visible)
@@ -860,37 +854,6 @@ private struct CanopyNutrientGoalList: View {
     }
 }
 
-/// A number you can type or step.
-struct CanopyStepperRow: View {
-    let title: String
-    let unit: String
-    @Binding var value: Int
-    let range: ClosedRange<Int>
-    let step: Int
-
-    var body: some View {
-        LabeledContent {
-            HStack(spacing: 8) {
-                TextField("0", value: Binding(
-                    get: { value },
-                    set: { value = min(max($0, range.lowerBound), range.upperBound) }
-                ), format: .number)
-                .keyboardType(.numberPad)
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .foregroundStyle(Canopy.ink)
-                .frame(maxWidth: 70)
-                .accessibilityLabel(title)
-                Text(unit)
-                Stepper(title, value: $value, in: range, step: step).labelsHidden()
-                    .sensoryFeedback(.selection, trigger: value)
-            }
-        } label: {
-            Text(title).foregroundStyle(Canopy.ink)
-        }
-    }
-}
-
 /// A goal to type, step or drag. Saves when the ruler stops or typing ends, since every save
 /// also rewrites the day's archive and the widgets.
 struct CanopyGoalAmount: View {
@@ -1053,5 +1016,27 @@ struct CanopyGoalAmount: View {
 
     private func parsed(_ text: String) -> Double? {
         Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    }
+}
+
+/// Sets a goal while the number is typed, resting on the keyboard and saying what the day's goal becomes.
+private struct CanopyGoalTypingBar: ViewModifier {
+    let title: String
+    /// Off while a sheet is up, whose keyboard isn't this page's.
+    let isEnabled: Bool
+
+    @State private var isKeyboardUp = false
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaBar(edge: .bottom) {
+                if isKeyboardUp, isEnabled {
+                    CanopyTypingButton(title: title) { CanopyKeyboard.hide() }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 8)
+                        .transition(.opacity)
+                }
+            }
+            .onKeyboardChange { isUp in withAnimation(.snappy) { isKeyboardUp = isUp } }
     }
 }

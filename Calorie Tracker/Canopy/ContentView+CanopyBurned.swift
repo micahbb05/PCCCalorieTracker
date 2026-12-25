@@ -9,45 +9,46 @@ extension ContentView {
         let rest = resolvedBMRCalories
         let walking = effectiveActivityCaloriesToday
         let exercise = exerciseCaloriesToday
-        return CanopyScreen(title: "Calories you burn") {
-            CanopyBurnArc(
-                parts: isWaiting ? [] : [(rest, Canopy.burnRest), (walking, Canopy.arc), (exercise, .white)],
-                value: isWaiting ? nil : burnedCaloriesToday,
-                caption: isPlanned ? "a day, from your weigh-ins" : "calories today"
-            )
-        } rows: {
-            if isPlanned {
+        return CanopyTypingPage(order: canopyBodyFields, row: { $0 == .inches ? .feet : $0 }) { focus in
+            CanopyScreen(title: "Calories you burn") {
+                CanopyBurnArc(
+                    parts: isWaiting ? [] : [(rest, Canopy.burnRest), (walking, Canopy.arc), (exercise, .white)],
+                    value: isWaiting ? nil : burnedCaloriesToday,
+                    caption: isPlanned ? "a day, from your weigh-ins" : "calories today"
+                )
+            } rows: {
+                if isPlanned {
+                    CanopyRow(
+                        title: "Confidence",
+                        subtitle: "Log your food and weigh in 3 or 4 times a week",
+                        value: weightGoalState.estimateConfidence.rawValue
+                    )
+                    CanopySectionTitle(
+                        title: "Measured today",
+                        detail: isWaiting ? nil : (rest + walking + exercise).formatted()
+                    )
+                }
+                CanopyRow("At rest", subtitle: canopyRestDetail, value: rest.formatted(), symbol: "moon")
                 CanopyRow(
-                    title: "Confidence",
-                    subtitle: "Log your food and weigh in 3 or 4 times a week",
-                    value: weightGoalState.estimateConfidence.rawValue
+                    "Walking", subtitle: canopyStepsDetail,
+                    value: isWaiting ? "--" : walking.formatted(), symbol: "figure.walk"
                 )
-                CanopySectionTitle(
-                    title: "Measured today",
-                    detail: isWaiting ? nil : (rest + walking + exercise).formatted()
-                )
-            }
-            CanopyRow("At rest", subtitle: canopyRestDetail, value: rest.formatted(), symbol: "moon")
-            CanopyRow(
-                "Walking", subtitle: canopyStepsDetail,
-                value: isWaiting ? "--" : walking.formatted(), symbol: "figure.walk"
-            )
-            CanopyRow(
-                "Exercise", subtitle: canopyExerciseDetail,
-                value: isWaiting ? "--" : exercise.formatted(), symbol: "dumbbell"
-            )
-            if effectiveCalibrationOffset != 0 {
                 CanopyRow(
-                    "Smart adjustment",
-                    subtitle: adjustmentLedger.mode == .learned ? "From your food, weight, and activity" : "From your weigh-ins",
-                    value: "\(effectiveCalibrationOffset < 0 ? "−" : "+")\(abs(effectiveCalibrationOffset).formatted())",
-                    symbol: "slider.horizontal.3"
+                    "Exercise", subtitle: canopyExerciseDetail,
+                    value: isWaiting ? "--" : exercise.formatted(), symbol: "dumbbell"
                 )
+                if effectiveCalibrationOffset != 0 {
+                    CanopyRow(
+                        "Smart adjustment",
+                        subtitle: adjustmentLedger.mode == .learned ? "From your food, weight, and activity" : "From your weigh-ins",
+                        value: "\(effectiveCalibrationOffset < 0 ? "−" : "+")\(abs(effectiveCalibrationOffset).formatted())",
+                        symbol: "slider.horizontal.3"
+                    )
+                }
+                AnyView(canopyBodyDetails(focus))
             }
-            AnyView(canopyBodyDetails)
         }
         .animation(.snappy, value: bmrSourceRaw)
-        .toolbar { canopyKeyboardDone }
     }
 
     // MARK: - What each part is from
@@ -73,8 +74,17 @@ extension ContentView {
 
     // MARK: - Body details
 
+    /// The boxes in the order Next goes through them.
+    private var canopyBodyFields: [CanopyBodyField] {
+        switch bmrSource {
+        case .automatic: []
+        case .bodyDetails: [.age, .feet, .inches, .weight]
+        case .manual: [.resting]
+        }
+    }
+
     @ViewBuilder
-    private var canopyBodyDetails: some View {
+    private func canopyBodyDetails(_ focus: FocusState<CanopyBodyField?>.Binding) -> some View {
         CanopySectionTitle(title: "Body details")
         Picker("Where body details come from", selection: Binding(
             get: { bmrSourceRaw },
@@ -94,13 +104,13 @@ extension ContentView {
         .listRowSeparator(.hidden)
         switch bmrSource {
         case .automatic: canopyHealthDetails
-        case .bodyDetails: canopyOwnDetails
+        case .bodyDetails: canopyOwnDetails(focus)
         case .manual:
             canopyDetailField("Burned at rest", "cal", Binding(
                 get: { manualBMRCalories },
                 // Zero is an emptied box, which keeps the last number.
                 set: { if $0 > 0 { storedManualBMRCalories = min(max($0, 800), 4000) } }
-            ))
+            ), focus, .resting)
             canopyNote("Use this if you know your measured BMR.")
         }
     }
@@ -131,8 +141,8 @@ extension ContentView {
     }
 
     @ViewBuilder
-    private var canopyOwnDetails: some View {
-        canopyDetailField("Age", "", $storedManualProfileAge)
+    private func canopyOwnDetails(_ focus: FocusState<CanopyBodyField?>.Binding) -> some View {
+        canopyDetailField("Age", "", $storedManualProfileAge, focus, .age)
         CanopyStackingRow {
             Text("Sex").font(.body.weight(.medium)).foregroundStyle(Canopy.ink)
             CanopyRowSpacer()
@@ -144,10 +154,15 @@ extension ContentView {
         CanopyStackingRow(spacing: 8) {
             Text("Height").font(.body.weight(.medium)).foregroundStyle(Canopy.ink)
             CanopyRowSpacer(minLength: 8)
-            canopyDetailBox("Height, feet", "ft", $storedManualProfileHeightFeet, width: 48)
-            canopyDetailBox("Height, inches", "in", $storedManualProfileHeightInches, width: 48, isBlank: storedManualProfileHeightFeet == 0 && storedManualProfileHeightInches == 0)
+            canopyDetailBox("Height, feet", "ft", $storedManualProfileHeightFeet, focus, .feet, width: 48)
+            canopyDetailBox("Height, inches", "in", $storedManualProfileHeightInches, focus, .inches, width: 48, isBlank: storedManualProfileHeightFeet == 0 && storedManualProfileHeightInches == 0)
         }
-        canopyDetailField("Weight", "lb", $storedManualProfileWeightPounds)
+        .id(CanopyBodyField.feet)
+        // No height starts with two digits of feet, so move straight on.
+        .onChange(of: storedManualProfileHeightFeet) { _, feet in
+            if focus.wrappedValue == .feet, (3...8).contains(feet) { focus.wrappedValue = .inches }
+        }
+        canopyDetailField("Weight", "lb", $storedManualProfileWeightPounds, focus, .weight)
         if let note = CanopyBodyNote.note(
             age: storedManualProfileAge, feet: storedManualProfileHeightFeet,
             inches: storedManualProfileHeightInches, weight: storedManualProfileWeightPounds
@@ -159,15 +174,22 @@ extension ContentView {
         }
     }
 
-    private func canopyDetailField(_ title: String, _ unit: String, _ value: Binding<Int>) -> some View {
+    private func canopyDetailField(
+        _ title: String, _ unit: String, _ value: Binding<Int>,
+        _ focus: FocusState<CanopyBodyField?>.Binding, _ field: CanopyBodyField
+    ) -> some View {
         CanopyStackingRow(spacing: 8) {
             Text(title).font(.body.weight(.medium)).foregroundStyle(Canopy.ink)
             CanopyRowSpacer(minLength: 8)
-            canopyDetailBox(title, unit, value, width: 76)
+            canopyDetailBox(title, unit, value, focus, field, width: 76)
         }
+        .id(field)
     }
 
-    private func canopyDetailBox(_ label: String, _ unit: String, _ value: Binding<Int>, width: CGFloat, isBlank: Bool? = nil) -> some View {
+    private func canopyDetailBox(
+        _ label: String, _ unit: String, _ value: Binding<Int>,
+        _ focus: FocusState<CanopyBodyField?>.Binding, _ field: CanopyBodyField, width: CGFloat, isBlank: Bool? = nil
+    ) -> some View {
         // Nothing entered yet is saved as zero, which would read as an answer.
         let shown = Binding<Int?>(
             get: { isBlank ?? (value.wrappedValue == 0) ? nil : value.wrappedValue },
@@ -176,6 +198,7 @@ extension ContentView {
         return HStack(spacing: 6) {
             TextField("–", value: shown, format: .number.grouping(.never))
                 .keyboardType(.numberPad)
+                .focused(focus, equals: field)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .foregroundStyle(Canopy.ink)
@@ -184,6 +207,11 @@ extension ContentView {
                 .frame(minWidth: width)
                 .fixedSize(horizontal: true, vertical: false)
                 .background(Canopy.fill, in: .rect(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Canopy.accent, lineWidth: 2)
+                        .opacity(focus.wrappedValue == field ? 1 : 0)
+                }
                 .accessibilityLabel(label)
             if !unit.isEmpty { Text(unit).foregroundStyle(Canopy.secondary) }
         }
@@ -287,4 +315,8 @@ struct CanopyBurnArc: View {
             .trim(from: start, to: min(end, 1))
             .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
     }
+}
+
+enum CanopyBodyField: Hashable {
+    case age, feet, inches, weight, resting
 }

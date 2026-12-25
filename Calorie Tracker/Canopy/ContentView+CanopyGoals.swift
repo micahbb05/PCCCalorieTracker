@@ -787,7 +787,7 @@ private struct CanopyNutrientGoalList: View {
         let name: String
         let amount: String
         let unit: String
-        /// What the goal is worked out from.
+        /// What the goal is worked out from. Read aloud, and shown in the full rows but not the boxes, which stay the same height.
         let detail: String?
         var id: String { key }
     }
@@ -833,24 +833,21 @@ private struct CanopyNutrientGoalList: View {
 
     private func tile(_ goal: Goal) -> some View {
         Button { onOpen(goal.key) } label: {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(spacing: 2) {
                 HStack(spacing: 6) {
                     Circle().fill(Canopy.nutrient(goal.key)).frame(width: 7, height: 7)
                     Text(goal.name).font(.subheadline).foregroundStyle(Canopy.secondary)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(goal.amount).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Canopy.ink)
+                    Text(goal.amount).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Canopy.ink)
                     Text(goal.unit).font(.subheadline).foregroundStyle(Canopy.secondary)
-                }
-                if let detail = goal.detail {
-                    Text(detail).font(.footnote).foregroundStyle(Canopy.secondary)
                 }
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Canopy.fill, in: .rect(cornerRadius: 16))
             .contentShape(.rect)
         }

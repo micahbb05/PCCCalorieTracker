@@ -98,6 +98,37 @@ final class CommonFoodsTests: XCTestCase {
         XCTAssertEqual(CanopyTypedAmount("1/2 cup rice")?.amount, 0.5)
     }
 
+    func testFoodsMeasuredInCupsAreWeighed() async throws {
+        let broccoli = CanopyFood(try await unwrapped("broccoli"))
+        XCTAssertEqual(broccoli.servingUnit, "cup")
+        let weighed = broccoli.weighed()
+        XCTAssertEqual(weighed.servingUnit, "g")
+        XCTAssertEqual(weighed.usualAmount, 91)
+        XCTAssertEqual(CanopyPortion(weighed).calories, CanopyPortion(broccoli).calories)
+
+        let rice = CanopyFood(try await unwrapped("white rice"))
+        let typed = try XCTUnwrap(CanopyTypedAmount("2 cups white rice")?.applied(to: rice.weighed()))
+        XCTAssertEqual(typed.servingUnit, "cup")
+        XCTAssertEqual(typed.usualAmount, 2)
+        XCTAssertEqual(Double(CanopyPortion(typed).calories), Double(CanopyPortion(rice).calories) * 2, accuracy: 2)
+        // Counted foods and drinks stay as they are.
+        for text in ["banana", "whole milk"] {
+            let food = CanopyFood(try await unwrapped(text))
+            XCTAssertEqual(food.weighed().servingUnit, food.servingUnit, text)
+        }
+    }
+
+    func testSearchFollowsThePortionSetting() async {
+        let key = "aiPortionMeasurementPreferenceRaw", before = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        for (setting, unit) in [("preferWeight", "g"), ("preferHousehold", "cup")] {
+            UserDefaults.standard.set(setting, forKey: key)
+            let search = CanopyCommonSearch()
+            await search.search("broccoli")
+            XCTAssertEqual(search.foods.first?.servingUnit, unit, setting)
+        }
+    }
+
     func testRawAndCookedMeatUseSeparateUSDAProfiles() async throws {
         let raw = try await unwrapped("93/7 ground turkey raw")
         let cooked = try await unwrapped("93/7 ground turkey cooked")

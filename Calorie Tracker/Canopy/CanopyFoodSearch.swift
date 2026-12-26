@@ -547,7 +547,8 @@ final class CanopyCommonSearch {
     }
 
     private func show(_ results: CommonFoods.Results) {
-        foods = results.foods.map { CanopyFood($0) }
+        let prefersCups = UserDefaults.standard.string(forKey: "aiPortionMeasurementPreferenceRaw") == AIPortionMeasurementPreference.preferHousehold.rawValue
+        foods = results.foods.map { prefersCups ? CanopyFood($0) : CanopyFood($0).weighed() }
         menu = results.restaurantFoods.map { CanopyMenuItem($0, isInMenu: results.isMenu) }
         menuOf = results.isMenu ? results.restaurant : nil
         needsCredit = !results.isEmpty
@@ -572,6 +573,25 @@ extension CanopyFood {
         nutrients = entry.nutrients
         metricServing = (entry.metricAmount, entry.metricUnit)
         menuName = entry.brand.isEmpty ? nil : entry.name
+    }
+}
+
+extension CanopyFood {
+    /// In grams rather than cups or spoons, when its weight is known. The cup is kept, so "2 cups rice" can still be typed.
+    func weighed() -> CanopyFood {
+        guard menuName == nil, let metric = metricServing, metric.unit == "g", metric.amount > 0,
+              servingUnit.lowercased().split(separator: " ").contains(where: { ["cup", "tbsp", "tsp"].contains($0) }) else { return self }
+        // 91 g rather than 90.72 g.
+        let grams = metric.amount >= 10 ? metric.amount.rounded() : metric.amount
+        let ratio = grams / metric.amount
+        var food = self
+        food.calories *= ratio
+        food.nutrients = nutrients.mapValues { $0 * ratio }
+        food.metricServing = (servingAmount * ratio, servingUnit)
+        food.servingAmount = grams
+        food.servingUnit = "g"
+        food.usualAmount = grams
+        return food
     }
 }
 

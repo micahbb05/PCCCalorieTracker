@@ -191,6 +191,7 @@ extension ContentView {
         // A screenshot being read is shown above the food.
         let isTop = !(isCanopyDayToday && nutritionScreenshotDetector.isActive)
         ForEach(meals, id: \.group.id) { meal in
+            CanopyMealGap(isFirst: isTop && meal.group == meals.first?.group)
             CanopyMealHeading(meal: CanopyMealNutrients(
                 meal: meal.group,
                 calories: meal.entries.reduce(0) { $0 + $1.calories },
@@ -201,7 +202,7 @@ extension ContentView {
                         goal: goalForNutrient(nutrient.key, on: canopyDay)
                     )
                 }
-            ), isFirst: isTop && meal.group == meals.first?.group)
+            ))
             // Changing an amount changes the usual ID, which would close the serving sheet from under it.
             ForEach(meal.entries, id: \.primaryEntry?.id) { food in
                 canopyFoodRow(food)

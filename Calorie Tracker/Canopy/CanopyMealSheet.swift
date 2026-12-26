@@ -17,14 +17,9 @@ struct CanopyMealNutrients {
 /// A meal's heading on a day's page, which opens what the meal gave.
 struct CanopyMealHeading: View {
     let meal: CanopyMealNutrients
-    /// Right under the page's header.
-    var isFirst = false
 
     @State private var isOpen = false
     @Environment(\.dynamicTypeSize) private var typeSize
-
-    /// At accessibility text sizes the button to log food comes first.
-    private var startsPage: Bool { isFirst && !typeSize.isAccessibilitySize }
 
     private var heading: some View {
         Group {
@@ -72,14 +67,34 @@ struct CanopyMealHeading: View {
                     .sheet(isPresented: $isOpen) { CanopyMealSheet(meal: meal) }
             }
         }
-        .canopyMealCardRow(startsPage ? .firstTop : .top, bar: Canopy.mealBar(meal.meal))
+        .canopyMealCardRow(.topWithoutGap, bar: Canopy.mealBar(meal.meal))
+    }
+}
+
+/// The space above a meal's card. A row of its own, because a heading that gains or loses it changes height, and a list
+/// moves its rows first and corrects their heights after, which made the gap jump in when the day changed.
+struct CanopyMealGap: View {
+    /// Right under the page's header, which already leaves space.
+    let isFirst: Bool
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        // At accessibility text sizes the button to log food comes first.
+        if !isFirst || typeSize.isAccessibilitySize {
+            Color.clear
+                .frame(height: 12)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .accessibilityHidden(true)
+        }
     }
 }
 
 /// Where a row sits in its meal's card. Each food stays a list row of its own, so it can be swiped.
 enum CanopyMealCardPart {
-    /// Right under the page's header, which already leaves space above it.
-    case firstTop
+    /// The space above it is a row of its own.
+    case topWithoutGap
     case top, middle, bottom
 }
 
@@ -87,7 +102,7 @@ extension View {
     /// Draws this row's piece of the meal's card. The pieces meet to look like one.
     /// `bar` colors the heading across the top of the card.
     func canopyMealCardRow(_ part: CanopyMealCardPart, bar: Color = .clear) -> some View {
-        let isTop = part == .top || part == .firstTop
+        let isTop = part == .top || part == .topWithoutGap
         let gap: CGFloat = part == .top ? 12 : 0
         let radius: CGFloat = 22
         // Between the bar and the first food.

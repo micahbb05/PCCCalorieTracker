@@ -1,0 +1,80 @@
+# Popular packaged foods. OpenNutrition's 313,000 groceries are too unreliable to add in bulk, so each of these was read and checked by hand.
+# id	name	what one is called	how many of them the listed serving is
+fd_01sSadvl4qJv	Red Bull	can	1
+fd_cFUNapgxC8Qg	Red Bull Sugarfree	can	1
+fd_JIJaqK3BrZnW	Monster Energy	can	1
+fd_kylrwl8uByOr	Celsius energy drink	can	1
+fd_xjQbZxqXx6eo	Powerade
+fd_TgmWerQ9io0Y	Dr Pepper	bottle	1
+fd_SozBnIXS1c6I	Sprite	bottle	1
+fd_Bxmt83FQDIvS	Pepsi	can	1
+fd_Ium9pMegMEdo	Olipop root beer	can	1
+fd_Wavg54WTFngq	Poppi classic cola	can	1
+fd_T0zvTuW4IAkW	Doritos	chip	12
+fd_Fu9JlEognZeM	Doritos Cool Ranch
+fd_Cw7UxhjwWOc9	Cheetos Crunchy
+fd_JuBZ1a7uycr4	Cheetos Puffs
+fd_ixrXQFwvA0RX	Pringles Original
+fd_DrRtofigheF4	Takis
+fd_2fkp6AR4Aqqm	Fritos Original corn chips
+fd_UPdrvG3U3zN4	Tostitos Scoops	chip	11
+fd_CcXTe32Gfx8F	SunChips Original	chip	15
+fd_HJkglQMeI6eh	Goldfish Cheddar crackers	piece	55
+fd_dGJ4x9My0bAJ	Cheez-It Original	cracker	27
+fd_4cI0KYqC0oZH	Ritz crackers	cracker	5
+fd_XZbLmGhCujoc	Wheat Thins Original
+fd_eP2Ld9BQMwCn	Oreo cookies	cookie	3
+fd_YjROmIdQMaLe	Golden Oreo	cookie	3
+fd_BXc3qTm3HNpK	Chips Ahoy	cookie	2
+fd_LsWvBn2d3XLk	Pop-Tarts Frosted Strawberry	pastry	2
+fd_QYLpuCeMgD7a	Rice Krispies Treats	bar	1
+fd_wqklyEuaAnwR	Nature Valley Oats 'n Honey granola bars	bar	2
+fd_eJvtevpl8IRo	Clif Bar	bar	1
+fd_296ElEURiJ2w	Quest Bar	bar	1
+fd_9SHcyuv0vu10	Quest protein chips	bag	1
+fd_OXhJ7JxJHVpz	Barebells protein bar	bar	1
+fd_1Y7K3dwPT8pl	Pure Protein bar	bar	1
+fd_wOOCu9jAnEnB	Larabar	bar	1
+fd_2UwR7fIMnqgY	Snickers	bar	1
+fd_S4BrHeNqC1Ws	Kit Kat	bar	1
+fd_lbV2xKHxtVJX	Reese's Peanut Butter Cups	cup	2
+fd_NinFw9QCmBvC	Reese's Pieces	piece	38
+fd_d2wX0uRWs0E0	Butterfinger	bar	1
+fd_U85F1EpCBkp8	Skittles	pack	1
+fd_54qLr8hqxh90	Sour Patch Kids	piece	12
+fd_8lQOYIxrTjvO	Haribo Goldbears
+fd_0wDIhBl2vcm8	Chobani nonfat Greek yogurt, fruit flavored	container	1
+fd_oGFyPaj1CuoW	Chobani Flip	container	1
+fd_lhXNbdk6yQya	Chobani oat milk
+fd_5NOLWq9e3ofN	Fairlife Nutrition Plan	bottle	1
+fd_bP8GPIRYFlC4	Core Power protein shake	bottle	1
+fd_kpcjDkeZIta6	Core Power Elite	bottle	1
+fd_htnyotSc6Taz	Premier Protein shake	shake	1
+fd_7mECxcpNl4NW	Oikos Pro	container	1
+fd_FoWylsRYnQFQ	Siggi's vanilla skyr	container	1
+fd_SAvLoLkU4BBi	Fage 2% Greek yogurt
+fd_iZzwDOMX7KET	King's Hawaiian rolls	roll	1
+fd_XkZ1ZKttfzXn	Cheerios
+fd_Jz7X8goxGmta	Honey Nut Cheerios
+fd_GHMCbQ4yB8h9	Frosted Flakes
+fd_Ecg7WJA7OK2p	Froot Loops
+fd_WzUcDFb6kQap	Lucky Charms
+fd_BDWlSkfOTJGj	Cinnamon Toast Crunch
+fd_7c2YFRT750Oe	Raisin Bran
+fd_12j1UjBNqPHF	Totino's Pizza Rolls	roll	6
+fd_lekMuItfUeQm	Babybel cheese	piece	1
+fd_f3UV6grRwHqa	Jif creamy peanut butter	tbsp	2
+fd_1ungHi37STm4	Skippy creamy peanut butter	tbsp	2
+fd_JAEX7cjPRnJP	Nutella	tbsp	2
+fd_Y45RSCHIyU9f	Smucker's Uncrustables, peanut butter and grape	sandwich	1
+fd_Eb69yaNn6XSk	SkinnyPop popcorn	cup	3.75
+fd_mk39E42p3QAN	Smartfood white cheddar popcorn	cup	2.5
+fd_rundi2LMLidG	Gold Standard Whey protein powder	scoop	1
+fd_x54NHYqv3AG0	Impossible Burger patty	patty	1
+usda-168768	Twix	pack	1	57
+usda-168756	Milky Way	bar	1	58
+usda-169583	M&M's	pack	1	48
+usda-169582	Peanut M&M's	pack	1	49
+usda-169590	Starburst	piece	8	40
+usda-173660	Gatorade	bottle	1	609
+usda-174178	Gatorade G2	bottle	1	609

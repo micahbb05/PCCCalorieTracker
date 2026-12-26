@@ -1,0 +1,5 @@
+# Dry mixes that looked like the cooked food.
+# OpenNutrition id	name
+fd_qTppZgrUbqPJ	Grits, dry
+fd_CkWKrW5zHscH	Cream of wheat, dry
+fd_sYdEBA1hS1xf	Instant maple flavored oatmeal, dry

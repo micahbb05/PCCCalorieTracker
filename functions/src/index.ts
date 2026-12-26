@@ -1363,14 +1363,18 @@ Rules:
 - JSON only. No markdown.
 - Include one item per distinct food in the text.
 - Use numbers (not strings) for numeric fields.
-- For count-based foods, do NOT use "serving" as servingUnit. Use the edible unit and include:
+- Choose each food's unit from how the user wrote that food. These rules override the portion unit preference:
+  - A measured amount ("120 g banana", "1 cup rice", "a bowl of pasta"): keep the user's amount and unit.
+  - A number and a food ("1 banana", "3 large potatoes", "half an avocado"): count it, with the food itself as servingUnit ("banana", "potatoes", "avocado"), never a weight. Use a size word such as "large" to estimate the nutrition and keep it in the name, not in servingUnit.
+  - No amount ("banana", "potatoes", "eggs", "cookies"): follow the portion unit preference. When it prefers weight, use a typical portion in g, even for foods that could be counted.
+  - No amount, but a named restaurant item or a single packaged product ("Big Mac", "Snickers"): use 1 of that item.
+- For foods counted under those rules, do NOT use "serving" as servingUnit. Use the edible unit and include:
   - servingItemsCount: edible units in one nutrition serving.
   - estimatedItemCount: edible units consumed.
   - nutritionForServings: how many nutrition servings the returned calories/protein/nutrients represent. Usually 1.
-- Follow the portion unit preference supplied with the request for non-count foods.
-- If reliable nutrition data offers both weight and volume for the same non-count serving, choose according to the request preference. If only one reliable unit is available, use the visible/source unit.
+- If reliable nutrition data offers both weight and volume for a food written with no amount, choose according to the request preference. If only one reliable unit is available, use the visible/source unit.
 - Keep discrete user-stated servings as count units. For example, "5 nuggets" should use servingUnit "nuggets" with estimatedItemCount 5, not grams.
-- For non-count foods, omit servingItemsCount and estimatedItemCount.
+- For foods given by weight or volume, omit servingItemsCount and estimatedItemCount.
 - sourceType must be "real" when values are web-sourced (including basic foods), and "estimated" only when no reliable web source is found.
 - If sourceType is "real", include as many known nutrients as available in nutrients.
 - If sourceType is "estimated", include at least calories, protein, carbs, and fat when reasonable.

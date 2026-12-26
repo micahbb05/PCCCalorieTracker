@@ -145,6 +145,8 @@ extension ContentView {
         for entry in history {
             let name = entry.name.lowercased()
             guard seen.insert(name).inserted, let food = foodByName[name] else { continue }
+            // One you saved yourself stays, whatever it's called.
+            if case .logged = food.origin, CanopyRecentCleanup.isVague(entry.name) { continue }
             library.recent.append(food)
             if library.recent.count == 20 { break }
         }

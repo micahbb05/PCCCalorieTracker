@@ -393,7 +393,7 @@ extension RecipeIngredient {
 struct CanopyFoodLibrary {
     /// Saved foods, recipes and past entries, most recent first.
     var foods: [CanopyFood] = []
-    /// Distinct logged foods, newest first.
+    /// Distinct logged foods, newest first, without names too vague to log again.
     var recent: [CanopyFood] = []
     var suggestions: [MealGroup: [CanopyFood]] = [:]
     /// The meals each saved recipe is usually logged to. One that was never logged has none.
@@ -436,9 +436,8 @@ struct CanopyFoodLibrary {
             var food = food
             let unit = CanopyUnit(food.servingUnit).label(for: 2)
             for entry in (byName[key(food.name)] ?? []).prefix(30) {
-                let amount = entry.loggedRecipe?.servingAmount ?? entry.servingAmount
-                let entryUnit = entry.loggedRecipe?.servingUnit ?? entry.servingUnit
-                guard let amount, amount > 0, let entryUnit, CanopyUnit(entryUnit).label(for: 2) == unit else { continue }
+                guard let serving = CanopyRecentCleanup.serving(of: entry),
+                      let amount = serving.amount, amount > 0, let entryUnit = serving.unit, CanopyUnit(entryUnit).label(for: 2) == unit else { continue }
                 // Skip entries whose calories don't fit this food, such as an older version of it.
                 let expected = food.calories * amount / food.servingAmount
                 guard abs(Double(entry.calories) - expected) <= max(expected * 0.25, 15) else { continue }
@@ -461,8 +460,8 @@ struct CanopyFoodLibrary {
         for recipe in recipes { add(CanopyFood(recipe), lastUse(recipe.name, recipe.lastUsedAt)) }
         for item in saved { add(CanopyFood(item), lastUse(item.name, item.lastUsedAt)) }
         for (name, logged) in byName where foodByName[name] == nil {
-            guard let entry = logged.first else { continue }
-            add(CanopyFood(entry, id: "logged-\(name)"), entry.createdAt)
+            guard let entry = logged.first, let food = CanopyRecentCleanup.food(from: logged, id: "logged-\(name)") else { continue }
+            add(food, entry.createdAt)
         }
         // Two recipes can share a name. The one offered again is the one that was logged.
         for (name, logged) in byName {

@@ -722,6 +722,14 @@ extension ContentView {
         aiChatBaseOzByItemId = [:]
     }
 
+    /// The AI review keeps amounts in ounces or counts. The log keeps them in the food's own unit, so 100 g isn't saved as 3.5 g.
+    private func eatenServingAmount(of item: MenuItem, eaten: Double, base: Double) -> Double {
+        guard !item.isCountBased else { return max(eaten, 0.01) }
+        let serving = max(item.servingAmount, 0.01)
+        let amount = base > 0 ? eaten / base * serving : serving
+        return max((amount * 100).rounded() / 100, 0.01)
+    }
+
     func addAIPhotoItemsWithPortions(_ pairs: [(item: MenuItem, oz: Double, baseOz: Double)]) {
         let now = Date()
         let mealGrp = genericMealGroup(for: now)
@@ -742,7 +750,7 @@ extension ContentView {
                 calories: scaledCalories,
                 nutrientValues: scaledNutrients,
                 loggedCount: loggedCount > 1 ? loggedCount : nil,
-                servingAmount: max(pair.oz, 0.01),
+                servingAmount: eatenServingAmount(of: pair.item, eaten: pair.oz, base: pair.baseOz),
                 servingUnit: pair.item.servingUnit,
                 createdAt: now,
                 mealGroup: mealGrp
@@ -777,7 +785,7 @@ extension ContentView {
                 calories: scaledCalories,
                 nutrientValues: scaledNutrients,
                 loggedCount: loggedCount > 1 ? loggedCount : nil,
-                servingAmount: max(pair.oz, 0.01),
+                servingAmount: eatenServingAmount(of: pair.item, eaten: pair.oz, base: pair.baseOz),
                 servingUnit: pair.item.servingUnit,
                 createdAt: now,
                 mealGroup: mealGrp
@@ -816,7 +824,7 @@ extension ContentView {
                     calories: scaledCalories,
                     nutrientValues: scaledNutrients,
                     loggedCount: loggedCount > 1 ? loggedCount : nil,
-                    servingAmount: max(oz, 0.01),
+                    servingAmount: eatenServingAmount(of: item, eaten: oz, base: baseOz),
                     servingUnit: item.servingUnit,
                     createdAt: now,
                     mealGroup: mealGrp

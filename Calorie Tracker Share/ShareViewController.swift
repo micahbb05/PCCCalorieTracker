@@ -1,5 +1,6 @@
 import UIKit
 import UniformTypeIdentifiers
+import UserNotifications
 
 /// Sends shared images / text off for AI analysis without leaving the current app. The result is waiting
 /// the next time Calorie Tracker opens.
@@ -97,16 +98,13 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        // Photos upload right away. A screenshot is worth a few seconds here, and if iOS stops the extension
-        // meanwhile, the job is already saved and the app sends it.
         if let screenshot = images.first, images.count == 1, screenshot.isScreenshot,
            OnDeviceNutritionReader.isEnabled, OnDeviceNutritionReader.unavailableReason == nil {
-            statusLabel.text = "Reading your screenshot…"
-            if await readOnDevice(screenshot, for: job, in: store) {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
-                finish(message: "Ready in Calorie Tracker", after: .seconds(0.8))
-                return
-            }
+            // Carries on after the extension closes, and uploads the screenshot if it can't be read here.
+            ScreenshotReading(image: screenshot.upload.data, job: job, store: store).start()
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            finish(message: "Screenshot sent to Smart Log", after: .seconds(0.5))
+            return
         }
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -142,23 +140,6 @@ final class ShareViewController: UIViewController {
         }
         try store.create(job, fields: fields, images: images.map(\.upload))
         return job
-    }
-
-    private func readOnDevice(_ screenshot: SharedImage, for job: AIJob, in store: AIJobStore) async -> Bool {
-        let prefersWeight = AIJobAPI.sharedDefaults?.string(forKey: AIJobAPI.portionPreferenceKey) ?? "preferWeight" == "preferWeight"
-        // Shorter than the app waits before sending a share itself.
-        guard let result = await OnDeviceNutritionReader.read(screenshot.upload.data, prefersWeight: prefersWeight, timeout: .seconds(12)),
-              let name = OnDeviceNutritionReader.foodName(in: result) else { return false }
-        var ready = job
-        ready.state = .ready
-        ready.foodNames = [name]
-        do {
-            try store.saveResult(result, for: job.id)
-            try store.save(ready)
-            return true
-        } catch {
-            return false
-        }
     }
 
     /// Messages that need reading stay up for the default delay; a plain confirmation can pass quicker.
@@ -273,5 +254,77 @@ final class ShareViewController: UIViewController {
                 }
             }
         }
+    }
+}
+
+/// Reads a shared screenshot in the short time iOS allows after the share sheet closes. When that isn't
+/// enough, or the screenshot isn't clear, it is uploaded like any other share.
+private nonisolated final class ScreenshotReading: @unchecked Sendable {
+    private let image: Data
+    private let job: AIJob
+    private let store: AIJobStore
+    private let lock = NSLock()
+    private var isSettled = false
+    private let done = DispatchSemaphore(value: 0)
+
+    init(image: Data, job: AIJob, store: AIJobStore) {
+        self.image = image
+        self.job = job
+        self.store = store
+    }
+
+    func start() {
+        // iOS calls this again, with `isExpiring`, when time is up. It may also refuse the time at once.
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "Reading a screenshot") { [self] isExpiring in
+            if isExpiring {
+                upload()
+                done.signal()
+                return
+            }
+            Task.detached(priority: .userInitiated) { [self] in
+                await read()
+                done.signal()
+            }
+            done.wait()
+        }
+    }
+
+    /// The reading and the time limit can end together; only the first decides what happens.
+    private func settle() -> Bool {
+        lock.withLock {
+            defer { isSettled = true }
+            return !isSettled
+        }
+    }
+
+    private func upload() {
+        // Without a valid pass, the app sends it the next time it opens.
+        guard settle(), store.hasRequest(job.id), let pass = AIJobPass.load(), pass.isValid else { return }
+        let session = URLSession(configuration: AIJobAPI.backgroundConfiguration(identifier: AIJobAPI.shareSessionPrefix + job.id))
+        AIJobAPI.startUpload(of: job, from: store, pass: pass, in: session)
+        session.finishTasksAndInvalidate()
+    }
+
+    private func read() async {
+        let prefersWeight = AIJobAPI.sharedDefaults?.string(forKey: AIJobAPI.portionPreferenceKey) ?? "preferWeight" == "preferWeight"
+        // Shorter than the app waits before sending a share itself.
+        guard let result = await OnDeviceNutritionReader.read(image, prefersWeight: prefersWeight, timeout: .seconds(12)),
+              let name = OnDeviceNutritionReader.foodName(in: result),
+              (try? store.saveResult(result, for: job.id)) != nil else { return upload() }
+        // The user may have opened the app and discarded it, or added details, in the meantime.
+        guard let current = store.load().first(where: { $0.id == job.id }), current.attempt == 0, settle() else { return }
+        var ready = current
+        ready.state = .ready
+        ready.foodNames = [name]
+        guard (try? store.save(ready)) != nil else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Your food is ready to review"
+        content.body = "Open Calorie Tracker to see it."
+        content.sound = .default
+        // The app opens the food from this identifier.
+        try? await UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "ai-job." + job.id, content: content, trigger: nil)
+        )
     }
 }

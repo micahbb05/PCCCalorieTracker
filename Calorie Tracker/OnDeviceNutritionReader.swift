@@ -125,6 +125,10 @@ nonisolated enum OnDeviceNutritionReader {
         ), text: text, prefersWeight: prefersWeight)
     }
 
+    /// Copying what a label says is a transformation, which the stricter safety check often stops by mistake.
+    @available(iOS 27.0, macOS 27.0, *)
+    private static var model: SystemLanguageModel { SystemLanguageModel(guardrails: .permissiveContentTransformations) }
+
     /// Asks about a picture. The model's safety check sometimes stops harmless labels, and a slightly
     /// smaller copy usually passes.
     @available(iOS 27.0, macOS 27.0, *)
@@ -132,7 +136,7 @@ nonisolated enum OnDeviceNutritionReader {
         _ type: Answer.Type, from image: CGImage, instructions: String, request: String
     ) async throws -> Answer {
         func ask(_ image: CGImage) async throws -> Answer {
-            try await LanguageModelSession(instructions: instructions)
+            try await LanguageModelSession(model: model, instructions: instructions)
                 .respond(generating: type, options: GenerationOptions(sampling: .greedy)) {
                     request
                     Attachment(image)
@@ -188,13 +192,15 @@ nonisolated enum OnDeviceNutritionReader {
         If a total is given, use the total, not its parts. Leave out anything that is not written.
         """
         let answer: StatedAnswer
-        if StatedText.isLaidOut(text) {
+        if StatedText.isLaidOut(text), StatedText.totalPart(of: text) == nil {
             // Which number belongs to which name is only clear from where they are.
             answer = try await Self.answer(StatedAnswer.self, from: image, instructions: rules, request: "Copy the numbers from this screenshot.")
         } else {
-            var request = "Text in the screenshot:\n\(text.names.joined(separator: "\n"))"
-            if let total = StatedText.totalPart(of: text) { request += "\n\nThe total, which is the only part to copy numbers from:\n\(total)" }
-            answer = try await LanguageModelSession(instructions: rules)
+            // Given everything, the model tends to copy the first food instead of the total.
+            let request = StatedText.totalPart(of: text).map {
+                "Foods, for the name only:\n\(text.names.joined(separator: "\n").filter { !$0.isNumber })\n\nTheir total:\n\($0)"
+            } ?? "Text in the screenshot:\n\(text.names.joined(separator: "\n"))"
+            answer = try await LanguageModelSession(model: model, instructions: rules)
                 .respond(to: request, generating: StatedAnswer.self, options: GenerationOptions(sampling: .greedy)).content
         }
         return try NutritionReading(stated: .init(
@@ -484,7 +490,9 @@ nonisolated enum StatedText {
     /// The rows with the total, and the next ones in case it wraps.
     static func totalPart(of text: RecognizedNutritionText) -> String? {
         guard let first = totalRows(in: text).first else { return nil }
-        return text.names[first..<min(first + 5, text.names.count)].joined(separator: "\n")
+        // A table's headings say which number is which.
+        let headings = text.rows.indices.filter { $0 < first && macroNames(in: text.rows[$0]) >= 2 && !text.rows[$0].has(#"\d"#) }
+        return (headings.map { text.names[$0] } + text.names[first..<min(first + 5, text.names.count)]).joined(separator: "\n")
     }
 
     /// In a table with a total row, the number under each heading.
@@ -635,7 +643,9 @@ nonisolated struct NutritionReading {
         }
         var values: [String: Double] = [:]
         for (key, pattern) in LabelText.names {
-            values[key] = LabelText.amounts(key, pattern, in: text.rows).first ?? LabelText.wrappedAmount(key, pattern, in: text.rows)
+            values[key] = LabelText.amounts(key, pattern, in: text.rows).first 
+                // With a package column, an amount on another row could be the package's.
+                ?? (hasPackageColumn ? nil : LabelText.wrappedAmount(key, pattern, in: text.rows))
         }
         for (key, value) in [("g_protein", answer.protein), ("g_carbs", answer.carbs), ("g_fat", answer.fat)] {
             switch (values[key], value) {
@@ -649,12 +659,17 @@ nonisolated struct NutritionReading {
                 throw Problem(reason: "no \(key)")
             }
         }
-        if hasPackageColumn || columns.count > 1, text.rows.contains(where: { LabelText.isNutrientRow($0) && $0.groups(#"(\d+(?:\.\d+)?\s?m?c?g)\b"#).count == 1 }) {
+        if hasPackageColumn, text.rows.contains(where: { LabelText.isNutrientRow($0) && $0.groups(#"(\d+(?:\.\d+)?\s?m?c?g)\b"#).count == 1 }) {
             // The one amount left could be the whole package's.
             throw Problem(reason: "a column is partly unreadable")
         }
         for (key, pattern) in LabelText.names.prefix(9) where values[key] == nil && text.contains(pattern) {
             throw Problem(reason: "\(key) is printed but unreadable")
+        }
+        // Labels must list these, or say which ones they leave out. One that is gone was hidden or misread.
+        if !text.contains("significant source"),
+           let missing = ["g_saturated_fat", "mg_sodium", "g_fiber", "g_sugar"].first(where: { values[$0] == nil }) {
+            throw Problem(reason: "\(missing) is missing")
         }
         if let added = LabelText.addedSugar(in: text.rows) { values["g_added_sugar"] = added }
         try Self.checkParts(values)
@@ -666,11 +681,15 @@ nonisolated struct NutritionReading {
         let isWritten = !words.isEmpty && words.allSatisfy { written.contains($0) } && !name.lowercased().has("nutrition|supplement facts|serving")
         self.name = isWritten ? name : "Nutrition Facts Scan"
 
-        let weights = Set(text.rows.filter { $0.has(#"serv|\("#) && !LabelText.isNutrientRow($0) || $0.has("serving size") }
+        // Paragraph-style labels run the serving size into the nutrients.
+        let inParagraph = text.rows.joined(separator: " ")
+            .groups(#"serv(?:ing|\.)? size[^()]{0,40}\((\d+(?:\.\d+)?)\s?(?:g|ml)\)"#).compactMap(Double.init)
+        let weights = Set(!inParagraph.isEmpty ? inParagraph : text.rows.filter { $0.has(#"serv|\("#) && !LabelText.isNutrientRow($0) || $0.has("serving size") }
             .flatMap { $0.groups(#"(\d+(?:\.\d+)?)\s?(?:g|ml|grams?)\b"#) }.compactMap(Double.init))
         let unit = answer.servingUnit?.lowercased().trimmingCharacters(in: .whitespaces) ?? ""
         let hasHousehold = (answer.servingAmount ?? 0) > 0 && !unit.isEmpty && !["g", "gram", "grams", "ml"].contains(unit)
-        if prefersWeight || !hasHousehold, let weight = answer.servingWeight, weight > 0 {
+        // The serving size is small print, which text recognition reads better than the model does.
+        if prefersWeight || !hasHousehold, let weight = weights.count == 1 ? weights.first : answer.servingWeight, weight > 0 {
             guard weights.contains(weight) else { throw Problem(reason: "serving \(weight) but text has \(weights)") }
             (amount, self.unit) = (weight, text.contains(#"\b\d+\s?ml\b"#) ? "ml" : "g")
             let macros = (values["g_protein"] ?? 0) + (values["g_carbs"] ?? 0) + (values["g_fat"] ?? 0)

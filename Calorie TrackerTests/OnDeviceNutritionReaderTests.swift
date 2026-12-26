@@ -43,6 +43,44 @@ final class OnDeviceNutritionReaderTests: XCTestCase {
         }
     }
 
+    func testParagraphLabelReadsAcrossRows() throws {
+        let text = RecognizedNutritionText(rows: [
+            "Nutrition Facts Servings: 4, Serv. size: 3 slices (98g), Amount", "per serving: Calories 330, Total Fat 10g (10% DV), Sat. Fat 1g",
+            "(5% DV), Trans Fat 0g, Cholest. 25mg (1% DV), Sodium", "70mg (9% DV), Total Carb. 57g (12% DV), Fiber 11g (4%",
+            "DV), Total Sugars 9g (Incl. 2g Added Sugars, 7% DV), Protein", "4g, Vit. D (0% DV), Calcium (2% DV)",
+        ])
+        let reading = try NutritionReading(label: answer(330, 4, 57, 10), text: text, prefersWeight: true)
+        XCTAssertEqual(reading.amount, 98)
+        XCTAssertEqual(reading.nutrients["mg_sodium"], 70)
+    }
+
+    func testLabelWithAHiddenLineGoesToTheServer() {
+        let rows = label.names.filter { !$0.hasPrefix("Saturated") }
+        XCTAssertThrowsError(try NutritionReading(label: answer(230, 3, 37, 8), text: .init(rows: rows), prefersWeight: true))
+        let short = rows + ["Not a significant source of saturated fat"]
+        XCTAssertNoThrow(try NutritionReading(label: answer(230, 3, 37, 8), text: .init(rows: short), prefersWeight: true))
+    }
+
+    func testPackageColumnIsNeverTakenForOneServing() throws {
+        func text(fiber: [String]) -> RecognizedNutritionText {
+            .init(rows: ["Nutrition Facts", "Serving size 1 bar (86g)", "Per serving Per container", "Calories 230 460", "Total Fat 1g 2g",
+                         "Saturated Fat 0g 0g", "Sodium 780mg 1560mg", "Total Carb. 41g 82g"] + fiber + ["Total Sugars 12g 24g", "Protein 13g 26g"])
+        }
+        let reading = try NutritionReading(label: answer(230, 13, 41, 1), text: text(fiber: ["Dietary Fiber 4g 8g"]), prefersWeight: true)
+        XCTAssertEqual(reading.nutrients["g_fiber"], 4)
+        XCTAssertThrowsError(try NutritionReading(label: answer(230, 13, 41, 1), text: text(fiber: ["Dietary Fiber", "8g"]), prefersWeight: true))
+        XCTAssertThrowsError(try NutritionReading(label: answer(460, 26, 82, 2), text: text(fiber: ["Dietary Fiber 4g 8g"]), prefersWeight: true))
+    }
+
+    func testTotalWinsOverTheFoodsInIt() throws {
+        let text = RecognizedNutritionText(rows: [
+            "Eggs - 140 cal, 12g protein, 1g carbs, 10g fat", "Toast - 190 cal, 4g protein, 22g carbs, 9g fat",
+            "Total: 330 cal | 16g protein | 23g carbs | 19g fat",
+        ])
+        XCTAssertNoThrow(try NutritionReading(stated: answer(330, 16, 23, 19), text: text, prefersWeight: true))
+        XCTAssertThrowsError(try NutritionReading(stated: answer(140, 12, 1, 10), text: text, prefersWeight: true))
+    }
+
     func testStatedNumbers() throws {
         XCTAssertEqual(NutritionImageSorter.sort(chat, isScreenshot: true), .statedNumbers)
         let reading = try NutritionReading(stated: answer(1020, 48, 100, 47), text: chat, prefersWeight: true)

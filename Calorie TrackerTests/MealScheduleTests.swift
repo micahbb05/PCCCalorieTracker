@@ -90,9 +90,11 @@ final class MealScheduleTests: XCTestCase {
         XCTAssertEqual(current(880, after: [(865, .lunch)]), .lunch)
         // The latest one counts, whatever order they are in.
         XCTAssertEqual(current(1300, after: [(1295, .lunch), (1290, .breakfast)]), .lunch)
-        // An ordinary snack before dinner, and one chosen at dinner time.
-        XCTAssertEqual(current(1000, after: [(980, .snack)]), .dinner)
-        XCTAssertEqual(current(1010, after: [(1000, .snack)]), .snack)
+        // A snack carries on for ten minutes only, even into dinner time.
+        XCTAssertEqual(current(994, after: [(985, .snack)]), .snack)
+        XCTAssertEqual(current(995, after: [(985, .snack)]), .dinner)
+        XCTAssertEqual(current(1009, after: [(1000, .snack)]), .snack)
+        XCTAssertEqual(current(1010, after: [(1000, .snack)]), .dinner)
         // Logged after the time asked about, or on another day.
         XCTAssertEqual(current(900, after: [(905, .lunch)]), .snack)
         XCTAssertEqual(current(900, after: [(895, .lunch)], day: 29), .snack)

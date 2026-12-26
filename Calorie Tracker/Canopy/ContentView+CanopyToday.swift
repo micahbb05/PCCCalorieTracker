@@ -216,6 +216,7 @@ extension ContentView {
             count: canopySharedAmount(food),
             serving: canopyServing(of: food),
             calories: food.calories,
+            opensAmount: food.primaryEntry?.loggedRecipe == nil,
             onEdit: { editCanopyFood(food) }
         ) { amount in
             if let entry = food.primaryEntry { changeCanopyAmount(of: entry, to: amount) }
@@ -372,8 +373,8 @@ extension ContentView {
     }
 }
 
-/// A logged food: its name with the amount beside it, then calories. The amount opens its own sheet;
-/// everything else opens the food.
+/// A logged food: its name with the amount beside it, then calories. Tapping it changes the amount, with the rest
+/// of the food one tap further. Without an amount to change, or for a recipe, it opens the food.
 struct CanopyLoggedFoodRow: View {
     struct Serving {
         let amount: Double
@@ -387,11 +388,22 @@ struct CanopyLoggedFoodRow: View {
     let count: String?
     let serving: Serving?
     let calories: Int
+    /// Tapping the row opens its amount. A recipe opens its page instead, where its ingredients are.
+    let opensAmount: Bool
     let onEdit: () -> Void
     /// Only the amount. The unit is changed by editing the food.
     let onAmount: (Double) -> Void
 
+    @State private var wantsAmount = false
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var tapOpensAmount: Bool { opensAmount && serving != nil }
+
+    private func tap() {
+        guard tapOpensAmount else { return onEdit() }
+        Haptics.selection()
+        wantsAmount = true
+    }
 
     var body: some View {
         Group {
@@ -400,7 +412,7 @@ struct CanopyLoggedFoodRow: View {
         .frame(minHeight: 24)
         .background {
             // The gaps between the words belong to the food too.
-            Button(action: onEdit) { Color.clear.contentShape(.rect) }
+            Button(action: tap) { Color.clear.contentShape(.rect) }
                 .buttonStyle(.plain)
                 .accessibilityHidden(true)
         }
@@ -408,7 +420,7 @@ struct CanopyLoggedFoodRow: View {
     }
 
     private func editing(_ text: Text) -> some View {
-        Button(action: onEdit) { text }.buttonStyle(.plain)
+        Button(action: tap) { text }.buttonStyle(.plain)
     }
 
     private var nameText: Text { Text(name).font(.body).foregroundStyle(Canopy.ink) }
@@ -419,7 +431,7 @@ struct CanopyLoggedFoodRow: View {
         editing(text)
             .accessibilityLabel(name)
             .accessibilityValue([count, "\(calories.formatted()) calories"].compactMap(\.self).joined(separator: ", "))
-            .accessibilityHint("Edits this food")
+            .accessibilityHint(tapOpensAmount ? "Changes the amount" : "Edits this food")
     }
 
     private func servingButton(_ serving: Serving, look: CanopyServingButton.Look) -> some View {
@@ -429,7 +441,9 @@ struct CanopyLoggedFoodRow: View {
             unit: serving.unit,
             caloriesPerUnit: serving.calories / max(serving.amount, 0.01),
             requiresConfirmation: true,
-            look: look
+            look: look,
+            request: $wantsAmount,
+            onEdit: tapOpensAmount ? onEdit : nil
         ) { if $0 != serving.amount { onAmount($0) } }
     }
 

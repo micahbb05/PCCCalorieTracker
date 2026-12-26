@@ -127,6 +127,10 @@ struct CanopyServingButton: View {
     var allowsZero = false
     var requiresConfirmation = false
     var look = Look.capsule
+    /// Opens the sheet when set, for a row that opens it from anywhere. Goes back to false by itself.
+    var request: Binding<Bool> = .constant(false)
+    /// Shows "Edit food" in the sheet, for everything but the amount. An amount not saved yet is dropped.
+    var onEdit: (() -> Void)?
     /// Puts the calories after the amount.
     var showsCalories = false
     /// Takes the button's place, for the calories at the top of a page. The sheet then starts with the calories.
@@ -154,6 +158,8 @@ struct CanopyServingButton: View {
     @State private var opened = (caloriesPerUnit: 0.0, amount: 0.0, servingSize: 1.0)
     @State private var isChangingUnit = false
     @State private var isDone = false
+    /// Edit food was tapped, and opens once the sheet is gone.
+    @State private var isEditing = false
     @State private var isZeroTyped = false
     /// The calories are being set, and the amount follows them.
     @State private var isByCalories = false
@@ -176,18 +182,7 @@ struct CanopyServingButton: View {
 
     var body: some View {
         let unitInfo = CanopyUnit(unit)
-        Button {
-            draft = amount
-            draftUnit = unit
-            ratio = 1
-            opened = (caloriesPerUnit, amount, servingSize ?? amount)
-            isChangingUnit = false
-            isDone = false
-            isByCalories = false
-            calorieGoal = nil
-            if total != nil, caloriesPerUnit > 0 { switchWhatIsSet() }
-            isOpen = true
-        } label: {
+        Button(action: open) {
             if let total { total } else { amountLabel(unitInfo) }
         }
         .canopyTap(.plain)
@@ -198,6 +193,10 @@ struct CanopyServingButton: View {
         .accessibilityHint(total != nil ? "Sets the calories" : "")
         // A sheet rather than a popover: it rides above the keyboard instead of being re-anchored by it.
         .sheet(isPresented: $isOpen) {
+            guard isEditing else { return }
+            isEditing = false
+            onEdit?()
+        } content: {
             Group {
                 if typeSize.isAccessibilitySize {
                     // Too tall to sit above the keyboard whole, so it scrolls with Done always in reach.
@@ -226,6 +225,11 @@ struct CanopyServingButton: View {
             .presentationDragIndicator(.visible)
             .closesFromTopWhileTyping()
         }
+        .onChange(of: request.wrappedValue) { _, isRequested in
+            guard isRequested else { return }
+            request.wrappedValue = false
+            open()
+        }
         .onChange(of: openAmount) { _, amount in onDraft(amount) }
         .onChange(of: openCalories) { _, calories in onDraftCalories(calories) }
         .onDisappear {
@@ -237,6 +241,20 @@ struct CanopyServingButton: View {
             // Existing ingredient and review editors still save edits on swipe.
             if !requiresConfirmation, !open, !isDone, draft != opened.amount || draftUnit != unit || calorieGoal != nil { save() }
         }
+    }
+
+    private func open() {
+        draft = amount
+        draftUnit = unit
+        ratio = 1
+        opened = (caloriesPerUnit, amount, servingSize ?? amount)
+        isChangingUnit = false
+        isDone = false
+        isEditing = false
+        isByCalories = false
+        calorieGoal = nil
+        if total != nil, caloriesPerUnit > 0 { switchWhatIsSet() }
+        isOpen = true
     }
 
     @ViewBuilder
@@ -340,6 +358,16 @@ struct CanopyServingButton: View {
                     .contentShape(.rect.inset(by: -12))
                     .canopyTap(.plain)
                     .disabled(isZeroTyped || draft <= 0)
+            }
+            if onEdit != nil {
+                Button("Edit food") {
+                    isEditing = true
+                    isOpen = false
+                }
+                .fontWeight(.medium)
+                .foregroundStyle(Canopy.accent)
+                .contentShape(.rect.inset(by: -12))
+                .canopyTap(.plain)
             }
         }
     }

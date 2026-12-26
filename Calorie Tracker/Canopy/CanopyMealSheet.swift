@@ -26,29 +26,90 @@ struct CanopyMealHeading: View {
     /// At accessibility text sizes the button to log food comes first.
     private var startsPage: Bool { isFirst && !typeSize.isAccessibilitySize }
 
-    private var heading: CanopyFoodHeading {
-        CanopyFoodHeading(
-            title: meal.meal.title,
-            symbol: Canopy.symbol(for: meal.meal),
-            meal: meal.meal,
-            detail: "\(meal.calories.formatted()) cal",
-            showsChevron: !meal.amounts.isEmpty,
-            isFirst: startsPage
-        )
+    private var heading: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                CanopyFittingRow { name } trailing: { total }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    name
+                    Spacer(minLength: 12)
+                    total.layoutPriority(1)
+                }
+            }
+        }
+        // Smaller than the foods under it, which matter more.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(meal.meal.title), \(meal.calories.formatted()) calories")
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var name: some View {
+        HStack(spacing: 7) {
+            Image(systemName: Canopy.symbol(for: meal.meal)).font(.body.weight(.medium))
+            Text(meal.meal.title).font(.headline)
+        }
+        .foregroundStyle(Canopy.foodHeading(meal.meal))
+    }
+
+    private var total: some View {
+        Text(meal.calories.formatted())
+            .font(.headline)
+            .monospacedDigit()
+            .foregroundStyle(Canopy.ink)
     }
 
     var body: some View {
-        // With no nutrients tracked, there is nothing more to see.
-        if meal.amounts.isEmpty {
-            heading
-        } else {
-            Button { isOpen = true } label: { heading.contentShape(.rect) }
-                .canopyTap(.plain)
-                .accessibilityHint("Shows its nutrients")
-                .listRowInsets(CanopyFoodHeading.insets(isFirst: startsPage))
-                .listRowSeparator(.hidden)
-                .sheet(isPresented: $isOpen) { CanopyMealSheet(meal: meal) }
+        Group {
+            // With no nutrients tracked, there is nothing more to see.
+            if meal.amounts.isEmpty {
+                heading
+            } else {
+                Button { isOpen = true } label: { heading.contentShape(.rect) }
+                    .canopyTap(.plain)
+                    .accessibilityHint("Shows its nutrients")
+                    .sheet(isPresented: $isOpen) { CanopyMealSheet(meal: meal) }
+            }
         }
+        .canopyMealCardRow(startsPage ? .firstTop : .top)
+    }
+}
+
+/// Where a row sits in its meal's card. Each food stays a list row of its own, so it can be swiped.
+enum CanopyMealCardPart {
+    /// Right under the page's header, which already leaves space above it.
+    case firstTop
+    case top, middle, bottom
+}
+
+extension View {
+    /// Draws this row's piece of the meal's card. The pieces meet to look like one.
+    func canopyMealCardRow(_ part: CanopyMealCardPart) -> some View {
+        let isTop = part == .top || part == .firstTop
+        let gap: CGFloat = part == .top ? 12 : 0
+        let radius: CGFloat = 22
+        return listRowInsets(EdgeInsets(
+            top: isTop ? gap + 14 : 9,
+            leading: 24,
+            bottom: isTop ? 5 : part == .bottom ? 16 : 9,
+            trailing: 24
+        ))
+        .listRowSeparator(.hidden)
+        .listRowBackground(
+            UnevenRoundedRectangle(
+                topLeadingRadius: isTop ? radius : 0,
+                bottomLeadingRadius: part == .bottom ? radius : 0,
+                bottomTrailingRadius: part == .bottom ? radius : 0,
+                topTrailingRadius: isTop ? radius : 0,
+                style: .continuous
+            )
+            .fill(Canopy.mealCard)
+            .padding(.top, gap)
+            // Reaches a little under the next row, so no line shows between them.
+            .padding(.bottom, part == .bottom ? 0 : -1)
+            .padding(.horizontal, 10)
+        )
     }
 }
 

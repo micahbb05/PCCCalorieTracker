@@ -203,7 +203,10 @@ extension ContentView {
                 }
             ), isFirst: isTop && meal.group == meals.first?.group)
             // Changing an amount changes the usual ID, which would close the serving sheet from under it.
-            ForEach(meal.entries, id: \.primaryEntry?.id) { canopyFoodRow($0) }
+            ForEach(meal.entries, id: \.primaryEntry?.id) { food in
+                canopyFoodRow(food)
+                    .canopyMealCardRow(food.primaryEntry?.id == meal.entries.last?.primaryEntry?.id ? .bottom : .middle)
+            }
         }
     }
 
@@ -408,7 +411,7 @@ struct CanopyLoggedFoodRow: View {
         Button(action: onEdit) { text }.buttonStyle(.plain)
     }
 
-    private var nameText: Text { Text(name).font(.body.weight(.medium)).foregroundStyle(Canopy.ink) }
+    private var nameText: Text { Text(name).font(.body).foregroundStyle(Canopy.ink) }
 
     private var title: some View { labeled(nameText) }
 

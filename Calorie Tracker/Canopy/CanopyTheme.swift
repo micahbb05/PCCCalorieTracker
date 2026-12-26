@@ -17,6 +17,8 @@ enum Canopy {
     static let background = color(0xFFFFFF, 0x11141B)
     static let card = color(0xFFFFFF, 0x1A1F29)
     static let fill = color(0xF1F4F9, 0x222835)
+    /// Behind each meal on a day's page.
+    static let mealCard = color(0xF3F6FB, 0x1A1F29)
     static let ink = color(0x131A2B, 0xF1F4FA)
     static let darkInk = Color(rgb: 0xF1F4FA)
     static let servingText = color(0x103A80, 0x9CC0FF)
@@ -278,10 +280,6 @@ struct CanopyFoodHeading: View {
     var meal: MealGroup?
     var detail: String?
     var bottomGap: CGFloat = 1
-    /// Set when the heading opens something.
-    var showsChevron = false
-    /// Right under the page's header.
-    var isFirst = false
     /// Shows a plus at the end, read aloud as this.
     var addLabel: String?
     var onAdd: () -> Void = {}
@@ -307,12 +305,6 @@ struct CanopyFoodHeading: View {
                 .canopyTap(.plain)
                 .accessibilityLabel(addLabel)
             }
-            if showsChevron {
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .opacity(0.6)
-                    .accessibilityHidden(true)
-            }
         }
         // Smaller than the foods under it, which matter more.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -322,12 +314,8 @@ struct CanopyFoodHeading: View {
         .background(Canopy.meal(meal ?? .lunch).opacity(0.15), in: .rect(cornerRadius: 11))
         .accessibilityElement(children: addLabel == nil ? .combine : .contain)
         .accessibilityAddTraits(.isHeader)
-        .listRowInsets(Self.insets(bottomGap: bottomGap, isFirst: isFirst))
+        .listRowInsets(EdgeInsets(top: 17, leading: 14, bottom: bottomGap, trailing: 14))
         .listRowSeparator(.hidden)
-    }
-
-    static func insets(bottomGap: CGFloat = 1, isFirst: Bool = false) -> EdgeInsets {
-        EdgeInsets(top: isFirst ? Canopy.firstRowTop : 17, leading: 14, bottom: bottomGap, trailing: 14)
     }
 
     private var name: some View {

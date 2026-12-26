@@ -296,8 +296,8 @@ extension ContentView {
                 )
             } else {
                 CanopyGoalAmount(
-                    title: direction == .lose ? "Calories below burned" : "Calories above burned",
-                    unit: direction == .lose ? "calories below what you burn" : "calories above what you burn",
+                    title: direction == .lose ? "Daily deficit" : "Daily surplus",
+                    unit: direction == .lose ? "calorie deficit" : "calorie surplus",
                     value: canopyCalories(direction == .lose ? $storedDeficitCalories : $storedSurplusCalories) {
                         canopyBasis == .burned && canopyDirection == direction
                     },
@@ -464,8 +464,8 @@ extension ContentView {
             CanopyWeekdayPicker(days: $differentGoalDays) { withAnimation(.snappy) { useWeekendDeficit = false } }
                 .listRowSeparator(.hidden)
             CanopyGoalAmount(
-                title: "Calories on these days",
-                unit: goalType == .surplus ? "calories above what you burn" : "calories below what you burn",
+                title: goalType == .surplus ? "Surplus on these days" : "Deficit on these days",
+                unit: goalType == .surplus ? "calorie surplus" : "calorie deficit",
                 value: canopyCalories($storedWeekendDeficitCalories),
                 range: 0...2500, step: 50
             )
@@ -483,7 +483,7 @@ extension ContentView {
             canopyGoalRow(
                 useWeekendDeficit ? GoalDays.title(differentGoalDays, calendar: centralCalendar) : "Some days",
                 useWeekendDeficit
-                    ? "\(storedWeekendDeficitCalories.formatted()) \(goalType == .surplus ? "above" : "below") burned"
+                    ? "\(storedWeekendDeficitCalories.formatted()) \(goalType == .surplus ? "surplus" : "deficit")"
                     : "Same every day",
                 isOn: useWeekendDeficit,
                 opens: .weekends
@@ -679,7 +679,7 @@ extension ContentView {
             Text(plan.note(on: todayDayIdentifier))
                 .font(.headline)
                 .foregroundStyle(Canopy.ink)
-            Text("Then back to \(canopyUsualGoal(on: next, "what you burn")).")
+            Text("Then back to \(canopyUsualGoal(on: next, "what you burn", inSentence: true)).")
                 .font(.subheadline)
                 .foregroundStyle(Canopy.secondary)
         }
@@ -689,8 +689,8 @@ extension ContentView {
         .accessibilityElement(children: .combine)
     }
 
-    /// The goal without a break, such as "400 below burned" or "losing 1 lb a week".
-    private func canopyUsualGoal(on day: String, _ burned: String) -> String {
+    /// The goal without a break, such as "400 calorie deficit" or "losing 1 lb a week".
+    private func canopyUsualGoal(on day: String, _ burned: String, inSentence: Bool = false) -> String {
         if caloriePlanningMode == .weightGoal {
             let change = canopyWeeklyChange.wrappedValue
             guard abs(change) >= 0.001 else { return burned }
@@ -701,7 +701,7 @@ extension ContentView {
         settings.breakPlan = nil
         let amount = settings.plannedAmount(on: day)
         guard amount != 0 else { return burned }
-        return "\(amount.formatted()) \(goalType == .surplus ? "above" : "below") \(burned)"
+        return "\(inSentence ? "your " : "")\(amount.formatted()) calorie \(goalType == .surplus ? "surplus" : "deficit")"
     }
 
     private func setBreakPlan(_ plan: BreakPlan?) {

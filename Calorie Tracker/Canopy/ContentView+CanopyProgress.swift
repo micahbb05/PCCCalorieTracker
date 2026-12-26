@@ -83,7 +83,7 @@ extension ContentView {
             isExpandedHistoryChartPresented = true
         } label: {
             CanopyRow(
-                title: net == 0 ? "Right at what you burned" : net < 0 ? "Below what you burned" : "Above what you burned",
+                title: net == 0 ? "Right at what you burned" : net < 0 ? "Average deficit" : "Average surplus",
                 subtitle: "\(burned.formatted()) burned a day",
                 value: "\(abs(net).formatted()) a day",
                 showsChevron: true

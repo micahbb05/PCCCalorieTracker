@@ -11,7 +11,7 @@ struct CanopyBreakPage: View {
     let today: String
     /// Calories over so far on this break.
     let over: Int
-    /// The usual goal on a day, such as "400 below burned".
+    /// The usual goal on a day, such as "400 calorie deficit".
     let usualGoal: (String) -> String
     let onSave: (BreakPlan?) -> Void
 

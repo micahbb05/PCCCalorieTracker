@@ -372,8 +372,8 @@ extension ContentView {
                 .canopySegmented()
                 .sensoryFeedback(.selection, trigger: goalTypeRaw)
                 switch goalType {
-                case .deficit: AlpineAmount(title: "Below what you burn", value: $storedDeficitCalories)
-                case .surplus: AlpineAmount(title: "Above what you burn", value: $storedSurplusCalories)
+                case .deficit: AlpineAmount(title: "Daily deficit", value: $storedDeficitCalories)
+                case .surplus: AlpineAmount(title: "Daily surplus", value: $storedSurplusCalories)
                 case .fixed: AlpineAmount(title: "Daily intake", value: $storedFixedGoalCalories, range: 800...6000)
                 }
                 if goalType != .fixed {

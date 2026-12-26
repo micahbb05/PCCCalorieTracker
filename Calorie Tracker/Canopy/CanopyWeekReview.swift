@@ -139,7 +139,7 @@ struct CanopyWeekReview: View {
             }
         } rows: {
             CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
-                figure((week.net ?? 0) > 0 ? "Above burned a day" : "Below burned a day", week.net.map { abs($0).formatted() })
+                figure((week.net ?? 0) > 0 ? "Surplus a day" : "Deficit a day", week.net.map { abs($0).formatted() })
                 figure("Weight", weightChange.map { "\(CanopyWeightTrend.signed($0)) lb" })
                 if let protein = week.protein { figure("Protein a day", "\(protein) g") }
             }

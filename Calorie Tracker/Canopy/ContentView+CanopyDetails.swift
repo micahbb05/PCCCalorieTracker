@@ -47,7 +47,7 @@ extension ContentView {
             CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
                 canopyFigure("Goal", goal.formatted())
                 canopyFigure("Burned", burned.formatted())
-                canopyFigure("Eaten less burned", (summary.totalCalories - burned).formatted(.number.sign(strategy: .always(includingZero: false))))
+                canopyFigure(summary.totalCalories > burned ? "Surplus" : "Deficit", abs(summary.totalCalories - burned).formatted())
             }
             .canopyFirstRow()
             if split.count > 1 {

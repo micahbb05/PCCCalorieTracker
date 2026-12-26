@@ -97,7 +97,7 @@ struct CanopyTrendsPage: View {
                         .canopyBigNumber(46)
                         .monospacedDigit()
                         .foregroundStyle(.white)
-                    Text("calories \(Self.direction(gap ?? 0))")
+                    Text(Self.direction(gap ?? 0))
                         .canopyCentered()
                     Text(point.map(trend.name) ?? "Daily average")
                         .font(.subheadline)
@@ -128,7 +128,7 @@ struct CanopyTrendsPage: View {
     }
 
     private static func direction(_ gap: Int) -> String {
-        gap == 0 ? "from what you burned" : gap < 0 ? "below what you burned" : "above what you burned"
+        gap == 0 ? "calories from what you burned" : gap < 0 ? "calorie deficit" : "calorie surplus"
     }
 
     private func figure(_ title: String, _ value: Int?, color: Color) -> some View {
@@ -152,8 +152,8 @@ struct CanopyTrendsPage: View {
 
     private var key: some View {
         CanopyStackingRow(spacing: 16) {
-            keyItem("Ate less than burned", CanopyTrendChart.belowColor)
-            keyItem("Ate more", CanopyTrendChart.aboveColor)
+            keyItem("Deficit", CanopyTrendChart.belowColor)
+            keyItem("Surplus", CanopyTrendChart.aboveColor)
         }
         .font(.caption)
         .foregroundStyle(Canopy.secondary)

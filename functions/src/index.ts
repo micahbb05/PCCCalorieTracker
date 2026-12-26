@@ -5,6 +5,7 @@ import { defineSecret } from "firebase-functions/params";
 import admin from "firebase-admin";
 import { createHash } from "node:crypto";
 import type { Response } from "express";
+import { countedFoods, countedFoodsPrompt, keepingCounts } from "./countedFoods.js";
 import { createAIJobFunctions, userDetailsPrompt, type AIJobOutcome, type AIJobPayload } from "./aiJobs.js";
 import { geminiGenerationConfig, geminiURL } from "./geminiModels.js";
 import {
@@ -119,6 +120,13 @@ function portionMeasurementPreferencePrompt(preference: PortionMeasurementPrefer
     "- Keep edible count units for truly count-based foods such as nuggets, slices, cookies, sandwiches, tacos, eggs, bars, packets, or containers.",
     "- Keep nutrition values aligned to the same nutrition serving even when choosing between equivalent serving measurements."
   ].join("\n");
+}
+
+/** For typed food, where the shared wording's "whenever" made counted foods weights. */
+function typedFoodPreferencePrompt(preference: PortionMeasurementPreference): string {
+  return preference === "preferHousehold"
+    ? "Portion unit preference, only for foods typed with no amount: household or count units such as cups, tbsp, pieces or slices."
+    : "Portion unit preference, only for foods typed with no amount: weight in g. Never use it for a food typed with a number.";
 }
 
 function toSha256(value: string): string {
@@ -2644,13 +2652,14 @@ async function performAITextAnalysis(
     return { status: 400, body: { error: "Enter what you ate." } };
   }
 
+  const counted = countedFoods(trimmedMealText);
   const url = geminiURL("text", trimmedKey);
   const body = {
     systemInstruction: {
-      parts: [{ text: `${AI_TEXT_SYSTEM_PROMPT}\n\n${portionMeasurementPreferencePrompt(portionMeasurementPreference)}` }]
+      parts: [{ text: `${AI_TEXT_SYSTEM_PROMPT}\n\n${typedFoodPreferencePrompt(portionMeasurementPreference)}` }]
     },
     contents: [{
-      parts: [{ text: [`User meal text: ${trimmedMealText}`, userDetails].filter(Boolean).join("\n\n") }]
+      parts: [{ text: [`User meal text: ${trimmedMealText}`, userDetails || countedFoodsPrompt(counted)].filter(Boolean).join("\n\n") }]
     }],
     tools: [{ googleSearch: {} }],
     generationConfig: geminiGenerationConfig("text", 16384)
@@ -2690,7 +2699,8 @@ async function performAITextAnalysis(
     return {
       status: 200,
       body: {
-        items: parsed.items,
+        // Details added later may correct the amount, so the first words no longer decide it.
+        items: userDetails ? parsed.items : keepingCounts(parsed.items, counted, trimmedMealText),
         rawJson: jsonText
       }
     };

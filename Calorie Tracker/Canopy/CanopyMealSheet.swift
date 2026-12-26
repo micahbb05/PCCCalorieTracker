@@ -72,7 +72,7 @@ struct CanopyMealHeading: View {
                     .sheet(isPresented: $isOpen) { CanopyMealSheet(meal: meal) }
             }
         }
-        .canopyMealCardRow(startsPage ? .firstTop : .top)
+        .canopyMealCardRow(startsPage ? .firstTop : .top, bar: Canopy.mealBar(meal.meal))
     }
 }
 
@@ -85,15 +85,18 @@ enum CanopyMealCardPart {
 
 extension View {
     /// Draws this row's piece of the meal's card. The pieces meet to look like one.
-    func canopyMealCardRow(_ part: CanopyMealCardPart) -> some View {
+    /// `bar` colors the heading across the top of the card.
+    func canopyMealCardRow(_ part: CanopyMealCardPart, bar: Color = .clear) -> some View {
         let isTop = part == .top || part == .firstTop
         let gap: CGFloat = part == .top ? 12 : 0
         let radius: CGFloat = 22
+        // Between the bar and the first food.
+        let barGap: CGFloat = 4
         return listRowInsets(EdgeInsets(
-            top: isTop ? gap + 14 : 9,
-            leading: 24,
-            bottom: isTop ? 5 : part == .bottom ? 16 : 9,
-            trailing: 24
+            top: gap + 11,
+            leading: 26,
+            bottom: isTop ? 11 + barGap : part == .bottom ? 17 : 11,
+            trailing: 26
         ))
         .listRowSeparator(.hidden)
         .listRowBackground(
@@ -105,6 +108,13 @@ extension View {
                 style: .continuous
             )
             .fill(Canopy.mealCard)
+            .overlay {
+                UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius, style: .continuous)
+                    .fill(bar)
+                    // The card's piece reaches one point further.
+                    .padding(.bottom, barGap + 1)
+                    .opacity(isTop ? 1 : 0)
+            }
             .padding(.top, gap)
             // Reaches a little under the next row, so no line shows between them.
             .padding(.bottom, part == .bottom ? 0 : -1)

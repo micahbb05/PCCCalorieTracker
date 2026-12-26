@@ -58,6 +58,11 @@ enum Canopy {
         }
     }
 
+    /// The heading across the top of a meal's card.
+    static func mealBar(_ group: MealGroup) -> Color {
+        (group == .dinner ? color(0x2F4C96, 0x5A78E1) : meal(group)).opacity(0.2)
+    }
+
     static func symbol(for group: MealGroup) -> String {
         switch group {
         case .breakfast: return "sunrise"

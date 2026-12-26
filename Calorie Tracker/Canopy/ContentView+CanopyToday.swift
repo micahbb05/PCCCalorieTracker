@@ -488,7 +488,8 @@ struct CanopyLoggedFoodRow: View {
                         }
                     }
                 }
-            Spacer(minLength: 12)
+            // Keeps the amount from reading as part of the calories.
+            Spacer(minLength: 32)
             total.layoutPriority(1)
         }
     }

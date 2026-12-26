@@ -820,7 +820,8 @@
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APP_ICON_canopy = AppIconCanopy;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -865,7 +866,8 @@
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APP_ICON_canopy = AppIconCanopy;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -1022,7 +1024,8 @@
 		77C463BCAB2367A04E283F70 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APP_ICON_canopy = AppIconCanopy;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker Watch/Calorie Tracker Watch.entitlements";
 				CODE_SIGN_STYLE = Automatic;
@@ -1044,7 +1047,8 @@
 		799B62F0550AA7369C22A864 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				APP_ICON_canopy = AppIconCanopy;
+				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker Watch/Calorie Tracker Watch.entitlements";
 				CODE_SIGN_STYLE = Automatic;

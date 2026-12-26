@@ -115,25 +115,21 @@ struct CanopyFoodEditor: View {
             nutritionHeader
         } rows: {
             VStack(alignment: .leading, spacing: 2) {
-                TextField(
-                    action == .log && !amountScales ? "Name (optional)" : "Food name",
-                    text: $portion.food.name,
-                    axis: .vertical
-                )
-                .lineLimit(1...3)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Canopy.ink)
-                .focused($focus, equals: .name)
-                .submitLabel(.done)
-                // A field that wraps takes Return as a new line, so treat it as Done.
-                .onChange(of: portion.food.name) { old, new in
-                    guard new.contains(where: \.isNewline) else { return }
-                    let isReturn = new.count == old.count + 1
-                    portion.food.name = isReturn
-                        ? new.filter { !$0.isNewline }
-                        : new.split(whereSeparator: \.isNewline).joined(separator: " ")
-                    if isReturn { focus = nil }
-                }
+                TextField("Food name", text: $portion.food.name, axis: .vertical)
+                    .lineLimit(1...3)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Canopy.ink)
+                    .focused($focus, equals: .name)
+                    .submitLabel(.done)
+                    // A field that wraps takes Return as a new line, so treat it as Done.
+                    .onChange(of: portion.food.name) { old, new in
+                        guard new.contains(where: \.isNewline) else { return }
+                        let isReturn = new.count == old.count + 1
+                        portion.food.name = isReturn
+                            ? new.filter { !$0.isNewline }
+                            : new.split(whereSeparator: \.isNewline).joined(separator: " ")
+                        if isReturn { focus = nil }
+                    }
                 if let source = portion.food.source, !source.isEmpty {
                     Text(source).font(.subheadline).foregroundStyle(Canopy.secondary)
                 }
@@ -335,19 +331,25 @@ struct CanopyFoodEditor: View {
 
     // MARK: - Serving
 
-    /// Manual logs tuck the serving definition under Optional. Saved foods and ingredients show it directly.
+    /// Always open for a saved food, and tucked away for foods logged or added to a recipe by hand.
     @ViewBuilder
     private var servingRows: some View {
+        if action == .saveFood {
+            CanopySectionTitle(title: "Serving size")
+            servingControls
+        } else {
+            servingToggle
+            if showsServing { servingControls }
+        }
+    }
+
+    private var servingToggle: some View {
         Button {
             focus = nil
             withAnimation(.snappy) { showsServing.toggle() }
         } label: {
             HStack(spacing: 8) {
-                if action == .log {
-                    CanopyRow(title: "Optional")
-                } else {
-                    CanopyRow(title: "Serving size", value: CanopyUnit(servingUnit).text(portion.food.servingAmount))
-                }
+                CanopyRow(title: "Serving size", value: CanopyUnit(servingUnit).text(portion.food.servingAmount))
                 Image(systemName: "chevron.down")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -358,21 +360,20 @@ struct CanopyFoodEditor: View {
         .canopyTap(.plain)
         .accessibilityHint(showsServing ? "Hides the serving size" : "Changes the serving size")
         .padding(.top, 8)
-        if showsServing {
-            if action == .log {
-                CanopySectionTitle(title: "Serving size")
-            }
-            CanopyAmountControl(
-                amount: Binding(
-                    get: { portion.food.servingAmount },
-                    set: { portion.setServingSize($0, keepingOneServing: true) }
-                ),
-                unit: servingUnit,
-                isZeroTyped: $isZeroTyped
-            )
-            .listRowSeparator(.hidden)
-            unitRow
-        }
+    }
+
+    @ViewBuilder
+    private var servingControls: some View {
+        CanopyAmountControl(
+            amount: Binding(
+                get: { portion.food.servingAmount },
+                set: { portion.setServingSize($0, keepingOneServing: true) }
+            ),
+            unit: servingUnit,
+            isZeroTyped: $isZeroTyped
+        )
+        .listRowSeparator(.hidden)
+        unitRow
     }
 
     private var unitRow: some View {

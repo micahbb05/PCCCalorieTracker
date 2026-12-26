@@ -663,11 +663,15 @@ nonisolated struct NutritionReading {
             // The one amount left could be the whole package's.
             throw Problem(reason: "a column is partly unreadable")
         }
-        for (key, pattern) in LabelText.names.prefix(9) where values[key] == nil && text.contains(pattern) {
+        // "Not a significant source of saturated fat" names nutrients without amounts, and often wraps.
+        let leftOut = text.rows.firstIndex { $0.has("significant source") }
+        let listed = text.rows.indices.filter { index in leftOut.map { !($0...$0 + 2).contains(index) } ?? true }
+            .map { text.rows[$0] }.joined(separator: "\n")
+        for (key, pattern) in LabelText.names.prefix(9) where values[key] == nil && listed.has(pattern) {
             throw Problem(reason: "\(key) is printed but unreadable")
         }
         // Labels must list these, or say which ones they leave out. One that is gone was hidden or misread.
-        if !text.contains("significant source"),
+        if leftOut == nil,
            let missing = ["g_saturated_fat", "mg_sodium", "g_fiber", "g_sugar"].first(where: { values[$0] == nil }) {
             throw Problem(reason: "\(missing) is missing")
         }

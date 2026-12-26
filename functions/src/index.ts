@@ -11,6 +11,7 @@ import {
   RECIPE_MODE_PROMPT, RECIPE_SYSTEM_PROMPT, describeRecipe, parseRecipe, parseRecipeText, type RecipeResult
 } from "./recipes.js";
 import { checkVisionGroups } from "./visionGroups.js";
+import { statedPortion } from "./statedPortion.js";
 
 admin.initializeApp();
 
@@ -1231,7 +1232,8 @@ Rules for stated_macros mode:
 - If the reply gives a range or several scenarios, follow what the user asked for: if they asked for the max / highest / worst case, use the high end; if they asked for the minimum, use the low end. Otherwise use the figure the assistant recommends or calls its best estimate, and only if there is none, the midpoint.
 - If a total is given for the meal, return exactly ONE item named for the whole meal (e.g. "Chicken burrito bowl with guacamole") using that total, even when an ingredient breakdown is also listed. Never return both the total and its components.
 - If there is no total, return one item per food that has its own stated numbers.
-- "calories", "protein" and "nutrients" must be the full amount stated for what was eaten. Use servingAmount 1, servingUnit "serving", estimatedServings 1, nutritionForServings 1. Omit servingItemsCount, estimatedItemCount, sourceStrategy and searchQuery.
+- "calories", "protein" and "nutrients" must be the full amount stated for what was eaten. Use estimatedServings 1 and nutritionForServings 1. Omit servingItemsCount, estimatedItemCount, sourceStrategy and searchQuery.
+- "servingAmount" and "servingUnit" are the written amount of food those numbers are for, wherever it is written, including in the user's own message. For "macros of this 232 g of prime rib", use servingAmount 232, servingUnit "g". If both a weight and another amount are written, follow the portion unit preference supplied with the request. Do NOT use grams of protein, carbs, fat or another nutrient, a "per 100 g" basis, the amount of only one part of a meal, or an amount you estimated from the picture. If no amount is written for the whole item, use servingAmount 1, servingUnit "serving".
 - Include only nutrients that are written, plus nothing else. If macros are written without calories, compute calories as 4 x protein + 4 x carbs + 9 x fat.
 - sourceType: "real"
 
@@ -1926,16 +1928,33 @@ function isAIVisionMode(value: unknown): value is AIVisionMode {
   return value === "food_photo" || value === "nutrition_label" || value === "stated_macros";
 }
 
-/** Stated totals are logged as-is, so drop any portion fields that could rescale them downstream. */
+/**
+ * Stated totals are logged as-is, so drop any portion fields that could rescale them downstream. The written
+ * amount stays, as the size of the one portion.
+ */
 function lockStatedMacrosPortion(item: AIVisionFoodItem): AIVisionFoodItem {
+  const nutrients = item.nutrients && typeof item.nutrients === "object" ? item.nutrients as Record<string, unknown> : {};
+  const macros: Record<string, number> = { g_protein: parsePositiveNumberLike(item.protein) ?? 0 };
+  for (const [rawKey, value] of Object.entries(nutrients)) {
+    const key = normalizeNutrientKey(rawKey);
+    if (key === "g_protein" || key === "g_carbs" || key === "g_fat") {
+      macros[key] = Math.max(macros[key] ?? 0, parsePositiveNumberLike(value) ?? 0);
+    }
+  }
+  const written = parseServingAmountAndUnit(item.servingAmount, item.servingUnit);
+  const portion = statedPortion(
+    written.servingAmount,
+    written.servingUnit,
+    Object.values(macros).reduce((sum, grams) => sum + grams, 0),
+    (unit) => COUNT_SERVING_UNITS.has(unit)
+  );
   return {
     name: item.name,
     calories: item.calories,
     protein: item.protein,
     nutrients: item.nutrients,
     sourceType: "real",
-    servingAmount: 1,
-    servingUnit: "serving",
+    ...portion,
     estimatedServings: 1,
     nutritionForServings: 1
   };

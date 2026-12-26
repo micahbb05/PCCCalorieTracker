@@ -184,39 +184,43 @@ extension ContentView {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .listRowSeparator(.hidden)
 
-        // Not a lazy grid: the list measures one wrongly before it is on screen, then keeps changing its mind
+        // Each week is a row of its own, so scrolling builds a week at a time. The whole month at once makes it stutter.
+        // Not a lazy grid either: the list measures one wrongly before it is on screen, then keeps changing its mind
         // about the row's height, which makes scrolling jump.
         let days = historyMonthDays
-        Grid(horizontalSpacing: 5, verticalSpacing: 5) {
-            GridRow {
-                ForEach(Array(centralCalendar.veryShortStandaloneWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol)
-                        .font(.footnote)
-                        .foregroundStyle(Canopy.secondary)
-                        .frame(maxWidth: .infinity)
-                }
+        let today = todayDayIdentifier
+        let weeks = Array(stride(from: 0, to: days.count, by: 7))
+        HStack(spacing: 5) {
+            ForEach(Array(centralCalendar.veryShortStandaloneWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                Text(symbol)
+                    .font(.footnote)
+                    .foregroundStyle(Canopy.secondary)
+                    .frame(maxWidth: .infinity)
             }
-            ForEach(Array(stride(from: 0, to: days.count, by: 7)), id: \.self) { week in
-                GridRow {
-                    ForEach(week..<min(week + 7, days.count), id: \.self) { index in
-                        // The month's day list can end with the first of the next month.
-                        if let date = days[index], centralCalendar.isDate(date, equalTo: displayedHistoryMonth, toGranularity: .month) {
-                            canopyCalendarDay(date)
-                        } else {
-                            Color.clear.frame(height: 1)
-                        }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 5, trailing: 20))
+        .listRowSeparator(.hidden)
+        ForEach(weeks, id: \.self) { week in
+            HStack(spacing: 5) {
+                ForEach(week..<min(week + 7, days.count), id: \.self) { index in
+                    // The month's day list can end with the first of the next month.
+                    if let date = days[index], centralCalendar.isDate(date, equalTo: displayedHistoryMonth, toGranularity: .month) {
+                        canopyCalendarDay(date, today: today)
+                    } else {
+                        Color.clear.frame(height: 1)
                     }
                 }
             }
+            // Seven columns leave no room for more.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: week == weeks.last ? 10 : 5, trailing: 20))
+            .listRowSeparator(.hidden)
         }
-        // Seven columns leave no room for more.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .listRowSeparator(.hidden)
     }
 
-    private func canopyCalendarDay(_ date: Date) -> some View {
+    private func canopyCalendarDay(_ date: Date, today: String) -> some View {
         let day = centralDayIdentifier(for: date)
-        let today = todayDayIdentifier
         let eaten = dailyCalories(for: day)
         let level = eaten == 0 ? nil : CanopyLevel(
             eaten: eaten, goal: calorieGoalForDay(day), burned: burnedCaloriesForDay(day), goalType: goalTypeForDay(day)

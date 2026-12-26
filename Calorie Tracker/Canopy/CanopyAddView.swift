@@ -79,8 +79,7 @@ struct CanopyAddView: View {
             subtitle: isBrowsing || typeSize.isAccessibilitySize ? nil : leftText(picked),
             collapsedSubtitle: leftText(picked),
             liveSubtitle: { amountDraft.portion == nil ? nil : leftText(amountDraft.applied(to: picked)) },
-            showsHeader: isBrowsing,
-            bottomGap: endsWithShowMore && picked.isEmpty ? 0 : 40
+            showsHeader: isBrowsing
         ) {
             header
         } rows: {
@@ -210,21 +209,21 @@ struct CanopyAddView: View {
     /// A few until asked for more; five when there is nothing to suggest yet.
     private var few: Int { suggestions.isEmpty ? 5 : 3 }
     private var hidesSomeRecent: Bool { !showsAllRecent && recentBeyondSuggestions.count > few }
-    private var endsWithShowMore: Bool { isBrowsing && shelf == .recent && hidesSomeRecent }
 
     @ViewBuilder
     private var recentFoods: some View {
         let recent = recentBeyondSuggestions
 
         if !suggestions.isEmpty {
-            CanopyFoodHeading(title: "\(currentMeal.title) suggestions", symbol: Canopy.symbol(for: currentMeal), meal: currentMeal, bottomGap: 5)
-            ForEach(suggestions) { pickRow($0, isSuggested: true) }
+            CanopyFoodHeading(title: "\(currentMeal.title) suggestions", symbol: Canopy.symbol(for: currentMeal), meal: currentMeal)
+            ForEach(suggestions) { pickRow($0, isSuggested: true, isLast: $0.id == suggestions.last?.id) }
         }
         if library.recent.isEmpty {
             empty("Foods you log show up here, ready to log again.")
         } else if !recent.isEmpty {
-            CanopyFoodHeading(title: "Recently logged", symbol: "clock", bottomGap: 5)
-            ForEach(showsAllRecent ? recent : Array(recent.prefix(few))) { pickRow($0) }
+            CanopyFoodHeading(title: "Recently logged", symbol: "clock")
+            let shown = hidesSomeRecent ? Array(recent.prefix(few)) : recent
+            ForEach(shown) { pickRow($0, isLast: !hidesSomeRecent && $0.id == shown.last?.id) }
             if hidesSomeRecent {
                 Button { withAnimation(.snappy) { showsAllRecent = true } } label: {
                     Text("Show more")
@@ -234,7 +233,7 @@ struct CanopyAddView: View {
                         .contentShape(.rect)
                 }
                 .canopyTap(.plain)
-                .listRowSeparator(.hidden)
+                .canopyCardRow(.last, vertical: 0)
             }
         }
     }
@@ -255,13 +254,13 @@ struct CanopyAddView: View {
         ForEach(groups, id: \.category) { category, foods in
             // The plus sits on whichever group comes first.
             if category == groups.first?.category {
-                CanopyFoodHeading(title: category.title, symbol: "bookmark", bottomGap: 5, addLabel: "New saved food") { onEditSaved(nil) }
+                CanopyFoodHeading(title: category.title, symbol: "bookmark", addLabel: "New saved food") { onEditSaved(nil) }
             } else {
-                CanopyFoodHeading(title: category.title, symbol: "bookmark", bottomGap: 5)
+                CanopyFoodHeading(title: category.title, symbol: "bookmark")
             }
             Group {
                 ForEach(foods) { saved in
-                    pickRow(byID[saved.id] ?? CanopyFood(saved))
+                    pickRow(byID[saved.id] ?? CanopyFood(saved), isLast: saved.id == foods.last?.id)
                         .swipeActions(edge: .trailing) {
                             Button("Delete", systemImage: "trash", role: .destructive) { delete(saved) }
                                 .tint(.red)
@@ -284,15 +283,15 @@ struct CanopyAddView: View {
             let (usual, others) = library.recipes(for: currentMeal)
             // The plus sits on whichever group comes first.
             if usual.isEmpty || others.isEmpty {
-                CanopyFoodHeading(title: "Your recipes", symbol: "book.closed", bottomGap: 5, addLabel: "New recipe") { onEditRecipe(nil) }
+                CanopyFoodHeading(title: "Your recipes", symbol: "book.closed", addLabel: "New recipe") { onEditRecipe(nil) }
                 recipeRows(usual + others)
             } else {
                 CanopyFoodHeading(
                     title: "Your \(currentMeal.pluralTitle)", symbol: Canopy.symbol(for: currentMeal), meal: currentMeal,
-                    bottomGap: 5, addLabel: "New recipe"
+                    addLabel: "New recipe"
                 ) { onEditRecipe(nil) }
                 recipeRows(usual)
-                CanopyFoodHeading(title: "Other recipes", symbol: "book.closed", bottomGap: 5)
+                CanopyFoodHeading(title: "Other recipes", symbol: "book.closed")
                 recipeRows(others)
             }
         }
@@ -300,7 +299,7 @@ struct CanopyAddView: View {
 
     private func recipeRows(_ foods: [CanopyFood]) -> some View {
         ForEach(foods) { food in
-            pickRow(food)
+            pickRow(food, isLast: food.id == foods.last?.id)
                 .swipeActions(edge: .trailing) {
                     Button("Delete", systemImage: "trash", role: .destructive) { deleteRecipe(food) }
                         .tint(.red)
@@ -319,8 +318,8 @@ struct CanopyAddView: View {
             .listRowSeparator(.hidden)
     }
 
-    private func pickRow(_ food: CanopyFood, isSuggested: Bool = false) -> some View {
-        CanopyPickRow(food: food, picked: $picked, onOpenRecipe: onOpenRecipe).contextMenu {
+    private func pickRow(_ food: CanopyFood, isSuggested: Bool = false, isLast: Bool) -> some View {
+        CanopyPickRow(food: food, picked: $picked, onOpenRecipe: onOpenRecipe, place: isLast ? .last : .middle).contextMenu {
             rowMenu(food)
             if isSuggested {
                 Button("Suggest less for \(currentMeal.title.lowercased())", systemImage: "hand.thumbsdown") {

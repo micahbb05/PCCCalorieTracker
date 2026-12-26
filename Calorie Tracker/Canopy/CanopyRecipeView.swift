@@ -731,8 +731,8 @@ struct CanopyFoodPicker: View {
                 Text(errorText).font(.subheadline).foregroundStyle(.red).listRowSeparator(.hidden)
             }
             if !found.isEmpty {
-                CanopyFoodHeading(title: "Just found", symbol: "sparkles", bottomGap: 5)
-                ForEach(found) { pickRow($0) }
+                CanopyFoodHeading(title: "Just found", symbol: "sparkles")
+                ForEach(found) { pickRow($0, isLast: $0.id == found.last?.id) }
             }
             if trimmedQuery.isEmpty {
                 section("Used here before", symbol: "clock", swaps.used)
@@ -846,8 +846,8 @@ struct CanopyFoodPicker: View {
     @ViewBuilder
     private func section(_ title: String, symbol: String, _ foods: [CanopyFood]) -> some View {
         if !foods.isEmpty {
-            CanopyFoodHeading(title: title, symbol: symbol, bottomGap: 5)
-            ForEach(foods) { pickRow($0) }
+            CanopyFoodHeading(title: title, symbol: symbol)
+            ForEach(foods) { pickRow($0, isLast: $0.id == foods.last?.id) }
         }
     }
 
@@ -856,8 +856,8 @@ struct CanopyFoodPicker: View {
         pickingIngredient ? nil : { openRecipe = $0 }
     }
 
-    private func pickRow(_ food: CanopyFood) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: pickingIngredient, onOpenRecipe: recipeOpener)
+    private func pickRow(_ food: CanopyFood, isLast: Bool) -> some View {
+        CanopyPickRow(food: food, picked: $picked, isIngredient: pickingIngredient, onOpenRecipe: recipeOpener, place: isLast ? .last : .middle)
             .contextMenu { unchangedButton(food) }
     }
 

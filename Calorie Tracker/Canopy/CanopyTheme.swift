@@ -28,6 +28,9 @@ enum Canopy {
     static let glassLine = ink.opacity(0.1)
     /// Behind a food picked to log.
     static let picked = color(0xEAF1FE, 0x1B2740)
+    /// The same on a card, where it needs to stand out more.
+    static let pickedOnCard = color(0xDAE6FD, 0x22304F)
+    static let pickedText = color(0x2A5BD0, 0x9CC0FF)
     static let accent = color(0x2A5BD0, 0x6190FA)
     /// Filled buttons with white labels; dark enough for them in both appearances.
     static let button = color(0x1A2B58, 0x3B66D6)
@@ -58,9 +61,10 @@ enum Canopy {
         }
     }
 
-    /// The heading across the top of a meal's card.
-    static func mealBar(_ group: MealGroup) -> Color {
-        switch group {
+    /// The heading across the top of a card. Gray when it isn't a meal's.
+    static func mealBar(_ group: MealGroup?) -> Color {
+        guard let group else { return color(0xE3E8F1, 0x272D3A) }
+        return switch group {
         case .dinner: color(0x2F4C96, 0x5A78E1).opacity(0.2)
         case .lunch: meal(group).opacity(0.26)
         default: meal(group).opacity(0.2)
@@ -83,7 +87,7 @@ enum Canopy {
         case .dinner: return color(0x344B8C, 0xB6C9FF)
         case .snack: return color(0xA54212, 0xFFB88B)
         // Headings that aren't a meal's.
-        case nil: return color(0x2355A9, 0x9CC0FF)
+        case nil: return color(0x46516A, 0xC9D2E6)
         }
     }
 
@@ -284,13 +288,12 @@ private struct CanopySubtitle: ViewModifier {
 
 // MARK: - Pieces
 
-/// Tinted headings for the food lists on Today and Add.
+/// The heading across the top of a card of foods to pick from.
 struct CanopyFoodHeading: View {
     let title: String
     let symbol: String
     var meal: MealGroup?
     var detail: String?
-    var bottomGap: CGFloat = 1
     /// Shows a plus at the end, read aloud as this.
     var addLabel: String?
     var onAdd: () -> Void = {}
@@ -320,13 +323,9 @@ struct CanopyFoodHeading: View {
         // Smaller than the foods under it, which matter more.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .foregroundStyle(Canopy.foodHeading(meal))
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
-        .background((meal.map { Canopy.meal($0) } ?? Color(rgb: 0x6C9BF2)).opacity(0.15), in: .rect(cornerRadius: 11))
         .accessibilityElement(children: addLabel == nil ? .combine : .contain)
         .accessibilityAddTraits(.isHeader)
-        .listRowInsets(EdgeInsets(top: 17, leading: 14, bottom: bottomGap, trailing: 14))
-        .listRowSeparator(.hidden)
+        .canopyMealCardRow(.top, bar: Canopy.mealBar(meal))
     }
 
     private var name: some View {

@@ -91,6 +91,7 @@ struct CanopyPickRow: View {
     var menuItem: CanopyMenuItem?
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
     var onOpenRecipe: ((Recipe) -> Void)?
+    var place = CanopyCardPlace.middle
 
     @Environment(\.canopyAmountDraft) private var amountDraft
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -106,13 +107,12 @@ struct CanopyPickRow: View {
                     if isPicked, !typeSize.isAccessibilitySize {
                         Image(systemName: "checkmark")
                             .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Canopy.accent)
+                            .foregroundStyle(Canopy.pickedText)
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(menuItem.map { $0.title(for: isPicked ? food : nil) } ?? food.name)
-                            .font(.body.weight(isPicked ? .semibold : .medium))
-                            .foregroundStyle(isPicked ? Canopy.accent : Canopy.ink)
+                            .foregroundStyle(isPicked ? Canopy.pickedText : Canopy.ink)
                             .multilineTextAlignment(.leading)
                             // Two, to tell similar foods apart.
                             .canopyLineLimit(2)
@@ -150,6 +150,8 @@ struct CanopyPickRow: View {
                             .accessibilityHidden(true)
                     }
                 }
+                // Keeps names on two lines apart.
+                .padding(.vertical, 3)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
             }
@@ -193,15 +195,7 @@ struct CanopyPickRow: View {
                 .layoutPriority(1)
             }
         }
-        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
-        .listRowSeparator(.hidden)
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isPicked ? Canopy.picked : Canopy.background)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 1)
-                .background(Canopy.background)
-        )
+        .canopyCardRow(place, vertical: 3, highlight: isPicked ? Canopy.pickedOnCard : .clear)
     }
 
     /// Where other foods have their amount. Choosing a size picks it.
@@ -266,26 +260,28 @@ struct CanopySearchResults<RowMenu: View>: View {
         let typed = CanopyTypedAmount(words)
         let mine = CanopyFoodLibrary.matches(library.foods, query: words, typed: typed)
         let plain = CanopyFoodLibrary.setting(typed, on: common.foods)
-        if let calories { row(calories.asFood) }
+        if let calories { row(calories.asFood, place: .alone) }
         if !mine.isEmpty {
-            CanopyFoodHeading(title: "Your foods and recipes", symbol: "bookmark", bottomGap: 5)
+            CanopyFoodHeading(title: "Your foods and recipes", symbol: "bookmark")
             // Shorter once AI is asked, to keep its answer in view.
-            ForEach(mine.prefix(ai.state == .idle ? 8 : 3)) { row($0) }
+            rows(mine.prefix(ai.state == .idle ? 8 : 3))
         }
         let menu = common.menu.map { $0.setting(typed) }
         if let restaurant = common.menuOf {
-            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife", bottomGap: 5)
-            menuRow(restaurant)
-            if common.isMenuOpen { ForEach(menu) { row($0) } }
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
+            menuRow(restaurant, place: common.isMenuOpen && !menu.isEmpty ? .middle : .last)
+            if common.isMenuOpen { rows(menu[...]) }
         } else if !menu.isEmpty {
-            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife", bottomGap: 5)
-            ForEach(menu.prefix(common.showsAllMenu ? menu.count : 3)) { row($0) }
-            if menu.count > 3, !common.showsAllMenu { showMore { common.showsAllMenu = true } }
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
+            let hidesSome = menu.count > 3 && !common.showsAllMenu
+            rows(menu.prefix(hidesSome ? 3 : menu.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllMenu = true } }
         }
         if !plain.isEmpty {
-            CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass", bottomGap: 5)
-            ForEach(plain.prefix(common.showsAllFoods ? plain.count : 3)) { row($0) }
-            if plain.count > 3, !common.showsAllFoods { showMore { common.showsAllFoods = true } }
+            CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
+            let hidesSome = plain.count > 3 && !common.showsAllFoods
+            rows(plain.prefix(hidesSome ? 3 : plain.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllFoods = true } }
         } else if common.state == .loading, mine.isEmpty, ai.state == .idle {
             waiting("Searching…")
         }
@@ -300,13 +296,13 @@ struct CanopySearchResults<RowMenu: View>: View {
         }
     }
 
-    private func menuRow(_ restaurant: String) -> some View {
+    private func menuRow(_ restaurant: String, place: CanopyCardPlace) -> some View {
         Button {
             Haptics.impact(.light)
             withAnimation(.snappy) { common.isMenuOpen.toggle() }
         } label: {
             HStack {
-                Text("\(restaurant) menu").font(.body.weight(.medium)).foregroundStyle(Canopy.ink)
+                Text("\(restaurant) menu").foregroundStyle(Canopy.ink)
                 Spacer(minLength: 8)
                 Image(systemName: common.isMenuOpen ? "chevron.down" : "chevron.forward")
                     .font(.footnote.weight(.semibold))
@@ -316,8 +312,7 @@ struct CanopySearchResults<RowMenu: View>: View {
             .contentShape(.rect)
         }
         .canopyTap(.plain)
-        .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
-        .listRowSeparator(.hidden)
+        .canopyCardRow(place)
         .accessibilityValue(common.isMenuOpen ? "Open" : "Closed")
     }
 
@@ -330,12 +325,20 @@ struct CanopySearchResults<RowMenu: View>: View {
                 .contentShape(.rect)
         }
         .canopyTap(.plain)
-        .listRowSeparator(.hidden)
+        .canopyCardRow(.last, vertical: 0)
     }
 
-    private func row(_ item: CanopyMenuItem) -> some View {
+    private func rows(_ items: ArraySlice<CanopyMenuItem>, endsCard: Bool = true) -> some View {
+        ForEach(items) { row($0, place: endsCard && $0.id == items.last?.id ? .last : .middle) }
+    }
+
+    private func rows(_ foods: ArraySlice<CanopyFood>, endsCard: Bool = true) -> some View {
+        ForEach(foods) { row($0, place: endsCard && $0.id == foods.last?.id ? .last : .middle) }
+    }
+
+    private func row(_ item: CanopyMenuItem, place: CanopyCardPlace) -> some View {
         let food = item.sizes.first { size in picked.contains { $0.id == size.food.id } }?.food ?? item.usual
-        return CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, menuItem: item).contextMenu { rowMenu(food) }
+        return CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, menuItem: item, place: place).contextMenu { rowMenu(food) }
     }
 
     @ViewBuilder
@@ -350,33 +353,36 @@ struct CanopySearchResults<RowMenu: View>: View {
                     .contentShape(.rect)
             }
             .canopyTap(.plain)
-            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
-            .listRowSeparator(.hidden)
+            .canopyCardRow(.alone, vertical: 0)
         case .loading:
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
             waiting(isWaitingForConnection ? "Waiting for a connection…" : "Looking up the nutrition…")
+                .canopyCardRow(.last)
         case let .failed(message):
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
-            Text(message).font(.subheadline).foregroundStyle(Canopy.secondary).listRowSeparator(.hidden)
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            Text(message).font(.subheadline).foregroundStyle(Canopy.secondary).canopyCardRow(.middle)
             Button("Try again", action: onAskAI)
                 .canopyTap(.borderless)
                 .foregroundStyle(Canopy.accent)
+                .canopyCardRow(.last)
         case .loaded:
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles", bottomGap: 5)
-            ForEach(ai.foods) { row($0) }
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
             let left = ai.foods.filter { food in !picked.contains { $0.id == food.id } }
-            if ai.foods.count > 1, !left.isEmpty {
+            let offersAll = ai.foods.count > 1 && !left.isEmpty
+            rows(ai.foods[...], endsCard: !offersAll)
+            if offersAll {
                 Button("Add all \(ai.foods.count)") {
                     Haptics.impact(.light)
                     withAnimation(.snappy) { picked += left.map { CanopyPortion($0) } }
                 }
                 .foregroundStyle(Canopy.accent)
+                .canopyCardRow(.last, vertical: 10)
             }
         }
     }
 
-    private func row(_ food: CanopyFood) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, onOpenRecipe: onOpenRecipe).contextMenu { rowMenu(food) }
+    private func row(_ food: CanopyFood, place: CanopyCardPlace) -> some View {
+        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, onOpenRecipe: onOpenRecipe, place: place).contextMenu { rowMenu(food) }
     }
 
     private func waiting(_ text: String) -> some View {

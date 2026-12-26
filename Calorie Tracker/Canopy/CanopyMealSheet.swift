@@ -123,6 +123,51 @@ extension View {
     }
 }
 
+/// Where a row sits in a card of foods to pick from.
+enum CanopyCardPlace {
+    /// Under the card's heading or another row.
+    case middle
+    case last
+    /// A card of its own, without a heading.
+    case alone
+}
+
+extension View {
+    /// Draws this row's piece of a card that a `CanopyFoodHeading` starts.
+    /// `highlight` fills a rounded box behind a picked food.
+    func canopyCardRow(_ place: CanopyCardPlace, vertical: CGFloat = 6, highlight: Color = .clear) -> some View {
+        let gap: CGFloat = place == .alone ? 12 : 0
+        // Clear of the card's rounded corners.
+        let top: CGFloat = place == .alone ? 6 : 0
+        let bottom: CGFloat = place == .middle ? 0 : 6
+        let topRadius: CGFloat = place == .alone ? 22 : 0
+        let bottomRadius: CGFloat = place == .middle ? 0 : 22
+        return listRowInsets(EdgeInsets(top: gap + top + vertical, leading: 26, bottom: vertical + bottom, trailing: 26))
+            .listRowSeparator(.hidden)
+            .listRowBackground(
+                UnevenRoundedRectangle(
+                    topLeadingRadius: topRadius,
+                    bottomLeadingRadius: bottomRadius,
+                    bottomTrailingRadius: bottomRadius,
+                    topTrailingRadius: topRadius,
+                    style: .continuous
+                )
+                .fill(Canopy.mealCard)
+                // Reaches a little under the next row, so no line shows between them.
+                .padding(.bottom, place == .middle ? -1 : 0)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(highlight)
+                        .padding(.horizontal, 6)
+                        .padding(.top, top + 1.5)
+                        .padding(.bottom, bottom + 1.5)
+                }
+                .padding(.top, gap)
+                .padding(.horizontal, 10)
+            )
+    }
+}
+
 private struct CanopyMealSheet: View {
     let meal: CanopyMealNutrients
 

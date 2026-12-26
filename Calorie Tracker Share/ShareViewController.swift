@@ -97,6 +97,18 @@ final class ShareViewController: UIViewController {
             return
         }
 
+        // Photos upload right away. A screenshot is worth a few seconds here, and if iOS stops the extension
+        // meanwhile, the job is already saved and the app sends it.
+        if let screenshot = images.first, images.count == 1, screenshot.isScreenshot,
+           OnDeviceNutritionReader.isEnabled, OnDeviceNutritionReader.unavailableReason == nil {
+            statusLabel.text = "Reading your screenshot…"
+            if await readOnDevice(screenshot, for: job, in: store) {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                finish(message: "Ready in Calorie Tracker", after: .seconds(0.8))
+                return
+            }
+        }
+
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         let subject = recipe != nil ? "Recipe sent" : images.isEmpty ? "Sent" : images.count > 1 ? "\(images.count) photos sent" : "Photo sent"
         if let pass = AIJobPass.load(), pass.isValid {
@@ -132,6 +144,23 @@ final class ShareViewController: UIViewController {
         return job
     }
 
+    private func readOnDevice(_ screenshot: SharedImage, for job: AIJob, in store: AIJobStore) async -> Bool {
+        let prefersWeight = AIJobAPI.sharedDefaults?.string(forKey: AIJobAPI.portionPreferenceKey) ?? "preferWeight" == "preferWeight"
+        // Shorter than the app waits before sending a share itself.
+        guard let result = await OnDeviceNutritionReader.read(screenshot.upload.data, prefersWeight: prefersWeight, timeout: .seconds(12)),
+              let name = OnDeviceNutritionReader.foodName(in: result) else { return false }
+        var ready = job
+        ready.state = .ready
+        ready.foodNames = [name]
+        do {
+            try store.saveResult(result, for: job.id)
+            try store.save(ready)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Messages that need reading stay up for the default delay; a plain confirmation can pass quicker.
     private func finish(message: String, after delay: Duration = .seconds(1.4)) {
         statusLabel.text = message
@@ -146,6 +175,7 @@ final class ShareViewController: UIViewController {
     private nonisolated struct SharedImage: Sendable {
         let upload: AIJobImage
         let fingerprint: SharedImageFingerprint?
+        let isScreenshot: Bool
     }
 
     private nonisolated enum SharedItem: Sendable {
@@ -190,7 +220,8 @@ final class ShareViewController: UIViewController {
                 continuation.resume(returning: upload.map { upload in
                     SharedImage(
                         upload: upload,
-                        fingerprint: autoreleasepool { SharedImageFingerprint(imageData: upload.data) }
+                        fingerprint: autoreleasepool { SharedImageFingerprint(imageData: upload.data) },
+                        isScreenshot: CGImageSourceCreateWithData(upload.data as CFData, nil).map(ScreenshotMark.isScreenshot) ?? false
                     )
                 })
             }

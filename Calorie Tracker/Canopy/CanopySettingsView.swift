@@ -41,6 +41,7 @@ extension ContentView {
             ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
         }
         CanopySettingToggle(title: "Work out vague servings", detail: "When a label just says “serving”", isOn: $useAIBaseServings)
+        CanopyOnDeviceSetting()
         CanopyScreenshotSetting()
     }
 
@@ -170,6 +171,21 @@ private struct CanopySettingLink: View {
     }
 }
 
+private struct CanopyOnDeviceSetting: View {
+    @AppStorage(OnDeviceNutritionReader.enabledKey, store: AIJobAPI.sharedDefaults) private var isEnabled = false
+
+    var body: some View {
+        let problem = OnDeviceNutritionReader.unavailableReason
+        CanopySettingToggle(
+            title: "Read labels on this iPhone",
+            detail: problem ?? "Nutrition labels and screenshots with numbers. Food photos and anything unclear still go to AI online.",
+            isOn: $isEnabled
+        )
+        // One that was on stays switchable, so it can be turned off.
+        .disabled(problem != nil && !isEnabled)
+    }
+}
+
 private struct CanopyScreenshotSetting: View {
     @AppStorage(NutritionScreenshotDetector.enabledDefaultsKey) private var isEnabled = false
     @State private var problem: String?
@@ -178,7 +194,7 @@ private struct CanopyScreenshotSetting: View {
         VStack(alignment: .leading, spacing: 6) {
             CanopySettingToggle(
                 title: "Find food screenshots",
-                detail: problem ?? "Checks recent ones when you open the app. Only those with nutrition facts or a recipe are sent to AI.",
+                detail: problem ?? "Checks recent ones when you open the app. Only those with nutrition facts or a recipe go to AI.",
                 isOn: Binding(
                     get: { isEnabled },
                     set: { newValue in

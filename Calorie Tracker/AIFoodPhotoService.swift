@@ -109,6 +109,11 @@ final class AIFoodPhotoService {
         guard !limited.isEmpty else {
             throw AIFoodPhotoError.apiError("No photos to analyze.")
         }
+        if limited.count == 1, OnDeviceNutritionReader.isEnabled,
+           let read = await OnDeviceNutritionReader.read(limited[0], prefersWeight: portionMeasurementPreference == .preferWeight),
+           let result = try? JSONDecoder().decode(AIFoodPhotoAnalysisResult.self, from: read) {
+            return result
+        }
 
         // Multiple images share one request body, so shrink each one to stay well under the upload limit.
         let prepared: [Data]

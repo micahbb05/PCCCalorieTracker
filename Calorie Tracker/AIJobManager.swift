@@ -23,12 +23,16 @@ final class AIJobManager: ObservableObject {
     private let foregroundSession: URLSession
     private let makeUploadSession: (String, URLSessionDataDelegate) -> URLSession
     private let obtainPass: (() async throws -> AIJobPass)?
+    /// Reads one picture without the server, or gives nil when the server should do it.
+    private let readOnDevice: (Data, Bool) async -> Data?
 
     private var uploadSessions: [String: URLSession] = [:]
     private var backgroundCompletionHandlers: [String: () -> Void] = [:]
     private lazy var uploadDelegate = AIJobUploadDelegate(manager: self)
     /// Server ids of uploads iOS is carrying for the app right now.
     private var uploads: Set<String> = []
+    /// Server ids of pictures being read on this device, which the server knows nothing about yet.
+    private var readings: Set<String> = []
     private var pollTask: Task<Void, Never>?
     private var pass: AIJobPass?
     private var registration: Task<AIJobPass, Error>?
@@ -46,13 +50,18 @@ final class AIJobManager: ObservableObject {
         makeUploadSession: @escaping (String, URLSessionDataDelegate) -> URLSession = { identifier, delegate in
             URLSession(configuration: AIJobAPI.backgroundConfiguration(identifier: identifier), delegate: delegate, delegateQueue: nil)
         },
-        obtainPass: (() async throws -> AIJobPass)? = nil
+        obtainPass: (() async throws -> AIJobPass)? = nil,
+        readOnDevice: @escaping (Data, Bool) async -> Data? = { image, prefersWeight in
+            guard OnDeviceNutritionReader.isEnabled else { return nil }
+            return await OnDeviceNutritionReader.read(image, prefersWeight: prefersWeight)
+        }
     ) {
         self.store = store
         self.baseURL = baseURL
         self.foregroundSession = foregroundSession
         self.makeUploadSession = makeUploadSession
         self.obtainPass = obtainPass
+        self.readOnDevice = readOnDevice
         jobs = store?.load() ?? []
     }
 
@@ -75,18 +84,29 @@ final class AIJobManager: ObservableObject {
         let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "AI upload")
         nonisolated(unsafe) let fields = fields
         let store = store
+        // Details and several photos need judgment, so those always go to the server.
+        let mayReadOnDevice = kind == .photo && images.count == 1 && fields["details"] == nil
+        let prefersWeight = fields["portionMeasurementPreference"] as? String != AIPortionMeasurementPreference.preferHousehold.rawValue
+        if mayReadOnDevice { readings.insert(job.serverID) }
         Task {
+            defer { readings.remove(job.serverID) }
             do {
                 guard let store else { throw AIJobError(message: "Couldn't save this on your phone.") }
-                try await Task.detached(priority: .userInitiated) {
+                let prepared = try await Task.detached(priority: .userInitiated) {
                     let prepared = needsPreparation
                         ? images.map { AIJobImagePreparer.prepared($0.data) ?? $0 }
                         : images
                     try store.create(job, fields: fields, images: prepared, context: context)
+                    return prepared
                 }.value
+                if mayReadOnDevice, let image = prepared.first, let result = await readOnDevice(image.data, prefersWeight) {
+                    finish(job.serverID, result: result)
+                }
+                readings.remove(job.serverID)
                 if self.job(job.id) == nil {
                     store.remove(job.id) // Cancelled while it was being written.
-                } else {
+                } else if self.job(job.id)?.serverID == job.serverID {
+                    // Does nothing if it was read here. Details added meanwhile have already sent it.
                     await upload(job.id)
                     startPolling()
                 }
@@ -231,6 +251,18 @@ final class AIJobManager: ObservableObject {
         jobs = (jobs + added).sorted { $0.createdAt < $1.createdAt }
     }
 
+    /// The share extension may finish reading a screenshot after the app has already picked up its job.
+    private func adoptSharesReadOnDevice() {
+        let waiting = Set(jobs.filter { $0.origin == .share && $0.state == .uploading && $0.attempt == 0 }.map(\.id))
+        guard !waiting.isEmpty else { return }
+        for stored in store?.load() ?? [] where waiting.contains(stored.id) && stored.state == .ready {
+            update(stored.id) {
+                $0.state = .ready
+                $0.foodNames = stored.foodNames
+            }
+        }
+    }
+
     /// Versions before background uploads left shares in a separate queue for the app to scan.
     private func migrateOldShareQueue() async {
         guard let store else { return }
@@ -269,7 +301,8 @@ final class AIJobManager: ObservableObject {
     }
 
     func pollOnce() async {
-        let waiting = jobs.filter { $0.isInFlight && store?.exists($0.id) == true }
+        adoptSharesReadOnDevice()
+        let waiting = jobs.filter { $0.isInFlight && !readings.contains($0.serverID) && store?.exists($0.id) == true }
         guard !waiting.isEmpty else { return }
         do {
             let pass = try await validPass()
@@ -375,26 +408,31 @@ final class AIJobManager: ObservableObject {
             fail(job.serverID, message: outcome.error ?? "AI analysis failed.")
             deleteFromServer([job.serverID])
         case .done:
-            do {
-                guard let store, let result = outcome.result else { throw AIJobError(message: "The result was empty. Try again.") }
-                // Checked before saving, so a bad correction can't replace the result it was correcting.
-                let (foodNames, isRecipe) = try Self.contents(of: result, kind: job.kind)
-                try store.saveResult(result, for: job.id)
-                update(job.id) {
-                    $0.state = .ready
-                    $0.foodNames = foodNames
-                    $0.isRecipe = isRecipe ? true : nil
-                    $0.errorMessage = nil
-                }
-                // Photos and descriptions stay until logged or discarded, in case the user adds details.
-                if job.kind != .photo && job.kind != .text { store.removeRequest(job.id) }
-                announce(job, title: job.kind == .chat ? "Smart Log replied" : isRecipe ? "Your recipe is ready to review" : "Your food is ready to review", body: nil)
-            } catch let error as AIJobError {
-                fail(job.serverID, message: error.message)
-            } catch {
-                fail(job.serverID, message: "The result couldn't be read. Try again.")
-            }
+            finish(job.serverID, result: outcome.result)
             deleteFromServer([job.serverID])
+        }
+    }
+
+    private func finish(_ serverID: String, result: Data?) {
+        guard let job = jobs.first(where: { $0.serverID == serverID }), job.isInFlight else { return }
+        do {
+            guard let store, let result else { throw AIJobError(message: "The result was empty. Try again.") }
+            // Checked before saving, so a bad correction can't replace the result it was correcting.
+            let (foodNames, isRecipe) = try Self.contents(of: result, kind: job.kind)
+            try store.saveResult(result, for: job.id)
+            update(job.id) {
+                $0.state = .ready
+                $0.foodNames = foodNames
+                $0.isRecipe = isRecipe ? true : nil
+                $0.errorMessage = nil
+            }
+            // Photos and descriptions stay until logged or discarded, in case the user adds details.
+            if job.kind != .photo && job.kind != .text { store.removeRequest(job.id) }
+            announce(job, title: job.kind == .chat ? "Smart Log replied" : isRecipe ? "Your recipe is ready to review" : "Your food is ready to review", body: nil)
+        } catch let error as AIJobError {
+            fail(job.serverID, message: error.message)
+        } catch {
+            fail(job.serverID, message: "The result couldn't be read. Try again.")
         }
     }
 

@@ -121,6 +121,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				AIJobCore.swift,
+				OnDeviceNutritionReader.swift,
 				RecipePage.swift,
 				SharedImageFingerprint.swift,
 			);

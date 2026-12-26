@@ -319,9 +319,10 @@ nonisolated enum AIJobImagePreparer {
                       kCGImageSourceCreateThumbnailWithTransform: true,
                       kCGImageSourceThumbnailMaxPixelSize: maxDimension,
                   ] as CFDictionary) else { return nil }
+            let isScreenshot = ScreenshotMark.isScreenshot(source)
             var smallest: Data?
             for quality in [0.82, 0.7, 0.6, 0.5, 0.4] {
-                guard let jpeg = jpegData(image, quality: quality) else { continue }
+                guard let jpeg = jpegData(image, quality: quality, isScreenshot: isScreenshot) else { continue }
                 smallest = jpeg
                 if jpeg.count <= maxBytes { break }
             }
@@ -329,10 +330,12 @@ nonisolated enum AIJobImagePreparer {
         }
     }
 
-    private static func jpegData(_ image: CGImage, quality: Double) -> Data? {
+    private static func jpegData(_ image: CGImage, quality: Double, isScreenshot: Bool) -> Data? {
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        var properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: quality]
+        if isScreenshot { properties.merge(ScreenshotMark.properties) { $1 } }
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 }

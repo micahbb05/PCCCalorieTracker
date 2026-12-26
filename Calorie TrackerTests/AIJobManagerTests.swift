@@ -46,6 +46,60 @@ final class AIJobManagerTests: XCTestCase {
         XCTAssertTrue(store.load().isEmpty)
     }
 
+    func testPictureReadOnThisDeviceIsNeverUploaded() async throws {
+        let manager = makeManager { _, _ in Data(self.foods.utf8) }
+        let id = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+        try await wait { manager.job(id)?.state == .ready }
+        XCTAssertEqual(manager.job(id)?.foodNames, ["Bagel"])
+        XCTAssertEqual(JobServerStub.submitted, [])
+        XCTAssertTrue(store.hasRequest(id), "Details can still be added, which sends it to the server.")
+    }
+
+    func testPictureThisDeviceCannotReadIsUploadedOnlyAfterItGivesUp() async throws {
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.foods)}"#) }
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let manager = makeManager { _, _ in
+            for await _ in gate { break }
+            return nil
+        }
+        let id = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+        try await wait { self.store.exists(id) }
+        await manager.pollOnce()
+        XCTAssertEqual(JobServerStub.submitted, [], "Polling must not send a picture that is still being read.")
+        open.yield()
+        try await wait { manager.job(id)?.state == .ready }
+        XCTAssertEqual(JobServerStub.submitted, ["\(id)-0"])
+    }
+
+    func testDetailsAndSeveralPhotosSkipThisDevice() async throws {
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.foods)}"#) }
+        let manager = makeManager { _, _ in
+            XCTFail("These need judgment.")
+            return nil
+        }
+        let image = AIJobImage(data: Data([1]), mimeType: "image/jpeg")
+        for id in [
+            manager.submit(.photo, fields: ["details": "I had half"], images: [image], needsPreparation: false),
+            manager.submit(.photo, fields: [:], images: [image, image], needsPreparation: false),
+        ] {
+            try await wait { manager.job(id)?.state == .ready }
+        }
+    }
+
+    func testShareReadByTheExtensionIsPickedUpFromDisk() async throws {
+        var job = AIJob(kind: .photo, origin: .share, imageCount: 1)
+        try store.create(job, fields: [:], images: [])
+        let manager = makeManager()
+        job.state = .ready
+        job.foodNames = ["Bagel"]
+        try store.saveResult(Data(foods.utf8), for: job.id)
+        try store.save(job)
+        await manager.pollOnce()
+        XCTAssertEqual(manager.job(job.id)?.state, .ready)
+        XCTAssertEqual(manager.job(job.id)?.foodNames, ["Bagel"])
+        XCTAssertEqual(JobServerStub.submitted, [])
+    }
+
     func testPictureOfARecipeIsReadyAsARecipe() async throws {
         let recipe = #"{"mode":"recipe","items":[],"recipe":{"name":"Chili","servings":6,"ingredients":[{"name":"Beef","amount":2,"unit":"lb","calories":1600,"nutrients":{}}]}}"#
         JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(recipe)}"#) }
@@ -243,7 +297,7 @@ final class AIJobManagerTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeManager() -> AIJobManager {
+    private func makeManager(readOnDevice: @escaping (Data, Bool) async -> Data? = { _, _ in nil }) -> AIJobManager {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [JobServerStub.self]
         return AIJobManager(
@@ -251,7 +305,8 @@ final class AIJobManagerTests: XCTestCase {
             baseURL: URL(string: "https://example.test")!,
             foregroundSession: URLSession(configuration: configuration),
             makeUploadSession: { _, delegate in URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil) },
-            obtainPass: { AIJobPass(deviceID: "device", secret: "secret", validUntil: .distantFuture) }
+            obtainPass: { AIJobPass(deviceID: "device", secret: "secret", validUntil: .distantFuture) },
+            readOnDevice: readOnDevice
         )
     }
 

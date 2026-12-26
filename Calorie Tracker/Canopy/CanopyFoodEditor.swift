@@ -756,6 +756,7 @@ struct CanopySheet<Content: View>: View {
             }
         }
         .tint(Canopy.accent)
+        .environment(\.canopyPad, nil)
         .environment(\.canopyHasUnsavedChanges, $hasChanges)
         .interactiveDismissDisabled(hasChanges)
         .onBlockedSheetSwipe {

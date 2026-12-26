@@ -71,6 +71,7 @@ struct CanopyAddView: View {
     /// Nil follows the time of day.
     @State private var pickedMenuMeal: NutrisliceMenuService.MenuType?
     @FocusState private var isTyping: Bool
+    @Environment(\.canopyPad) private var pad
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -99,7 +100,8 @@ struct CanopyAddView: View {
             subtitle: isBrowsing || typeSize.isAccessibilitySize ? nil : leftText(picked),
             collapsedSubtitle: leftText(picked),
             liveSubtitle: { amountDraft.portion == nil ? nil : leftText(amountDraft.applied(to: picked)) },
-            showsHeader: isBrowsing
+            showsHeader: isBrowsing,
+            wideBar: AnyView(searchBar)
         ) {
             header
         } rows: {
@@ -110,13 +112,7 @@ struct CanopyAddView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            CanopySearchBar(
-                text: $query,
-                isTyping: $isTyping,
-                onSubmit: submitSearch,
-                onBarcode: { onMethod(.barcode) },
-                onPhoto: { onMethod(.camera) }
-            )
+            if pad?.isWide != true { searchBar }
         }
         .canopyLogTray(picked: $picked, meal: Binding(get: { meal }, set: { pickedMeal = $0 }), onSaveRecipe: savePickedAsRecipe) {
             onLog(picked, meal)
@@ -185,6 +181,16 @@ struct CanopyAddView: View {
 
     private func leftText(_ planned: [CanopyPortion]) -> String? {
         caloriesLeft.map { $0 - planned.reduce(0) { $0 + $1.calories } }.map { $0 >= 0 ? "\($0.formatted()) left" : "\((-$0).formatted()) over goal" }
+    }
+
+    private var searchBar: some View {
+        CanopySearchBar(
+            text: $query,
+            isTyping: $isTyping,
+            onSubmit: submitSearch,
+            onBarcode: { onMethod(.barcode) },
+            onPhoto: { onMethod(.camera) }
+        )
     }
 
     // MARK: Header

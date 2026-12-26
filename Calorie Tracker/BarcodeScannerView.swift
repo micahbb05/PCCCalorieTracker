@@ -56,6 +56,7 @@ final class ScannerViewController: UIViewController {
     private let previewLayer = AVCaptureVideoPreviewLayer()
     private let statusLabel = UILabel()
     private var didConfigure = false
+    private let turner = CameraPictureTurner()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -70,6 +71,7 @@ final class ScannerViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer.frame = view.bounds
+        turner.turn(previewLayer, in: view.window?.windowScene)
         statusLabel.frame = CGRect(x: 24, y: view.bounds.height - 120, width: view.bounds.width - 48, height: 48)
     }
 
@@ -80,6 +82,11 @@ final class ScannerViewController: UIViewController {
                 self?.session.startRunning()
             }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        turner.follow(view.window?.windowScene, layer: previewLayer)
     }
 
     override func viewWillDisappear(_ animated: Bool) {

@@ -276,6 +276,7 @@ struct CanopyLogWeightView: View {
         }
         .tint(Canopy.accent)
         .presentationDragIndicator(.visible)
+        .canopyShortSheet()
         .closesFromTopWhileTyping()
     }
 

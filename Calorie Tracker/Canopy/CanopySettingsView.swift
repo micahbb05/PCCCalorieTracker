@@ -27,7 +27,7 @@ extension ContentView {
     @ViewBuilder
     private var canopyTrackingSettings: some View {
         CanopySectionTitle(title: "Tracking")
-        NavigationLink { canopyNutrientPicker } label: {
+        NavigationLink { canopyNutrientPicker.canopyPadHidesTabs() } label: {
             LabeledContent("Nutrients", value: activeNutrients.count.formatted())
         }
         CanopySettingToggle(title: "Meal reminders", detail: "Only when you miss a usual meal", isOn: $smartMealRemindersEnabled)
@@ -51,7 +51,7 @@ extension ContentView {
             LabeledContent("Health data", value: "This iPhone")
         } else {
             CanopySettingRow(title: "Health data", detail: primaryHealthSourceStatusText) {
-                Button("Use this iPhone") { makeThisDevicePrimaryHealthSource() }
+                Button("Use this \(UIDevice.current.model)") { makeThisDevicePrimaryHealthSource() }
                     .canopyTap(.bordered)
                     .buttonBorderShape(.capsule)
                     .tint(Canopy.accent)

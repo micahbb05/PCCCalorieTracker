@@ -221,6 +221,7 @@ private struct CanopyMealSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
+        .canopyShortSheet()
     }
 
     private var detents: Set<PresentationDetent> {

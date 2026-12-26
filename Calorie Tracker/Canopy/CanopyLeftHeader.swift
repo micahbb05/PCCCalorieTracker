@@ -18,6 +18,7 @@ struct CanopyLeftHeader: View {
     let picked: [CanopyPortion]
     let draft: CanopyAmountDraft
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyPad) private var pad
 
     private var planned: [CanopyPortion] { draft.applied(to: picked) }
     private var caloriesLeft: Int? { caloriesLeftNow.map { $0 - plannedCalories } }
@@ -25,41 +26,52 @@ struct CanopyLeftHeader: View {
     private var plannedProtein: Int { planned.reduce(0) { $0 + ($1.nutrients["g_protein"] ?? 0) } }
 
     var body: some View {
-        CanopyStackingRow(alignment: .top, spacing: 20, stackedSpacing: 18) {
-            column(
-                caloriesLeft.map { abs($0).formatted() } ?? "--",
-                protein == nil ? (isOver ? "over" : "left") : (isOver ? "cal over" : "cal left")
-            ) {
-                CanopyGoalBar(
-                    eaten: caloriesEaten,
-                    planned: plannedCalories,
-                    goal: calorieGoal,
-                    split: CanopyArcSplit(
-                        eaten: caloriesEaten + plannedCalories,
-                        goal: caloriesLeft == nil ? nil : calorieGoal,
-                        burned: caloriesBurned,
-                        goalType: goalType
-                    )
-                )
-            }
-            .accessibilityLabel(caloriesLeft.map { "\(abs($0).formatted()) calories \($0 < 0 ? "over goal" : "left")" } ?? "Calories left unknown")
-            // Today still shows protein. Here it would push the foods off the screen.
-            if let protein, !typeSize.isAccessibilitySize {
-                let left = protein.goal - protein.eaten - plannedProtein
-                column(left > 0 ? "\(left.formatted()) g" : "Reached", left > 0 ? "protein left" : "protein") {
-                    CanopyBar(
-                        progress: Double(protein.eaten) / Double(max(protein.goal, 1)),
-                        planned: Double(plannedProtein) / Double(max(protein.goal, 1)),
-                        color: Canopy.protein,
-                        track: Canopy.headTrack,
-                        height: 8
-                    )
-                }
-                .accessibilityLabel(left > 0 ? "\(left) grams of protein left" : "Protein goal reached")
+        // One under the other in the panel beside the foods.
+        let layout = pad?.isWide == true ? AnyLayout(VStackLayout(spacing: 30)) : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 18) { columns }.frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                layout { columns }
             }
         }
         .animation(.snappy, value: plannedCalories)
         .animation(.snappy, value: plannedProtein)
+    }
+
+    @ViewBuilder
+    private var columns: some View {
+        column(
+            caloriesLeft.map { abs($0).formatted() } ?? "--",
+            protein == nil ? (isOver ? "over" : "left") : (isOver ? "cal over" : "cal left")
+        ) {
+            CanopyGoalBar(
+                eaten: caloriesEaten,
+                planned: plannedCalories,
+                goal: calorieGoal,
+                split: CanopyArcSplit(
+                    eaten: caloriesEaten + plannedCalories,
+                    goal: caloriesLeft == nil ? nil : calorieGoal,
+                    burned: caloriesBurned,
+                    goalType: goalType
+                )
+            )
+        }
+        .accessibilityLabel(caloriesLeft.map { "\(abs($0).formatted()) calories \($0 < 0 ? "over goal" : "left")" } ?? "Calories left unknown")
+        // Today still shows protein. Here it would push the foods off the screen.
+        if let protein, !typeSize.isAccessibilitySize {
+            let left = protein.goal - protein.eaten - plannedProtein
+            column(left > 0 ? "\(left.formatted()) g" : "Reached", left > 0 ? "protein left" : "protein") {
+                CanopyBar(
+                    progress: Double(protein.eaten) / Double(max(protein.goal, 1)),
+                    planned: Double(plannedProtein) / Double(max(protein.goal, 1)),
+                    color: Canopy.protein,
+                    track: Canopy.headTrack,
+                    height: 8
+                )
+            }
+            .accessibilityLabel(left > 0 ? "\(left) grams of protein left" : "Protein goal reached")
+        }
     }
 
     private var isOver: Bool { (caloriesLeft ?? 0) < 0 }

@@ -70,6 +70,7 @@ struct CanopyAmountSheet<Content: View>: View {
         .environment(\.isInCanopyAmountSheet, true)
         .tint(Canopy.accent)
         .presentationDragIndicator(.visible)
+        .canopyShortSheet()
         .closesFromTopWhileTyping()
     }
 

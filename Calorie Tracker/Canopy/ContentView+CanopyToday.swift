@@ -14,7 +14,7 @@ extension ContentView {
             subtitle: canopyDaySubtitle,
             collapsedSubtitle: summary.value.map { "\($0.formatted()) \(summary.caption)" }
         ) {
-            VStack(spacing: 24) {
+            CanopyDayHeader(title: canopyDayTitle, subtitle: canopyDaySubtitle) {
                 CanopyGauge(
                     progress: summary.progress,
                     split: CanopyArcSplit(
@@ -27,6 +27,7 @@ extension ContentView {
                     caption: summary.caption,
                     detail: summary.goal.map { "\(summary.eaten.formatted()) of \($0.formatted()) eaten" }
                 )
+            } nutrients: {
                 canopyHeaderNutrients
             }
         } rows: {
@@ -148,7 +149,7 @@ extension ContentView {
     private var canopyHeaderNutrients: some View {
         let shown = activeNutrients.prefix(3)
         if !shown.isEmpty {
-            CanopyStackingRow(alignment: .top, spacing: 20, stackedSpacing: 14) {
+            CanopyHeaderNutrientStack {
                 ForEach(shown) { nutrient in
                     let sources = canopyNutrientSources(nutrient, on: canopyDay)
                     CanopyNutrientButton(sources: sources, filler: canopyNutrientFiller) {
@@ -184,7 +185,7 @@ extension ContentView {
             ContentUnavailableView {
                 Label("Nothing logged", systemImage: "fork.knife")
             } description: {
-                Text(isCanopyDayToday ? "Tap the plus button to log your first meal." : "No food was logged this day.")
+                Text(isCanopyDayToday ? "Tap \(UIDevice.current.userInterfaceIdiom == .pad ? "Add" : "the plus button") to log your first meal." : "No food was logged this day.")
             }
             .listRowSeparator(.hidden)
         }

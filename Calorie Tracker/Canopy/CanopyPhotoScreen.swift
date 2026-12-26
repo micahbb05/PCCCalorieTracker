@@ -457,6 +457,7 @@ final class CanopyCamera {
         zooms = started?.zooms ?? []
         if state != .ready { zoom = zooms.first { $0.label == "1" } }
         state = started == nil ? .missing : .ready
+        preview.follow()
     }
 
     func stop(for id: UUID) {
@@ -636,6 +637,15 @@ struct CanopyCameraPreview: UIViewRepresentable {
     final class PreviewView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        private let turner = CameraPictureTurner()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            follow()
+        }
+
+        /// Again once the camera is ready, because before that there is no picture to turn.
+        func follow() { turner.follow(window?.windowScene, layer: previewLayer) }
     }
 
     func makeUIView(context: Context) -> UIView {

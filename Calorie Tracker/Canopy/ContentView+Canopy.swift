@@ -144,8 +144,19 @@ extension ContentView {
             }
         }
         .overlay(alignment: .bottom) {
-            canopyToast.padding(.bottom, jobs.isEmpty && timers.isEmpty ? 74 : 134)
+            CanopyToastPlace(isOverBar: !jobs.isEmpty || !timers.isEmpty) { canopyToast }
         }
+        .background {
+            // For a keyboard attached to an iPad.
+            ForEach(Array([AppTab.today, .history, .profile, .add].enumerated()), id: \.offset) { index, tab in
+                Button("") { canopyTab.wrappedValue = tab }
+                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            }
+            .hidden()
+            .accessibilityHidden(true)
+        }
+        .background { CanopyPadTabs().accessibilityHidden(true) }
+        .canopyPadPages()
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
         .modifier(canopyDiscardAlert(isOnList: false))
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
@@ -311,6 +322,19 @@ extension ContentView {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(undo.id)
         }
+    }
+}
+
+/// Above the tab bar, which an iPad has at the top instead.
+private struct CanopyToastPlace<Toast: View>: View {
+    let isOverBar: Bool
+    @ViewBuilder let toast: Toast
+    @Environment(\.canopyPad) private var pad
+
+    var body: some View {
+        toast
+            .padding(.bottom, (isOverBar ? 134 : 74) - (pad == nil ? 0 : 50))
+            .canopyPadFloating()
     }
 }
 

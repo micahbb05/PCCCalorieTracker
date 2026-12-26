@@ -19,6 +19,10 @@ type CountableItem = {
   calories: number;
   protein: number;
   nutrients: Record<string, number>;
+  /** AI's calories for just one, to tell whether `calories` is for one or for all of them. */
+  caloriesForOne?: number;
+  /** How many servings AI said its calories were for, before they were divided by it. */
+  statedServings?: number;
 };
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -38,9 +42,6 @@ const NOT_COUNTED = new Set([
   "little", "bit", "lot", "few", "some", "big", "x", "percent", "calorie", "cal", "kcal", "inch"
 ]);
 const SIZES = new Set(["small", "medium", "large", "extra", "jumbo", "whole", "of"]);
-/** Units that say nothing about what is counted. */
-const PLAIN_UNITS = new Set(["", "serving", "each", "ea", "item", "unit", "piece", "small", "medium", "large", "whole"]);
-
 function singular(word: string): string {
   if (word.length < 4 || word.endsWith("ss") || !word.endsWith("s")) return word;
   if (word.endsWith("ies") && word.length > 5) return `${word.slice(0, -3)}y`;
@@ -101,11 +102,32 @@ export function countedFoods(text: string): CountedFood[] {
 /** Added to the request, since a list of what to count is harder to overlook than a rule. */
 export function countedFoodsPrompt(foods: CountedFood[]): string {
   if (foods.length === 0) return "";
-  const lines = foods.map((food) => `- ${food.count} ${food.unit} (servingUnit "${food.unit}", estimatedItemCount ${food.count})`);
-  return ["The user counted these foods. Return them as counts, never as a weight or volume:", ...lines].join("\n");
+  const lines = foods.map((food) =>
+    `- ${food.count} ${food.unit} (servingAmount ${food.count}, servingUnit "${food.unit}", estimatedItemCount ${food.count})`);
+  return [
+    "The user counted these foods. Return them as counts, never as a weight or volume:",
+    ...lines,
+    "For each of them, set estimatedServings and nutritionForServings to 1, give calories, protein and nutrients for the whole count together, and add \"caloriesForOne\": the calories in just one."
+  ].join("\n");
 }
 
-/** Puts AI's answer in the counts that were typed. The calories and nutrients of all of it stay the same. */
+/**
+ * What to multiply the item's calories by to get all of it. AI often gives the calories for all of them and still
+ * says they are one of several servings, which would count them twice.
+ */
+function servingsEaten(item: CountableItem, count: number): number {
+  const one = item.caloriesForOne;
+  /** Undoes the division, for the calories as AI gave them. */
+  const stated = item.statedServings ?? 1;
+  if (one && one > 0 && item.calories > 0) {
+    const difference = (servings: number) => Math.abs(Math.log((item.calories * servings) / (one * count)));
+    return [stated, 1, item.estimatedServings, count].reduce((best, next) => (difference(next) < difference(best) - 0.01 ? next : best));
+  }
+  // It was asked for the calories of all of them.
+  return stated;
+}
+
+/** Puts AI's answer in the counts that were typed. The calories and nutrients are for all of it. */
 export function keepingCounts<Item extends CountableItem>(items: Item[], foods: CountedFood[], text: string): Item[] {
   const result = [...items];
   const taken = new Set<number>();
@@ -129,18 +151,15 @@ export function keepingCounts<Item extends CountableItem>(items: Item[], foods: 
     taken.add(best);
 
     const item = items[best];
-    const unit = item.servingUnit.trim().toLowerCase().replace(/\.$/, "");
-    const isRepeated = food.count > 1 && item.servingAmount === food.count && item.estimatedServings === food.count;
-    const isPlain = PLAIN_UNITS.has(singular(unit)) || WEIGHTS.has(singular(unit));
-    if (!isPlain && !(isRepeated && singular(unit) === key)) continue;
-
-    // Counted twice: the numbers are already for all of them.
-    const eaten = isRepeated ? 1 : item.estimatedServings;
+    // "1 coffee" can stay 12 fl oz.
+    if (wordsOf(item.servingUnit).some((word) => VOLUMES.has(singular(word)))) continue;
+    const eaten = servingsEaten(item, food.count);
     // The app takes a serving below 1 as 1, so half an avocado is half of one serving.
     const servings = food.count < 1 ? food.count : 1;
     const scale = eaten / servings;
+    const { caloriesForOne: _one, statedServings: _stated, ...rest } = item;
     result[best] = {
-      ...item,
+      ...(rest as Item),
       servingAmount: food.count < 1 ? 1 : food.count,
       servingUnit: food.unit,
       servingItemsCount: food.count < 1 ? 1 : food.count,
@@ -151,5 +170,8 @@ export function keepingCounts<Item extends CountableItem>(items: Item[], foods: 
       nutrients: Object.fromEntries(Object.entries(item.nutrients).map(([key, value]) => [key, Math.round(value * scale)]))
     };
   }
-  return result;
+  return result.map((item) => {
+    const { caloriesForOne: _one, statedServings: _stated, ...rest } = item;
+    return rest as Item;
+  });
 }

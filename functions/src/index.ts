@@ -1825,6 +1825,8 @@ function parseAITextResponse(text: string): {
     protein: number;
     sourceType: "real" | "estimated";
     nutrients: Record<string, number>;
+    caloriesForOne?: number;
+    statedServings?: number;
   }>;
 } | null {
   let parsed: unknown;
@@ -1876,6 +1878,7 @@ function parseAITextResponse(text: string): {
       const calories = Math.round(caloriesRaw / nutritionForServings);
       const protein = Math.round(proteinRaw / nutritionForServings);
       const sourceType = item.sourceType === "real" ? "real" : "estimated";
+      const caloriesForOne = parsePositiveNumberLike((raw as { caloriesForOne?: unknown }).caloriesForOne);
 
       const nutrientsSource = item.nutrients && typeof item.nutrients === "object" ? item.nutrients as Record<string, unknown> : {};
       const nutrients: Record<string, number> = {};
@@ -1902,7 +1905,9 @@ function parseAITextResponse(text: string): {
         calories,
         protein,
         sourceType,
-        nutrients
+        nutrients,
+        ...(caloriesForOne ? { caloriesForOne } : {}),
+        ...(nutritionForServings !== 1 ? { statedServings: nutritionForServings } : {})
       };
     })
     .filter((item): item is {
@@ -1917,6 +1922,8 @@ function parseAITextResponse(text: string): {
       protein: number;
       sourceType: "real" | "estimated";
       nutrients: Record<string, number>;
+      caloriesForOne?: number;
+      statedServings?: number;
     } => item !== null);
 
   return { items };
@@ -2700,7 +2707,7 @@ async function performAITextAnalysis(
       status: 200,
       body: {
         // Details added later may correct the amount, so the first words no longer decide it.
-        items: userDetails ? parsed.items : keepingCounts(parsed.items, counted, trimmedMealText),
+        items: keepingCounts(parsed.items, userDetails ? [] : counted, trimmedMealText),
         rawJson: jsonText
       }
     };

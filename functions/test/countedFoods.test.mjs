@@ -27,22 +27,42 @@ test("measured amounts and foods with no number aren't", () => {
   ]) assert.equal(counts(text), "", text);
 });
 
-test("weights become the count, for the same calories", () => {
-  assert.equal(kept("2 bananas and 3 oranges", item("Banana", 118, "g", 2, 105), item("Orange, raw", 131, "g", 3, 62)), "2 bananas 210, 3 oranges 186");
-  assert.equal(kept("2 bananas", item("Bananas", 236, "g", 1, 210)), "2 bananas 210");
-  assert.equal(kept("half an avocado", item("Avocado", 100, "g", 1, 160)), "0.5 avocado 160");
-  assert.equal(kept("3 large potatoes", item("Potato, large", 1, "large", 3, 280)), "3 potatoes 840");
+const one = (caloriesForOne, food) => ({ ...food, caloriesForOne });
+
+test("calories for all of them aren't counted again", () => {
+  // Seen on the phone as 420 and 558.
+  assert.equal(kept("2 bananas", item("bananas", 1, "bananas", 2, 210)), "2 bananas 210");
+  assert.equal(kept("3 oranges", item("oranges", 131, "g", 3, 186)), "3 oranges 186");
+  assert.equal(kept("2 bananas", one(105, item("bananas", 1, "bananas", 2, 210))), "2 bananas 210");
   assert.equal(kept("2 bananas", item("Banana", 2, "bananas", 2, 210)), "2 bananas 210");
+  assert.equal(kept("2 bananas", item("Bananas", 236, "g", 1, 210)), "2 bananas 210");
 });
 
-test("other foods and good answers stay as they are", () => {
-  assert.equal(kept("2 bananas and banana bread", item("Banana bread", 80, "g", 1, 260), item("Banana", 118, "g", 2, 105)), "80 g 260, 2 bananas 210");
-  assert.equal(kept("2 eggs and 100 g rice", item("Egg", 50, "g", 2, 72), item("Rice", 100, "g", 1, 130)), "2 eggs 144, 100 g 130");
-  assert.equal(kept("2 bananas", item("Banana", 1, "banana", 2, 105)), "2 banana 210");
+test("calories for one are multiplied", () => {
+  assert.equal(kept("2 bananas and 3 oranges", one(105, item("Banana", 118, "g", 2, 105)), one(62, item("Orange, raw", 131, "g", 3, 62))), "2 bananas 210, 3 oranges 186");
+  assert.equal(kept("2 bananas", one(105, item("Banana", 1, "banana", 1, 105))), "2 bananas 210");
+  // Divided by the servings AI said they were for.
+  assert.equal(kept("2 bananas", { ...item("Banana", 1, "banana", 2, 105), statedServings: 2 }), "2 bananas 210");
+  assert.equal(kept("2 bananas", { ...item("Banana", 2, "bananas", 1, 105), statedServings: 2 }), "2 bananas 210");
+  assert.equal(kept("half an avocado", one(320, item("Avocado", 1, "avocado", 0.5, 320))), "0.5 avocado 160");
+  assert.equal(kept("half an avocado", one(320, item("Avocado", 100, "g", 1, 160))), "0.5 avocado 160");
+  assert.equal(kept("1 banana", item("Banana", 118, "g", 1, 105)), "1 banana 105");
+});
+
+test("other foods stay as they are", () => {
+  assert.equal(kept("2 bananas and banana bread", item("Banana bread", 80, "g", 1, 260), item("Banana", 236, "g", 1, 210)), "80 g 260, 2 bananas 210");
+  assert.equal(kept("2 eggs and 100 g rice", item("Egg", 2, "eggs", 1, 144), item("Rice", 100, "g", 1, 130)), "2 eggs 144, 100 g 130");
   assert.equal(kept("banana", item("Banana", 118, "g", 1, 105)), "118 g 105");
+  assert.equal(kept("1 coffee", item("Coffee", 12, "fl oz", 1, 5)), "12 fl oz 5");
+});
+
+test("nutrients follow the calories, and the notes to ourselves are left out", () => {
+  const [banana] = keepingCounts([one(105, item("Banana", 118, "g", 2, 105))], countedFoods("2 bananas"), "2 bananas");
+  assert.deepEqual(banana.nutrients, { calories: 210, g_carbs: 54 });
+  assert.equal("caloriesForOne" in banana, false);
 });
 
 test("AI is told what to count", () => {
   assert.equal(countedFoodsPrompt([]), "");
-  assert.match(countedFoodsPrompt(countedFoods("2 bananas")), /2 bananas \(servingUnit "bananas", estimatedItemCount 2\)/);
+  assert.match(countedFoodsPrompt(countedFoods("2 bananas")), /2 bananas \(servingAmount 2, servingUnit "bananas", estimatedItemCount 2\)/);
 });

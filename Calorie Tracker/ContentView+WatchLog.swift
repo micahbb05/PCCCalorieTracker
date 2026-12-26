@@ -34,7 +34,11 @@ extension ContentView {
         }
         let midnight = centralCalendar.startOfDay(for: now)
         let schedule = (0..<48).map { slot in
-            genericMealGroup(for: centralCalendar.date(bySettingHour: slot / 2, minute: slot % 2 * 30 + 15, second: 0, of: midnight) ?? now)
+            // For the whole day ahead, so what was just logged doesn't count.
+            MealGroup.suggested(
+                for: centralCalendar.date(bySettingHour: slot / 2, minute: slot % 2 * 30 + 15, second: 0, of: midnight) ?? now,
+                archive: dailyEntryArchive, calendar: centralCalendar
+            )
         }
         WatchFoodStore().offer(foods, schedule: schedule, now: now)
         pushWatchSnapshot()

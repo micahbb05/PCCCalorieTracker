@@ -432,6 +432,8 @@ struct CanopyAddView: View {
             picked = []
             pickedMeal = nil
             remindedMeal = nil
+            // What was just logged decides the next meal.
+            latestMeal = nil
             showsAllRecent = false
             query = ""
         }

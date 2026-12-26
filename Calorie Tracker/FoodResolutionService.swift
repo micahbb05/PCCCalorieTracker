@@ -308,7 +308,7 @@ struct FoodLoggingService {
     func log(_ portion: CanopyPortion, to meal: MealGroup?, at date: Date = Date()) throws -> MealEntry {
         var archive = try readableArchive()
         let entry = portion.entry(
-            meal: meal ?? MealGroup.suggested(for: date, archive: archive, calendar: calendar),
+            meal: meal ?? MealGroup.current(for: date, archive: archive, calendar: calendar),
             date: date,
             timeZoneOffset: TimeZone.autoupdatingCurrent.secondsFromGMT(for: date)
         )

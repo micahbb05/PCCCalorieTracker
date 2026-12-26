@@ -72,6 +72,32 @@ final class MealScheduleTests: XCTestCase {
         XCTAssertEqual(suggestion(1028, nil), .dinner)
     }
 
+    func testNextFoodsFollowTheMealJustLogged() {
+        func current(_ minute: Int, after logs: [(Int, MealGroup)], day: Int = 30) -> MealGroup {
+            let entries = logs.map { logged, meal in
+                MealEntry(id: UUID(), name: "Test", calories: 1, nutrientValues: [:],
+                          createdAt: date(logged, day: day), mealGroup: meal, timeZoneOffset: -5 * 3600)
+            }
+            return MealGroup.current(for: date(minute), archive: [String(format: "2026-12-%02d", day): entries], calendar: calendar)
+        }
+        XCTAssertEqual(current(900, after: []), .snack)
+        // A late lunch, one food at a time, until half an hour passes.
+        XCTAssertEqual(current(905, after: [(900, .lunch)]), .lunch)
+        XCTAssertEqual(current(929, after: [(900, .lunch)]), .lunch)
+        XCTAssertEqual(current(930, after: [(900, .lunch)]), .snack)
+        XCTAssertEqual(current(945, after: [(900, .lunch), (920, .lunch)]), .lunch)
+        // Lunch that runs past its usual end.
+        XCTAssertEqual(current(880, after: [(865, .lunch)]), .lunch)
+        // The latest one counts, whatever order they are in.
+        XCTAssertEqual(current(1300, after: [(1295, .lunch), (1290, .breakfast)]), .lunch)
+        // An ordinary snack before dinner, and one chosen at dinner time.
+        XCTAssertEqual(current(1000, after: [(980, .snack)]), .dinner)
+        XCTAssertEqual(current(1010, after: [(1000, .snack)]), .snack)
+        // Logged after the time asked about, or on another day.
+        XCTAssertEqual(current(900, after: [(905, .lunch)]), .snack)
+        XCTAssertEqual(current(900, after: [(895, .lunch)], day: 29), .snack)
+    }
+
     func testOldEntriesStayUnchanged() throws {
         let old = MealEntry(id: UUID(), name: "Test", calories: 1, nutrientValues: [:],
                             createdAt: date(1028), mealGroup: .snack, timeZoneOffset: nil)

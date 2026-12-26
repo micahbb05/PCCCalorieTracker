@@ -686,7 +686,9 @@ extension ContentView {
     }
 
     func genericMealGroup(for date: Date) -> MealGroup {
-        MealGroup.suggested(for: date, archive: dailyEntryArchive, calendar: centralCalendar)
+        var days = dailyEntryArchive
+        days[todayDayIdentifier] = entries
+        return MealGroup.current(for: date, archive: days, calendar: centralCalendar)
     }
 
     func loadQuickAddFoods() {

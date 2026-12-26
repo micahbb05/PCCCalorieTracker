@@ -74,6 +74,7 @@ private struct CanopyLogTray: ViewModifier {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+        .canopyPadFloating()
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -180,6 +181,7 @@ private struct CanopyPickedList: View {
                 panel(tallest: screen.size.height - (typeSize.isAccessibilitySize ? 330 : 190))
                     .onGeometryChange(for: CGFloat.self, of: \.size.height) { panelHeight = $0 }
                     .padding(Self.margin)
+                    .canopyPadFloating()
                     .offset(y: isShown ? drag : panelHeight + 60)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

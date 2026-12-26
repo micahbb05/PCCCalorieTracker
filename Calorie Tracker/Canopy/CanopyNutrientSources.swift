@@ -307,6 +307,7 @@ private struct CanopyNutrientSourcesSheet: View {
         .onDisappear(perform: finishTyping)
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
+        .canopyShortSheet()
     }
 
     private var detents: Set<PresentationDetent> {

@@ -19,7 +19,7 @@ extension ContentView {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink {
-                    canopySettings
+                    canopySettings.canopyPadHidesTabs()
                 } label: {
                     Label("Settings", systemImage: "gearshape")
                 }

@@ -976,7 +976,8 @@ extension MealGroup {
     }
 
     /// How long after a log the next food is still taken as the same meal.
-    static let carryOverTime: TimeInterval = 30 * 60
+    /// Shorter for a snack, so it doesn't turn the meal after it into a snack.
+    var carryOverTime: TimeInterval { self == .snack ? 10 * 60 : 30 * 60 }
 
     /// The meal to log to: the one last logged to today if that was moments ago, or the usual one for the time.
     static func current(
@@ -987,9 +988,7 @@ extension MealGroup {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         let today = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
         if let last = (archive[today] ?? []).filter({ $0.createdAt <= date }).max(by: { $0.createdAt < $1.createdAt }),
-           date.timeIntervalSince(last.createdAt) < carryOverTime,
-           // An ordinary snack doesn't make the dinner after it a snack. One chosen over another meal does carry on.
-           last.mealGroup != .snack || suggested(for: last.createdAt, archive: archive, calendar: calendar) != .snack {
+           date.timeIntervalSince(last.createdAt) < last.mealGroup.carryOverTime {
             return last.mealGroup
         }
         return suggested(for: date, archive: archive, calendar: calendar)

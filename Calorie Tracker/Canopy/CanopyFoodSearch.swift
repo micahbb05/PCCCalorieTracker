@@ -8,6 +8,7 @@ struct CanopySearchBar: View {
     let onBarcode: () -> Void
     let onPhoto: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyPad) private var pad
 
     var body: some View {
         HStack(spacing: 8) {
@@ -59,6 +60,9 @@ struct CanopySearchBar: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)
+        // In line with the foods on an iPad.
+        .frame(maxWidth: pad == nil ? .infinity : CanopyPad.columnWidth)
+        .frame(maxWidth: .infinity)
         .padding(.top, 4)
         .padding(.bottom, 10)
         .canopyAlwaysDark()

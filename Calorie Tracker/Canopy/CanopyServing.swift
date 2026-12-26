@@ -223,6 +223,7 @@ struct CanopyServingButton: View {
                 }
             }
             .presentationDragIndicator(.visible)
+            .canopyShortSheet()
             .closesFromTopWhileTyping()
         }
         .onChange(of: request.wrappedValue) { _, isRequested in

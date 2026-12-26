@@ -132,6 +132,7 @@ struct CanopyNutrientTrendRow: View {
                 }
             }
             .presentationDragIndicator(.visible)
+            .canopyShortSheet()
         }
     }
 

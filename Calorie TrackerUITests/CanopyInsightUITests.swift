@@ -39,7 +39,7 @@ final class CanopyInsightUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(extra: [String] = []) -> XCUIApplication {
+    func launch(extra: [String] = []) -> XCUIApplication {
         let today = calendar.startOfDay(for: Date())
         let foods: [(String, Int, Int, Double, String)] = [
             ("Grilled Chicken Breast", 280, 53, 6, "oz"), ("Greek Yogurt with Honey", 190, 20, 1, "cup"), ("Baked Salmon", 290, 34, 5, "oz"),

@@ -50,5 +50,6 @@ struct CanopyLogAgainView: View {
         // The title and the button take the rest.
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(height + 140), .large])
         .presentationDragIndicator(.visible)
+        .canopyShortSheet()
     }
 }

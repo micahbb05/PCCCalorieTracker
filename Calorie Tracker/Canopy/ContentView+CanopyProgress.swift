@@ -45,12 +45,15 @@ extension ContentView {
                 )
             }
         } rows: {
-            if let average, let burned { canopyNet(average - burned, burned: burned) }
-            canopyNutrientTrends(points, range: range)
-            canopyWeight(range)
-            canopyAverageSplit(range)
-            canopyCalendar
-            canopyInsights
+            CanopyPadColumns {
+                if let average, let burned { canopyNet(average - burned, burned: burned) }
+                canopyNutrientTrends(points, range: range)
+                canopyWeight(range)
+                canopyAverageSplit(range)
+            } second: {
+                canopyCalendar
+                canopyInsights
+            }
         }
         .sensoryFeedback(.selection, trigger: range)
         .task(id: healthKitService.authorizationState) {

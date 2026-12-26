@@ -134,6 +134,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     /// of rows below the screen and corrects itself as they appear, which makes the first scroll stick and jump.
     /// Its rows bring their own space and lines with `canopyStillRow`.
     var isStill = false
+    /// Goes over the rows when the header is beside them. The page puts it at the top itself otherwise.
+    var wideBar: AnyView?
     @ViewBuilder let header: Header
     @ViewBuilder let rows: Rows
 
@@ -144,9 +146,15 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     @State private var isHeaderAtBottom = false
     @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyPad) private var pad
+
+    /// The header stays beside the rows, even where it would make way for them on a smaller screen.
+    private var hasPane: Bool { pad?.isWide == true && Header.self != EmptyView.self }
+    private var margin: CGFloat { pad?.margin(column: isStill ? CanopyPad.pageWidth : CanopyPad.columnWidth, besidePane: hasPane) ?? 0 }
+    private var headerIsRow: Bool { showsHeader && !hasPane }
 
     var body: some View {
-        page
+        arranged
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -192,19 +200,57 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     }
 
     @ViewBuilder
+    private var arranged: some View {
+        if let pad {
+            HStack(spacing: 0) {
+                if hasPane {
+                    ScrollView {
+                        headerContent
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 28)
+                            .padding(.vertical, 16)
+                            .canopyAlwaysDark()
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(width: CanopyPad.paneWidth)
+                    // Behind the keyboard too.
+                    .background { Canopy.head.ignoresSafeArea() }
+                }
+                page
+                    .contentMargins(.horizontal, margin, for: .scrollContent)
+                    // The header's white edge leaves this space otherwise.
+                    .contentMargins(.top, hasPane ? 16 : 0, for: .scrollContent)
+                    .overlay(alignment: .top) {
+                        if hasPane {
+                            CanopyPadCorners()
+                                .background(alignment: .top) {
+                                    Canopy.head.frame(height: 0).background(Canopy.head, ignoresSafeAreaEdges: .top)
+                                }
+                        }
+                    }
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if hasPane, let wideBar { wideBar }
+                    }
+            }
+        } else {
+            page
+        }
+    }
+
+    @ViewBuilder
     private var page: some View {
         if isStill {
             ScrollView {
                 VStack(spacing: 0) {
                     // Reaches past the top so pulling down shows more navy.
-                    if showsHeader { CanopyWholePixels(scale: displayScale) { headerRow }.background(Canopy.head.padding(.top, -800)) }
+                    if headerIsRow { CanopyWholePixels(scale: displayScale) { headerRow }.background(Canopy.head.padding(.top, -800)) }
                     rows
                 }
                 .environment(\.canopyFaint, AnyShapeStyle(Canopy.listFaint))
             }
         } else {
             List {
-                if showsHeader { headerRow }
+                if headerIsRow { headerRow }
                 rows
                     .listRowBackground(Canopy.background)
                     .listRowSeparatorTint(Canopy.line)
@@ -236,6 +282,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     private var headerRow: some View {
         headerContent
             .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
+            .frame(maxWidth: pad == nil ? .infinity : CanopyPad.columnWidth - 40)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
             .padding(.top, 4)
@@ -252,11 +299,13 @@ struct CanopyScreen<Header: View, Rows: View>: View {
                     .offset(y: 6.5)
             }
             .clipped()
+            // The rows' column is narrower than an iPad. The navy isn't.
+            .padding(.horizontal, -margin)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { headerHeight = $0 }
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
             // Reaches past the top so pulling down shows more navy.
-            .listRowBackground(Canopy.head.padding(.top, -800))
+            .listRowBackground(Canopy.head.padding(.top, -800).padding(.horizontal, -margin))
     }
 }
 
@@ -571,6 +620,13 @@ struct CanopyGauge: View {
 
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 60
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyPad) private var pad
+
+    /// Smaller on an upright iPad, where the arc shares its width with the nutrients.
+    private var largestNumber: CGFloat {
+        if showsCaptionBelow { return 76 }
+        return pad?.isWide == false ? 46 : 60
+    }
 
     /// The words leave the arc as they grow, so nothing runs into it.
     private var showsCaptionBelow: Bool { typeSize.isAccessibilitySize }
@@ -629,7 +685,7 @@ struct CanopyGauge: View {
 
             VStack(spacing: 0) {
                 Text(value.map { $0.formatted() } ?? "--")
-                    .font(.system(size: min(numberSize, showsCaptionBelow ? 76 : 60), weight: .semibold))
+                    .font(.system(size: min(numberSize, largestNumber), weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
                     .contentTransition(.numericText(value: Double(value ?? 0)))
@@ -684,10 +740,11 @@ struct CanopyNutrientBar: View {
     var isOver = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyPad) private var pad
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if typeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: pad == nil ? 6 : 8) {
+            if typeSize.isAccessibilitySize || pad != nil {
                 CanopyFittingRow { nameText } trailing: { amount }
                 bar
             } else {

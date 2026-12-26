@@ -56,6 +56,7 @@ struct CanopyHealthWorkoutView: View {
         }
         .tint(Canopy.accent)
         .presentationDragIndicator(.visible)
+        .canopyShortSheet()
         .closesFromTopWhileTyping()
     }
 

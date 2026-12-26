@@ -113,6 +113,10 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     /// Rows fade out before the button at the bottom. Only for pages that log or save food or exercise with a button that is
     /// always there. Everywhere else rows show through, as behind the tab bar.
     var fadesBehindButton = false
+    /// Lays out the whole page at once instead of a row at a time, for short pages with tall rows. A list guesses the height
+    /// of rows below the screen and corrects itself as they appear, which makes the first scroll stick and jump.
+    /// Its rows bring their own space and lines with `canopyStillRow`.
+    var isStill = false
     @ViewBuilder let header: Header
     @ViewBuilder let rows: Rows
 
@@ -121,18 +125,11 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     @State private var isCollapsed = false
     /// The navy header reaches the button, as it can with large text.
     @State private var isHeaderAtBottom = false
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        List {
-            if showsHeader { headerRow }
-            rows
-                .listRowBackground(Canopy.background)
-                .listRowSeparatorTint(Canopy.line)
-                .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
-        }
-        .listStyle(.plain)
-        .environment(\.defaultMinListRowHeight, 1)
+        page
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -175,6 +172,30 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if isStill {
+            ScrollView {
+                VStack(spacing: 0) {
+                    // Reaches past the top so pulling down shows more navy.
+                    if showsHeader { CanopyWholePixels(scale: displayScale) { headerRow }.background(Canopy.head.padding(.top, -800)) }
+                    rows
+                }
+                .environment(\.canopyFaint, AnyShapeStyle(Canopy.listFaint))
+            }
+        } else {
+            List {
+                if showsHeader { headerRow }
+                rows
+                    .listRowBackground(Canopy.background)
+                    .listRowSeparatorTint(Canopy.line)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 10, trailing: 20))
+            }
+            .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 1)
+        }
     }
 
     @ViewBuilder
@@ -365,6 +386,61 @@ extension View {
     }
 }
 
+extension View {
+    /// A row on a page that isn't a list, with the space and line a list would give it.
+    /// - Parameter line: How far in the line below starts. Nil for no line.
+    func canopyStillRow(top: CGFloat = 10, bottom: CGFloat = 10, line: CGFloat? = nil) -> some View {
+        modifier(CanopyStillRow(top: top, bottom: bottom, line: line))
+    }
+}
+
+private struct CanopyStillRow: ViewModifier {
+    let top: CGFloat
+    let bottom: CGFloat
+    let line: CGFloat?
+
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        CanopyWholePixels(scale: displayScale) {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: top, leading: 20, bottom: bottom, trailing: 20))
+        }
+        .overlay(alignment: .bottom) {
+            if let line {
+                Canopy.line.frame(height: 1).padding(.leading, line).padding(.trailing, 16)
+            }
+        }
+    }
+}
+
+extension Canopy {
+    /// How a list shows its faintest text, slightly different from elsewhere.
+    static let listFaint = Color.primary.opacity(0.25)
+}
+
+extension EnvironmentValues {
+    /// The arrows at the end of rows.
+    @Entry var canopyFaint = AnyShapeStyle(.tertiary)
+}
+
+/// Rounds a row's height up to whole pixels, as a list does, so nothing below it is drawn between two.
+private struct CanopyWholePixels: Layout {
+    let scale: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let size = subviews.first?.sizeThatFits(proposal) else { return .zero }
+        // Heights already whole can come out a hair over.
+        return CGSize(width: size.width, height: (size.height * scale - 0.01).rounded(.up) / scale)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // The nudge settles what falls exactly halfway between two pixels the way a list does.
+        subviews.first?.place(at: CGPoint(x: bounds.minX + 0.001, y: bounds.minY + 0.01), proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 /// A row with an optional icon, two lines of text and a trailing value.
 struct CanopyRow<Icon: View>: View {
     let title: String
@@ -376,6 +452,7 @@ struct CanopyRow<Icon: View>: View {
     @ViewBuilder let icon: Icon
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyFaint) private var faint
 
     var body: some View {
         HStack(spacing: 12) {
@@ -395,7 +472,7 @@ struct CanopyRow<Icon: View>: View {
             if showsChevron {
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(faint)
                     .accessibilityHidden(true)
             }
         }

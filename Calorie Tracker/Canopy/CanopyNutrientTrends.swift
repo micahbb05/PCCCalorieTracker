@@ -88,6 +88,7 @@ struct CanopyNutrientTrendRow: View {
 
     @State private var isOpen = false
     @State private var sheetHeight: CGFloat = 340
+    @Environment(\.canopyFaint) private var faint
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -109,7 +110,7 @@ struct CanopyNutrientTrendRow: View {
                 }
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(faint)
             }
             .contentShape(.rect)
         }

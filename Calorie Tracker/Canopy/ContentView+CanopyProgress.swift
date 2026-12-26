@@ -18,7 +18,8 @@ extension ContentView {
         return CanopyScreen(
             title: "Progress",
             subtitle: start.map { "Since \($0.formatted(.dateTime.month(.wide).day().year()))" } ?? "Last \(range.title.lowercased())",
-            collapsedSubtitle: average.map { "\($0.formatted()) a day" }
+            collapsedSubtitle: average.map { "\($0.formatted()) a day" },
+            isStill: true
         ) {
             VStack(spacing: 20) {
                 Picker("Range", selection: $canopy.progressRange) {
@@ -89,7 +90,7 @@ extension ContentView {
             )
         }
         .canopyTap(.plain)
-        .canopyFirstRow()
+        .canopyStillRow(top: Canopy.firstRowTop, line: 20)
         .accessibilityHint("Opens calorie trends")
     }
 
@@ -100,15 +101,15 @@ extension ContentView {
             goal: { goalForNutrient($0, on: $1) }, totals: nutrientTotals
         )
         if !trends.isEmpty {
-            CanopySectionTitle(title: "Nutrients")
-            ForEach(trends) { CanopyNutrientTrendRow(trend: $0) }
+            CanopySectionTitle(title: "Nutrients").canopyStillRow(top: 20, bottom: 6)
+            ForEach(trends) { CanopyNutrientTrendRow(trend: $0).canopyStillRow(line: 20) }
         }
     }
 
     @ViewBuilder
     private func canopyWeight(_ range: NetHistoryRange) -> some View {
         let trend = canopyWeightTrend(range)
-        CanopySectionTitle(title: "Weight")
+        CanopySectionTitle(title: "Weight").canopyStillRow(top: 20, bottom: 6)
         Button {
             isWeightChangeComparisonPresented = true
         } label: {
@@ -124,6 +125,7 @@ extension ContentView {
             .contentShape(.rect)
         }
         .canopyTap(.plain)
+        .canopyStillRow(line: 20)
         .accessibilityHint("Opens weight")
     }
 
@@ -154,13 +156,15 @@ extension ContentView {
     @ViewBuilder
     private func canopyAverageSplit(_ range: NetHistoryRange) -> some View {
         let split = averageMealDistribution(for: range)
-        CanopySectionTitle(title: "Where calories come from")
+        CanopySectionTitle(title: "Where calories come from").canopyStillRow(top: 20, bottom: 6)
         if split.isEmpty {
             Text("Log food to see how your day splits by meal.")
                 .font(.subheadline)
                 .foregroundStyle(Canopy.secondary)
+                .canopyStillRow(line: 20)
         } else {
-            CanopyMealSplit(split: split)
+            // The line starts under the names.
+            CanopyMealSplit(split: split).canopyStillRow(line: 39)
         }
     }
 
@@ -168,6 +172,7 @@ extension ContentView {
 
     @ViewBuilder
     private var canopyCalendar: some View {
+        let isLatestMonth = displayedHistoryMonth >= monthStart(for: Date())
         HStack(spacing: 20) {
             Text(currentHistoryMonthTitle)
                 .font(.headline)
@@ -175,21 +180,20 @@ extension ContentView {
             Spacer()
             Button("Previous month", systemImage: "chevron.backward") { moveCanopyMonth(by: -1) }
             Button("Next month", systemImage: "chevron.forward") { moveCanopyMonth(by: 1) }
-                .disabled(displayedHistoryMonth >= monthStart(for: Date()))
+                .disabled(isLatestMonth)
+                .foregroundStyle(isLatestMonth ? AnyShapeStyle(Canopy.listFaint) : AnyShapeStyle(.tint))
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
         .fontWeight(.semibold)
         .padding(.top, 10)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .listRowSeparator(.hidden)
+        .canopyStillRow()
 
-        // Each week is a row of its own, so scrolling builds a week at a time. The whole month at once makes it stutter.
-        // Not a lazy grid either: the list measures one wrongly before it is on screen, then keeps changing its mind
-        // about the row's height, which makes scrolling jump.
         let days = historyMonthDays
         let today = todayDayIdentifier
         let weeks = Array(stride(from: 0, to: days.count, by: 7))
+        // Never a lazy grid: it is measured wrongly before it is on screen, which makes scrolling jump.
         HStack(spacing: 5) {
             ForEach(Array(centralCalendar.veryShortStandaloneWeekdaySymbols.enumerated()), id: \.offset) { _, symbol in
                 Text(symbol)
@@ -199,8 +203,7 @@ extension ContentView {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .listRowInsets(EdgeInsets(top: 10, leading: 20, bottom: 5, trailing: 20))
-        .listRowSeparator(.hidden)
+        .canopyStillRow(bottom: 5)
         ForEach(weeks, id: \.self) { week in
             HStack(spacing: 5) {
                 ForEach(week..<min(week + 7, days.count), id: \.self) { index in
@@ -214,8 +217,7 @@ extension ContentView {
             }
             // Seven columns leave no room for more.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: week == weeks.last ? 10 : 5, trailing: 20))
-            .listRowSeparator(.hidden)
+            .canopyStillRow(top: 0, bottom: week == weeks.last ? 10 : 5)
         }
     }
 
@@ -230,7 +232,7 @@ extension ContentView {
             Text(centralCalendar.component(.day, from: date).formatted())
                 .font(.subheadline.weight(day == today ? .bold : .medium))
                 .monospacedDigit()
-                .foregroundStyle(day > today ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Canopy.ink))
+                .foregroundStyle(day > today ? Canopy.listFaint : Canopy.ink)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(level?.color.opacity(0.42) ?? .clear, in: shape)
                 .overlay { if day == today { shape.strokeBorder(Canopy.accent, lineWidth: 2) } }
@@ -267,7 +269,6 @@ extension ContentView {
             .background(Canopy.fill, in: .rect(cornerRadius: 14, style: .continuous))
         }
         .canopyTap(.plain)
-        .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 10, trailing: 20))
-        .listRowSeparator(.hidden)
+        .canopyStillRow(top: 14)
     }
 }

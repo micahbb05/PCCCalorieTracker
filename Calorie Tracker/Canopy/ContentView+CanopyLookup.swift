@@ -45,6 +45,7 @@ extension ContentView {
             "portionMeasurementPreference": aiPortionMeasurementPreference.rawValue,
         ])
         canopy.lookupID = id
+        canopy.lookupText = text
         defer { if canopy.lookupID == id { canopy.lookupID = nil } }
         return canopyEstimates(try await CanopyLookup.answer(
             to: id, from: aiJobs,
@@ -58,6 +59,14 @@ extension ContentView {
         guard let id = canopy.lookupID else { return }
         canopy.lookupID = nil
         if !isStillWanted { aiJobs.discard([id]) }
+    }
+
+    /// Forgets a lookup when what was logged is the food it was asked about. "Fries" doesn't answer "burger and fries".
+    func dropCanopyLookup(answeredBy foods: [CanopyFood]) {
+        guard canopy.lookupID != nil else { return }
+        let words = CanopyTypedCalories.words(in: canopy.lookupText)
+        guard !CanopyFoodLibrary.matches(foods, query: words, typed: CanopyTypedAmount(words)).isEmpty else { return }
+        leaveCanopyLookup(isStillWanted: false)
     }
 
     /// Such as "Sent at 12:40 PM". Nil for food sent just now.

@@ -212,6 +212,13 @@ extension CanopyFoodLibrary {
         )
     }
 
+    /// Whether one of these foods is what was typed, by its whole name and in any amount. AI is then only asked by its button.
+    static func hasFood(named text: String, in foods: [CanopyFood]) -> Bool {
+        let words = CanopyTypedCalories.words(in: text)
+        let queries = [words, CanopyTypedAmount(words)?.food].compactMap { $0 }.compactMap { CanopyFoodQuery($0) }
+        return foods.contains { food in queries.contains { $0.isWholeName(of: food) } }
+    }
+
     /// Foods that can't be measured the way it was typed keep their usual amount, and come last.
     static func setting(_ typed: CanopyTypedAmount?, on foods: [CanopyFood]) -> [CanopyFood] {
         guard let typed else { return foods }

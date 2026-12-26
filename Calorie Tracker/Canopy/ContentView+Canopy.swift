@@ -70,6 +70,8 @@ struct CanopyState {
     var searchRequest: String?
     /// The AI job for the words in the plus tab's search bar, while its answer is awaited there.
     var lookupID: String?
+    /// The words it was asked about.
+    var lookupText = ""
     /// The meal to open the plus tab on, from a reminder.
     var mealRequest: MealGroup?
     /// Screens pushed from the plus tab.

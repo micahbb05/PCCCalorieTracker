@@ -93,7 +93,7 @@ struct CanopyAddView: View {
             CanopySearchBar(
                 text: $query,
                 isTyping: $isTyping,
-                onSubmit: askAI,
+                onSubmit: submitSearch,
                 onBarcode: { onMethod(.barcode) },
                 onPhoto: { onMethod(.camera) }
             )
@@ -169,6 +169,15 @@ struct CanopyAddView: View {
             caloriesBurned: caloriesBurned, goalType: goalType, protein: protein, picked: picked,
             draft: amountDraft
         )
+    }
+
+    /// The search key. Food you already have is on screen, so AI waits for its button.
+    private func submitSearch() {
+        if CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods) {
+            isTyping = false
+        } else {
+            askAI()
+        }
     }
 
     private func askAI() {

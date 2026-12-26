@@ -28,7 +28,10 @@ extension ContentView {
             mealRequest: $canopy.mealRequest,
             savedFoods: $quickAddFoods,
             recipes: recipes,
-            onLog: { logCanopyFoods($0, to: $1) },
+            onLog: { portions, meal in
+                dropCanopyLookup(answeredBy: portions.map(\.food))
+                logCanopyFoods(portions, to: meal)
+            },
             onDetails: { canopy.sheet = .review($0) },
             onSaveFood: saveCanopyFood,
             onDeleteSaved: deleteCanopySavedFood,
@@ -457,6 +460,7 @@ extension ContentView {
                     // The page may be showing another amount, so edit the recipe as it was saved.
                     onEditSaved: recipes.first { $0.id == recipe.id }.map { saved in { canopy.sheet = .recipe(saved) } }
                 ) { recipe, meal, saved in
+                    dropCanopyLookup(answeredBy: [CanopyFood(recipe)])
                     logCanopyRecipe(recipe, to: meal, saving: saved)
                 }
             case let .addToDay(day):

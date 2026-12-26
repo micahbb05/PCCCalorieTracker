@@ -25,6 +25,8 @@ struct CanopyFoodQuery {
         let isOptional: Bool
     }
 
+    private static let fillers: Set = ["and", "with", "of", "the", "in", "n"]
+
     private let text: String
     private let joined: String
     private let words: [Word]
@@ -35,8 +37,7 @@ struct CanopyFoodQuery {
         let parts = text.split(separator: " ").map(String.init)
         guard !parts.isEmpty else { return nil }
         joined = parts.joined()
-        let fillers: Set = ["and", "with", "of", "the", "in", "n"]
-        let hasFood = parts.contains { !fillers.contains($0) }
+        let hasFood = parts.contains { !Self.fillers.contains($0) }
         words = parts.map {
             Word(
                 text: $0,
@@ -44,7 +45,7 @@ struct CanopyFoodQuery {
                 singulars: Self.singulars(of: $0),
                 // Short words are one letter from too many others.
                 typos: $0.contains(where: \.isNumber) ? 0 : $0.count < 4 ? 0 : $0.count < 7 ? 1 : 2,
-                isOptional: hasFood && fillers.contains($0)
+                isOptional: hasFood && Self.fillers.contains($0)
             )
         }
     }
@@ -72,6 +73,20 @@ struct CanopyFoodQuery {
     /// Whether it matches without allowing for a typo.
     func matchesExactly(_ food: CanopyFood) -> Bool {
         words.allSatisfy { $0.isOptional || Self.isExact($0, in: food) } || matchesWithoutSpaces(food)
+    }
+
+    /// Whether the food's whole name was typed, not only part of it. "chicken" isn't "Chicken sandwich".
+    func isWholeName(of food: CanopyFood) -> Bool {
+        if joined == food.searchName.filter({ $0 != " " }) { return true }
+        let typed = words.filter { !$0.isOptional }.map { $0.singulars.union([$0.text]) }
+        func isTyped(_ word: String) -> Bool {
+            let forms = Self.singulars(of: word).union([word])
+            return typed.contains { !$0.isDisjoint(with: forms) }
+        }
+        // The brand may be typed too, but nothing else may be left over.
+        let known = food.searchWords.map { Self.singulars(of: String($0)).union([String($0)]) }
+        return typed.allSatisfy { word in known.contains { !$0.isDisjoint(with: word) } }
+            && food.searchName.split(separator: " ").map(String.init).allSatisfy { Self.fillers.contains($0) || isTyped($0) }
     }
 
     private static func isExact(_ word: Word, in food: CanopyFood) -> Bool {

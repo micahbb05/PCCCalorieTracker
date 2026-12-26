@@ -268,6 +268,9 @@ struct CanopySearchResults<RowMenu: View>: View {
             savedSection(mine)
             recentSection(mine)
         }
+        // Right below the food when you already have it, since search doesn't ask by itself then.
+        let hasFood = CanopyFoodLibrary.hasFood(named: query, in: mine.saved + mine.recent)
+        if hasFood { aiSection }
         let menu = common.menu.map { $0.setting(typed) }
         if let restaurant = common.menuOf {
             CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
@@ -287,7 +290,7 @@ struct CanopySearchResults<RowMenu: View>: View {
         } else if common.state == .loading, mine.saved.isEmpty, mine.recent.isEmpty, ai.state == .idle {
             waiting("Searching…")
         }
-        aiSection
+        if !hasFood { aiSection }
         if common.needsCredit {
             // Its license asks for this wherever its foods are shown.
             Link("Food data from OpenNutrition", destination: CommonFoods.website)
@@ -563,7 +566,7 @@ extension CanopyFood {
     }
 }
 
-/// What AI makes of the text, asked for with the search key.
+/// What AI makes of the text, asked for with the search key unless you already have the food, or with its button.
 @Observable
 final class CanopyAISearch {
     enum State: Equatable { case idle, loading, loaded, failed(String) }

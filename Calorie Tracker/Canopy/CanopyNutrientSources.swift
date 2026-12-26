@@ -259,6 +259,7 @@ private struct CanopyNutrientSourcesSheet: View {
     /// The nutrient AI is working out.
     @State private var estimating: String?
     @State private var failure: String?
+    @State private var asking: CanopyAILock?
     @FocusState private var isTyping: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -305,6 +306,7 @@ private struct CanopyNutrientSourcesSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: isTyping) { if !isTyping { finishTyping() } }
         .onDisappear(perform: finishTyping)
+        .canopySubscribeSheet($asking)
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
         .canopyShortSheet()
@@ -373,6 +375,7 @@ private struct CanopyNutrientSourcesSheet: View {
                 HStack(spacing: 8) {
                     if isEstimating { ProgressView().controlSize(.small) }
                     Text(isEstimating ? "Estimating…" : "Estimate with AI").fontWeight(.semibold)
+                    if !isEstimating { CanopyAIStatus() }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
@@ -446,6 +449,7 @@ private struct CanopyNutrientSourcesSheet: View {
 
     private func estimate(_ foods: [CanopyNutrientSources.Missing], _ nutrient: NutrientDefinition) {
         isTyping = false
+        guard !CanopyAIAccess.shared.isLocked else { return asking = .nutrients }
         failure = nil
         estimating = nutrient.key
         Task {
@@ -455,6 +459,7 @@ private struct CanopyNutrientSourcesSheet: View {
                     failure = "AI couldn't tell. You can add a number yourself."
                 } else {
                     filler.add(amounts, nutrient, true)
+                    CanopyAIAccess.shared.countUse()
                     Haptics.notification(.success)
                 }
             } catch {

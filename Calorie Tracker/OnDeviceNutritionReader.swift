@@ -14,9 +14,13 @@ import Vision
 nonisolated enum OnDeviceNutritionReader {
     static let enabledKey = "readNutritionOnDevice"
 
+    /// Set while AI needs a subscription, when reading here saves everyone's Pro estimates.
+    static let planReadsKey = "aiPlanReadsLabels"
+
     /// In the shared group, so the share extension sees it too.
     static var isEnabled: Bool {
-        UserDefaults(suiteName: "group.Micah.Calorie-Tracker")?.bool(forKey: enabledKey) == true
+        guard let defaults = UserDefaults(suiteName: "group.Micah.Calorie-Tracker") else { return false }
+        return defaults.bool(forKey: enabledKey) || defaults.bool(forKey: planReadsKey)
     }
 
     /// Why this device can't do it, or nil when it can.
@@ -35,7 +39,7 @@ nonisolated enum OnDeviceNutritionReader {
     static func read(_ imageData: Data, prefersWeight: Bool, timeout: Duration = .seconds(20)) async -> Data? {
         guard #available(iOS 27.0, macOS 27.0, *), unavailableReason == nil else { return nil }
         // Text recognition can't be interrupted, so the wait ends without it instead of waiting for it to stop.
-        let reading = Task { await OnDeviceReadingQueue.shared.run { await attempt(imageData, prefersWeight: prefersWeight).json } }
+        let reading = Task { await OnDeviceReadingQueue.shared.run { await attempt(imageData, prefersWeight: prefersWeight).json } ?? nil }
         let (answers, answer) = AsyncStream.makeStream(of: Data?.self)
         Task { answer.yield(await reading.value) }
         let limit = Task {
@@ -56,6 +60,15 @@ nonisolated enum OnDeviceNutritionReader {
         return (body?["items"] as? [[String: Any]])?.first?["name"] as? String
     }
 
+    /// Whether the picture is a label big enough to read here. Doesn't ask the model.
+    static func isLabel(_ imageData: Data) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithData(imageData as CFData, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let text = try? RecognizedNutritionText(image) else { return false }
+            return NutritionImageSorter.sort(text, isScreenshot: ScreenshotMark.isScreenshot(source)) == .label
+        }.value
+    }
+
     struct Attempt {
         var kind: NutritionImageSorter.Kind
         var json: Data?
@@ -64,7 +77,8 @@ nonisolated enum OnDeviceNutritionReader {
     }
 
     @available(iOS 27.0, macOS 27.0, *)
-    static func attempt(_ imageData: Data, prefersWeight: Bool) async -> Attempt {
+    /// - Parameter fromRecipes: Reads one serving's numbers from a recipe that states them. Otherwise recipes are for the server, which can import them.
+    static func attempt(_ imageData: Data, prefersWeight: Bool, fromRecipes: Bool = false) async -> Attempt {
         guard let source = CGImageSourceCreateWithData(imageData as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -74,18 +88,23 @@ nonisolated enum OnDeviceNutritionReader {
               let text = try? RecognizedNutritionText(image) else {
             return Attempt(kind: .server("unreadable"))
         }
-        return await attempt(image, text: text, isScreenshot: ScreenshotMark.isScreenshot(source), prefersWeight: prefersWeight)
+        return await attempt(image, text: text, isScreenshot: ScreenshotMark.isScreenshot(source), prefersWeight: prefersWeight, fromRecipes: fromRecipes)
     }
 
     @available(iOS 27.0, macOS 27.0, *)
-    static func attempt(_ image: CGImage, text: RecognizedNutritionText, isScreenshot: Bool, prefersWeight: Bool) async -> Attempt {
-        let kind = NutritionImageSorter.sort(text, isScreenshot: isScreenshot)
+    static func attempt(_ image: CGImage, text: RecognizedNutritionText, isScreenshot: Bool, prefersWeight: Bool, fromRecipes: Bool = false) async -> Attempt {
+        var kind = NutritionImageSorter.sort(text, isScreenshot: isScreenshot)
+        var text = text, title = ""
+        if fromRecipes, isScreenshot, kind != .label, let serving = StatedText.servingPart(of: text) {
+            title = text.names.prefix(8).joined(separator: "\n").filter { !$0.isNumber }
+            (kind, text) = (.statedNumbers, serving)
+        }
         do {
             let reading: NutritionReading
             switch kind {
             case .server: return Attempt(kind: kind)
             case .label: reading = try await label(image, text: text, prefersWeight: prefersWeight)
-            case .statedNumbers: reading = try await statedNumbers(image, text: text, prefersWeight: prefersWeight)
+            case .statedNumbers: reading = try await statedNumbers(image, text: text, title: title, prefersWeight: prefersWeight)
             }
             return Attempt(kind: kind, json: try reading.json())
         } catch let problem as Disagreement {
@@ -185,7 +204,7 @@ nonisolated enum OnDeviceNutritionReader {
     }
 
     @available(iOS 27.0, macOS 27.0, *)
-    private static func statedNumbers(_ image: CGImage, text: RecognizedNutritionText, prefersWeight: Bool) async throws -> NutritionReading {
+    private static func statedNumbers(_ image: CGImage, text: RecognizedNutritionText, title: String, prefersWeight: Bool) async throws -> NutritionReading {
         if let reason = StatedText.needsJudgment(text) { throw Disagreement(reason: reason) }
         let rules = """
         Copy the calories and macros written for a food. Never estimate. \
@@ -199,9 +218,11 @@ nonisolated enum OnDeviceNutritionReader {
             // Given everything, the model tends to copy the first food instead of the total.
             let request = StatedText.totalPart(of: text).map {
                 "Foods, for the name only:\n\(text.names.joined(separator: "\n").filter { !$0.isNumber })\n\nTheir total:\n\($0)"
-            } ?? "Text in the screenshot:\n\(text.names.joined(separator: "\n"))"
+            } ?? (title.isEmpty ? "" : "The top of the page, for the name only:\n\(title)\n\n") + "Text in the screenshot:\n\(text.names.joined(separator: "\n"))"
+            // The model can copy "~1,000" as 900.
+            let plain = request.replacing(#/[~≈]\s?(\d)/#) { "\($0.1)" }.replacing(#/(\d),(\d{3})(?!\d)/#) { "\($0.1)\($0.2)" }
             answer = try await LanguageModelSession(model: model, instructions: rules)
-                .respond(to: request, generating: StatedAnswer.self, options: GenerationOptions(sampling: .greedy)).content
+                .respond(to: plain, generating: StatedAnswer.self, options: GenerationOptions(sampling: .greedy)).content
         }
         return try NutritionReading(stated: .init(
             name: answer.foodName, calories: answer.calories, protein: answer.protein, carbs: answer.carbs, fat: answer.fat
@@ -209,18 +230,19 @@ nonisolated enum OnDeviceNutritionReader {
     }
 }
 
-/// The model fails when it is asked several things at once, so readings take turns.
-private actor OnDeviceReadingQueue {
+/// The model fails when it is asked several things at once, so readings and estimates take turns.
+actor OnDeviceReadingQueue {
     static let shared = OnDeviceReadingQueue()
-    private var last: Task<Data?, Never>?
+    private var last: Task<Void, Never>?
 
-    func run(_ work: @escaping @Sendable () async -> Data?) async -> Data? {
+    /// Nil when it was cancelled before its turn.
+    func run<Answer: Sendable>(_ work: @escaping @Sendable () async -> Answer) async -> Answer? {
         let previous = last
-        let task = Task { () -> Data? in
+        let task = Task { () -> Answer? in
             _ = await previous?.value
             return Task.isCancelled ? nil : await work()
         }
-        last = task
+        last = Task { _ = await task.value }
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 }
@@ -384,7 +406,7 @@ nonisolated enum NutritionImageSorter {
     static func looksLikeRecipe(_ text: RecognizedNutritionText) -> Bool {
         let amounts = text.all.matches(of: #/(?:[\d½¼¾⅓⅔⅛])\s?(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|cloves?|lbs?|pounds?|cans?)\b/#).count
         if amounts >= 3 { return true }
-        return amounts >= 1 && text.contains(#"^\s*(ingredients|instructions|directions|method)\s*:?\s*$|(?m)prep time|cook time"#)
+        return amounts >= 1 && text.contains(#"(?m)^\W*(ingredients|instructions|directions|method)\s*(?:\(.*\))?\s*:?\s*$|prep time|cook time"#)
     }
 }
 
@@ -469,14 +491,20 @@ nonisolated enum StatedText {
     static let macros: [(key: String, pattern: String)] = [
         ("g_protein", #"(?:protein|prot\b)"#),
         ("g_carbs", #"(?:net )?(?:total )?carb(?:ohydrate)?s?"#),
-        ("g_fat", #"(?<!saturated )(?<!sat )(?<!trans )(?:total )?fats?"#),
+        ("g_fat", #"(?<!saturated )(?<!sat )(?<!trans )(?:total )?fats?(?![\s-]?free)"#),
     ]
 
     static func macroNames(in text: String) -> Int { macros.filter { text.has(#"\b"# + $0.pattern + #"\b"#) }.count }
 
     /// The rows with the total: those that say so, and everything under a "Total" heading.
     private static func totalRows(in text: RecognizedNutritionText) -> [Int] {
-        let heading = text.rows.lastIndex { $0.has(#"^\W*(?:(?:meal|grand|estimated|overall) )?totals?(?: \(.*\)| estimate)?\W*$"#) }
+        let heading = text.rows.indices.last { index in
+            let row = text.rows[index]
+            if row.has(#"^\W*(?:(?:meal|grand|estimated|overall|updated|new) )?totals?(?: \(.*\)| estimate)?\W*$"#) { return true }
+            // "Updated total - meatloaf, chicken and / dumplings only:" ends on its own row or the next.
+            guard row.has(":\\s*$"), !row.has(#"\d"#) else { return false }
+            return [row, index > 0 ? text.rows[index - 1] : ""].contains { $0.has(#"^\W*(?:(?:meal|grand|estimated|overall|updated|new) )?totals?\b"#) && !$0.has(#"\d"#) }
+        }
         return text.rows.indices.filter { index in
             heading.map { index > $0 } ?? text.rows[index].has(#"\btotals?\b(?! fat| carb| protein)"#)
         }
@@ -512,12 +540,22 @@ nonisolated enum StatedText {
     /// Rows about something other than the food.
     private static let otherNumbers = #"a day|daily|per day|goal|target|budget"#
 
+    private static let range = #"\d\s?(?:-|–|—|to)\s?\d+\s?(?:k?cal|calories|g\b)"#
+
+    /// Under a heading such as "Macros per serving", what one serving of a recipe has.
+    static func servingPart(of text: RecognizedNutritionText) -> RecognizedNutritionText? {
+        guard let heading = text.rows.lastIndex(where: { $0.has(#"^\W*(?:macros|nutrition|calories|nutrition(?:al)? (?:facts|info(?:rmation)?))[^\d]{0,20}per serving\W*$"#) }) else { return nil }
+        // What the serving is made of, in parentheses, isn't one of its numbers.
+        let rows = text.pieceRows.indices.filter { $0 > heading && !text.rows[$0].has(#"^\(.*\)$"#) }
+        return rows.isEmpty ? nil : RecognizedNutritionText(pieces: rows.flatMap { text.pieceRows[$0] }, size: text.size)
+    }
+
     /// The calories stated for the food: the only figure written, or the only total.
     static func calories(in text: RecognizedNutritionText) -> Double? {
         if let total = tableTotal("cal(?:orie)?s?|kcal", in: text) { return total }
         let totalRows = Set(totalRows(in: text))
         var totals: Set<Double> = [], others: Set<Double> = []
-        for (index, row) in text.rows.enumerated() where !row.has(otherNumbers) {
+        for (index, row) in text.rows.enumerated() where !row.has(otherNumbers) && !row.has(range) {
             let found = figures(in: row) + (hasOnlyTheWord(row, #"(?:total )?(?:calories|kcal|cals?)"#) ? neighbor(of: index, in: text) : [])
             if totalRows.contains(index) { totals.formUnion(found) } else { others.formUnion(found) }
         }
@@ -591,14 +629,20 @@ nonisolated enum StatedText {
         if text.contains(#"\b(remaining|left|burned|exercise|over budget|net calories)\b"#) { return "a day's numbers" }
         if text.contains(#"\b(had|ate|eat|eating|x)\s?(about )?(\d+(?!\d|\.|\s?(g|grams?|oz|ounces?|cal|calories|kcal)\b)|two|three|four|five|six|a couple|some|most)\b|\b\d\s?x\b"#) { return "how many" }
         if text.contains(#"\bone [a-z]+(?: [a-z]+)?(?: is| has|:)|\b(?:[2-9]|\d\d|\d\.\d) servings\b"#) { return "one of several" }
-        if text.contains(#"\d\s?(?:-|–|—|to)\s?\d+\s?(?:k?cal|calories|g\b)"#) { return "a range" }
+        // "680 calories" with "Range: 600-750 calories" under it still has one answer.
+        let ranges = text.rows.filter { $0.has(range) }
+        let isAnswered = ranges.allSatisfy { $0.has("cal") && !$0.has(#"\d\s?g\b"#) } && text.rows.contains { !$0.has(range) && !figures(in: $0).isEmpty }
+        if !ranges.isEmpty, !isAnswered { return "a range" }
         return nil
     }
 
     /// The weight eaten, when exactly one is written with the food.
     static func weight(in text: RecognizedNutritionText) -> (amount: Double, unit: String)? {
-        let grams = Set(text.all.groups(#"\b(\d{2,4}(?:\.\d+)?)\s?(?:g|grams?)\b(?!\s?(?:of )?(?:net |total )?(?:protein|carb|fat|fiber|sugar|sat))"#))
-        let ounces = Set(text.all.groups(#"\b(\d{1,2}(?:\.\d+)?)[\s-]?(?:oz|ounces?)\b"#))
+        // Not the macros, which can stand in a row without their names or after them.
+        let all = text.rows.filter { !$0.has(#"^[\d\s.,~g]+$"#) }.joined(separator: "\n")
+            .replacingOccurrences(of: #"\b(?:protein|carb(?:ohydrate)?s?|fat|fiber|sugar)\b\s?[:=\-–—~≈|]*\s?[~≈]?\s?\d+(?:\.\d+)?\s?g\b"#, with: "", options: .regularExpression)
+        let grams = Set(all.groups(#"\b(\d{2,4}(?:\.\d+)?)\s?(?:g|grams?)\b(?!\s?(?:of )?(?:net |total )?(?:protein|carb|fat|fiber|sugar|sat))"#))
+        let ounces = Set(all.groups(#"\b(\d{1,2}(?:\.\d+)?)[\s-]?(?:oz|ounces?)\b"#))
         if ounces.count + grams.count != 1 { return nil }
         if let amount = grams.first.flatMap(Double.init) { return (amount, "g") }
         return ounces.first.flatMap(Double.init).map { ($0, "oz") }
@@ -693,7 +737,8 @@ nonisolated struct NutritionReading {
         let unit = answer.servingUnit?.lowercased().trimmingCharacters(in: .whitespaces) ?? ""
         let hasHousehold = (answer.servingAmount ?? 0) > 0 && !unit.isEmpty && !["g", "gram", "grams", "ml"].contains(unit)
         // The serving size is small print, which text recognition reads better than the model does.
-        if prefersWeight || !hasHousehold, let weight = weights.count == 1 ? weights.first : answer.servingWeight, weight > 0 {
+        // Restaurants often print only "Amount per cup".
+        if prefersWeight && !(weights.isEmpty && hasHousehold) || !hasHousehold, let weight = weights.count == 1 ? weights.first : answer.servingWeight, weight > 0 {
             guard weights.contains(weight) else { throw Problem(reason: "serving \(weight) but text has \(weights)") }
             (amount, self.unit) = (weight, text.contains(#"\b\d+\s?ml\b"#) ? "ml" : "g")
             let macros = (values["g_protein"] ?? 0) + (values["g_carbs"] ?? 0) + (values["g_fat"] ?? 0)
@@ -742,6 +787,7 @@ nonisolated struct NutritionReading {
     private static func isWritten(_ amount: Double, unit: String, in text: RecognizedNutritionText) -> Bool {
         let stem = unit.hasSuffix("s") ? String(unit.dropLast()) : unit
         guard text.all.contains(stem) else { return false }
+        if amount == 1, text.contains("\\bper " + NSRegularExpression.escapedPattern(for: stem) + "\\b") { return true }
         let fractions = text.all.matches(of: #/(?:(\d+)\s)?(\d)\s?\/\s?(\d)/#).compactMap { match -> Double? in
             guard let top = Double(match.2), let bottom = Double(match.3), bottom > 0 else { return nil }
             return (match.1.flatMap { Double($0) } ?? 0) + top / bottom
@@ -774,6 +820,7 @@ nonisolated struct NutritionReading {
         return try JSONSerialization.data(withJSONObject: [
             "mode": isLabel ? "nutrition_label" : "food_photo",
             "macrosStated": !isLabel,
+            "readHere": true,
             "items": [[
                 "name": name,
                 "servingAmount": amount,

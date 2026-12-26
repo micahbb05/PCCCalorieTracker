@@ -124,6 +124,16 @@ extension ContentView {
             }
         }
         .sensoryFeedback(.selection, trigger: selectedTab)
+        .task { await CanopyAIAccess.shared.syncDescriptions() }
+        // Apple Intelligence may have been turned on or off in iOS Settings.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { CanopyAIAccess.shared.tellShareSheet() } }
+        .canopyAINotice(Bindable(CanopyAIAccess.shared).notice)
+        .onChange(of: aiJobs.movedJobID) { _, id in
+            if let id { tellAboutPhoneEstimates(id) }
+        }
+        .onChange(of: aiJobs.jobs.last { $0.problem != nil }?.serverID) { _, id in
+            if let job = aiJobs.jobs.first(where: { $0.serverID == id }) { showPhotoProblem(job, asked: false) }
+        }
         // Leaving a past day ends looking at it, so the tab opens on today.
         .onChange(of: selectedTab) { old, _ in
             if old == .today { canopy.shownDay = nil }
@@ -203,7 +213,7 @@ extension ContentView {
             }
             .accessibilityHidden(true)
             // There is only room for one line, and this is the part to know.
-            let isWaiting = row.style == .working && aiJobs.isOffline
+            let isWaiting = row.style == .working && aiJobs.isOffline && aiJobs.job(row.id)?.state != .onDevice
             Text(isWaiting ? "Waiting for a connection" : row.title)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)

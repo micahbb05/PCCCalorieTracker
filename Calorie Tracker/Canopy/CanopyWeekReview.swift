@@ -102,6 +102,7 @@ struct CanopyWeekReview: View {
 
     @State private var selected: String?
     @State private var sheet: Sheet?
+    @State private var asking: CanopyAILock?
 
     private var headline: (number: String, words: String) {
         guard let bar = bars.first(where: { $0.id == selected }) else {
@@ -148,9 +149,28 @@ struct CanopyWeekReview: View {
                 CanopySectionTitle(title: "Worth noticing")
                 ForEach(week.notes, content: note)
             }
-            NavigationLink { writeUp() } label: { CanopyRow("Full write-up", symbol: "sparkles") }
-                .padding(.top, 8)
+            Group {
+                if CanopyAIAccess.shared.isLocked {
+                    Button { asking = .writeUp } label: {
+                        HStack {
+                            CanopyRow("Full write-up", symbol: "sparkles")
+                            CanopyAIStatus()
+                        }
+                        .contentShape(.rect)
+                    }
+                    .canopyTap(.plain)
+                } else {
+                    NavigationLink { writeUp() } label: {
+                        HStack {
+                            CanopyRow("Full write-up", symbol: "sparkles")
+                            CanopyAIStatus()
+                        }
+                    }
+                }
+            }
+            .padding(.top, 8)
         }
+        .canopySubscribeSheet($asking)
         .canopySheet(item: $sheet) { sheet in
             switch sheet {
             case .weekendGoal: weekendGoal()

@@ -139,7 +139,7 @@ final class SmartLogChatRequestStore: ObservableObject {
         let wasSending = isSending
         isSending = job.isInFlight
         switch job.state {
-        case .uploading, .running:
+        case .uploading, .running, .onDevice:
             break
         case .failed:
             if wasSending { errorMessage = job.errorMessage ?? "AI analysis failed." }

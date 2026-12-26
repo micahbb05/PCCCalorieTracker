@@ -138,6 +138,13 @@ extension ContentView {
 
     var canopyNutrientFiller: CanopyNutrientFiller {
         CanopyNutrientFiller(add: addCanopyNutrients) { foods, nutrient in
+            if await CanopyAIAccess.shared.runsHere() {
+                let amounts = try await OnDeviceFoodEstimator.amounts(
+                    of: nutrient.key, named: nutrient.name, unit: nutrient.unit,
+                    in: foods.map { ($0.name, $0.question, $0.places.reduce(0) { $0 + $1.calories }) }
+                )
+                return zip(foods, amounts).compactMap { food, amount in amount.map { (food, $0) } }
+            }
             let answers = try await canopySources.estimateText(CanopyNutrientFiller.question(foods, nutrient))
             return CanopyNutrientFiller.amounts(
                 from: answers.map { ($0.food.name, $0.calories, $0.nutrients[nutrient.key]) }, for: foods

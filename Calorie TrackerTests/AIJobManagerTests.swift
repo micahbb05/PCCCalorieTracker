@@ -6,7 +6,7 @@ final class AIJobManagerTests: XCTestCase {
     private var directory: URL!
     private var store: AIJobStore!
 
-    private let foods = #"{"mode":"food_photo","items":[{"name":"Bagel","servingAmount":1,"servingUnit":"bagel","estimatedServings":1,"calories":280,"protein":10,"nutrients":{}}]}"#
+    private let foods = #"{"mode":"food_photo","items":[{"name":"Bagel","servingAmount":1,"servingUnit":"bagel","estimatedServings":1,"calories":280,"protein":10,"sourceType":"estimated","nutrients":{}}]}"#
 
     override func setUp() async throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -53,6 +53,100 @@ final class AIJobManagerTests: XCTestCase {
         XCTAssertEqual(manager.job(id)?.foodNames, ["Bagel"])
         XCTAssertEqual(JobServerStub.submitted, [])
         XCTAssertTrue(store.hasRequest(id), "Details can still be added, which sends it to the server.")
+    }
+
+    func testFoodEstimatedHereIsNeverUploaded() async throws {
+        let manager = makeManager(runsHere: { _ in true }, estimateHere: { request, _ in
+            XCTAssertTrue(request.text == "toast" || request.images == [Data([1])])
+            return Data(self.foods.utf8)
+        })
+        let ids = [
+            manager.submit(.text, fields: ["mealText": "toast"]),
+            manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false),
+        ]
+        for id in ids { try await wait { manager.job(id)?.state == .ready } }
+        await manager.pollOnce()
+        XCTAssertEqual(JobServerStub.submitted, [])
+    }
+
+    func testLabelIsReadWithoutAConnectionWhenTheOfflineSettingIsOff() async throws {
+        JobServerStub.isOffline = true
+        let manager = makeManager { _, _ in Data(self.foods.utf8) }
+        let id = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+        try await wait { manager.job(id)?.state == .ready }
+    }
+
+    func testFoodWaitsForAConnectionWhenTheOfflineSettingIsOff() async throws {
+        JobServerStub.isOffline = true
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.foods)}"#) }
+        let manager = makeManager()
+        let id = manager.submit(.text, fields: ["mealText": "toast"])
+        try await wait { self.store.exists(id) }
+        await manager.pollOnce()
+        XCTAssertEqual(manager.job(id)?.state, .uploading)
+        JobServerStub.isOffline = false
+        try await wait { JobServerStub.failed > 1 }
+        await manager.pollOnce()
+        try await wait { manager.job(id)?.state == .ready }
+        XCTAssertEqual(Set(JobServerStub.submitted), ["\(id)-0"])
+    }
+
+    func testFoodStillWaitingWhenTheConnectionGoesIsEstimatedHere() async throws {
+        JobServerStub.isOffline = true
+        var isOn = false
+        let manager = makeManager(runsHere: { _ in isOn }, estimateHere: { _, _ in Data(self.foods.utf8) })
+        let id = manager.submit(.text, fields: ["mealText": "toast"])
+        try await wait { JobServerStub.failed > 0 }
+        XCTAssertEqual(manager.job(id)?.state, .uploading)
+        isOn = true
+        await manager.pollOnce()
+        try await wait { manager.job(id)?.state == .ready }
+        XCTAssertEqual(JobServerStub.submitted, [])
+    }
+
+    func testEstimateInterruptedByClosingTheAppStartsAgain() async throws {
+        var job = AIJob(kind: .text, origin: .share, imageCount: 0)
+        job.state = .onDevice
+        try store.create(job, fields: ["mealText": "toast"], images: [])
+        let relaunched = makeManager(runsHere: { _ in true }, estimateHere: { _, _ in Data(self.foods.utf8) })
+        await relaunched.pollOnce()
+        try await wait { relaunched.job(job.id)?.state == .ready }
+        XCTAssertEqual(JobServerStub.submitted, [])
+    }
+
+    func testProEstimateReplacesTheFreeOneAndAFailureKeepsIt() async throws {
+        let manager = makeManager(runsHere: { _ in true }, estimateHere: { _, _ in Data(self.foods.utf8) })
+        let id = manager.submit(.text, fields: ["mealText": "toast"])
+        try await wait { manager.job(id)?.state == .ready }
+
+        JobServerStub.submitReply = { _ in (500, #"{"error":"Busy"}"#) }
+        manager.redoOnline([id])
+        try await wait { manager.job(id)?.state == .ready && manager.job(id)?.errorMessage == "Busy" }
+        XCTAssertEqual(manager.job(id)?.foodNames, ["Bagel"])
+
+        let better = foods.replacingOccurrences(of: "Bagel", with: "Toast")
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(better)}"#) }
+        manager.redoOnline([id])
+        try await wait { manager.job(id)?.foodNames == ["Toast"] }
+        XCTAssertNil(manager.job(id)?.errorMessage)
+    }
+
+    func testFoodWithAProEstimateKeepsItWhenSentAgain() async throws {
+        var job = AIJob(kind: .text, origin: .app, imageCount: 0)
+        job.hasPro = true
+        try store.create(job, fields: ["mealText": "toast"], images: [])
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.foods)}"#) }
+        let relaunched = makeManager(runsHere: { hasPro in !hasPro }) { _, _ in nil }
+        await relaunched.pollOnce()
+        try await wait { relaunched.job(job.id)?.state == .ready }
+        XCTAssertEqual(JobServerStub.submitted, [job.serverID])
+    }
+
+    func testUnreadableLabelSaysSo() async throws {
+        let manager = makeManager(runsHere: { _ in true }, estimateHere: { _, _ in throw OnDeviceEstimateError.label })
+        let id = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
+        try await wait { manager.job(id)?.state == .failed }
+        XCTAssertEqual(manager.job(id)?.problem, .label)
     }
 
     func testPictureThisDeviceCannotReadIsUploadedOnlyAfterItGivesUp() async throws {
@@ -297,7 +391,11 @@ final class AIJobManagerTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeManager(readOnDevice: @escaping (Data, Bool) async -> Data? = { _, _ in nil }) -> AIJobManager {
+    private func makeManager(
+        runsHere: @escaping (Bool) async -> Bool = { _ in false },
+        estimateHere: @escaping (AIJobRequest, @escaping @Sendable () -> Void) async throws -> Data = { _, _ in throw OnDeviceEstimateError.failed },
+        readOnDevice: @escaping (Data, Bool) async -> Data? = { _, _ in nil }
+    ) -> AIJobManager {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [JobServerStub.self]
         return AIJobManager(
@@ -306,7 +404,9 @@ final class AIJobManagerTests: XCTestCase {
             foregroundSession: URLSession(configuration: configuration),
             makeUploadSession: { _, delegate in URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil) },
             obtainPass: { AIJobPass(deviceID: "device", secret: "secret", validUntil: .distantFuture) },
-            readOnDevice: readOnDevice
+            readOnDevice: readOnDevice,
+            runsHere: runsHere,
+            estimateHere: estimateHere
         )
     }
 
@@ -328,12 +428,17 @@ final class AIJobManagerTests: XCTestCase {
 
 /// Answers the job endpoints from memory.
 private final class JobServerStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var isOffline = false
+    /// Requests that found no connection.
+    nonisolated(unsafe) static var failed = 0
     nonisolated(unsafe) static var submitReply: (String) -> (Int, String) = { _ in (500, "{}") }
     nonisolated(unsafe) static var results: [String: String] = [:]
     nonisolated(unsafe) static var submitted: [String] = []
     nonisolated(unsafe) static var deleted: [String] = []
 
     static func reset() {
+        isOffline = false
+        failed = 0
         submitReply = { id in (202, #"{"jobId":"\#(id)","status":"processing"}"#) }
         results = [:]
         submitted = []
@@ -345,6 +450,11 @@ private final class JobServerStub: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 
     override func startLoading() {
+        if Self.isOffline {
+            Self.failed += 1
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         let reply: (Int, String)
         switch request.url!.lastPathComponent {
         case "aiJobSubmit":

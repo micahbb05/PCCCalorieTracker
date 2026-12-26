@@ -16,7 +16,7 @@ let quotaAllowed = true;
 
 const functions = createAIJobFunctions({
   verifyIdentity: async (req) => req.get("X-Firebase-AppCheck") === "valid"
-    ? { ok: true, identity: { identityHash: "identity", appId: "app" } }
+    ? { ok: true, identity: { identityHash: "identity", appId: "app", account: "job-test" } }
     : { ok: false, status: 401, error: "Missing App Check token." },
   reserveQuota: async (_owner, _req, units) => {
     quotaUnits.push(units);
@@ -255,4 +255,24 @@ test("user details and the draft they correct reach the AI", () => {
   assert.equal("detailsGroup" in parseJobPayload({ kind: "photo", images, details: "x", detailsGroup: { index: 3, count: 3 } }), false);
 
   assert.equal(parseJobPayload({ kind: "text", mealText: "toast", details: "with butter" }).details, "with butter");
+});
+
+test("a background job spends the last free try once across redelivery and retry", async () => {
+  process.env.AI_SUBSCRIPTIONS_ENABLED = "true";
+  try {
+    const account = db.doc("aiAccess/job-test");
+    await account.set({ used: 4 });
+    const body = { jobId: newJobId(), kind: "text", mealText: "toast" };
+    const submitted = submit(body);
+    const job = await pendingJob();
+    await work(job.id);
+    await work(job.id);
+    assert.equal((await submitted).body.status, "done");
+    assert.equal((await submit(body)).body.status, "done");
+    assert.equal((await submit({ ...body, jobId: newJobId() })).status, 402);
+    assert.equal((await account.get()).get("used"), 5);
+    assert.equal(runs.length, 1);
+  } finally {
+    delete process.env.AI_SUBSCRIPTIONS_ENABLED;
+  }
 });

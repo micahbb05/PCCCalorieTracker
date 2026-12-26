@@ -108,7 +108,7 @@ struct CanopyAddView: View {
             if trimmedQuery.isEmpty {
                 shelves
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onAskAI: askAI, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onAskAI: askAI, onGetPro: askAgain, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -119,6 +119,7 @@ struct CanopyAddView: View {
             finish()
         }
         .environment(\.canopyAmountDraft, amountDraft)
+        .canopySubscribeSheet(Bindable(CanopyAIAccess.shared).asking)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
@@ -160,7 +161,12 @@ struct CanopyAddView: View {
             if !isEmpty { onStartPicking() }
         }
         .task(id: libraryVersion) { library = sources.library() }
-        .task(id: CanopyCommonSearch.words(in: trimmedQuery)) { await common.search(CanopyCommonSearch.words(in: trimmedQuery)) }
+        .task(id: trimmedQuery) {
+            let text = trimmedQuery
+            await common.search(CanopyCommonSearch.words(in: text))
+            guard !Task.isCancelled else { return }
+            await ai.preview(text, library: library, common: common, with: sources.previewDescription)
+        }
         .onChange(of: trimmedQuery) { _, text in
             // Emptying the bar moves on to another food. Rewording the same one replaces what was asked.
             onLeaveLookup(text.isEmpty)
@@ -203,9 +209,10 @@ struct CanopyAddView: View {
         )
     }
 
-    /// The search key. Food you already have is on screen, so AI waits for its button.
+    /// The search key. Food you already have is on screen, so AI waits for its button, as it does for someone
+    /// with only a few free tries.
     private func submitSearch() {
-        if CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods + menuFoods) {
+        if !CanopyAIAccess.shared.runsByItself || CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods + menuFoods) {
             isTyping = false
         } else {
             askAI()
@@ -215,9 +222,24 @@ struct CanopyAddView: View {
     private func askAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
+        guard !CanopyAIAccess.shared.isLocked else {
+            CanopyAIAccess.shared.asking = .typed
+            return
+        }
         common.showLessOfYourFoods()
-        withAnimation(.snappy) { ai.ask(trimmedQuery, with: lookUpLater) }
+        let access = CanopyAIAccess.shared
+        withAnimation(.snappy) {
+            ai.ask(trimmedQuery) { text in
+                if await access.runsHere() { return try await sources.estimateHere(text) }
+                // Without a connection it waits like a photo does, which a preview can't.
+                if access.freeLeft != nil, await !AIJobAPI.isOffline() { return try await sources.previewDescription(text) }
+                return try await lookUpLater(text)
+            }
+        }
+        if access.tellsNow() { access.notice = .moved(redo: askAgain) }
     }
+
+    private func askAgain() { ai.askAgain(with: lookUpLater) }
 
     // MARK: Shelves
 
@@ -501,6 +523,7 @@ extension CanopyFood {
             servingUnit: saved.servingUnit,
             origin: .saved(saved.id)
         )
+        describeIDs = saved.describeIDs ?? []
     }
 }
 

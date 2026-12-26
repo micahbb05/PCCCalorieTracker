@@ -35,6 +35,8 @@ struct CanopyFoodEditor: View {
     var onDelete: (() -> Void)?
     /// Sends a correction to AI, for a food it read from a photo.
     var onAddDetails: ((String, CanopyPortion) -> Void)?
+    /// Set when this iPhone made the numbers.
+    var phoneSource: CanopyPhoneSource?
 
     @State private var portion: CanopyPortion
     @State private var meal: MealGroup?
@@ -61,6 +63,7 @@ struct CanopyFoodEditor: View {
         onSaveFood: ((CanopyPortion) -> Void)? = nil,
         onDelete: (() -> Void)? = nil,
         onAddDetails: ((String, CanopyPortion) -> Void)? = nil,
+        phoneSource: CanopyPhoneSource? = nil,
         onDone: @escaping (CanopyPortion, MealGroup?) -> Void
     ) {
         self.title = title
@@ -72,6 +75,7 @@ struct CanopyFoodEditor: View {
         self.onSaveFood = onSaveFood
         self.onDelete = onDelete
         self.onAddDetails = onAddDetails
+        self.phoneSource = phoneSource
         self.onDone = onDone
         _portion = State(initialValue: portion)
         _meal = State(initialValue: meal)
@@ -192,6 +196,7 @@ struct CanopyFoodEditor: View {
                 servingRows
             }
 
+            if let phoneSource { CanopyPhoneSourceRow(source: phoneSource) }
             if onAddDetails != nil {
                 Button("Tell AI more", systemImage: "sparkles") { isAddingDetails = true }
                     .labelStyle(CanopyWrappingLabel())

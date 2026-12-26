@@ -45,7 +45,7 @@ final class NutritionScreenshotDetector: ObservableObject {
     // MARK: - Scanning
 
     func scanIfNeeded(portionMeasurementPreference: AIPortionMeasurementPreference) {
-        guard Self.isEnabled, Self.hasFullPhotoAccess else { return }
+        guard Self.isEnabled, Self.hasFullPhotoAccess, CanopyAIAccess.shared.runsByItself else { return }
         guard scanTask == nil, !isActive else { return }
 
         scanTask = Task { [weak self] in

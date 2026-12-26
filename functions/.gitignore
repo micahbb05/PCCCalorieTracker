@@ -1,3 +1,7 @@
 node_modules
 lib
 .DS_Store
+
+*.p8
+.env*
+.secret.local

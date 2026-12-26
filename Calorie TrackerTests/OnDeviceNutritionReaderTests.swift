@@ -98,6 +98,35 @@ final class OnDeviceNutritionReaderTests: XCTestCase {
         ]), isScreenshot: true)))
     }
 
+    func testCaloriesBesideTheirRangeAreRead() throws {
+        let text = RecognizedNutritionText(rows: [
+            "What are the macros of this 232 g of prime rib", "680 calories", "Protein: 57 g", "Fat: 50 g", "Carbs: 0 g",
+            "Realistic calorie range: 600-750 calories.", "The 232 g excludes any bone.",
+        ])
+        let reading = try NutritionReading(stated: answer(680, 57, 0, 50), text: text, prefersWeight: true)
+        XCTAssertEqual(reading.amount, 232)
+        XCTAssertEqual(reading.unit, "g")
+    }
+
+    func testTotalHeadingThatWrapsIsRead() throws {
+        let text = RecognizedNutritionText(rows: [
+            "Updated total - meatloaf, chicken and", "dumplings, and hashbrown casserole only:",
+            "Calories: ~1,000", "Protein: 66 g", "Carbs: 74 g", "Fat: 49 g", "Actual portions may vary.",
+        ])
+        XCTAssertNoThrow(try NutritionReading(stated: answer(1000, 66, 74, 49), text: text, prefersWeight: true))
+    }
+
+    func testOneServingOfARecipeIsReadOnlyFromItsOwnNumbers() throws {
+        let page = RecognizedNutritionText(rows: [
+            "HIGH PROTEIN ELOTE DIP", "INGREDIENTS (5 servings)", "50g fat-free feta", "¼ cup cilantro", "MACROS PER SERVING",
+            "(185g dip + 45g Protein Doritos)", "397 calories", "30g protein", "31g carbs", "17g fat",
+        ])
+        XCTAssertEqual(NutritionImageSorter.sort(page, isScreenshot: true), .server("recipe"))
+        let serving = try XCTUnwrap(StatedText.servingPart(of: page))
+        let reading = try NutritionReading(stated: answer(397, 30, 31, 17), text: serving, prefersWeight: true)
+        XCTAssertEqual(reading.unit, "serving")
+    }
+
     func testUnclearScreenshotsGoToTheServer() {
         let food = "is 600 calories, 30g protein, 60g carbs, 27g fat"
         for rows in [

@@ -1,3 +1,4 @@
+import { access, accountRef, answered, enabled, reserve, settle } from "./aiAccess.js";
 import { onRequest, Request } from "firebase-functions/v2/https";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
@@ -91,10 +92,10 @@ export type AIJobDependencies = {
     ok: boolean;
     status?: number;
     error?: string;
-    identity?: { identityHash: string; appId: string };
+    identity?: { identityHash: string; appId: string; account?: string };
   }>;
   reserveQuota(
-    owner: { identityHash: string; appId: string },
+    owner: { identityHash: string; appId: string; account?: string },
     req: Request,
     units: number
   ): Promise<{ ok: true } | { ok: false; status: number; error: string }>;
@@ -258,7 +259,7 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
   async function authorizeDevice(
     req: Request,
     res: Response
-  ): Promise<{ deviceId: string; identityHash: string; appId: string } | null> {
+  ): Promise<{ deviceId: string; identityHash: string; appId: string; account?: string } | null> {
     const deviceId = req.get(DEVICE_HEADER) ?? "";
     const secret = req.get(SECRET_HEADER) ?? "";
     if (isIdentifier(deviceId) && isIdentifier(secret)) {
@@ -270,7 +271,11 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
         timingSafeEqual(Buffer.from(expected), Buffer.from(sha256(secret))) &&
         validUntil && validUntil.toMillis() > Date.now()
       ) {
-        return { deviceId, identityHash: device.get("identityHash"), appId: device.get("appId") };
+        if (enabled() && !device.get("account")) {
+          res.status(401).json({ error: "Register your AI upload pass again." });
+          return null;
+        }
+        return { deviceId, account: device.get("account"), identityHash: device.get("identityHash"), appId: device.get("appId") };
       }
     }
     res.status(401).json({ error: "Open Calorie Tracker to finish setting up AI uploads." });
@@ -346,14 +351,14 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
       return;
     }
 
-    const { identityHash, appId } = verified.identity;
+    const { identityHash, appId, account } = verified.identity;
     const secretHash = sha256(secret);
     const validUntil = Timestamp.fromMillis(Date.now() + DEVICE_PASS_TTL_MS);
     const accepted = await db.runTransaction(async (tx) => {
       const ref = devices.doc(deviceId);
       const existing = await tx.get(ref);
       if (existing.exists && existing.get("secretHash") !== secretHash) return false;
-      tx.set(ref, { secretHash, identityHash, appId, validUntil });
+      tx.set(ref, { secretHash, identityHash, appId, validUntil, account: account ?? null });
       return true;
     });
     if (!accepted) {
@@ -386,6 +391,14 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
           res.status(400).json({ error: payload });
           return;
         }
+        const automatic = req.get("X-AI-Automatic") === "1";
+        if (enabled() && owner.account) {
+          const state = access((await accountRef(owner.account).get()).data() ?? {});
+          if (state.plan === "free" && (automatic || state.left === 0)) {
+            res.status(402).json({ error: "AI subscription required." });
+            return;
+          }
+        }
         const quota = await deps.reserveQuota(owner, req, deps.quotaUnits(payload));
         if (!quota.ok) {
           res.status(quota.status).json({ error: quota.error });
@@ -404,6 +417,7 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
           await jobs.doc(docId).create({
             status: "pending" satisfies JobStatus,
             kind: payload.kind,
+            account: owner.account ?? null, automatic,
             chunkCount,
             attempts: 0,
             createdAt: Timestamp.now(),
@@ -485,17 +499,26 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
           // which picks the job up if that worker died.
           throw new Error("AI job is already being processed.");
         }
+        const reservation = await reserve(tx, job.get("account"), docId, job.get("automatic") === true);
+        if (!reservation.ok) {
+          tx.update(ref, { status: "failed", error: reservation.error });
+          return { denied: true as const, chunkCount: job.get("chunkCount") as number };
+        }
         const attempts = (job.get("attempts") ?? 0) + 1;
         tx.update(ref, {
           status: "processing" satisfies JobStatus,
           attempts,
           leaseUntil: Timestamp.fromMillis(Date.now() + LEASE_MS)
         });
-        return { attempts, chunkCount: job.get("chunkCount") as number };
+        return { denied: false as const, hold: reservation.hold, attempts, chunkCount: job.get("chunkCount") as number };
       });
       if (!claim) return;
 
       const payloadRefs = chunkRefs(docId, claim.chunkCount);
+      if (claim.denied) {
+        await deleteRefs(payloadRefs);
+        return;
+      }
       let outcome: AIJobOutcome;
       if (claim.attempts > MAX_ATTEMPTS) {
         outcome = { status: 500, body: { error: "AI analysis kept failing. Try again." } };
@@ -509,7 +532,10 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
       const succeeded = outcome.status >= 200 && outcome.status < 300;
       await db.runTransaction(async (tx) => {
         // The app may have discarded the job while it ran; do not bring it back.
-        if (!(await tx.get(ref)).exists) return;
+        const current = await tx.get(ref);
+        if (current.exists && (current.get("status") !== "processing" || current.get("attempts") !== claim.attempts)) return;
+        await settle(tx, claim.hold, current.exists && answered(outcome));
+        if (!current.exists) return;
         tx.update(ref, succeeded
           ? { status: "done" satisfies JobStatus, resultJson: JSON.stringify(outcome.body) }
           : { status: "failed" satisfies JobStatus, error: outcome.body.error ?? "AI analysis failed." });
@@ -519,7 +545,7 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
   );
 
   async function deleteExpired(): Promise<void> {
-    for (const collection of [jobs, chunks, devices]) {
+    for (const collection of [jobs, chunks, devices, db.collection("aiDescribe")]) {
       const field = collection === devices ? "validUntil" : "expireAt";
       for (;;) {
         const expired = await collection.where(field, "<", Timestamp.now()).limit(300).select().get();

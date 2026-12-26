@@ -30,6 +30,9 @@ struct CanopyFood: Identifiable {
     var wasEaten = false
     /// The usual amount is the one typed in search.
     var hasTypedAmount = false
+    var describeIDs: [String] = []
+    /// Worked out by this iPhone's own model.
+    var isEstimatedHere = false
     /// Its serving is a whole package, so picking it asks how much first.
     var asksAmount = false
     /// Nutrients AI worked out because the food didn't list them.
@@ -98,6 +101,7 @@ struct CanopyFood: Identifiable {
             servingUnit: recipe.servingUnit,
             origin: .recipe(recipe)
         )
+        describeIDs = recipe.ingredients.flatMap { $0.describeIDs ?? [] }
     }
 
     /// An ingredient, in the amount its recipe uses.
@@ -112,6 +116,7 @@ struct CanopyFood: Identifiable {
             origin: ingredient.sourceQuickAddID.map { .saved($0) } ?? .estimate
         )
         estimatedNutrients = ingredient.estimatedNutrients
+        describeIDs = ingredient.describeIDs ?? []
     }
 
     /// Not one of your own foods, so its brand and calories are news, and its unit can still be chosen.
@@ -385,6 +390,7 @@ extension RecipeIngredient {
             logMultiplier: portion.scale,
             estimatedNutrients: portion.food.estimatedNutrients
         )
+        describeIDs = portion.food.describeIDs.isEmpty ? nil : portion.food.describeIDs
     }
 }
 
@@ -494,6 +500,9 @@ struct CanopyFoodSources {
     /// The saved recipe this one is a portion of, or nil when it isn't saved or has changed since.
     let savedRecipe: (Recipe) -> Recipe?
     let lookUpBarcode: (String) async throws -> CanopyFood
+    let previewDescription: (String) async throws -> [CanopyPortion]
     let estimateText: (String) async throws -> [CanopyPortion]
+    /// Free and without a connection, but less accurate.
+    let estimateHere: (String) async throws -> [CanopyPortion]
     let estimatePhotos: ([Data]) async throws -> [CanopyPortion]
 }

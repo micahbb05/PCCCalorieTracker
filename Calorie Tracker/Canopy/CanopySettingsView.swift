@@ -33,16 +33,31 @@ extension ContentView {
         CanopySettingToggle(title: "Meal reminders", detail: "Only when you miss a usual meal", isOn: $smartMealRemindersEnabled)
         CanopyMenuSetting()
 
-        CanopySectionTitle(title: "AI estimates")
-        Picker("Portion units", selection: Binding(
-            get: { aiPortionMeasurementPreference.rawValue },
-            set: { aiPortionMeasurementPreferenceRaw = $0 }
-        )) {
-            ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
+        canopyAISettings
+    }
+
+    /// Settings for AI show only to someone who can use it, and the ones that run by themselves only when uses aren't counted.
+    @ViewBuilder
+    private var canopyAISettings: some View {
+        let access = CanopyAIAccess.shared
+        CanopySectionTitle(title: access.plan == .open ? "AI estimates" : "AI")
+        CanopySubscriptionSettings()
+        if !access.isLocked {
+            Picker("Portion units", selection: Binding(
+                get: { aiPortionMeasurementPreference.rawValue },
+                set: { aiPortionMeasurementPreferenceRaw = $0 }
+            )) {
+                ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
+            }
         }
-        CanopySettingToggle(title: "Work out vague servings", detail: "When a label just says “serving”", isOn: $useAIBaseServings)
-        CanopyOnDeviceSetting()
-        CanopyScreenshotSetting()
+        if access.runsByItself {
+            CanopySettingToggle(title: "Work out vague servings", detail: "When a label just says “serving”", isOn: $useAIBaseServings)
+        }
+        // With a plan, everyone's labels are read on the iPhone.
+        if access.plan == .open { CanopyOnDeviceSetting() }
+        // Without Pro estimates, the iPhone is used with or without a connection.
+        if !access.usesPhone, !access.isLocked { CanopyOfflineSetting() }
+        if access.runsByItself { CanopyScreenshotSetting() }
     }
 
     @ViewBuilder
@@ -154,6 +169,65 @@ struct CanopySettingToggle: View {
     }
 }
 
+/// The subscription: what someone has, and the way to get it or change it.
+private struct CanopySubscriptionSettings: View {
+    @State private var asking: CanopyAILock?
+    @Environment(\.openURL) private var openURL
+    /// Only for looking at. The real one is what the server knows someone by.
+    private let supportID = "7F3K-92QD"
+
+    var body: some View {
+        let access = CanopyAIAccess.shared
+        switch access.plan {
+        case .open: EmptyView()
+        case let .free(left):
+            CanopySettingRow(title: "AI subscription", detail: status(left)) {
+                Button("See plans") { asking = .settings }
+                    .canopyTap(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(Canopy.accent)
+            }
+            .canopySubscribeSheet($asking)
+            Button {} label: { CanopySettingLink(title: "Restore purchases", symbol: "arrow.counterclockwise") }
+                .canopyTap(.plain)
+            Button {
+                UIPasteboard.general.string = supportID
+                Haptics.notification(.success)
+            } label: {
+                HStack {
+                    CanopySettingLabel(title: "Your ID", detail: supportID)
+                    Spacer()
+                    Image(systemName: "doc.on.doc").foregroundStyle(Canopy.accent).accessibilityHidden(true)
+                }
+                .contentShape(.rect)
+            }
+            .canopyTap(.plain)
+            .accessibilityHint("Copies it")
+        case let .subscribed(plan):
+            CanopySettingRow(title: "AI subscription", detail: "\(plan.rawValue), renews \(renewal(of: plan))") {
+                Button("Manage") { openURL(URL(string: "https://apps.apple.com/account/subscriptions")!) }
+                    .canopyTap(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(Canopy.accent)
+            }
+        case .included:
+            LabeledContent("AI subscription", value: "Included for you")
+        }
+    }
+
+    private func status(_ left: Int) -> String {
+        let access = CanopyAIAccess.shared
+        if access.usesPhone { return "Free estimates on this iPhone" }
+        if access.phone == .missing { return left > 0 ? "\(left) free \(left == 1 ? "try" : "tries") left" : "Free tries used" }
+        return left > 0 ? "\(left) \(CanopyPro.name) \(left == 1 ? "estimate" : "estimates") left" : "Free \(CanopyPro.estimates) used"
+    }
+
+    private func renewal(of plan: CanopyAIPlan) -> String {
+        let date = Calendar.current.date(byAdding: plan == .yearly ? .year : .month, value: 1, to: .now) ?? .now
+        return date.formatted(.dateTime.month(.abbreviated).day().year())
+    }
+}
+
 /// A row that does something when tapped, with a symbol hinting at what.
 private struct CanopySettingLink: View {
     let title: String
@@ -182,6 +256,28 @@ private struct CanopyOnDeviceSetting: View {
             isOn: $isEnabled
         )
         // One that was on stays switchable, so it can be turned off.
+        .disabled(problem != nil && !isEnabled)
+    }
+}
+
+/// What happens to photos and described meals without a connection.
+private struct CanopyOfflineSetting: View {
+    @AppStorage(AIJobAPI.offlineKey, store: AIJobAPI.sharedDefaults) private var isEnabled = false
+
+    var body: some View {
+        let problem: String? = switch CanopyAIAccess.shared.phone {
+        case .ready: nil
+        case .turnedOff: "Turn on Apple Intelligence in iOS Settings to use this."
+        case .needsUpdate: "Update to iOS 27 to use this."
+        case .missing: "Needs an iPhone with Apple Intelligence."
+        }
+        CanopySettingToggle(
+            title: "Estimate on this iPhone when offline",
+            detail: problem ?? (isEnabled
+                ? "Right away, but less accurate."
+                : "Off, so photos and meals wait and go to AI once you’re back online."),
+            isOn: $isEnabled
+        )
         .disabled(problem != nil && !isEnabled)
     }
 }

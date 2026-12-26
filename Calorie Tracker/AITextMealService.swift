@@ -1,4 +1,5 @@
 import Foundation
+import StoreKit
 
 struct AITextMealAnalysisResult: Decodable {
     struct Item: Decodable, Identifiable {
@@ -32,6 +33,9 @@ struct AITextMealAnalysisResult: Decodable {
 
     let items: [Item]
     let rawJson: String?
+    var previewId: String? = nil
+    /// Set on estimates made on this iPhone.
+    var estimatedHere: Bool? = nil
 }
 
 extension AITextMealAnalysisResult.Item {
@@ -56,9 +60,32 @@ final class AITextMealService {
         self.session = session
     }
 
+    private func addAppleProof(to request: inout URLRequest) async throws {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["AI_PLAN"] != nil { return }
+        #endif
+        let transaction = try await AppTransaction.shared
+        _ = try transaction.payloadValue
+        request.setValue(transaction.jwsRepresentation, forHTTPHeaderField: "X-Apple-App-Transaction")
+    }
+
+    func confirmDescription(_ id: String) async throws {
+        var request = URLRequest(url: backendBaseURL.appendingPathComponent("aiDescribeLogged"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try await BackendRequestAuth.applyHeaders(to: &request)
+        try await addAppleProof(to: &request)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["previewId": id])
+        let (_, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw AITextMealError.apiError("Could not update remaining AI tries.")
+        }
+    }
+
     func analyze(
         mealText: String,
-        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight,
+        describePreview: Bool = false
     ) async throws -> AITextMealAnalysisResult {
         let trimmedText = mealText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else {
@@ -70,7 +97,9 @@ final class AITextMealService {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         try await BackendRequestAuth.applyHeaders(to: &request)
+        if describePreview { try await addAppleProof(to: &request) }
         request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "describePreview": describePreview,
             "mealText": trimmedText,
             "portionMeasurementPreference": portionMeasurementPreference.rawValue
         ])

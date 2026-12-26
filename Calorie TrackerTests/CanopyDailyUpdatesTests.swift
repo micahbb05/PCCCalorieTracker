@@ -287,6 +287,12 @@ final class CanopyDailyUpdatesTests: XCTestCase {
         XCTAssertEqual(library.recipes(for: .lunch).usual.map(\.name), ["Chili", "Wrap"])
         XCTAssertEqual(library.recipes(for: .lunch).others.count, 3)
         XCTAssertTrue(library.recipes(for: .snack).usual.isEmpty)
+        // Only five come first. The rest keep their place among the others, latest first.
+        let dinners = (1...7).map { recipe("Dinner \($0)") }
+        library.foods = (dinners.prefix(6) + [new] + dinners.suffix(1)).map { CanopyFood($0) }
+        library.recipeMeals = Dictionary(uniqueKeysWithValues: dinners.map { ($0.id, [.dinner]) })
+        XCTAssertEqual(library.recipes(for: .dinner).usual.map(\.name), (1...5).map { "Dinner \($0)" })
+        XCTAssertEqual(library.recipes(for: .dinner).others.map(\.name), ["Dinner 6", "New", "Dinner 7"])
         XCTAssertEqual(MealGroup.allCases.map(\.pluralTitle), ["breakfasts", "lunches", "dinners", "snacks"])
     }
 

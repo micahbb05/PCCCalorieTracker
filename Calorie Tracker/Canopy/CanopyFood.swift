@@ -395,12 +395,12 @@ struct CanopyFoodLibrary {
     /// The meals each saved recipe is usually logged to. One that was never logged has none.
     var recipeMeals: [UUID: Set<MealGroup>] = [:]
 
-    /// Saved recipes, latest used first, with the ones usually logged to this meal apart from the rest.
+    /// Saved recipes, latest used first, with up to five usually logged to this meal apart from the rest.
     func recipes(for meal: MealGroup) -> (usual: [CanopyFood], others: [CanopyFood]) {
         var usual: [CanopyFood] = [], others: [CanopyFood] = []
         for food in foods {
             guard case let .recipe(recipe) = food.origin else { continue }
-            if recipeMeals[recipe.id]?.contains(meal) == true { usual.append(food) } else { others.append(food) }
+            if usual.count < 5, recipeMeals[recipe.id]?.contains(meal) == true { usual.append(food) } else { others.append(food) }
         }
         return (usual, others)
     }

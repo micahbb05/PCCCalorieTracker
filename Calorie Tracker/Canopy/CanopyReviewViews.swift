@@ -29,6 +29,8 @@ struct CanopyEstimateView: View {
     let estimate: [CanopyPortion]
     let isUpdating: Bool
     let updateError: String?
+    /// Set when this iPhone made the numbers.
+    let phoneSource: CanopyPhoneSource?
     /// Sends a correction to AI. Nil when there is nothing left to ask again about.
     let onAddDetails: ((String, [CanopyPortion]) -> Void)?
     /// Where each food goes, by food id. Empty when they came from one request.
@@ -50,6 +52,7 @@ struct CanopyEstimateView: View {
         nutrients: [NutrientDefinition],
         isUpdating: Bool = false,
         updateError: String? = nil,
+        phoneSource: CanopyPhoneSource? = nil,
         onAddDetails: ((String, [CanopyPortion]) -> Void)? = nil,
         onSaveFood: @escaping (CanopyPortion) -> Void,
         onLog: @escaping ([CanopyPortion], MealGroup?) -> Void
@@ -60,6 +63,7 @@ struct CanopyEstimateView: View {
         estimate = portions
         self.isUpdating = isUpdating
         self.updateError = updateError
+        self.phoneSource = phoneSource
         self.onAddDetails = onAddDetails
         self.onLog = onLog
         self.onSaveFood = onSaveFood
@@ -119,6 +123,7 @@ struct CanopyEstimateView: View {
             }
             // The update replaces these foods, so changes made now would be lost.
             .disabled(isUpdating)
+            if let phoneSource, !isUpdating { CanopyPhoneSourceRow(source: phoneSource) }
             if isUpdating {
                 HStack(spacing: 12) {
                     ProgressView().frame(width: 38, height: 38)

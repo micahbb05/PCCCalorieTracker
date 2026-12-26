@@ -32,6 +32,8 @@ struct AITextMealAnalysisResult: Decodable {
 
     let items: [Item]
     let rawJson: String?
+    /// Set on estimates made on this iPhone.
+    var estimatedHere: Bool? = nil
 }
 
 extension AITextMealAnalysisResult.Item {

@@ -271,6 +271,34 @@ extension ContentView {
         Haptics.selection()
     }
 
+    // MARK: - Estimates on this iPhone
+
+    /// Offers another way when this iPhone couldn't make out a photo. By itself only for one just sent.
+    func showPhotoProblem(_ job: AIJob, asked: Bool) {
+        guard let problem = job.problem, AppUI.isCanopy else { return }
+        guard asked || (Date().timeIntervalSince(job.createdAt) < 60 && scenePhase == .active && !isShowingModal) else { return }
+        func then(_ next: @escaping () -> Void) -> () -> Void {
+            { aiJobs.discard([job.id]); next() }
+        }
+        let retake = then { openCanopyDestination(.aiPhoto) }
+        CanopyAIAccess.shared.notice = switch problem {
+        case .label: .unreadableLabel(retake: retake, type: then { openCanopyDestination(.manualEntry) })
+        case .numbers: .unreadableNumbers(type: then { openCanopyDestination(.manualEntry) }, describe: then { selectedTab = .add })
+        case .photo: .unclearPhoto(describe: then { selectedTab = .add }, retake: retake)
+        }
+    }
+
+    /// Set when this iPhone estimated any of the foods open for review.
+    var aiReviewSource: CanopyPhoneSource? {
+        reviewingAIJobIDs.contains { id in
+            switch aiJobs.job(id)?.kind {
+            case .photo: aiJobs.result(AIFoodPhotoAnalysisResult.self, for: id)?.estimatedHere == true
+            case .text: aiJobs.result(AITextMealAnalysisResult.self, for: id)?.estimatedHere == true
+            default: false
+            }
+        } ? .estimate : nil
+    }
+
     private var isShowingModal: Bool {
         !hasCompletedOnboarding
             || aiPhotoItems != nil
@@ -294,6 +322,7 @@ extension ContentView {
             || isResetConfirmationPresented
             || recipeImport != nil
             || canopy.sheet != nil
+            || CanopyAIAccess.shared.notice != nil
     }
 
     private func plateEstimateReview(_ response: PlateEstimateResponse, context: PlateEstimateContext) -> PlateEstimateReview {
@@ -435,7 +464,9 @@ extension ContentView {
         // Canopy lists extra rows on their own screen; the classic card would cover the page.
         if jobs.count > 1, AppUI.isCanopy || jobs.count <= 3 { return jobs.flatMap { workingRows([$0]) } }
         let detail: String
-        if aiJobs.isOffline {
+        if jobs.allSatisfy({ $0.state == .onDevice }) {
+            detail = "On this iPhone"
+        } else if aiJobs.isOffline {
             detail = "Waiting for a connection"
         } else if jobs.contains(where: { $0.state == .uploading }) {
             detail = "Uploading…"
@@ -493,9 +524,9 @@ extension ContentView {
         AIJobStatusRow(
             id: job.id,
             style: .failed,
-            title: job.kind == .recipe ? "Recipe not imported" : "Analysis failed",
-            detail: job.errorMessage,
-            action: ("Retry", { aiJobs.retry(job.id) }),
+            title: job.problem != nil ? job.errorMessage ?? "Analysis failed" : job.kind == .recipe ? "Recipe not imported" : "Analysis failed",
+            detail: job.problem != nil ? nil : job.errorMessage,
+            action: job.problem != nil ? ("Fix", { showPhotoProblem(job, asked: true) }) : ("Retry", { aiJobs.retry(job.id) }),
             dismiss: { discardAIJobs([job.id]) }
         )
     }

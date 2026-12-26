@@ -63,6 +63,8 @@ struct AIFoodPhotoAnalysisResult: Decodable {
     let macrosStated: Bool?
     /// The picture was of a recipe, so there are no foods to log.
     var recipe: ImportedRecipe?
+    /// This iPhone estimated the food.
+    var estimatedHere: Bool?
 
     var hasStatedMacros: Bool { macrosStated == true }
 }

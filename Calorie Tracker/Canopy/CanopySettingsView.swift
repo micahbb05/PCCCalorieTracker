@@ -42,6 +42,7 @@ extension ContentView {
         }
         CanopySettingToggle(title: "Work out vague servings", detail: "When a label just says “serving”", isOn: $useAIBaseServings)
         CanopyOnDeviceSetting()
+        CanopyOfflineSetting()
         CanopyScreenshotSetting()
     }
 
@@ -182,6 +183,28 @@ private struct CanopyOnDeviceSetting: View {
             isOn: $isEnabled
         )
         // One that was on stays switchable, so it can be turned off.
+        .disabled(problem != nil && !isEnabled)
+    }
+}
+
+/// What happens to photos and described meals without a connection.
+private struct CanopyOfflineSetting: View {
+    @AppStorage(AIJobAPI.offlineKey, store: AIJobAPI.sharedDefaults) private var isEnabled = false
+
+    var body: some View {
+        let problem: String? = switch CanopyAIAccess.shared.phone {
+        case .ready: nil
+        case .turnedOff: "Turn on Apple Intelligence in iOS Settings to use this."
+        case .needsUpdate: "Update to iOS 27 to use this."
+        case .missing: "Needs an iPhone with Apple Intelligence."
+        }
+        CanopySettingToggle(
+            title: "Estimate on this iPhone when offline",
+            detail: problem ?? (isEnabled
+                ? "Right away, but less accurate."
+                : "Off, so photos and meals wait and go to AI once you’re back online."),
+            isOn: $isEnabled
+        )
         .disabled(problem != nil && !isEnabled)
     }
 }

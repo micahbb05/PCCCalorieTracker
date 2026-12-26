@@ -216,7 +216,12 @@ struct CanopyAddView: View {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
         common.showLessOfYourFoods()
-        withAnimation(.snappy) { ai.ask(trimmedQuery, with: lookUpLater) }
+        withAnimation(.snappy) {
+            ai.ask(trimmedQuery) { text in
+                if await CanopyAIAccess.shared.runsHere() { return try await sources.estimateHere(text) }
+                return try await lookUpLater(text)
+            }
+        }
     }
 
     // MARK: Shelves

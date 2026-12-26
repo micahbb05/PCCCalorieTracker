@@ -1,5 +1,6 @@
 import Foundation
 import ImageIO
+import Network
 import Security
 import UniformTypeIdentifiers
 
@@ -21,8 +22,15 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
         case uploading
         /// The server has it and will finish it whether or not the app is running.
         case running
+        /// Being estimated on this iPhone. The server knows nothing about it.
+        case onDevice
         case ready
         case failed
+    }
+
+    /// What this iPhone couldn't make out, when a better photo is the way on.
+    enum Problem: String, Codable, Sendable {
+        case label, numbers, photo
     }
 
     let id: String
@@ -33,6 +41,7 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
     var attempt = 0
     var state = State.uploading
     var errorMessage: String?
+    var problem: Problem?
     /// What was found, for the status card.
     var foodNames: [String]?
     /// The result is a recipe to save, even if it came from a photo. `foodNames` has its name.
@@ -48,7 +57,10 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
     /// Each retry is a new job to the server, which never runs the same id twice.
     var serverID: String { "\(id)-\(attempt)" }
 
-    var isInFlight: Bool { state == .uploading || state == .running }
+    var isInFlight: Bool { state == .uploading || state == .running || state == .onDevice }
+
+    /// Only food can be estimated on this iPhone.
+    var isFood: Bool { kind == .photo || kind == .text }
 
     init(kind: Kind, origin: Origin, imageCount: Int, createdAt: Date = Date()) {
         id = UUID().uuidString
@@ -74,6 +86,16 @@ nonisolated struct AIJobDraft: Sendable {
     /// This job's place among several reviewed together, so only one of them adds a food no photo shows.
     var index = 0
     var count = 1
+}
+
+/// What is in a food request, for estimating it on this iPhone.
+nonisolated struct AIJobRequest: Sendable {
+    var images: [Data] = []
+    var text = ""
+    var details = ""
+    /// The foods the details correct.
+    var previous: [AIJobDraft.Item] = []
+    var prefersWeight = true
 }
 
 nonisolated struct AIJobImage: Sendable {
@@ -170,6 +192,23 @@ nonisolated struct AIJobStore: Sendable {
             body["detailsGroup"] = ["index": draft.index, "count": draft.count]
         }
         try JSONSerialization.data(withJSONObject: body, options: .withoutEscapingSlashes).write(to: url, options: .atomic)
+    }
+
+    func request(_ id: String) throws -> AIJobRequest {
+        guard let body = try JSONSerialization.jsonObject(with: Data(contentsOf: requestURL(id))) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return AIJobRequest(
+            images: (body["images"] as? [[String: Any]] ?? []).compactMap { ($0["imageBase64"] as? String).flatMap { Data(base64Encoded: $0) } },
+            text: body["mealText"] as? String ?? "",
+            details: body["details"] as? String ?? "",
+            previous: (body["previousItems"] as? [[String: Any]] ?? []).compactMap { item in
+                guard let name = item["name"] as? String, let amount = item["amount"] as? Double, let unit = item["unit"] as? String,
+                      let calories = item["calories"] as? Int else { return nil }
+                return AIJobDraft.Item(name: name, amount: amount, unit: unit, calories: calories, nutrients: item["nutrients"] as? [String: Int] ?? [:])
+            },
+            prefersWeight: body["portionMeasurementPreference"] as? String != "preferHousehold"
+        )
     }
 
     /// The first photo in the request, to show which one a job is about.
@@ -274,6 +313,16 @@ nonisolated enum AIJobAPI {
 
     /// The share extension can't read the app's own defaults.
     static let portionPreferenceKey = "aiPortionMeasurementPreference"
+    /// The setting for estimating here without a connection. When off, requests wait until there is one.
+    static let offlineKey = "estimateOnDeviceWhenOffline"
+
+    static func isOffline() async -> Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["AI_OFFLINE"] != nil { return true }
+        #endif
+        for await path in NWPathMonitor() { return path.status != .satisfied }
+        return false
+    }
     static var sharedDefaults: UserDefaults? { UserDefaults(suiteName: AIJobStore.appGroupIdentifier) }
 
     static func request(_ path: String, pass: AIJobPass, baseURL: URL = baseURL) -> URLRequest {

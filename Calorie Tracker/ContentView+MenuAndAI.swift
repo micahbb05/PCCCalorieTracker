@@ -382,7 +382,8 @@ extension ContentView {
 
         guard likelyCountBased else {
             return AICountServingNormalization(
-                servingAmount: safeServingAmount,
+                // Half a cup stays half a cup.
+                servingAmount: servingAmount > 0 ? servingAmount : 1,
                 servingUnit: servingUnit,
                 estimatedServings: safeEstimatedServings,
                 consumedItemCount: nil

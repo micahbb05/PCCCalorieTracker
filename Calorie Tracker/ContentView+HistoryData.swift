@@ -42,7 +42,10 @@ extension ContentView {
         }
 
         do {
-            let insight = try await weeklyInsightService.generateWeeklyInsight(summary: summary)
+            let runsHere = await CanopyAIAccess.shared.runsHere()
+            let insight = runsHere
+                ? try await LocalWeeklyInsightService().generateWeeklyInsight(summary: summary)
+                : try await weeklyInsightService.generateWeeklyInsight(summary: summary)
             weeklyInsightText = insight
             weeklyInsightCachedDayIdentifier = todayDayIdentifier
             weeklyInsightCachedText = insight

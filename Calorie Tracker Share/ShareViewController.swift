@@ -107,6 +107,16 @@ final class ShareViewController: UIViewController {
             return
         }
 
+        if job.isFood, await isLeftForThisIPhone() {
+            // The app has the memory for it, and starts as soon as it opens.
+            var job = job
+            job.state = .onDevice
+            try? store.save(job)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            finish(message: "Saved for Smart Log.\nOpen Calorie Tracker to estimate it.")
+            return
+        }
+
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         let subject = recipe != nil ? "Recipe sent" : images.isEmpty ? "Sent" : images.count > 1 ? "\(images.count) photos sent" : "Photo sent"
         if let pass = AIJobPass.load(), pass.isValid {
@@ -120,6 +130,11 @@ final class ShareViewController: UIViewController {
         } else {
             finish(message: "Saved for Smart Log.\nOpen Calorie Tracker to analyze it.")
         }
+    }
+
+    private func isLeftForThisIPhone() async -> Bool {
+        guard AIJobAPI.sharedDefaults?.bool(forKey: AIJobAPI.offlineKey) == true, OnDeviceNutritionReader.unavailableReason == nil else { return false }
+        return await AIJobAPI.isOffline()
     }
 
     private func queue(images: [SharedImage], text: String, recipe: RecipePage?, in store: AIJobStore) throws -> AIJob {

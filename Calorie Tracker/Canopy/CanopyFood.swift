@@ -30,6 +30,8 @@ struct CanopyFood: Identifiable {
     var wasEaten = false
     /// The usual amount is the one typed in search.
     var hasTypedAmount = false
+    /// Worked out by this iPhone's own model.
+    var isEstimatedHere = false
     /// Its serving is a whole package, so picking it asks how much first.
     var asksAmount = false
     /// Nutrients AI worked out because the food didn't list them.
@@ -495,5 +497,7 @@ struct CanopyFoodSources {
     let savedRecipe: (Recipe) -> Recipe?
     let lookUpBarcode: (String) async throws -> CanopyFood
     let estimateText: (String) async throws -> [CanopyPortion]
+    /// Free and without a connection, but less accurate.
+    let estimateHere: (String) async throws -> [CanopyPortion]
     let estimatePhotos: ([Data]) async throws -> [CanopyPortion]
 }

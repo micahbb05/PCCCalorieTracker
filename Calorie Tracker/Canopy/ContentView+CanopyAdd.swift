@@ -49,13 +49,16 @@ extension ContentView {
 
     private func startCanopyMethod(_ method: CanopyAddView.Method) {
         switch method {
-        case .camera:
-            CanopyCamera.shared.warmUp()
-            aiFoodPhotoRequestedPickerSource = .camera
+        case .camera: openCanopyCamera()
         case .barcode: openAddDestination(.barcode)
         case .manual: canopy.sheet = .manual
         case .exercise: isAddExerciseSheetPresented = true
         }
+    }
+
+    private func openCanopyCamera() {
+        CanopyCamera.shared.warmUp()
+        aiFoodPhotoRequestedPickerSource = .camera
     }
 
     /// Shortcuts, widgets and links name the original screens, so point each at its place here.
@@ -63,9 +66,7 @@ extension ContentView {
         canopy.addPath = []
         switch destination {
         case .barcode: canopy.addPath = [.barcode]
-        case .aiPhoto:
-            CanopyCamera.shared.warmUp()
-            aiFoodPhotoRequestedPickerSource = .camera
+        case .aiPhoto: openCanopyCamera()
         case .quickAdd: canopy.addShelf = .saved
         case .manualEntry: canopy.sheet = .manual
         case .pccMenu: canopy.addShelf = .menu
@@ -183,21 +184,37 @@ extension ContentView {
                 )
                 return canopyEstimates(result)
             },
-            estimatePhotos: { images in
-                let result = try await AIFoodPhotoService().analyze(
-                    imagesData: images,
-                    portionMeasurementPreference: aiPortionMeasurementPreference
+            estimateHere: { text in
+                let answer = try await OnDeviceFoodEstimator.estimate(
+                    AIJobRequest(text: text, prefersWeight: aiPortionMeasurementPreference == .preferWeight)
                 )
+                return canopyEstimates(try JSONDecoder().decode(AITextMealAnalysisResult.self, from: answer))
+            },
+            estimatePhotos: { images in
+                let result: AIFoodPhotoAnalysisResult
+                if await CanopyAIAccess.shared.runsHere() {
+                    let answer = try await OnDeviceFoodEstimator.estimate(
+                        AIJobRequest(images: images, prefersWeight: aiPortionMeasurementPreference == .preferWeight)
+                    )
+                    result = try JSONDecoder().decode(AIFoodPhotoAnalysisResult.self, from: answer)
+                } else {
+                    result = try await AIFoodPhotoService().analyze(
+                        imagesData: images,
+                        portionMeasurementPreference: aiPortionMeasurementPreference
+                    )
+                }
                 return result.items.map {
                     var amount = $0.servingAmount, unit = $0.servingUnit
                     if result.mode == .nutritionLabel {
                         (amount, unit) = { ($0.amount, $0.unit) }(normalizedNutritionLabelServingAmountAndUnit(amount: amount, unit: unit))
                     }
-                    return canopyEstimate(
+                    var portion = canopyEstimate(
                         name: $0.name, brand: nil, servingAmount: amount, servingUnit: unit,
                         servingItemsCount: $0.servingItemsCount, estimatedServings: $0.estimatedServings,
                         estimatedItemCount: $0.estimatedItemCount, calories: $0.calories, protein: $0.protein, nutrients: $0.nutrients
                     )
+                    portion.food.isEstimatedHere = result.estimatedHere == true
+                    return portion
                 }
             }
         )
@@ -205,11 +222,13 @@ extension ContentView {
 
     func canopyEstimates(_ result: AITextMealAnalysisResult) -> [CanopyPortion] {
         result.items.map {
-            canopyEstimate(
+            var portion = canopyEstimate(
                 name: $0.name, brand: $0.brand, servingAmount: $0.servingAmount, servingUnit: $0.servingUnit,
                 servingItemsCount: $0.servingItemsCount, estimatedServings: $0.estimatedServings,
                 estimatedItemCount: $0.estimatedItemCount, calories: $0.calories, protein: $0.protein, nutrients: $0.nutrients
             )
+            portion.food.isEstimatedHere = result.estimatedHere == true
+            return portion
         }
     }
 
@@ -611,7 +630,8 @@ extension ContentView {
                     // The corrected food may need the list instead, so it comes back through the status bar.
                     addDetailsToAIReview(text, foods: [portion.id: portion.draftItem])
                     foodReviewItem = nil
-                } : nil
+                } : nil,
+                phoneSource: aiReviewSource
             ) { portion, meal in
                 finishAIJobReview()
                 logCanopyFoods([portion], to: meal ?? .snack, sentAt: sentAt)
@@ -641,6 +661,7 @@ extension ContentView {
                 nutrients: activeNutrients,
                 isUpdating: isUpdatingAIReview,
                 updateError: aiReviewError,
+                phoneSource: aiReviewSource,
                 onAddDetails: canAddDetailsToAIReview ? { text, portions in
                     addDetailsToAIReview(text, foods: Dictionary(portions.map { ($0.id, $0.draftItem) }) { $1 })
                 } : nil,

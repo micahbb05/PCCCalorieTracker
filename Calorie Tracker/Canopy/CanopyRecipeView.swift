@@ -732,6 +732,9 @@ struct CanopyFoodPicker: View {
             }
             if !found.isEmpty {
                 CanopyFoodHeading(title: "Just found", symbol: "sparkles")
+                if found.contains(where: \.isEstimatedHere) {
+                    CanopyPhoneSourceRow(source: .estimate).canopyCardRow(.middle)
+                }
                 ForEach(found) { pickRow($0, isLast: $0.id == found.last?.id) }
             }
             if trimmedQuery.isEmpty {
@@ -898,7 +901,12 @@ struct CanopyFoodPicker: View {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
         common.showLessOfYourFoods()
-        withAnimation(.snappy) { ai.ask(trimmedQuery, with: sources.estimateText) }
+        withAnimation(.snappy) {
+            ai.ask(trimmedQuery) { text in
+                if await CanopyAIAccess.shared.runsHere() { return try await sources.estimateHere(text) }
+                return try await sources.estimateText(text)
+            }
+        }
     }
 
     private func estimate(_ work: @escaping () async throws -> [CanopyPortion]) {

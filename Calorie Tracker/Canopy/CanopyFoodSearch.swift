@@ -412,6 +412,9 @@ struct CanopySearchResults<RowMenu: View>: View {
                 .canopyCardRow(.last)
         case .loaded:
             CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            if ai.foods.contains(where: \.isEstimatedHere) {
+                CanopyPhoneSourceRow(source: .estimate).canopyCardRow(.middle)
+            }
             let left = ai.foods.filter { food in !picked.contains { $0.id == food.id } }
             let offersAll = ai.foods.count > 1 && !left.isEmpty
             rows(ai.foods[...], endsCard: !offersAll)
@@ -620,7 +623,7 @@ final class CanopyAISearch {
                     reset()
                     return
                 }
-                state = .failed((error as? AITextMealError)?.errorDescription ?? (error as? AIJobError)?.message ?? "AI couldn't be reached. Check your connection and try again.")
+                state = .failed((error as? AITextMealError)?.errorDescription ?? (error as? AIJobError)?.message ?? (error as? OnDeviceEstimateError)?.message ?? "AI couldn't be reached. Check your connection and try again.")
             }
         }
     }

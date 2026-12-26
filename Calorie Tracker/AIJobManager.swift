@@ -25,6 +25,9 @@ final class AIJobManager: ObservableObject {
     private let obtainPass: (() async throws -> AIJobPass)?
     /// Reads one picture without the server, or gives nil when the server should do it.
     private let readOnDevice: (Data, Bool) async -> Data?
+    /// Whether food is estimated on this iPhone right now.
+    private let runsHere: () async -> Bool
+    private let estimateHere: (AIJobRequest) async throws -> Data
 
     private var uploadSessions: [String: URLSession] = [:]
     private var backgroundCompletionHandlers: [String: () -> Void] = [:]
@@ -54,6 +57,10 @@ final class AIJobManager: ObservableObject {
         readOnDevice: @escaping (Data, Bool) async -> Data? = { image, prefersWeight in
             guard OnDeviceNutritionReader.isEnabled else { return nil }
             return await OnDeviceNutritionReader.read(image, prefersWeight: prefersWeight)
+        },
+        runsHere: @escaping () async -> Bool = { await CanopyAIAccess.shared.runsHere() },
+        estimateHere: @escaping (AIJobRequest) async throws -> Data = {
+            try await OnDeviceFoodEstimator.estimate($0)
         }
     ) {
         self.store = store
@@ -62,6 +69,8 @@ final class AIJobManager: ObservableObject {
         self.makeUploadSession = makeUploadSession
         self.obtainPass = obtainPass
         self.readOnDevice = readOnDevice
+        self.runsHere = runsHere
+        self.estimateHere = estimateHere
         jobs = store?.load() ?? []
     }
 
@@ -87,7 +96,8 @@ final class AIJobManager: ObservableObject {
         // Details and several photos need judgment, so those always go to the server.
         let mayReadOnDevice = kind == .photo && images.count == 1 && fields["details"] == nil
         let prefersWeight = fields["portionMeasurementPreference"] as? String != AIPortionMeasurementPreference.preferHousehold.rawValue
-        if mayReadOnDevice { readings.insert(job.serverID) }
+        // Held back from polling until it is known where it goes.
+        if job.isFood { readings.insert(job.serverID) }
         Task {
             defer { readings.remove(job.serverID) }
             do {
@@ -99,7 +109,8 @@ final class AIJobManager: ObservableObject {
                     try store.create(job, fields: fields, images: prepared, context: context)
                     return prepared
                 }.value
-                if mayReadOnDevice, let image = prepared.first, let result = await readOnDevice(image.data, prefersWeight) {
+                let staysHere = job.isFood ? await runsHere() : false
+                if !staysHere, mayReadOnDevice, let image = prepared.first, let result = await readOnDevice(image.data, prefersWeight) {
                     finish(job.serverID, result: result)
                 }
                 readings.remove(job.serverID)
@@ -107,7 +118,7 @@ final class AIJobManager: ObservableObject {
                     store.remove(job.id) // Cancelled while it was being written.
                 } else if self.job(job.id)?.serverID == job.serverID {
                     // Does nothing if it was read here. Details added meanwhile have already sent it.
-                    await upload(job.id)
+                    await send(job.id, here: staysHere)
                     startPolling()
                 }
             } catch {
@@ -124,9 +135,10 @@ final class AIJobManager: ObservableObject {
             $0.attempt += 1
             $0.state = .uploading
             $0.errorMessage = nil
+            $0.problem = nil
         }
         Task {
-            await upload(id)
+            await send(id)
             startPolling()
         }
     }
@@ -170,7 +182,7 @@ final class AIJobManager: ObservableObject {
                 cancelUploads([previous.serverID])
                 deleteFromServer([previous.serverID])
             }
-            await upload(id)
+            await send(id)
             startPolling()
         }
     }
@@ -302,7 +314,11 @@ final class AIJobManager: ObservableObject {
 
     func pollOnce() async {
         adoptSharesReadOnDevice()
-        let waiting = jobs.filter { $0.isInFlight && !readings.contains($0.serverID) && store?.exists($0.id) == true }
+        // The app was closed, or the share sheet left it for the app.
+        for job in jobs where job.state == .onDevice && !readings.contains(job.serverID) {
+            Task { await estimate(job.id) }
+        }
+        let waiting = jobs.filter { $0.isInFlight && $0.state != .onDevice && !readings.contains($0.serverID) && store?.exists($0.id) == true }
         guard !waiting.isEmpty else { return }
         do {
             let pass = try await validPass()
@@ -319,13 +335,46 @@ final class AIJobManager: ObservableObject {
                 if outcome.status == .unknown {
                     let mayBeUploadingElsewhere = job.origin == .share && job.attempt == 0
                         && Date().timeIntervalSince(job.createdAt) < shareUploadGrace
-                    if !uploads.contains(job.serverID), !mayBeUploadingElsewhere { await upload(job.id) }
+                    if !uploads.contains(job.serverID), !mayBeUploadingElsewhere { await send(job.id) }
                 } else {
                     apply(outcome)
                 }
             }
         } catch {
             setOffline(Self.isConnectionProblem(error))
+            let stuck = waiting.filter { $0.isFood && $0.state == .uploading }
+            guard isOffline else { return }
+            for job in stuck where await runsHere() {
+                // The connection went before it was sent, so it doesn't wait for one.
+                guard self.job(job.id)?.serverID == job.serverID, self.job(job.id)?.state == .uploading else { continue }
+                cancelUploads([job.serverID])
+                await estimate(job.id)
+            }
+        }
+    }
+
+    // MARK: - Estimating on this iPhone
+
+    /// Food goes to this iPhone or to the server; everything else always goes to the server.
+    private func send(_ id: String, here: Bool? = nil) async {
+        guard let job = job(id), job.isInFlight else { return }
+        var staysHere = here ?? false
+        if here == nil, job.isFood { staysHere = await runsHere() }
+        if staysHere { await estimate(id) } else { await upload(id) }
+    }
+
+    private func estimate(_ id: String) async {
+        guard let store, let job = job(id), job.isInFlight, readings.insert(job.serverID).inserted else { return }
+        defer { readings.remove(job.serverID) }
+        update(id) { $0.state = .onDevice }
+        do {
+            let request = try await Task.detached(priority: .userInitiated) { try store.request(id) }.value
+            let result = try await estimateHere(request)
+            finish(job.serverID, result: result)
+        } catch let error as OnDeviceEstimateError {
+            fail(job.serverID, message: error.message, problem: error.problem)
+        } catch {
+            fail(job.serverID, message: OnDeviceEstimateError.failed.message)
         }
     }
 
@@ -461,13 +510,14 @@ final class AIJobManager: ObservableObject {
         }
     }
 
-    private func fail(_ serverID: String, message: String) {
+    private func fail(_ serverID: String, message: String, problem: AIJob.Problem? = nil) {
         guard let job = jobs.first(where: { $0.serverID == serverID }), job.isInFlight else { return }
         // A failed correction leaves the foods it was correcting ready to review.
         let hasEarlierResult = job.foodNames != nil
         update(job.id) {
             $0.state = hasEarlierResult ? .ready : .failed
             $0.errorMessage = message
+            $0.problem = hasEarlierResult ? nil : problem
         }
         announce(job, title: hasEarlierResult ? "Couldn't update your food" : "AI analysis failed", body: message)
     }

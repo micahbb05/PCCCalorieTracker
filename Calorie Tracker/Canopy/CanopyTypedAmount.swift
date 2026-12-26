@@ -233,10 +233,7 @@ struct CanopyOwnMatches {
     var recentComesFirst: Bool { hasExactRecent && exactSaved == 0 }
 
     /// How many to show before "Show more". Guesses at a typo wait there when a recent food is spelled as typed.
-    func savedLimit(isShort: Bool) -> Int {
-        let limit = !isShort ? 5 : recent.isEmpty ? 3 : 2
-        return hasExactRecent && exactSaved > 0 ? min(limit, exactSaved) : limit
-    }
+    var savedLimit: Int { hasExactRecent && exactSaved > 0 ? min(5, exactSaved) : 5 }
 
-    func recentLimit(isShort: Bool) -> Int { isShort && !saved.isEmpty ? 1 : 3 }
+    var recentLimit: Int { 3 }
 }

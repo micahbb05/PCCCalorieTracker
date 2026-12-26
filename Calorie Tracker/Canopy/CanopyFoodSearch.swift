@@ -298,13 +298,11 @@ struct CanopySearchResults<RowMenu: View>: View {
         }
     }
 
-    // Both are shorter once AI is asked, to keep its answer in view.
-
     @ViewBuilder
     private func savedSection(_ mine: CanopyOwnMatches) -> some View {
         if !mine.saved.isEmpty {
             CanopyFoodHeading(title: "Saved", symbol: "bookmark")
-            let limit = mine.savedLimit(isShort: ai.state != .idle)
+            let limit = mine.savedLimit
             let hidesSome = mine.saved.count > limit && !common.showsAllSaved
             rows(mine.saved.prefix(hidesSome ? limit : mine.saved.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllSaved = true } }
@@ -315,7 +313,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     private func recentSection(_ mine: CanopyOwnMatches) -> some View {
         if !mine.recent.isEmpty {
             CanopyFoodHeading(title: "Recent", symbol: "clock")
-            let limit = mine.recentLimit(isShort: ai.state != .idle)
+            let limit = mine.recentLimit
             let hidesSome = mine.recent.count > limit && !common.showsAllRecent
             rows(mine.recent.prefix(hidesSome ? limit : mine.recent.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllRecent = true } }

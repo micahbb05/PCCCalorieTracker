@@ -93,6 +93,7 @@ struct CanopyPickRow: View {
     var onOpenRecipe: ((Recipe) -> Void)?
     var place = CanopyCardPlace.middle
 
+    @State private var isAskingAmount = false
     @Environment(\.canopyAmountDraft) private var amountDraft
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -174,6 +175,7 @@ struct CanopyPickRow: View {
                     allowsZero: isIngredient,
                     requiresConfirmation: true,
                     look: isPicked ? .capsule : .quiet,
+                    request: $isAskingAmount,
                     showsCalories: isPicked || food.isNew || food.hasTypedAmount,
                     onDraft: { amount in
                         amountDraft?.portion = amount.map { CanopyPortion(portion.food, amount: $0) }
@@ -228,6 +230,9 @@ struct CanopyPickRow: View {
         if index == nil, let onOpenRecipe, let recipe = CanopyPortion(food).recipe {
             Haptics.impact(.light)
             onOpenRecipe(recipe)
+        } else if index == nil, food.asksAmount, !food.hasTypedAmount {
+            Haptics.impact(.light)
+            isAskingAmount = true
         } else {
             toggle()
         }
@@ -241,7 +246,7 @@ struct CanopyPickRow: View {
     }
 }
 
-/// Your saved foods, then other foods you logged, then a few common ones, then what AI finds.
+/// Your saved foods, then other foods you logged, then the dining hall's, then a few common ones, then what AI finds.
 struct CanopySearchResults<RowMenu: View>: View {
     let query: String
     let library: CanopyFoodLibrary
@@ -250,6 +255,8 @@ struct CanopySearchResults<RowMenu: View>: View {
     var isWaitingForConnection = false
     @Binding var picked: [CanopyPortion]
     var isIngredient = false
+    /// The dining hall menu being looked at, when it is turned on.
+    var diningMenu: (title: String, foods: [CanopyFood])?
     let onAskAI: () -> Void
     var onOpenRecipe: ((Recipe) -> Void)?
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
@@ -269,8 +276,15 @@ struct CanopySearchResults<RowMenu: View>: View {
             recentSection(mine)
         }
         // Right below the food when you already have it, since search doesn't ask by itself then.
-        let hasFood = CanopyFoodLibrary.hasFood(named: query, in: mine.saved + mine.recent)
+        let served = diningMenu.map { CanopyFoodLibrary.matches($0.foods, query: words, typed: typed) } ?? []
+        let hasFood = CanopyFoodLibrary.hasFood(named: query, in: mine.saved + mine.recent + served)
         if hasFood { aiSection }
+        if let diningMenu, !served.isEmpty {
+            CanopyFoodHeading(title: "PCC menu", symbol: "fork.knife", detail: diningMenu.title)
+            let hidesSome = served.count > 3 && !common.showsAllServed
+            rows(served.prefix(hidesSome ? 3 : served.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllServed = true } }
+        }
         let menu = common.menu.map { $0.setting(typed) }
         if let restaurant = common.menuOf {
             CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
@@ -287,7 +301,7 @@ struct CanopySearchResults<RowMenu: View>: View {
             let hidesSome = plain.count > 3 && !common.showsAllFoods
             rows(plain.prefix(hidesSome ? 3 : plain.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllFoods = true } }
-        } else if common.state == .loading, mine.saved.isEmpty, mine.recent.isEmpty, ai.state == .idle {
+        } else if common.state == .loading, mine.saved.isEmpty, mine.recent.isEmpty, served.isEmpty, ai.state == .idle {
             waiting("Searching…")
         }
         if !hasFood { aiSection }
@@ -473,6 +487,7 @@ final class CanopyCommonSearch {
     var showsAllRecent = false
     var showsAllFoods = false
     var showsAllMenu = false
+    var showsAllServed = false
     var isMenuOpen = false
     private var cache: [String: [CanopyFood]] = [:]
 
@@ -532,6 +547,7 @@ final class CanopyCommonSearch {
         showLessOfYourFoods()
         showsAllFoods = false
         showsAllMenu = false
+        showsAllServed = false
         isMenuOpen = false
     }
 }

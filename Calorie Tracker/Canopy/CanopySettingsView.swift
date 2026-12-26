@@ -31,6 +31,7 @@ extension ContentView {
             LabeledContent("Nutrients", value: activeNutrients.count.formatted())
         }
         CanopySettingToggle(title: "Meal reminders", detail: "Only when you miss a usual meal", isOn: $smartMealRemindersEnabled)
+        CanopyMenuSetting()
 
         CanopySectionTitle(title: "AI estimates")
         Picker("Portion units", selection: Binding(
@@ -142,7 +143,7 @@ private struct CanopySettingLabel: View {
     }
 }
 
-private struct CanopySettingToggle: View {
+struct CanopySettingToggle: View {
     let title: String
     let detail: String
     @Binding var isOn: Bool

@@ -1029,7 +1029,7 @@ extension ContentView {
             sourceTitle: selectedMenuVenue.title,
             mealTitle: selectedMenuType.title,
             selectedMenuType: selectedMenuType,
-            availableMenuTypes: availableMenuTypesForSelectedVenue,
+            availableMenuTypes: menuService.allMenuTypes,
             trackedNutrientKeys: trackedNutrientKeys,
             selectedItemQuantities: Binding(
                 get: { menuQuantities(for: selectedMenuVenue, menuType: selectedMenuType) },

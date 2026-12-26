@@ -6,6 +6,8 @@ struct CanopyAddView: View {
 
     enum Shelf: String, CaseIterable, Identifiable {
         case recent = "Recent", saved = "Saved", recipes = "Recipes"
+        /// Only while the PCC menu is turned on.
+        case menu = "Menu"
         var id: String { rawValue }
     }
 
@@ -64,6 +66,10 @@ struct CanopyAddView: View {
     @State private var common = CanopyCommonSearch()
     @State private var ai = CanopyAISearch()
     @State private var categories = CanopyFoodCategories()
+    @AppStorage(CanopyMenuStore.enabledKey) private var showsMenu = false
+    @AppStorage("pccMenuVenue") private var menuVenue = DiningVenue.fourWinds
+    /// Nil follows the time of day.
+    @State private var pickedMenuMeal: NutrisliceMenuService.MenuType?
     @FocusState private var isTyping: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -71,6 +77,20 @@ struct CanopyAddView: View {
     private var currentMeal: MealGroup { remindedMeal ?? latestMeal ?? openingMeal }
     private var meal: MealGroup { pickedMeal ?? currentMeal }
     private var isBrowsing: Bool { trimmedQuery.isEmpty }
+    private var shownShelf: Shelf { shelf == .menu && !showsMenu ? .recent : shelf }
+
+    private var menuKey: CanopyMenuStore.Key {
+        let meal: NutrisliceMenuService.MenuType = switch currentMeal {
+        case .breakfast: .breakfast
+        case .lunch: .lunch
+        case .dinner: .dinner
+        case .snack: CanopyMenuStore.shared.mealNow
+        }
+        return .init(venue: menuVenue, meal: pickedMenuMeal ?? meal)
+    }
+    /// Nil until the menu is on screen or searched, so it isn't downloaded before then.
+    private var neededMenu: CanopyMenuStore.Key? { showsMenu && (shownShelf == .menu || !isBrowsing) ? menuKey : nil }
+    private var menuFoods: [CanopyFood] { showsMenu ? CanopyMenuStore.shared.foods(of: menuKey) : [] }
 
     var body: some View {
         CanopyScreen(
@@ -86,7 +106,7 @@ struct CanopyAddView: View {
             if trimmedQuery.isEmpty {
                 shelves
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, onAskAI: askAI, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onAskAI: askAI, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -118,9 +138,15 @@ struct CanopyAddView: View {
                     if latestMeal != nil { remindedMeal = nil }
                     latestMeal = now
                 }
+                // After midnight, a menu left open is yesterday's.
+                if let neededMenu { await CanopyMenuStore.shared.load(neededMenu, retries: false) }
                 try? await Task.sleep(for: .seconds(60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)))
             }
         }
+        .task(id: neededMenu) {
+            if let neededMenu { await CanopyMenuStore.shared.load(neededMenu) }
+        }
+        .onChange(of: currentMeal) { pickedMenuMeal = nil }
         .onChange(of: openingMeal) {
             latestMeal = nil
             remindedMeal = nil
@@ -173,7 +199,7 @@ struct CanopyAddView: View {
 
     /// The search key. Food you already have is on screen, so AI waits for its button.
     private func submitSearch() {
-        if CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods) {
+        if CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods + menuFoods) {
             isTyping = false
         } else {
             askAI()
@@ -191,8 +217,8 @@ struct CanopyAddView: View {
 
     @ViewBuilder
     private var shelves: some View {
-        Picker("Foods", selection: $shelf) {
-            ForEach(Shelf.allCases) { Text($0.rawValue).tag($0) }
+        Picker("Foods", selection: Binding(get: { shownShelf }, set: { shelf = $0 })) {
+            ForEach(Shelf.allCases.filter { $0 != .menu || showsMenu }) { Text($0.rawValue).tag($0) }
         }
         .canopySegmented()
         .canopyMenuBox()
@@ -201,10 +227,18 @@ struct CanopyAddView: View {
         .canopyFirstRow()
         .listRowSeparator(.hidden)
 
-        switch shelf {
+        switch shownShelf {
         case .recent: recentFoods
         case .saved: savedShelf
         case .recipes: recipeShelf
+        case .menu:
+            CanopyMenuShelf(
+                store: .shared,
+                venue: $menuVenue,
+                meal: Binding(get: { menuKey.meal }, set: { pickedMenuMeal = $0 }),
+                picked: $picked,
+                onLookUp: { query = $0 }
+            ) { rowMenu($0) }
         }
     }
 

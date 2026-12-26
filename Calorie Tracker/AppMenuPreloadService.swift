@@ -11,12 +11,14 @@ actor AppMenuPreloadService {
     private let venueMenuSignaturesKey = "venueMenuSignaturesData"
 
     func preloadTodayMenus() async -> Bool {
+        // Canopy gets only the menus that are looked at, and none unless they're turned on.
+        guard !AppUI.isCanopy else { return false }
         var venueMenus = loadVenueMenus()
         var venueMenuSignatures = loadVenueMenuSignatures()
         var didUpdate = false
 
         for venue in DiningVenue.allCases {
-            for menuType in menuService.allMenuTypes where venue.supportedMenuTypes.contains(menuType) {
+            for menuType in menuService.allMenuTypes {
                 let currentSignature = menuService.currentMenuSignature(for: venue, menuType: menuType)
                 let existingMenu = venueMenus[venue]?[menuType] ?? .empty
                 let lastSignature = venueMenuSignatures[venue]?[menuType]

@@ -906,10 +906,6 @@ extension ContentView {
         menuLoadErrorsByVenue[selectedMenuVenue]?[selectedMenuType]
     }
 
-    var availableMenuTypesForSelectedVenue: [NutrisliceMenuService.MenuType] {
-        menuService.allMenuTypes.filter { selectedMenuVenue.supportedMenuTypes.contains($0) }
-    }
-
     var excludedNutrientKeys: Set<String> {
         let threshold = 0.95
         let dynamic = Set<String>(currentMenu.nutrientNullRateByKey.compactMap { key, rate in

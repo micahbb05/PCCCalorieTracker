@@ -1,6 +1,6 @@
 import Foundation
 
-enum DiningVenue: String, Codable, CaseIterable, Identifiable {
+nonisolated enum DiningVenue: String, Codable, CaseIterable, Identifiable {
     case fourWinds
     case varsity
     case grabNGo
@@ -28,18 +28,9 @@ enum DiningVenue: String, Codable, CaseIterable, Identifiable {
             return "grab-n-go"
         }
     }
-
-    var supportedMenuTypes: Set<NutrisliceMenuService.MenuType> {
-        switch self {
-        case .fourWinds:
-            return [.lunch, .dinner]
-        case .varsity, .grabNGo:
-            return [.breakfast, .lunch, .dinner]
-        }
-    }
 }
 
-struct MenuItem: Identifiable, Hashable, Codable {
+nonisolated struct MenuItem: Identifiable, Hashable, Codable {
     enum CalorieSource: String, Hashable, Codable {
         case web
         case usda
@@ -215,26 +206,26 @@ extension MenuItem.CalorieSource {
     }
 }
 
-struct MenuLine: Identifiable, Hashable, Codable {
+nonisolated struct MenuLine: Identifiable, Hashable, Codable {
     let id: String
     let name: String
     let items: [MenuItem]
 }
 
-struct NutrisliceMenu: Hashable, Codable {
+nonisolated struct NutrisliceMenu: Hashable, Codable {
     let lines: [MenuLine]
     let nutrientNullRateByKey: [String: Double]
 
     static let empty = NutrisliceMenu(lines: [], nutrientNullRateByKey: [:])
 }
 
-enum NutrisliceMenuError: LocalizedError {
+nonisolated enum NutrisliceMenuError: LocalizedError {
     case badURL
     case fetchFailed(statusCode: Int)
     case networkFailure
     case invalidPayload
-    case noMenuAvailable
-    case unavailableAtThisTime(venue: DiningVenue, menuType: NutrisliceMenuService.MenuType)
+    /// With what the menu says instead, such as "Closed for Christmas Break".
+    case noMenuAvailable(reason: String?)
 
     var errorDescription: String? {
         switch self {
@@ -248,14 +239,12 @@ enum NutrisliceMenuError: LocalizedError {
             return "Menu response is malformed."
         case .noMenuAvailable:
             return "No menu items are currently available."
-        case let .unavailableAtThisTime(venue, menuType):
-            return "\(venue.title) \(menuType.title.lowercased()) is not available at this time."
         }
     }
 }
 
-final class NutrisliceMenuService {
-    enum MenuType: String, Codable, Hashable {
+nonisolated final class NutrisliceMenuService: Sendable {
+    enum MenuType: String, Codable, Hashable, CaseIterable {
         case breakfast
         case lunch
         case dinner
@@ -379,11 +368,8 @@ final class NutrisliceMenuService {
         return .dinner
     }
 
-    func fetchTodayMenu(for venue: DiningVenue, menuType: MenuType) async throws -> NutrisliceMenu {
-        guard venue.supportedMenuTypes.contains(menuType) else {
-            throw NutrisliceMenuError.unavailableAtThisTime(venue: venue, menuType: menuType)
-        }
-
+    /// Away from the main thread, as a week's menu is a few megabytes to read.
+    @concurrent func fetchTodayMenu(for venue: DiningVenue, menuType: MenuType) async throws -> NutrisliceMenu {
         let menuTypeSlug = menuTypePathComponent(for: venue, menuType: menuType)
         let sourceURLString = "https://pccdining.api.nutrislice.com/menu/api/weeks/school/\(venue.schoolSlug)/menu-type/\(menuTypeSlug)/\(currentPathDate())/"
         guard let url = URL(string: sourceURLString) else {
@@ -419,14 +405,16 @@ final class NutrisliceMenuService {
 
         let todayISO = currentISODate()
         guard let today = decoded.days.first(where: { $0.date == todayISO }) else {
-            throw NutrisliceMenuError.noMenuAvailable
+            throw NutrisliceMenuError.noMenuAvailable(reason: nil)
         }
 
         let parsedLines = parseLines(from: today.menuItems)
         let nullRates = nutrientNullRates(from: decoded.days)
 
         guard !parsedLines.isEmpty else {
-            throw NutrisliceMenuError.noMenuAvailable
+            throw NutrisliceMenuError.noMenuAvailable(
+                reason: today.menuItems.lazy.filter { !$0.isStationHeader }.map { self.trimmed($0.text) }.first { !$0.isEmpty }
+            )
         }
 
         return NutrisliceMenu(lines: parsedLines, nutrientNullRateByKey: nullRates)

@@ -33,6 +33,9 @@ func inflectServingUnitToken(
     let invariant = ["oz", "fl oz", "g", "mg", "kg", "lb", "lbs", "ml", "l", "tbsp", "tsp", "each", "ea"]
     if invariant.contains(lower) { return lower }
 
+    let irregular = ["leaf": "leaves", "tomato": "tomatoes", "potato": "potatoes"]
+    if let known = irregular.first(where: { $0.key == lower || $0.value == lower }) { return isSingular ? known.key : known.value }
+
     if isSingular {
         if lower.hasSuffix("ss") { return lower }
         if lower.hasSuffix("ies"), lower.count > 3 { return String(lower.dropLast(3) + "y") }

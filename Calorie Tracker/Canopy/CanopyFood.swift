@@ -30,6 +30,8 @@ struct CanopyFood: Identifiable {
     var wasEaten = false
     /// The usual amount is the one typed in search.
     var hasTypedAmount = false
+    /// Its serving is a whole package, so picking it asks how much first.
+    var asksAmount = false
     /// Nutrients AI worked out because the food didn't list them.
     var estimatedNutrients: [String]?
     var origin: Origin

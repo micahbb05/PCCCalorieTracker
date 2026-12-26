@@ -18,9 +18,8 @@ extension ContentView {
 
     @discardableResult
     func prepareMenuDestination(for venue: DiningVenue) -> Bool {
-        let initialMenuType = menuService.currentMenuType()
-        let resolvedVenue = preferredMenuVenue(startingFrom: venue, menuType: initialMenuType)
-        let resolvedMenuType = preferredMenuType(startingFrom: initialMenuType, for: resolvedVenue)
+        let resolvedVenue = venue
+        let resolvedMenuType = menuService.currentMenuType()
         selectedMenuVenue = resolvedVenue
         selectedMenuType = resolvedMenuType
         let signature = menuService.currentMenuSignature(for: resolvedVenue, menuType: resolvedMenuType)
@@ -40,8 +39,7 @@ extension ContentView {
     func switchMenuToVenue(_ venue: DiningVenue) {
         guard venue != selectedMenuVenue else { return }
         selectedMenuVenue = venue
-        let currentMenuType = menuService.currentMenuType()
-        let resolvedMenuType = preferredMenuType(startingFrom: currentMenuType, for: venue)
+        let resolvedMenuType = menuService.currentMenuType()
         selectedMenuType = resolvedMenuType
         let signature = menuService.currentMenuSignature(for: venue, menuType: resolvedMenuType)
         let shouldLoadMenu = menu(for: venue, menuType: resolvedMenuType).lines.isEmpty
@@ -63,9 +61,8 @@ extension ContentView {
     }
 
     func switchMenuToMealType(_ menuType: NutrisliceMenuService.MenuType) {
-        let resolvedVenue = preferredMenuVenue(startingFrom: selectedMenuVenue, menuType: menuType)
-        let resolvedMenuType = preferredMenuType(startingFrom: menuType, for: resolvedVenue)
-        selectedMenuVenue = resolvedVenue
+        let resolvedVenue = selectedMenuVenue
+        let resolvedMenuType = menuType
         selectedMenuType = resolvedMenuType
 
         let signature = menuService.currentMenuSignature(for: resolvedVenue, menuType: resolvedMenuType)
@@ -110,7 +107,7 @@ extension ContentView {
         } catch {
             if let nutrisliceError = error as? NutrisliceMenuError {
                 switch nutrisliceError {
-                case .noMenuAvailable, .unavailableAtThisTime:
+                case .noMenuAvailable:
                     setMenu(.empty, for: venue, menuType: menuType)
                     setMenuError(nil, for: venue, menuType: menuType)
                 default:
@@ -133,10 +130,10 @@ extension ContentView {
 
     @MainActor
     func preloadMenuForNutrientDiscovery() async {
+        // Canopy gets only the menus that are looked at, and none unless they're turned on.
+        guard !AppUI.isCanopy else { return }
         let combos = DiningVenue.allCases.flatMap { venue in
-            menuService.allMenuTypes
-                .filter { venue.supportedMenuTypes.contains($0) }
-                .map { (venue, $0) }
+            menuService.allMenuTypes.map { (venue, $0) }
         }
 
         for (venue, menuType) in combos {
@@ -835,32 +832,4 @@ extension ContentView {
     func addAIChatItemsWithPortions(_ pairs: [(item: MenuItem, oz: Double, baseOz: Double)]) {
         addAITextItemsWithPortions(pairs)
     }
-
-    func preferredMenuType(
-        startingFrom menuType: NutrisliceMenuService.MenuType,
-        for venue: DiningVenue
-    ) -> NutrisliceMenuService.MenuType {
-        if venue.supportedMenuTypes.contains(menuType) {
-            return menuType
-        }
-
-        return menuService.allMenuTypes.first(where: { venue.supportedMenuTypes.contains($0) }) ?? .lunch
-    }
-
-    func preferredMenuVenue(
-        startingFrom venue: DiningVenue,
-        menuType: NutrisliceMenuService.MenuType
-    ) -> DiningVenue {
-        if venue.supportedMenuTypes.contains(menuType) {
-            return venue
-        }
-
-        if menuType == .breakfast {
-            return .varsity
-        }
-
-        return DiningVenue.allCases.first(where: { $0.supportedMenuTypes.contains(menuType) }) ?? venue
-    }
-
-
 }

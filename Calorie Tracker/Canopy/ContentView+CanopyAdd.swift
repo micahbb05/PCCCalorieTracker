@@ -68,7 +68,8 @@ extension ContentView {
             aiFoodPhotoRequestedPickerSource = .camera
         case .quickAdd: canopy.addShelf = .saved
         case .manualEntry: canopy.sheet = .manual
-        case .usdaSearch, .pccMenu: break
+        case .pccMenu: canopy.addShelf = .menu
+        case .usdaSearch: break
         }
     }
 

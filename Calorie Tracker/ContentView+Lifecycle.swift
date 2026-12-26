@@ -77,17 +77,12 @@ extension ContentView {
 
         var venueMenuItems: [String: [String]] = [:]
         for venue in DiningVenue.allCases {
-            let items: [String]
-            if venue.supportedMenuTypes.contains(mealType) {
-                items = menu(for: venue, menuType: mealType)
-                    .lines
-                    .flatMap(\.items)
-                    .map(\.name)
-                    .prefix(20)
-                    .map { $0 }
-            } else {
-                items = []
-            }
+            let items = menu(for: venue, menuType: mealType)
+                .lines
+                .flatMap(\.items)
+                .map(\.name)
+                .prefix(20)
+                .map { $0 }
             venueMenuItems[venue.rawValue] = items
         }
 

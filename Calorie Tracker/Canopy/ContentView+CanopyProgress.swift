@@ -211,6 +211,7 @@ extension ContentView {
         }
         // Seven columns leave no room for more.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .listRowSeparator(.hidden)
     }
 
     private func canopyCalendarDay(_ date: Date) -> some View {
@@ -250,9 +251,19 @@ extension ContentView {
         Button {
             isWeeklyInsightPresented = true
         } label: {
-            CanopyRow("Week in review", symbol: "calendar", showsChevron: true)
+            CanopyRow(title: "Week in review", showsChevron: true) {
+                CanopySymbol(name: "calendar")
+                    .frame(width: 38, height: 38)
+                    // The row's own circle is the same color as the box.
+                    .background(Canopy.background, in: .circle)
+            }
+            .padding(.vertical, 9)
+            .padding(.leading, 10)
+            .padding(.trailing, 14)
+            .background(Canopy.fill, in: .rect(cornerRadius: 14, style: .continuous))
         }
         .canopyTap(.plain)
-        .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))
+        .listRowInsets(EdgeInsets(top: 14, leading: 20, bottom: 10, trailing: 20))
+        .listRowSeparator(.hidden)
     }
 }

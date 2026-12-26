@@ -416,6 +416,45 @@ struct CanopyServingButton: View {
     }
 }
 
+/// Observe taps outside the amount without consuming taps on the sheet's buttons.
+private struct AmountTapObserver: UIViewRepresentable {
+    let endEditing: () -> Void
+
+    final class Marker: UIView, UIGestureRecognizerDelegate {
+        var endAmountEditing: (() -> Void)?
+        private lazy var tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            tap.view?.removeGestureRecognizer(tap)
+            tap.cancelsTouchesInView = false
+            tap.delegate = self
+            window?.addGestureRecognizer(tap)
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            !bounds.contains(touch.location(in: self))
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        @objc private func tapped() {
+            endAmountEditing?()
+        }
+    }
+
+    func makeUIView(context: Context) -> Marker {
+        let marker = Marker()
+        marker.isUserInteractionEnabled = false
+        return marker
+    }
+
+    func updateUIView(_ marker: Marker, context: Context) {
+        marker.endAmountEditing = endEditing
+    }
+}
+
 /// Minus, a number you can type over, plus, and a ruler to drag.
 struct CanopyAmountControl: View {
     @Binding var amount: Double
@@ -435,6 +474,7 @@ struct CanopyAmountControl: View {
     @State private var bottom: Double = 0
     @State private var top: Double = 0
     @State private var selecting: Task<Void, Never>?
+    @State private var padEditorVisible = false
     /// The last change came from the keyboard, so the text is already ahead of the amount.
     @State private var isAmountTyped = false
     @FocusState private var isTyping: Bool
@@ -446,14 +486,33 @@ struct CanopyAmountControl: View {
             HStack(spacing: 12) {
                 CanopyUsualTextOnly { nudgeButton("Less", "minus") { info.previousAmount(before: amount) } }
                 CanopyStackingRow(alignment: .firstTextBaseline, spacing: 6, stackedAlignment: .center, stackedSpacing: 0) {
-                    TextField(plain(amount), text: $text)
-                        .font(.system(.largeTitle, weight: .semibold))
-                        .monospacedDigit()
-                        .keyboardType(.decimalPad)
-                        .multilineTextAlignment(.trailing)
-                        .fixedSize()
-                        .focused($isTyping)
-                        .accessibilityLabel("Amount")
+                    if UIDevice.current.userInterfaceIdiom == .pad {
+                        if padEditorVisible {
+                            amountField
+                                .onAppear { isTyping = true }
+                                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                                    finishPadEditing()
+                                }
+                                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { event in
+                                    // On iPad the full keyboard can collapse to just the shortcut bar.
+                                    guard let start = event.userInfo?[UIResponder.keyboardFrameBeginUserInfoKey] as? CGRect,
+                                          let end = event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+                                          start.height > 120, end.height < 120 || end.minY >= start.maxY - 1 else { return }
+                                    finishPadEditing()
+                                }
+                        } else {
+                            Text(plain(amount))
+                                .font(.system(.largeTitle, weight: .semibold))
+                                .monospacedDigit()
+                                .fixedSize()
+                                .accessibilityLabel("Amount")
+                                .accessibilityValue(plain(amount))
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { padEditorVisible = true }
+                        }
+                    } else {
+                        amountField
+                    }
                     Text(info.label(for: amount))
                         .foregroundStyle(Canopy.secondary)
                         .lineLimit(1)
@@ -462,7 +521,12 @@ struct CanopyAmountControl: View {
                 .foregroundStyle(Canopy.ink)
                 .frame(maxWidth: .infinity)
                 .contentShape(.rect)
-                .onTapGesture { isTyping = true }
+                .onTapGesture { beginEditing() }
+                .background {
+                    if padEditorVisible {
+                        AmountTapObserver { finishPadEditing() }
+                    }
+                }
                 CanopyUsualTextOnly { nudgeButton("More", "plus") { info.nextAmount(after: amount) } }
             }
             if typeSize.isAccessibilitySize {
@@ -503,7 +567,7 @@ struct CanopyAmountControl: View {
             } else {
                 top = amount * 1.5
             }
-            if startsTyping { isTyping = true }
+            if startsTyping { beginEditing() }
         }
         .onChange(of: amount) { _, new in
             // Typing sets the amount itself. While typing quickly this can arrive after the next digit,
@@ -526,9 +590,36 @@ struct CanopyAmountControl: View {
             if typing {
                 selectNumber()
             } else {
+                if padEditorVisible { finishPadEditing() }
                 text = plain(amount)
             }
         }
+    }
+
+    private var amountField: some View {
+        TextField(plain(amount), text: $text)
+            .font(.system(.largeTitle, weight: .semibold))
+            .monospacedDigit()
+            .keyboardType(.decimalPad)
+            .multilineTextAlignment(.trailing)
+            .fixedSize()
+            .focused($isTyping)
+            .accessibilityLabel("Amount")
+    }
+
+    private func beginEditing() {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            padEditorVisible = true
+        } else {
+            isTyping = true
+        }
+    }
+
+    private func finishPadEditing() {
+        guard padEditorVisible else { return }
+        selecting?.cancel()
+        isTyping = false
+        padEditorVisible = false
     }
 
     /// Sets the amount with the ruler or a button.

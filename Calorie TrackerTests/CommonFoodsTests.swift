@@ -98,6 +98,33 @@ final class CommonFoodsTests: XCTestCase {
         XCTAssertEqual(CanopyTypedAmount("1/2 cup rice")?.amount, 0.5)
     }
 
+    func testRawAndCookedMeatUseSeparateUSDAProfiles() async throws {
+        let raw = try await unwrapped("93/7 ground turkey raw")
+        let cooked = try await unwrapped("93/7 ground turkey cooked")
+        XCTAssertEqual(raw.metricAmount, 113.4)
+        XCTAssertEqual(cooked.metricAmount, raw.metricAmount)
+        XCTAssertEqual(raw.calories, 170.1)
+        XCTAssertEqual(cooked.calories, 241.54)
+        XCTAssertEqual(raw.nutrients["g_protein"], 21.24)
+        XCTAssertEqual(cooked.nutrients["g_protein"], 30.73)
+        XCTAssertEqual(cooked.nutrients["g_fat"], 13.15)
+        let grilled = try await unwrapped("grilled chicken breast")
+        XCTAssertEqual(grilled.id, "usda-171534")
+    }
+
+    func testRestaurantNutritionIsPerOrder() async throws {
+        let nuggets = await results("arbys steak nuggets")
+        let sizes = try XCTUnwrap(nuggets.restaurantFoods.first).entries
+        XCTAssertEqual(sizes.map(\.amount), [5, 9])
+        XCTAssertEqual(sizes.map(\.calories), [140, 240])
+        XCTAssertEqual(sizes.map { $0.nutrients["g_protein"] }, [20, 36])
+        let fruit = await results("chick fil a fruit cup")
+        let cup = try XCTUnwrap(fruit.restaurantFoods.first?.entries.first { $0.size == "Medium" })
+        XCTAssertEqual(cup.metricAmount, 125)
+        XCTAssertEqual(cup.nutrients["g_carbs"], 16)
+        XCTAssertNil(cup.nutrients["g_added_sugar"])
+    }
+
     func testOnlyListedNutrientsAreGiven() async throws {
         let mac = await results("big mac").restaurantFoods[0].entries[0]
         XCTAssertNotNil(mac.nutrients["mg_sodium"])

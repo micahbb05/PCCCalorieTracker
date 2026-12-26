@@ -9,6 +9,24 @@ final class KeyboardSwipeUITests: XCTestCase {
     }
 
     @MainActor
+    func testPadServingTapAwayAndRefocus() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad)
+        launch()
+        let done = openServingSelector()
+        let field = app.textFields["Amount"].firstMatch
+        let title = app.staticTexts["Test Chicken"].firstMatch
+        for _ in 0..<2 {
+            title.tap()
+            assertKeyboardCloses()
+            XCTAssertTrue(done.isHittable)
+            XCTAssertFalse(field.exists, "A dismissed amount must not remain selectable")
+            app.buttons["Amount"].firstMatch.tap()
+            assertKeyboardOpens()
+            XCTAssertTrue(field.exists)
+        }
+    }
+
+    @MainActor
     func testServingSelector() {
         launch()
         let done = openServingSelector()
@@ -19,14 +37,14 @@ final class KeyboardSwipeUITests: XCTestCase {
         XCTAssertTrue(done.isHittable, "The selector should stay open")
 
         // From the Done button: the button must not fire.
-        app.textFields["Amount"].tap()
+        tapAmount()
         assertKeyboardOpens()
         swipeDown(fromY: done.frame.midY)
         assertKeyboardCloses()
         XCTAssertTrue(done.isHittable, "Swiping from Done should not press it")
 
         // From the top: the whole selector.
-        app.textFields["Amount"].tap()
+        tapAmount()
         assertKeyboardOpens()
         swipeDown(fromY: app.buttons["165 cal"].firstMatch.frame.minY - 34, distance: 480, velocity: .fast)
         XCTAssertTrue(done.waitForNonExistence(timeout: 4), "The selector should close")
@@ -96,6 +114,15 @@ final class KeyboardSwipeUITests: XCTestCase {
     }
 
     // MARK: - Steps
+
+    @MainActor
+    private func tapAmount() {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.buttons["Amount"].firstMatch.tap()
+        } else {
+            app.textFields["Amount"].tap()
+        }
+    }
 
     @MainActor
     private func launch() {

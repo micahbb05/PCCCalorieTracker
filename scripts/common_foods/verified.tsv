@@ -1,0 +1,101 @@
+# id	name	brand	size	amount	unit	metric	kcal	protein carbs fat saturated trans fiber sugars added sodium cholesterol potassium calcium iron C A D	source
+fd_F2MYJuH8UsE9	Large eggs			1	large egg	50	71.5	6.28 0.36 4.75 1.56 0.02 0 0.18 0 71 186 69 28 0.88 0 80 1	FDC 171287
+fd_w2I6dZ4BNwHT	Medium eggs			1	medium egg	44	62.92	5.53 0.32 4.18 1.38 0.02 0 0.16 0 62.48 163.68 60.72 24.64 0.77 0 70.4 0.88	FDC 171287
+fd_a35vMsW69Qql	Hard-boiled eggs			1	large egg	50	77.5	6.29 0.56 5.3 1.63 - 0 0.56 0 62 186.5 63 25 0.59 0 74.5 1.1	FDC 173424
+fd_AOD5J1Ay27hf	Egg whites			1	large egg white	33	17.16	3.6 0.24 0.06 0 - 0 0.23 0 54.78 0 53.79 2.31 0.03 0 0 0	FDC 172183
+fd_uy24n1lZykuN	Egg yolk			1	large egg yolk	17	54.74	2.7 0.61 4.51 1.62 - 0 0.1 0 8.16 184.45 18.53 21.93 0.46 0 64.77 0.92	FDC 172184
+fd_gbtVB7G9twmc	White rice, cooked			1	cup	158	205.4	4.25 44.51 0.44 0.12 - 0.63 0.08 0 1.58 0 55.3 15.8 1.9 0 0 0	FDC 168878
+fd_AjQa9nlOUTns	Banana			1	medium	118	105.02	1.29 26.95 0.39 0.13 0 3.07 14.43 0 1.18 0 422.44 5.9 0.31 10.27 3.54 0	FDC 173944
+fd_ZCZwkoU1AiGu	Almonds			1	oz	28.35	164.15	6 6.11 14.16 1.08 0 3.54 1.23 0 0.28 0 207.81 76.26 1.05 0 0 0	FDC 170567
+fd_XwjLybfAIH0l	Spinach			1	cup	30	6.9	0.86 1.09 0.12 0.02 0 0.66 0.13 0 23.7 0 167.4 29.7 0.81 8.43 140.7 0	FDC 168462
+fd_rhGM682G0JVq	Tomatoes			1	medium	123	22.14	1.08 4.78 0.25 0.03 0 1.48 3.23 0 6.15 0 291.51 12.3 0.33 16.85 51.66 0	FDC 170457
+fd_FXO9a84E9IFq	Cherry tomatoes			1	cup	149	26.82	1.31 5.8 0.3 0.04 0 1.79 3.92 0 7.45 0 353.13 14.9 0.4 20.41 62.58 0	FDC 170457
+fd_EbqVdoKUKhgL	Broccoli			1	cup	91	30.94	2.57 6.04 0.34 0.1 0 2.37 1.55 0 30.03 0 287.56 42.77 0.66 81.17 28.21 0	FDC 170379
+fd_D4CNdM8vIvL7	Carrots			1	medium	61	25.01	0.57 5.84 0.15 0.02 0 1.71 2.89 0 42.09 0 195.2 20.13 0.18 3.6 509.35 0	FDC 170393
+fd_mNwC6Oo0rimj	Blueberries			1	cup	148	84.36	1.1 21.45 0.49 0.04 0 3.55 14.74 0 1.48 0 113.96 8.88 0.41 14.36 4.44 0	FDC 171711
+fd_nQqmuFjAzK7X	Strawberries			1	cup	144	46.08	0.96 11.06 0.43 0.02 0 2.88 7.04 0 1.44 0 220.32 23.04 0.59 84.67 1.44 0	FDC 167762
+fd_I0IDek6HDBzP	Raspberries			1	cup	123	63.96	1.48 14.69 0.8 0.02 0 8 5.44 0 1.23 0 185.73 30.75 0.85 32.23 2.46 0	FDC 167755
+fd_mIiGa2r9ygZ7	Watermelon			1	cup	152	45.6	0.93 11.48 0.23 0.02 0 0.61 9.42 0 1.52 0 170.24 10.64 0.36 12.31 42.56 0	FDC 167765
+fd_10zbKPe5CB5v	Grapes			1	cup	151	104.19	1.09 27.33 0.24 0.08 0 1.36 23.37 0 3.02 0 288.41 15.1 0.54 4.83 4.53 0	FDC 174683
+fd_3X4K3gg7PjRB	Orange			1	medium orange	131	61.57	1.23 15.39 0.16 0.02 0 3.14 12.25 0 0 0 237.11 52.4 0.13 69.69 14.41 0	FDC 169097
+fd_CVClrK6CSfE2	Cucumber			1	cup	104	15.6	0.68 3.78 0.11 0.04 0 0.52 1.74 0 2.08 0 152.88 16.64 0.29 2.91 5.2 0	FDC 168409
+fd_jgRdwXBfq41A	White onion			1	medium	110	38.5	0.98 8.45 0.14 - - 1.32 6.34 0 2.2 - 155.1 23.1 0.17 - - -	FDC 1104962
+fd_e024r4k5FIjx	Red onions			0.5	cup	80	35.2	0.75 7.94 0.08 - - 1.76 4.61 0 0.8 - 157.6 13.6 0.19 6.48 - -	FDC 790577
+fd_UFSUR4bkNK6C	Yellow onion			1	medium	110	41.8	0.91 9.47 0.06 - - 2.09 6.4 0 1.1 - 200.2 16.5 0.31 9.02 - -	FDC 790646
+fd_2R6HBBGjSISt	Water spinach			1	cup	56	10.64	1.46 1.75 0.11 - 0 1.18 - 0 63.28 0 174.72 43.12 0.94 30.8 176.4 0	FDC 169301
+fd_LcBsZqjsEabr	Prickly pear			1	fruit	103	42.23	0.75 9.86 0.53 0.07 0 3.71 - 0 5.15 0 226.6 57.68 0.31 14.42 2.06 -	FDC 167750
+fd_wJJg5CV0pzTB	Asian pear			1	medium	178	74.76	0.89 18.96 0.41 0.02 0 6.41 12.55 0 0 0 215.38 7.12 0 6.76 0 0	FDC 168177
+fd_FpNdPeyTS1jN	Curly parsley			0.5	cup	30	10.8	0.89 1.9 0.24 0.04 0 0.99 0.26 0 16.8 0 166.2 41.4 1.86 39.9 126.3 0	FDC 170416
+fd_L2SO0tRURSdV	Kale			1	cup	21	7.35	0.61 0.93 0.31 0.04 0 0.86 0.21 0 11.13 0 73.08 53.34 0.34 19.61 50.61 0	FDC 168421
+fd_r5ep57w6POBe	Green beans, frozen			0.5	cup	60.5	19.96	1.08 4.56 0.13 0.03 0 1.57 1.34 0 1.81 0 112.53 25.41 0.51 7.8 16.34 0	FDC 169962
+fd_SwT9gxaFPFYF	Egg noodles, dry			2	oz	56.7	217.73	8.03 40.41 2.52 0.67 0.03 1.87 1.07 0 11.91 47.63 138.35 19.84 2.27 0 9.64 0.17	FDC 169731
+fd_dkjYtGE3HJHS	Roasted turkey breast			4	oz	113.4	154.22	33.46 0 2.23 0.75 0.03 0 0 0 129.28 79.38 336.8 15.88 1.1 0 3.4 0.23	FDC 174516
+fd_Hf0HLTEEEYUh	Turkey salami			1	oz	28.35	48.76	5.44 0.44 2.61 0.79 0 0.03 0.32 - 313.83 21.55 61.24 11.34 0.35 0 0.57 0.17	FDC 172937
+fd_0fYiVZtYZmN7	Whole wheat bread			1	slice	40	100.8	4.98 17.08 1.4 0.29 0.01 2.4 1.74 - 182 0 101.6 64.4 0.99 0 0 0	FDC 172688
+fd_QWjyLCzHbtej	Chicken Minis	Chick-fil-A	4-count	4	mini	127	360	20 41 13 4 0 2 8 - 1060 60 - - - - - -	Chick-fil-A 4 ct Chick-fil-A Chick-n-Minis®
+fd_lNWSEx1r0K4L	Chicken Minis	Chick-fil-A	10-count	10	mini	318	910	49 103 34 10 0 6 19 - 2640 150 - - - - - -	Chick-fil-A 10 ct Chick-fil-A Chick-n-Minis®
+fd_QJwWLTndNI2X	Hash Brown Scramble Burrito with Nuggets	Chick-fil-A		1	burrito	304	700	34 51 40 12 0.5 3 2 - 1770 415 - - - - - -	Chick-fil-A Hash Brown Scramble Burrito w/ Nuggets
+fd_oWaTEZKkyda1	Hash Brown Scramble Burrito with Sausage	Chick-fil-A		1	burrito	283	720	28 46 47 16 0.5 3 1 - 1450 395 - - - - - -	Chick-fil-A Hash Brown Scramble Burrito w/  Sausage
+fd_jALa283yCtRa	Hash Brown Scramble Bowl with Nuggets	Chick-fil-A		1	bowl	233	470	29 19 30 9 0 2 2 - 1350 415 - - - - - -	Chick-fil-A Hash Brown Scramble Bowl w/ Nuggets
+fd_PfsCo75e8g3c	Hash Brown Scramble Bowl with Sausage	Chick-fil-A		1	bowl	212	480	23 15 37 12 0 2 1 - 1020 395 - - - - - -	Chick-fil-A Hash Brown Scramble Bowl w/ Sausage
+fd_6Tsw2mexhtE5	Hash Browns	Chick-fil-A		1	order	77	270	3 23 18 2.5 0 3 0 - 440 0 - - - - - -	Chick-fil-A Small Hash Browns
+fd_1N7rrXpbghv6	Buttered Biscuit	Chick-fil-A		1	biscuit	81	350	4 53 15 6 0 2 16 - 760 0 - - - - - -	Chick-fil-A Buttery Biscuit
+fd_tZULvYTBwj9R	English Muffin	Chick-fil-A		1	muffin	58	200	5 43 1 0 0 1 13 - 190 0 - - - - - -	Chick-fil-A English Muffin
+fd_SvTJ9fAjqQso	Chicken Nuggets	Chick-fil-A	8-count	8	nugget	113	250	27 11 11 2.5 0 0 1 - 1210 85 - - - - - -	Chick-fil-A 8 ct Chick-fil-A® Nuggets
+fd_3mW1hm1Pn8Mm	Chicken Nuggets	Chick-fil-A	12-count	12	nugget	170	380	40 16 17 3.5 0 0 1 - 1820 125 - - - - - -	Chick-fil-A 12 ct Chick-fil-A® Nuggets
+fd_4RTsKwLY6rWM	Chicken Nuggets	Chick-fil-A	30-count	30	nugget	425	950	100 41 43 9 0 0 4 - 4550 315 - - - - - -	Chick-fil-A 30 ct Chick-fil-A® Nuggets
+fd_5ehciqvefpQ1	Grilled Chicken Nuggets	Chick-fil-A	8-count	8	nugget	95	130	25 1 3 0.5 0 0 1 - 440 85 - - - - - -	Chick-fil-A 8 ct Grilled Nuggets
+fd_Y4sqBfzPvlhU	Grilled Chicken Nuggets	Chick-fil-A	12-count	12	nugget	142	200	38 2 4.5 1 0 0 1 - 660 130 - - - - - -	Chick-fil-A 12 ct Grilled Nuggets
+fd_EoCGFVPOu4wz	Grilled Chicken Nuggets	Chick-fil-A	30-count	30	nugget	369	510	98 4 11 3 0 1 3 - 1710 335 - - - - - -	Chick-fil-A 30 ct Grilled Nuggets
+fd_drFrbF4CVIyL	Chicken Strips	Chick-fil-A	2-count	2	strip	91	200	19 11 9 2 0 0 1 - 580 50 - - - - - -	Chick-fil-A 2 ct Chick-fil-A Chick-n-Strips®
+fd_XVLfJUoqubl0	Chicken Strips	Chick-fil-A	3-count	3	strip	136	310	29 16 14 2.5 0 0 2 - 870 75 - - - - - -	Chick-fil-A 3 ct Chick-fil-A Chick-n-Strips®
+fd_UXJLQGuwiWUp	Chicken Strips	Chick-fil-A	4-count	4	strip	181	410	39 22 19 3.5 0 0 2 - 1150 100 - - - - - -	Chick-fil-A 4 ct Chick-fil-A Chick-n-Strips®
+fd_63Ou1ChghjlJ	Cobb Salad with Nuggets	Chick-fil-A		1	salad	411	830	41 31 60 13 0 5 8 - 2180 225 - - - - - -	Chick-fil-A Cobb Salad w/ Nuggets
+fd_THRE9acjwhxV	Waffle Fries	Chick-fil-A	Small	1	order	96	320	4 35 19 3 0 4 1 - 190 0 - - - - - -	Chick-fil-A Small Chick-fil-A Waffle Potato Fries®
+fd_wCFB4nd2Rrl2	Waffle Fries	Chick-fil-A	Medium	1	order	125	420	5 45 24 4 0 5 1 - 240 0 - - - - - -	Chick-fil-A Medium Chick-fil-A Waffle Potato Fries®
+fd_jpEpJcKAGXT6	Waffle Fries	Chick-fil-A	Large	1	order	179	600	7 65 35 5 0 7 1 - 340 0 - - - - - -	Chick-fil-A Large Chick-fil-A Waffle Potato Fries®
+fd_x4BOf9qrgtVo	Mac & Cheese	Chick-fil-A	Small	1	bowl	136	270	12 17 17 10 0 2 2 - 710 40 - - - - - -	Chick-fil-A Small Mac & Cheese
+fd_VItEh3Kp7NQ2	Mac & Cheese	Chick-fil-A	Medium	1	bowl	227	450	20 28 29 16 0 3 3 - 1190 70 - - - - - -	Chick-fil-A Medium Mac & Cheese
+fd_KM3pCsS6Lul7	Chicken Noodle Soup	Chick-fil-A	Cup	1	cup	252	190	11 27 4.5 1 0 2 2 - 1290 30 - - - - - -	Chick-fil-A Cup of Chicken Noodle Soup
+fd_dF94gaeAjEVQ	Chicken Noodle Soup	Chick-fil-A	Bowl	1	bowl	476	320	20 42 8 2 0 3 3 - 2280 60 - - - - - -	Chick-fil-A Bowl of Chicken Noodle Soup
+fd_2uwk9lPuDQ8C	Chicken Biscuit	Chick-fil-A		1	sandwich	153	460	19 45 23 8 0 2 6 - 1510 45 - - - - - -	Chick-fil-A Chick-fil-A® Chicken Biscuit
+fd_7PD8Z93MND0o	Spicy Chicken Biscuit	Chick-fil-A		1	sandwich	153	450	19 44 22 8 0 3 5 - 1570 40 - - - - - -	Chick-fil-A Spicy Chicken Biscuit
+fd_lqyHBnp4J6WL	Sausage, Egg & Cheese Biscuit	Chick-fil-A		1	sandwich	192	620	22 38 42 18 0 2 4 - 1510 205 - - - - - -	Chick-fil-A Sausage, Egg & Cheese Biscuit
+fd_rrHzOfe6Ax0l	Bacon, Egg & Cheese Biscuit	Chick-fil-A		1	sandwich	145	420	15 38 23 11 0 2 4 - 1220 180 - - - - - -	Chick-fil-A Bacon, Egg & Cheese Biscuit
+fd_SsKqEmFjrSaq	Egg White Grill	Chick-fil-A		1	sandwich	172	300	27 29 8 4 0 1 2 - 990 65 - - - - - -	Chick-fil-A Egg White Grill
+fd_GkG311TTOcy0	Deluxe Sandwich	Chick-fil-A		1	sandwich	247	490	32 43 21 6 0 1 7 - 1710 85 - - - - - -	Chick-fil-A Chick-fil-A® Deluxe Sandwich
+fd_PhJVjeY1bhIg	Spicy Deluxe Sandwich	Chick-fil-A		1	sandwich	259	540	34 46 24 8 0 2 7 - 1890 85 - - - - - -	Chick-fil-A Spicy Deluxe Sandwich
+fd_qf5D05XMRkAN	Grilled Chicken Club Sandwich	Chick-fil-A		1	sandwich	237	520	37 45 22 8 0 3 12 - 1055 105 - - - - - -	Chick-fil-A Chick-fil-A® Grilled Chicken Club Sandwich
+fd_nCJLOYBll3Rj	Chicken Sandwich	Chick-fil-A		1	sandwich	183	420	29 41 16 3.5 0 1 6 - 1470 70 - - - - - -	Chick-fil-A Chick-fil-A® Chicken Sandwich
+fd_Zww4kDxWoPPo	Spicy Chicken Sandwich	Chick-fil-A		1	sandwich	188	450	28 44 18 4 0 1 6 - 1740 65 - - - - - -	Chick-fil-A Spicy Chicken Sandwich
+fd_AZyb6IeM5JlV	Cool Wrap	Chick-fil-A		1	wrap	231	660	43 32 45 9 0 14 5 - 1420 110 - - - - - -	Chick-fil-A Chick-fil-A Cool Wrap®
+fd_WtWce1frLytQ	Grilled Chicken Sandwich	Chick-fil-A		1	sandwich	206	390	28 45 11 2.5 0 3 11 - 765 75 - - - - - -	Chick-fil-A Grilled Chicken Sandwich
+fd_dpbU259jqbMs	Spicy Southwest Salad	Chick-fil-A		1	salad	424	680	33 27 49 10 0 7 7 - 1570 100 - - - - - -	Chick-fil-A Spicy Southwest Salad
+fd_omiEKAHdXhKk	Market Salad	Chick-fil-A		1	salad	326	550	28 42 31 6 0 5 26 - 1010 80 - - - - - -	Chick-fil-A Market Salad
+fd_MXx1F0rXFf9M	Chicken Tortilla Soup	Chick-fil-A	Cup	1	cup	265	350	25 39 11 2.5 0 18 4 - 1115 50 - - - - - -	Chick-fil-A Chicken Tortilla Soup
+fd_rSIJ6Zf823aL	Kale Crunch Side	Chick-fil-A		1	side	112	170	4 13 12 1.5 0 4 8 - 250 0 - - - - - -	Chick-fil-A Kale Crunch Side
+fd_6dEYDtBTJjIu	Side Salad	Chick-fil-A		1	salad	166	470	6 14 42 8 0 4 5 - 700 35 - - - - - -	Chick-fil-A Side Salad
+fd_1r6N835FeI7g	Waffle Potato Chips	Chick-fil-A		1	bag	43	220	3 25 13 3.5 0 2 0 - 250 0 - - - - - -	Chick-fil-A Original Flavor Waffle Potato Chips
+fd_1OFejOJwFDDe	Chicken Nuggets	Chick-fil-A	5-count	5	nugget	71	160	17 7 7 1.5 0 0 1 - 760 50 - - - - - -	Chick-fil-A 5 Ct Nuggets Kid's Meal
+fd_eg7swI08D53z	Grilled Chicken Nuggets	Chick-fil-A	5-count	5	nugget	59	80	16 1 2 0 0 0 0 - 270 55 - - - - - -	Chick-fil-A 5 Ct Grilled Nuggets Kid's Meal
+fd_nhY5i0aAXz3t	Chocolate Chunk Cookie	Chick-fil-A		1	cookie	78	370	5 49 17 9 0 3 26 - 230 15 - - - - - -	Chick-fil-A Chocolate Chunk Cookie
+fd_fGgVxnZUgwLg	Chocolate Fudge Brownie	Chick-fil-A		1	brownie	85	370	4 47 21 8 0 2 35 - 140 65 - - - - - -	Chick-fil-A Chocolate Fudge Brownie
+fd_CulDTv0iDPiS	Barbeque Sauce	Chick-fil-A		1	packet	28	45	0 11 0 0 0 0 9 - 200 0 - - - - - -	Chick-fil-A Barbeque Sauce
+fd_Sj7rPI1FPIUo	Chick-fil-A Sauce	Chick-fil-A		1	packet	28	140	0 6 13 2 0 0 6 - 170 10 - - - - - -	Chick-fil-A Chick-fil-A® Sauce
+fd_2ldfsEhiim9d	Garden Herb Ranch Sauce	Chick-fil-A		1	packet	21	100	0 1 11 2 0 0 0 - 170 10 - - - - - -	Chick-fil-A Garden Herb Ranch Sauce
+fd_m8NmhW9FwQ1f	Honey Mustard Sauce	Chick-fil-A		1	packet	28	50	0 11 0 0 0 0 10 - 160 0 - - - - - -	Chick-fil-A Honey Mustard Sauce
+fd_4vVnDIy0lZWk	Polynesian Sauce	Chick-fil-A		1	packet	28	110	0 14 6 1 0 0 13 - 210 0 - - - - - -	Chick-fil-A Polynesian Sauce
+fd_MZlfq5HRWr1K	Sweet & Spicy Sriracha Sauce	Chick-fil-A		1	packet	28	45	0 11 0 0 0 0 10 - 380 0 - - - - - -	Chick-fil-A Sweet & Spicy Sriracha Sauce
+fd_doJMb5lcCZSv	Zesty Buffalo Sauce	Chick-fil-A		1	packet	21	25	0 1 2.5 0 0 0 0 - 570 5 - - - - - -	Chick-fil-A Zesty Buffalo Sauce
+fd_K9swyT5oLuXA	Honey Roasted BBQ Sauce	Chick-fil-A		1	packet	12	60	0 3 5 1 0 0 2 - 75 5 - - - - - -	Chick-fil-A Honey Roasted BBQ Sauce
+fd_rbKbOILZVBeC	Avocado Lime Ranch Dressing	Chick-fil-A		1	packet	57	310	1 3 32 5 0 1 2 - 520 25 - - - - - -	Chick-fil-A Avocado Lime Ranch Dressing
+fd_gOoq3zJqCD3t	Creamy Salsa Dressing	Chick-fil-A		1	packet	57	290	1 2 31 5 0 0 1 - 630 25 - - - - - -	Chick-fil-A Creamy Salsa Dressing
+fd_xYMshCwYiFd3	Fat-Free Honey Mustard Dressing	Chick-fil-A		1	packet	57	90	0 22 0 0 0 1 18 - 330 0 - - - - - -	Chick-fil-A Fat-Free Honey Mustard Dressing
+fd_uSgy0DwvvK4m	Garden Herb Ranch Dressing	Chick-fil-A		1	packet	57	280	1 2 29 5 0 0 1 - 440 25 - - - - - -	Chick-fil-A Garden Herb Ranch Dressing
+fd_xYj2nK16Lk5E	Light Balsamic Vinaigrette	Chick-fil-A		1	packet	57	80	0 10 4 0.5 0 0 9 - 360 0 - - - - - -	Chick-fil-A Light Balsamic Vinaigrette Dressing
+fd_adgQf5WzSmOK	Zesty Apple Cider Vinaigrette	Chick-fil-A		1	packet	56	230	0 16 19 3 0 0 14 - 450 0 - - - - - -	Chick-fil-A Zesty Apple Cider Vinaigrette Dressing
+fd_T1fB0uSdt89k	Double-Double Burger	In-N-Out		1	burger	287	610	34 42 34 15 0 2 9 - 1670 110 - - - - - -	In-N-Out Double-Double Burger
+fd_KcWIF2v3vwys	Hamburger	In-N-Out		1	burger	209	360	16 38 16 5 0 2 8 - 670 35 - - - - - -	In-N-Out Hamburger
+fd_dq1PUhNVdXfJ	Cheeseburger	In-N-Out		1	burger	229	430	20 40 21 8 0 2 9 - 1080 55 - - - - - -	In-N-Out Cheeseburger
+fd_kGS2av2fxlYW	Chocolate Shake	In-N-Out		15	fl oz	444	610	16 74 30 19 1 0 61 - 370 110 - - - - - -	In-N-Out Chocolate Shake
+fd_L4onuYbUFVZT	Strawberry Shake	In-N-Out		15	fl oz	444	610	15 74 30 19 1 0 63 - 350 110 - - - - - -	In-N-Out Strawberry Shake

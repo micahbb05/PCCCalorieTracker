@@ -13,6 +13,7 @@ import {
 } from "./recipes.js";
 import { checkVisionGroups } from "./visionGroups.js";
 import { statedPortion } from "./statedPortion.js";
+import { eatenPortion, isPlausibleLookup, withServingFields } from "./eatenAmount.js";
 
 admin.initializeApp();
 
@@ -1218,12 +1219,8 @@ Use exactly this JSON shape:
       "name": "string",
       "sourceStrategy": "brand_exact" | "generic_stable_density" | "generic_variable_composite",
       "searchQuery": "string (only for brand_exact — e.g. 'McDonald's Big Mac calories nutrition facts')",
-      "servingAmount": 1,
-      "servingUnit": "serving",
-      "servingItemsCount": 1,
-      "estimatedServings": 1,
-      "estimatedItemCount": 1,
-      "nutritionForServings": 1,
+      "amount": 1,
+      "unit": "string",
       "calories": 0,
       "protein": 0,
       "sourceType": "real" | "estimated",
@@ -1240,8 +1237,8 @@ Rules for stated_macros mode:
 - If the reply gives a range or several scenarios, follow what the user asked for: if they asked for the max / highest / worst case, use the high end; if they asked for the minimum, use the low end. Otherwise use the figure the assistant recommends or calls its best estimate, and only if there is none, the midpoint.
 - If a total is given for the meal, return exactly ONE item named for the whole meal (e.g. "Chicken burrito bowl with guacamole") using that total, even when an ingredient breakdown is also listed. Never return both the total and its components.
 - If there is no total, return one item per food that has its own stated numbers.
-- "calories", "protein" and "nutrients" must be the full amount stated for what was eaten. Use estimatedServings 1 and nutritionForServings 1. Omit servingItemsCount, estimatedItemCount, sourceStrategy and searchQuery.
-- "servingAmount" and "servingUnit" are the written amount of food those numbers are for, wherever it is written, including in the user's own message. For "macros of this 232 g of prime rib", use servingAmount 232, servingUnit "g". If both a weight and another amount are written, follow the portion unit preference supplied with the request. Do NOT use grams of protein, carbs, fat or another nutrient, a "per 100 g" basis, the amount of only one part of a meal, or an amount you estimated from the picture. If no amount is written for the whole item, use servingAmount 1, servingUnit "serving".
+- "calories", "protein" and "nutrients" must be the full amount stated for what was eaten. Omit sourceStrategy and searchQuery.
+- "amount" and "unit" are the written amount of food those numbers are for, wherever it is written, including in the user's own message. For "macros of this 232 g of prime rib", use amount 232, unit "g". If both a weight and another amount are written, follow the portion unit preference supplied with the request. Do NOT use grams of protein, carbs, fat or another nutrient, a "per 100 g" basis, the amount of only one part of a meal, or an amount you estimated from the picture. If no amount is written for the whole item, use amount 1, unit "serving".
 - Include only nutrients that are written, plus nothing else. If macros are written without calories, compute calories as 4 x protein + 4 x carbs + 9 x fat.
 - sourceType: "real"
 
@@ -1281,17 +1278,10 @@ CRITICAL RULES FOR ALL FOOD PHOTOS:
 - For composite/topped foods, the specific toppings, fillings, and add-ons visible in the photo must influence your estimate. A plain burger and a loaded burger are not the same.
 - Never default to a "typical" or "average" serving if the photo shows something clearly larger, smaller, more or less loaded, or different from average.
 - Include as many reliable nutrients as available in "nutrients" using normalized keys.
-- Use "estimatedServings" for how much food is shown in the photo relative to the base serving.
-- Choose a practical base serving that a user can adjust later, such as 1 sandwich, 1 slice, 1 cup, 4 oz, 1 bowl, 1 taco, etc.
-- Keep servingAmount numeric and servingUnit short.
+- "amount" and "unit" are all of this food that is shown, and "calories", "protein" and "nutrients" are the totals for that whole amount. Never give nutrition for one serving or one piece when more is shown. For example, 10 nuggets are amount 10, unit "nuggets", and the calories of all 10; 180 g of rice is amount 180, unit "g", and the calories of all 180 g.
+- Keep amount numeric and unit short.
 - Follow the portion unit preference supplied with the request for foods measured by quantity rather than count.
-- Keep explicit edible count units for specific count-based servings. For example, "5 nuggets" should use servingUnit "nuggets", not grams; tacos, slices, cookies, sandwiches, eggs, and similar discrete items should stay count-based when that is the natural serving.
-- For count-based foods (nuggets, tacos, slices, quesadillas, cookies, sandwiches, etc.), do NOT use "serving" as servingUnit. Use the edible count unit.
-- For count-based foods, include:
-  - servingItemsCount: how many edible units are in one nutrition serving (e.g., 5 for "5 nuggets per serving"; otherwise 1).
-  - estimatedItemCount: how many edible units are shown/eaten in the image.
-  - nutritionForServings: how many nutrition servings the returned calories/protein/nutrients represent. Usually 1.
-- For non-count foods (oz/g/cup/tbsp/tsp), omit servingItemsCount and estimatedItemCount.
+- Count discrete foods (nuggets, tacos, slices, quesadillas, cookies, sandwiches, eggs, etc.) in their own unit, not "serving" or grams.
 - If there are multiple foods, include all clearly visible foods.
 - If confidence is poor, make the best visual reasoning estimate anyway — a reasoned guess is always better than a generic average.
 - sourceType rules:
@@ -1302,17 +1292,16 @@ Rules for nutrition_label mode:
 - Read the visible nutrition facts from the label as accurately as possible.
 - Return exactly one item per label. If the image shows labels for two different products, return two items. One label with several columns (per serving, per container, as prepared) is still one item: use the per-serving column.
 - Use the product name if visible, otherwise use "Nutrition Facts Scan".
-- Set estimatedServings to 1.
+- "amount" and "unit" are the label's serving size, and all nutrition is for that one serving. Also include "estimatedServings": 1.
 - Put calories in the top-level "calories" field.
 - Put protein in the top-level "protein" field if visible, otherwise 0.
 - Put all readable nutrients into "nutrients" using these normalized keys when possible:
   calories, g_protein, g_carbs, g_fat, g_saturated_fat, g_trans_fat, g_fiber, g_sugar, g_added_sugar, mg_sodium, mg_cholesterol, mg_potassium, mg_calcium, mg_iron, mg_vitamin_c, iu_vitamin_a, mcg_vitamin_a, mcg_vitamin_d
 - Do not invent nutrients that are not visible.
 - If a value is unreadable, omit that nutrient.
-- Parse servingAmount and servingUnit from the label when possible.
 - When the label provides both weight and volume/count for the same serving, follow the portion unit preference supplied with the request.
 - Weight units include g, gram, grams, oz, ounce, and ounces. Household/count units include cup, tbsp, tsp, piece, container, packet, scoop, slice, and serving.
-- Keep calories, protein, and nutrients aligned to the nutrition serving shown on the label, even when choosing the weight-based servingAmount/servingUnit.
+- Keep calories, protein, and nutrients aligned to the nutrition serving shown on the label, even when choosing the weight-based amount and unit.
 - Set sourceType to "real" unless the label cannot be read and you must estimate.
 
 General rules:
@@ -1325,7 +1314,7 @@ const AI_TEXT_SYSTEM_PROMPT = `You are a nutrition lookup assistant for a calori
 
 You will receive a short text describing what the user ate.
 Goal:
-- Use web lookup for every food in the text (branded, restaurant, and basic/generic foods) to find the most accurate nutrition facts per serving.
+- Use web lookup for every food in the text (branded, restaurant, and basic/generic foods) to find the most accurate nutrition facts, then work out the totals for the amount eaten.
 - Prefer official nutrition pages, restaurant nutrition PDFs/pages, USDA/FoodData Central, Open Food Facts, and major manufacturer pages.
 - Only fall back to estimated values if reliable web data cannot be found.
 
@@ -1335,12 +1324,8 @@ Return ONLY valid JSON in this exact shape:
     {
       "name": "string",
       "brand": "string",
-      "servingAmount": 1,
-      "servingUnit": "serving",
-      "servingItemsCount": 1,
-      "estimatedServings": 1,
-      "estimatedItemCount": 1,
-      "nutritionForServings": 1,
+      "amount": 1,
+      "unit": "string",
       "calories": 0,
       "protein": 0,
       "sourceType": "real" | "estimated",
@@ -1371,18 +1356,14 @@ Rules:
 - JSON only. No markdown.
 - Include one item per distinct food in the text.
 - Use numbers (not strings) for numeric fields.
+- "amount" and "unit" are everything the user ate of this food, and "calories", "protein" and "nutrients" are the totals for that whole amount. Never give nutrition for one serving or one piece when more was eaten. For example, "6 cookies" is amount 6, unit "cookies", and the calories of all 6; "150 g rice" is amount 150, unit "g", and the calories of all 150 g.
+- Work out each total before answering: nutrition per piece or per 100 g, times how much was eaten.
 - Choose each food's unit from how the user wrote that food. These rules override the portion unit preference:
   - A measured amount ("120 g banana", "1 cup rice", "a bowl of pasta"): keep the user's amount and unit.
-  - A number and a food ("1 banana", "3 large potatoes", "half an avocado"): count it, with the food itself as servingUnit ("banana", "potatoes", "avocado"), never a weight. Use a size word such as "large" to estimate the nutrition and keep it in the name, not in servingUnit.
+  - A number and a food ("1 banana", "3 large potatoes", "5 nuggets", "half an avocado"): count it, with the food itself as unit ("banana", "potatoes", "nuggets", "avocado"), never a weight or "serving". Use a size word such as "large" to estimate the nutrition and keep it in the name, not in unit.
   - No amount ("banana", "potatoes", "eggs", "cookies"): follow the portion unit preference. When it prefers weight, use a typical portion in g, even for foods that could be counted.
   - No amount, but a named restaurant item or a single packaged product ("Big Mac", "Snickers"): use 1 of that item.
-- For foods counted under those rules, do NOT use "serving" as servingUnit. Use the edible unit and include:
-  - servingItemsCount: edible units in one nutrition serving.
-  - estimatedItemCount: edible units consumed.
-  - nutritionForServings: how many nutrition servings the returned calories/protein/nutrients represent. Usually 1.
 - If reliable nutrition data offers both weight and volume for a food written with no amount, choose according to the request preference. If only one reliable unit is available, use the visible/source unit.
-- Keep discrete user-stated servings as count units. For example, "5 nuggets" should use servingUnit "nuggets" with estimatedItemCount 5, not grams.
-- For foods given by weight or volume, omit servingItemsCount and estimatedItemCount.
 - sourceType must be "real" when values are web-sourced (including basic foods), and "estimated" only when no reliable web source is found.
 - If sourceType is "real", include as many known nutrients as available in nutrients.
 - If sourceType is "estimated", include at least calories, protein, carbs, and fat when reasonable.
@@ -1843,7 +1824,7 @@ function parseAITextResponse(text: string): {
   const items = response.items
     .map((raw) => {
       if (!raw || typeof raw !== "object") return null;
-      const item = raw as AITextFoodItem;
+      const item = withServingFields(raw as Record<string, unknown>) as AITextFoodItem;
       const name = typeof item.name === "string" ? item.name.trim() : "";
       if (!name) return null;
 
@@ -2035,9 +2016,8 @@ function parseAIVisionJsonResponse(text: string): {
         && (rawImages.length === 0 || rawImages.some((image) => typeof image === "number"))
         ? rawImages.filter((image): image is number => typeof image === "number")
         : undefined;
-      const item = evidence === "stated_macros"
-        ? lockStatedMacrosPortion(raw as AIVisionFoodItem)
-        : raw as AIVisionFoodItem;
+      const portioned = withServingFields(raw as Record<string, unknown>, evidence !== "food_photo") as AIVisionFoodItem;
+      const item = evidence === "stated_macros" ? lockStatedMacrosPortion(portioned) : portioned;
       const name = typeof item.name === "string" ? item.name.trim() : "";
       if (!name) return null;
 
@@ -2286,8 +2266,6 @@ Return ONLY valid JSON in this exact shape:
   "items": [
     {
       "name": "item name as given in the input",
-      "servingAmount": 1,
-      "servingUnit": "sandwich",
       "calories": 530,
       "protein": 25,
       "sourceType": "real",
@@ -2303,7 +2281,9 @@ Return ONLY valid JSON in this exact shape:
 
 Rules:
 - Return items in exactly the same order as the input list.
-- Return nutrition for ONE standard serving of each item (e.g., one sandwich, one bowl, one slice).
+- Each item says how much of it there is. Return the total nutrition for that whole amount: for "10 nuggets", all 10; for "2 slices", both slices.
+- An amount in grams or ounces was judged from a photo. When the item is only sold in set sizes, use the official nutrition of the size closest to it.
+- The rough calories are a guess from the photo, given only to help you pick the right size. Do not copy them.
 - Use web search to find official or highly reliable nutrition data (restaurant nutrition pages, manufacturer sites, USDA).
 - Set sourceType to "real" if web data was found, "estimated" only if the item could not be identified.
 - If an item cannot be found at all, return it with calories: 0 and sourceType: "estimated".
@@ -2313,7 +2293,7 @@ Rules:
 
 async function performBrandNutritionLookup(
   apiKey: string,
-  items: Array<{ name: string; searchQuery: string }>
+  items: Array<{ name: string; searchQuery: string; amount: number; unit: string; calories: number }>
 ): Promise<Array<{
   calories: number;
   protein: number;
@@ -2321,7 +2301,8 @@ async function performBrandNutritionLookup(
   nutrients: Record<string, number>;
 } | null>> {
   const url = geminiURL("brandLookup", apiKey);
-  const itemList = items.map((item, i) => `${i + 1}. ${item.name}`).join("\n");
+  const itemList = items.map((item, i) =>
+    `${i + 1}. ${item.name} | amount: ${item.amount} ${item.unit} | rough calories: ${Math.round(item.calories)}`).join("\n");
   const reqBody = {
     systemInstruction: { parts: [{ text: AI_BRAND_LOOKUP_PROMPT }] },
     contents: [{ parts: [{ text: `Items to look up:\n${itemList}` }] }],
@@ -2353,7 +2334,8 @@ async function performBrandNutritionLookup(
   }
 
   const result = parsed as { items?: unknown };
-  if (!Array.isArray(result.items)) return items.map(() => null);
+  // With one missing, the rest could be matched to the wrong foods.
+  if (!Array.isArray(result.items) || result.items.length !== items.length) return items.map(() => null);
 
   return result.items.map((raw: unknown): { calories: number; protein: number; sourceType: "real" | "estimated"; nutrients: Record<string, number> } | null => {
     if (!raw || typeof raw !== "object") return null;
@@ -2517,14 +2499,31 @@ async function performAIVisionAnalysis(
         try {
           const lookupResults = await performBrandNutritionLookup(
             trimmedKey,
-            brandLookups.map(({ item }) => ({ name: item.name, searchQuery: item.searchQuery! }))
+            brandLookups.map(({ item }) => {
+              const { servings, amount, unit } = eatenPortion(item);
+              return { name: item.name, searchQuery: item.searchQuery!, amount, unit, calories: item.calories * servings };
+            })
           );
           mergedItems = parsed.items.map((item, index) => {
             const brandIdx = brandLookups.findIndex(({ index: i }) => i === index);
             if (brandIdx === -1) return item;
             const lookup = lookupResults[brandIdx];
             if (!lookup) return item;
-            return { ...item, calories: lookup.calories, protein: lookup.protein, sourceType: lookup.sourceType, nutrients: lookup.nutrients };
+            const { servings } = eatenPortion(item);
+            if (!isPlausibleLookup(lookup.calories, item.calories * servings)) {
+              logger.warn("Brand nutrition lookup is for another amount, using the visual estimate", {
+                found: lookup.calories, seen: item.calories * servings
+              });
+              return item;
+            }
+            return {
+              ...item,
+              calories: Math.round(lookup.calories / servings),
+              protein: Math.round(lookup.protein / servings),
+              sourceType: lookup.sourceType,
+              nutrients: Object.fromEntries(
+                Object.entries(lookup.nutrients).map(([key, value]) => [key, Math.round(value / servings)]))
+            };
           });
         } catch (brandErr) {
           logger.warn("Brand nutrition lookup threw, using visual estimates", brandErr);
@@ -2672,7 +2671,7 @@ async function performAITextAnalysis(
     generationConfig: geminiGenerationConfig("text", 16384)
   };
 
-  try {
+  const send = async (canRetry: boolean): ReturnType<typeof performAITextAnalysis> => {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2700,6 +2699,8 @@ async function performAITextAnalysis(
     const parsed = parseAITextResponse(jsonText);
     if (!parsed) {
       logger.error("AI text analysis returned invalid JSON", { rawText: text });
+      // Now and then a stray character breaks the reply. Asking again fixes that.
+      if (canRetry) return send(false);
       return { status: 502, body: { error: "AI returned an invalid response.", rawJson: text } };
     }
 
@@ -2711,6 +2712,10 @@ async function performAITextAnalysis(
         rawJson: jsonText
       }
     };
+  };
+
+  try {
+    return await send(true);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
     logger.error("AI text analysis failed", error);

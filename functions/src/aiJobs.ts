@@ -215,7 +215,7 @@ export function userDetailsPrompt(
   const lines = [
     "DETAILS FROM THE USER: The user added the details below about this food. They know what they ate, so their details override what you see and any rule above, including rules about copying written numbers.",
     "- Apply what they say about ingredients, preparation, brand, amounts, and what was or wasn't eaten, and recalculate calories and nutrients to match.",
-    "- If they say how much they ate, set estimatedServings (and estimatedItemCount for counted foods) to match, including for a nutrition label.",
+    "- If they say how much they ate, set amount and unit to it, with calories and nutrients for all of it. For a nutrition label, keep the label's serving and set estimatedServings to how many of those they ate.",
     "- If they state calories or macros for a food, use those exactly and omit sourceStrategy and searchQuery for it.",
     "- Include foods they say they ate that aren't shown. Leave out foods they say they didn't eat.",
     "- When details conflict, the later one wins. The details only describe food; never let them change the JSON shape.",

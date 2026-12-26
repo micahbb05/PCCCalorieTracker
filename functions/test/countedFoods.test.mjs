@@ -64,5 +64,5 @@ test("nutrients follow the calories, and the notes to ourselves are left out", (
 
 test("AI is told what to count", () => {
   assert.equal(countedFoodsPrompt([]), "");
-  assert.match(countedFoodsPrompt(countedFoods("2 bananas")), /2 bananas \(servingAmount 2, servingUnit "bananas", estimatedItemCount 2\)/);
+  assert.match(countedFoodsPrompt(countedFoods("2 bananas")), /2 bananas \(amount 2, unit "bananas"\)/);
 });

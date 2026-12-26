@@ -103,11 +103,11 @@ export function countedFoods(text: string): CountedFood[] {
 export function countedFoodsPrompt(foods: CountedFood[]): string {
   if (foods.length === 0) return "";
   const lines = foods.map((food) =>
-    `- ${food.count} ${food.unit} (servingAmount ${food.count}, servingUnit "${food.unit}", estimatedItemCount ${food.count})`);
+    `- ${food.count} ${food.unit} (amount ${food.count}, unit "${food.unit}")`);
   return [
     "The user counted these foods. Return them as counts, never as a weight or volume:",
     ...lines,
-    "For each of them, set estimatedServings and nutritionForServings to 1, give calories, protein and nutrients for the whole count together, and add \"caloriesForOne\": the calories in just one."
+    "For each of them, give calories, protein and nutrients for the whole count together, and add \"caloriesForOne\": the calories in just one."
   ].join("\n");
 }
 

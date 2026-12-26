@@ -162,12 +162,13 @@ final class HealthKitService: ObservableObject {
     }
 
     enum WeightError: LocalizedError {
-        case unavailable, denied
+        case unavailable, denied, unanswered
 
         var errorDescription: String? {
             switch self {
             case .unavailable: "Apple Health isn't available on this device."
-            case .denied: "To save your weight, allow it in the Health app: your picture, then Apps, then Calorie Tracker."
+            case .denied: "To save your weight, open the Health app, tap your picture, Apps, then Calorie Tracker, and turn on Weight under what it can write."
+            case .unanswered: "Health hasn't been allowed to save your weight yet. Tap Save again and turn on Weight."
             }
         }
     }
@@ -185,12 +186,19 @@ final class HealthKitService: ObservableObject {
     nonisolated static func save(pounds: Double, at date: Date, in healthStore: HKHealthStore, readTypes: Set<HKObjectType>) async throws {
         guard HKHealthStore.isHealthDataAvailable(),
               let type = HKObjectType.quantityType(forIdentifier: .bodyMass) else { throw WeightError.unavailable }
-        if healthStore.authorizationStatus(for: type) == .notDetermined {
+        // Weight was first asked for only to read, and Health can report that as denied for writing.
+        // Asking again shows nothing once the person has answered, so ask unless writing is known to be allowed.
+        if healthStore.authorizationStatus(for: type) != .sharingAuthorized {
             try await healthStore.requestAuthorization(toShare: [type], read: readTypes)
         }
-        guard healthStore.authorizationStatus(for: type) == .sharingAuthorized else { throw WeightError.denied }
         let sample = HKQuantitySample(type: type, quantity: HKQuantity(unit: .pound(), doubleValue: pounds), start: date, end: date)
-        try await healthStore.save(sample)
+        do {
+            try await healthStore.save(sample)
+        } catch let error as HKError where error.code == .errorAuthorizationDenied {
+            throw WeightError.denied
+        } catch let error as HKError where error.code == .errorAuthorizationNotDetermined {
+            throw WeightError.unanswered
+        }
         // Logging again right away corrects a typo, so the first one this app saved goes away.
         let mistaken = NSCompoundPredicate(andPredicateWithSubpredicates: [
             HKQuery.predicateForObjects(from: HKSource.default()),

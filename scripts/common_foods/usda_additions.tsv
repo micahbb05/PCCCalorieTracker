@@ -1,0 +1,271 @@
+# FDC ID	name	amount	unit	grams	kcal/100g	nutrients/100g (KEYS order)	USDA description
+168385	Amaranth leaves, raw	1	cup	28	23	2.46 4.02 0.33 0.091 0 - - - 20 0 611 215 2.32 43.3 146 0	Amaranth leaves, raw
+169202	Amaranth leaves, cooked	1	cup	132	21	2.11 4.11 0.18 0.05 0 - - - 21 0 641 209 2.26 41.1 139 0	Amaranth leaves, cooked, boiled, drained, without salt
+168389	Asparagus, raw	1	cup	134	20	2.2 3.88 0.12 0.04 0 2.1 1.88 - 2 0 202 24 2.14 5.6 38 0	Asparagus, raw
+168407	Garden cress, raw	1	cup	50	32	2.6 5.5 0.7 0.023 0 1.1 4.4 - 14 0 606 81 1.3 69 346 0	Cress, garden, raw
+168408	Garden cress, cooked	1	cup	135	23	1.9 3.8 0.6 0.02 0 0.7 3.11 - 8 0 353 61 0.8 23 232 0	Cress, garden, cooked, boiled, drained, without salt
+168421	Kale, raw	1	cup	21	35	2.92 4.42 1.49 0.178 0 4.1 0.99 - 53 0 348 254 1.6 93.4 241 0	Kale, raw
+168424	Kohlrabi, raw	1	cup	135	27	1.7 6.2 0.1 0.013 0 3.6 2.6 - 20 0 350 24 0.4 62 2 0	Kohlrabi, raw
+168425	Kohlrabi, cooked	1	cup	165	29	1.8 6.69 0.11 0.014 0 1.1 2.8 - 21 0 340 25 0.4 54 2 0	Kohlrabi, cooked, boiled, drained, without salt
+168440	New Zealand spinach, raw	1	cup	56	14	1.5 2.5 0.2 0.032 0 1.5 0.29 - 130 0 130 58 0.8 30 - 0	New Zealand spinach, raw
+168441	New Zealand spinach, cooked	1	cup	180	12	1.3 2.13 0.17 0.027 0 1.4 0.25 - 107 0 102 48 0.66 16 - 0	New Zealand spinach, cooked, boiled, drained, without salt
+168448	Pumpkin, raw	1	cup	116	26	1 6.5 0.1 0.052 0 0.5 2.76 - 1 0 340 21 0.8 9 426 0	Pumpkin, raw
+168451	Daikon radish, raw	1	cup	116	18	0.6 4.1 0.1 0.03 0 1.6 2.5 - 21 0 227 27 0.4 22 0 0	Radishes, oriental, raw
+168452	Daikon radish, cooked	1	cup	147	17	0.67 3.43 0.24 0.073 0 1.6 1.83 - 13 0 285 17 0.15 15.1 0 0	Radishes, oriental, cooked, boiled, drained, without salt
+168454	Rutabaga, raw	1	cup	140	37	1.08 8.62 0.16 0.027 0 2.3 4.46 - 12 0 305 43 0.44 25 0 0	Rutabagas, raw
+168455	Rutabaga, cooked	1	cup	170	30	0.93 6.84 0.18 0.029 0 1.8 3.95 - 5 0 216 18 0.18 18.8 0 0	Rutabagas, cooked, boiled, drained, without salt
+168462	Spinach, raw	1	cup	30	23	2.86 3.63 0.39 0.063 0 2.2 0.42 - 79 0 558 99 2.71 28.1 469 0	Spinach, raw
+168464	Yellow summer squash, raw	1	cup	127	19	1.01 3.88 0.27 0.093 0 1 2.88 - 2 0 222 21 0.44 19.3 8 0	Squash, summer, crookneck and straightneck, raw
+168465	Yellow summer squash, cooked	1	cup	180	19	1.04 3.79 0.39 0.064 0 1.1 2.48 - 1 0 177 22 0.37 11.6 56 0	Squash, summer, crookneck and straightneck, cooked, boiled, drained, without salt
+168472	Acorn squash, raw	1	cup	140	40	0.8 10.42 0.1 0.021 0 1.5 - - 3 0 347 33 0.7 11 18 0	Squash, winter, acorn, raw
+168475	Hubbard squash, raw	1	cup	116	40	2 8.7 0.5 0.103 0 3.9 3.95 - 7 0 320 14 0.4 11 68 0	Squash, winter, hubbard, raw
+169297	Hubbard squash, cooked, mashed	1	cup	236	30	1.48 6.46 0.37 0.076 0 2.9 2.93 - 5 0 214 10 0.28 6.5 200 0	Squash, winter, hubbard, cooked, boiled, mashed, without salt
+168538	White sweet corn, raw	1	cup	154	86	3.22 19.02 1.18 0.182 0 2.7 3.22 - 15 0 270 2 0.52 6.8 0 0	Corn, sweet, white, raw
+168539	White sweet corn, cooked	1	cup	157	97	3.34 21.71 1.41 0.197 0 2.7 7.73 - 3 0 252 2 0.55 6.2 0 0	Corn, sweet, white, cooked, boiled, drained, without salt
+168571	Nopales, raw	1	cup	86	16	1.32 3.33 0.09 0.016 0 2.2 1.15 - 21 0 257 164 0.59 9.3 23 0	Nopales, raw
+169388	Nopales, cooked	1	cup	149	15	1.35 3.28 0.05 0.006 0 2 1.12 - 20 0 195 164 0.5 5.3 22 0	Nopales, cooked, without salt
+169145	Beets, raw	1	cup	136	43	1.61 9.56 0.17 0.027 0 2.8 6.76 - 78 0 325 16 0.8 4.9 2 0	Beets, raw
+169146	Beets, cooked	1	cup	170	44	1.68 9.96 0.18 0.028 0 2 7.96 - 77 0 305 16 0.79 3.6 2 0	Beets, cooked, boiled, drained
+169205	Artichoke, raw	100	g	100	47	3.27 10.51 0.15 0.036 0 5.4 0.99 - 94 0 370 44 1.28 11.7 1 0	Artichokes, (globe or french), raw
+168386	Artichoke, cooked	1	cup	168	53	2.89 11.95 0.34 0.079 0 5.7 0.99 - 60 0 286 21 0.61 7.4 1 0	Artichokes, (globe or french), cooked, boiled, drained, without salt
+169210	Bamboo shoots, raw	1	cup	151	27	2.6 5.2 0.3 0.069 0 2.2 3 - 4 0 533 13 0.5 4 1 0	Bamboo shoots, raw
+169211	Bamboo shoots, cooked	1	cup	120	12	1.53 1.92 0.22 0.051 0 1 - - 4 0 533 12 0.24 0 0 0	Bamboo shoots, cooked, boiled, drained, without salt
+169222	Yardlong beans, raw	1	cup	91	47	2.8 8.35 0.4 0.105 0 - - - 4 0 240 50 0.47 18.8 43 0	Yardlong bean, raw
+169223	Yardlong beans, cooked	1	cup	104	47	2.53 9.18 0.1 0.026 0 - - - 4 0 290 44 0.98 16.2 23 0	Yardlong bean, cooked, boiled, drained, without salt
+169226	Dandelion greens, raw	1	cup	55	45	2.7 9.2 0.7 0.17 0 3.5 0.71 - 76 0 397 187 3.1 35 508 0	Dandelion greens, raw
+169227	Dandelion greens, cooked	1	cup	105	33	2 6.4 0.6 0.146 0 2.9 0.5 - 44 0 232 140 1.8 18 342 0	Dandelion greens, cooked, boiled, drained, without salt
+169228	Eggplant, raw	1	cup	82	25	0.98 5.88 0.18 0.034 0 3 3.53 - 2 0 229 9 0.23 2.2 1 0	Eggplant, raw
+169229	Eggplant, cooked	1	cup	99	35	0.83 8.73 0.23 0.044 0 2.5 3.2 - 1 0 123 6 0.25 1.3 2 0	Eggplant, cooked, boiled, drained, without salt
+169242	Shiitake mushrooms, raw	100	g	100	34	2.24 6.79 0.49 - 0 2.5 2.38 - 9 - 304 2 0.41 - - 0.4	Mushrooms, shiitake, raw
+168437	Shiitake mushrooms, cooked	1	cup	145	56	1.56 14.39 0.22 0.05 0 2.1 3.84 - 4 0 117 3 0.44 0.3 0 0.7	Mushrooms, shiitake, cooked, without salt
+169246	Leeks, raw	1	cup	89	61	1.5 14.15 0.3 0.04 0 1.8 3.9 - 20 0 180 59 2.1 12 83 0	Leeks, (bulb and lower leaf-portion), raw
+168426	Leeks, cooked	1	cup	104	31	0.81 7.62 0.2 0.027 0 1 2.11 - 10 0 87 30 1.1 4.2 41 0	Leeks, (bulb and lower leaf-portion), cooked, boiled, drained, without salt
+169250	Lotus root, raw	100	g	100	74	2.6 17.23 0.1 0.03 0 4.9 - - 40 0 556 45 1.16 44 0 0	Lotus root, raw
+168430	Lotus root, cooked	1	cup	120	66	1.58 16.02 0.07 0.021 0 3.1 0.5 - 45 0 363 26 0.9 27.4 0 0	Lotus root, cooked, boiled, drained, without salt
+169251	White mushrooms, raw	1	cup	70	22	3.09 3.26 0.34 0.05 0 1 1.98 - 5 0 318 3 0.5 2.1 0 0.2	Mushrooms, white, raw
+169252	White mushrooms, cooked	1	cup	156	28	2.17 5.29 0.47 0.061 0 2.2 2.34 - 2 0 356 6 1.74 4 0 0.2	Mushrooms, white, cooked, boiled, drained, without salt
+169256	Mustard greens, raw	1	cup	56	27	2.86 4.67 0.42 0.01 0 3.2 1.32 - 20 0 384 115 1.64 70 151 0	Mustard greens, raw
+169257	Mustard greens, cooked	1	cup	140	26	2.56 4.51 0.47 0.012 0 2 1.41 - 9 0 162 118 0.87 25.3 618 0	Mustard greens, cooked, boiled, drained, without salt
+169260	Okra, raw	1	cup	100	33	1.93 7.45 0.19 0.026 0 3.2 1.48 - 7 0 299 82 0.62 23 36 0	Okra, raw
+169261	Okra, cooked	1	cup	160	22	1.87 4.51 0.21 0.045 0 2.5 2.4 - 6 0 135 77 0.28 16.3 14 0	Okra, cooked, boiled, drained, without salt
+169274	Purslane, raw	1	cup	43	20	2.03 3.39 0.36 - 0 - - - 45 0 494 65 1.99 21 - 0	Purslane, raw
+169275	Purslane, cooked	1	cup	115	18	1.49 3.55 0.19 - 0 - - - 44 0 488 78 0.77 10.5 93 0	Purslane, cooked, boiled, drained, without salt
+169282	Green soybeans, raw	1	cup	256	147	12.95 11.05 6.8 0.786 0 4.2 - - 15 0 620 197 3.55 29 9 0	Soybeans, green, raw
+169283	Green soybeans, cooked	1	cup	180	141	12.35 11.05 6.4 0.74 0 4.2 - - 14 0 539 145 2.5 17 8 0	Soybeans, green, cooked, boiled, drained, without salt
+169291	Zucchini, raw	1	cup	124	17	1.21 3.11 0.32 0.084 0 1 2.5 - 8 0 261 16 0.37 17.9 10 0	Squash, summer, zucchini, includes skin, raw
+169292	Zucchini, cooked	1	cup	180	15	1.14 2.69 0.36 0.072 0 1 1.71 - 3 0 264 18 0.37 12.9 56 0	Squash, summer, zucchini, includes skin, cooked, boiled, drained, without salt
+169295	Butternut squash, raw	1	cup	140	45	1 11.69 0.1 0.021 0 2 2.2 - 4 0 352 48 0.7 21 532 0	Squash, winter, butternut, raw
+169298	Spaghetti squash, raw	1	cup	101	31	0.64 6.91 0.57 0.117 0 1.5 2.76 - 17 0 108 23 0.31 2.1 6 0	Squash, winter, spaghetti, raw
+169320	Yellow wax beans, raw	1	cup	100	31	1.82 7.13 0.12 0.026 0 3.4 3.27 - 6 0 209 37 1.04 16.3 - 0	Beans, snap, yellow, raw
+169322	Yellow wax beans, cooked	1	cup	125	35	1.89 7.88 0.28 0.064 0 3.3 3.63 - 3 0 299 46 1.28 9.7 4 0	Beans, snap, yellow, cooked, boiled, drained, without salt
+169404	Chinese broccoli, raw	100	g	100	26	1.2 4.67 0.76 0.116 - 2.6 0.88 - 7 0 274 105 0.59 29.6 86 0	Broccoli, chinese, raw
+169392	Chinese broccoli, cooked	1	cup	88	22	1.14 3.81 0.72 0.11 0 2.5 0.84 - 7 0 261 100 0.56 28.2 82 0	Broccoli, chinese, cooked
+169961	Green beans, raw	1	cup	100	31	1.83 6.97 0.22 0.05 0 2.7 3.26 - 6 0 211 37 1.03 12.2 35 0	Beans, snap, green, raw
+169974	Burdock root, raw	1	cup	118	72	1.53 17.34 0.15 0.025 0 3.3 2.9 - 5 0 308 41 0.8 3 0 0	Burdock root, raw
+170384	Burdock root, cooked	1	cup	125	88	2.09 21.15 0.14 0.023 0 1.8 3.55 - 4 0 360 49 0.77 2.6 0 0	Burdock root, cooked, boiled, drained, without salt
+169975	Cabbage, raw	1	cup	89	25	1.28 5.8 0.1 0.034 0 2.5 3.2 - 18 0 170 40 0.47 36.6 5 0	Cabbage, raw
+169976	Cabbage, cooked	1	cup	150	23	1.27 5.51 0.06 0 0 1.9 2.79 - 8 0 196 48 0.17 37.5 4 0	Cabbage, cooked, boiled, drained, without salt
+169977	Red cabbage, raw	1	cup	89	31	1.43 7.37 0.16 0.021 0 2.1 3.83 - 27 0 243 45 0.8 57 56 0	Cabbage, red, raw
+169978	Red cabbage, cooked	1	cup	150	29	1.51 6.94 0.09 0.011 0 2.6 3.32 - 28 0 262 42 0.66 34.4 2 0	Cabbage, red, cooked, boiled, drained, without salt
+169979	Napa cabbage, raw	1	cup	76	16	1.2 3.23 0.2 0.043 0 1.2 1.41 - 9 0 238 77 0.31 27 16 0	Cabbage, chinese (pe-tsai), raw
+169980	Napa cabbage, cooked	1	cup	119	14	1.5 2.41 0.17 0.036 0 1.7 - - 9 0 225 32 0.3 15.8 48 0	Cabbage, chinese (pe-tsai), cooked, boiled, drained, without salt
+169986	Cauliflower, raw	1	cup	107	25	1.92 4.97 0.28 0.13 0 2 1.91 - 30 0 299 22 0.42 48.2 0 0	Cauliflower, raw
+170397	Cauliflower, cooked	1	cup	124	23	1.84 4.11 0.45 0.07 0 2.3 2.08 - 15 0 142 16 0.32 44.3 1 0	Cauliflower, cooked, boiled, drained, without salt
+169988	Celery, raw	1	cup	101	14	0.69 2.97 0.17 0.042 0 1.6 1.34 - 80 0 260 40 0.2 3.1 22 0	Celery, raw
+169989	Celery, cooked	1	cup	150	18	0.83 4 0.16 0.04 0 1.6 2.37 - 91 0 284 42 0.42 6.1 26 0	Celery, cooked, boiled, drained, without salt
+169991	Swiss chard, raw	1	cup	36	19	1.8 3.74 0.2 0.03 0 1.6 1.1 - 213 0 379 51 1.8 30 306 0	Chard, swiss, raw
+170401	Swiss chard, cooked	1	cup	175	20	1.88 4.13 0.08 0.012 0 2.1 1.1 - 179 0 549 58 2.26 18 306 0	Chard, swiss, cooked, boiled, drained, without salt
+169998	Yellow sweet corn, raw	1	cup	145	86	3.27 18.7 1.35 0.325 0 2 6.26 - 15 0 270 2 0.52 6.8 9 0	Corn, sweet, yellow, raw
+170061	Turnip greens, raw	1	cup	55	32	1.5 7.13 0.3 0.07 0 3.2 0.81 - 40 0 296 190 1.1 60 579 0	Turnip greens, raw
+170071	Yam, raw	1	cup	150	118	1.53 27.88 0.17 0.037 0 4.1 0.5 - 9 0 816 17 0.54 17.1 7 0	Yam, raw
+170072	Yam, cooked	1	cup	136	116	1.49 27.48 0.14 0.029 0 3.9 0.49 - 8 0 670 14 0.52 12.1 6 0	Yam, cooked, boiled, drained, or baked, without salt
+170073	Jicama, raw	1	cup	120	38	0.72 8.82 0.09 0.021 0 4.9 1.8 - 4 0 150 12 0.6 20.2 1 0	Yambean (jicama), raw
+170074	Jicama, cooked	100	g	100	38	0.72 8.82 0.09 - 0 - - - 4 0 135 11 0.57 14.1 1 0	Yambean (jicama), cooked, boiled, drained, without salt
+170108	Red bell pepper, raw	1	cup	149	26	0.99 6.03 0.3 0.059 0 2.1 4.2 - 4 0 211 7 0.43 127.7 157 0	Peppers, sweet, red, raw
+170110	Red bell pepper, cooked	1	cup	135	28	0.92 6.7 0.2 0.029 0 1.2 4.39 - 2 0 166 9 0.46 171 147 0	Peppers, sweet, red, cooked, boiled, drained, without salt
+170375	Beet greens, raw	1	cup	38	22	2.2 4.33 0.13 0.02 0 3.7 0.5 - 226 0 762 117 2.57 30 316 0	Beet greens, raw
+170376	Beet greens, cooked	1	cup	144	27	2.57 5.46 0.2 0.031 0 2.9 0.6 - 241 0 909 114 1.9 24.9 383 0	Beet greens, cooked, boiled, drained, without salt
+170379	Broccoli, raw	1	cup	91	34	2.82 6.64 0.37 0.114 0 2.6 1.7 - 33 0 316 47 0.73 89.2 31 0	Broccoli, raw
+170381	Broccoli rabe, raw	1	cup	40	22	3.17 2.85 0.49 0.083 0 2.7 0.38 - 33 0 196 108 2.14 20.2 131 0	Broccoli raab, raw
+170382	Broccoli rabe, cooked	100	g	100	25	3.83 3.12 0.52 0.089 0 2.8 0.62 - 56 0 343 118 1.27 37 227 0	Broccoli raab, cooked
+170383	Brussels sprouts, raw	1	cup	88	43	3.38 8.95 0.3 0.062 0 3.8 2.2 - 25 0 389 42 1.4 85 38 0	Brussels sprouts, raw
+169971	Brussels sprouts, cooked	1	cup	156	36	2.55 7.1 0.5 0.102 0 2.6 1.74 - 21 0 317 36 1.2 62 39 0	Brussels sprouts, cooked, boiled, drained, without salt
+170388	Savoy cabbage, raw	1	cup	70	27	2 6.1 0.1 0.013 0 3.1 2.27 - 28 0 230 35 0.4 31 50 0	Cabbage, savoy, raw
+170389	Savoy cabbage, cooked	1	cup	145	24	1.8 5.41 0.09 0.012 0 2.8 - - 24 0 184 30 0.38 17 44 0	Cabbage, savoy, cooked, boiled, drained, without salt
+170390	Bok choy, raw	1	cup	70	13	1.5 2.18 0.2 0.027 0 1 1.18 - 65 0 252 105 0.8 45 223 0	Cabbage, chinese (pak-choi), raw
+170391	Bok choy, cooked	1	cup	170	12	1.56 1.78 0.16 0.021 0 1 0.83 - 34 0 371 93 1.04 26 212 0	Cabbage, chinese (pak-choi), cooked, boiled, drained, without salt
+170393	Carrots, raw	1	cup	128	41	0.93 9.58 0.24 0.032 0 2.8 4.74 - 69 0 320 33 0.3 5.9 835 0	Carrots, raw
+170400	Celeriac, raw	1	cup	156	42	1.5 9.2 0.3 0.079 0 1.8 1.6 - 100 0 300 43 0.7 8 0 0	Celeriac, raw
+169987	Celeriac, cooked	1	cup	155	27	0.96 5.9 0.19 - 0 1.2 - - 61 0 173 26 0.43 3.6 0 0	Celeriac, cooked, boiled, drained, without salt
+170402	Chayote, raw	1	cup	132	19	0.82 4.51 0.13 0.028 0 1.7 1.66 - 2 0 125 17 0.34 7.7 0 0	Chayote, fruit, raw
+170403	Chayote, cooked	1	cup	160	24	0.62 5.09 0.48 0 0 2.8 1.89 - 1 0 173 13 0.22 8 0 0	Chayote, fruit, cooked, boiled, drained, without salt
+170406	Collard greens, raw	1	cup	36	32	3.02 5.42 0.61 0.055 0 4 0.46 - 17 0 213 232 0.47 35.3 251 0	Collards, raw
+170417	Parsnips, raw	1	cup	133	75	1.2 17.99 0.3 0.05 0 4.9 4.8 - 10 0 375 36 0.59 17 0 0	Parsnips, raw
+170009	Parsnips, cooked	1	cup	156	71	1.32 17.01 0.3 0.05 0 3.6 4.8 - 10 0 367 37 0.58 13 0 0	Parsnips, cooked, boiled, drained, without salt
+170419	Green peas, raw	1	cup	145	81	5.42 14.45 0.4 0.071 0 5.7 5.67 - 5 0 244 25 1.47 40 38 0	Peas, green, raw
+170427	Green bell pepper, raw	1	cup	149	20	0.86 4.64 0.17 0.058 0 1.7 2.4 - 3 0 175 10 0.34 80.4 18 0	Peppers, sweet, green, raw
+170428	Green bell pepper, cooked	1	cup	135	28	0.92 6.7 0.2 0.029 0 1.2 3.19 - 2 0 166 9 0.46 74.4 23 0	Peppers, sweet, green, cooked, boiled, drained, without salt
+170465	Turnips, raw	1	cup	130	28	0.9 6.43 0.1 0.011 0 1.8 3.8 - 67 0 191 30 0.3 21 0 0	Turnips, raw
+170058	Turnips, cooked	1	cup	156	22	0.71 5.06 0.08 0.008 0 2 2.99 - 16 0 177 33 0.18 11.6 0 0	Turnips, cooked, boiled, drained, without salt
+168872	Oat bran, dry	2	oz	56.7	246	17.3 66.22 7.03 1.328 - 15.4 1.45 - 4 0 566 58 5.41 0 0 0	Oat bran, raw
+168873	Oat bran, cooked	1	cup	219	40	3.21 11.44 0.86 0.163 - 2.6 - - 1 0 92 10 0.88 0 0 0	Oat bran, cooked
+169702	Millet, dry	2	oz	56.7	378	11.02 72.85 4.22 0.723 - 8.5 - - 5 0 195 8 3.01 0 0 0	Millet, raw
+168871	Millet, cooked	1	cup	174	119	3.51 23.67 1 0.172 - 1.3 0.13 - 2 0 62 3 0.63 0 0 0	Millet, cooked
+170285	Pearled barley, cooked	1	cup	157	123	2.26 28.22 0.44 0.093 - 3.8 0.28 - 3 0 93 11 1.33 0 0 0	Barley, pearled, cooked
+172424	Lupini beans, cooked	1	cup	166	119	15.57 9.88 2.92 0.346 0 2.8 - - 4 0 245 51 1.2 1.1 0 0	Lupins, mature seeds, cooked, boiled, without salt
+172436	Pigeon peas, dry	2	oz	56.7	343	21.7 62.78 1.49 0.33 0 15 - - 17 0 1392 130 5.23 0 1 0	Pigeon peas (red gram), mature seeds, raw
+172437	Pigeon peas, cooked	1	cup	168	121	6.76 23.25 0.38 0.083 0 6.7 - - 5 0 384 43 1.11 0 0 0	Pigeon peas (red gram), mature seeds, cooked, boiled, without salt
+173728	Adzuki beans, cooked	1	cup	230	128	7.52 24.77 0.1 0.036 0 7.3 - - 8 0 532 28 2 0 0 0	Beans, adzuki, mature seeds, cooked, boiled, without salt
+173744	Red kidney beans, dry	2	oz	56.7	337	22.53 61.29 1.06 0.154 0 15.2 2.1 - 12 0 1359 83 6.69 4.5 0 0	Beans, kidney, red, mature seeds, raw
+175194	Red kidney beans, cooked	1	cup	177	127	8.67 22.8 0.5 0.072 0 7.4 0.32 - 2 0 403 28 2.94 1.2 0 0	Beans, kidney, red, mature seeds, cooked, boiled, without salt
+173748	Pink beans, dry	2	oz	56.7	343	20.96 64.19 1.13 0.292 0 12.7 2.14 - 8 0 1464 130 6.77 0 0 0	Beans, pink, mature seeds, raw
+175198	Pink beans, cooked	1	cup	169	149	9.06 27.91 0.49 0.126 0 5.3 0.36 - 2 0 508 52 2.3 0 0 0	Beans, pink, mature seeds, cooked, boiled, without salt
+173749	Small white beans, dry	2	oz	56.7	336	21.11 62.25 1.18 0.304 0 24.9 - - 12 0 1542 173 7.73 0 0 0	Beans, small white, mature seeds, raw
+173750	Small white beans, cooked	1	cup	179	142	8.97 25.81 0.64 0.166 0 10.4 - - 2 0 463 73 2.84 0 0 0	Beans, small white, mature seeds, cooked, boiled, without salt
+173759	Black-eyed peas, cooked	1	cup	171	116	7.73 20.76 0.53 0.138 0 6.5 3.3 - 4 0 278 24 2.51 0.4 1 0	Cowpeas, common (blackeyes, crowder, southern), mature seeds, cooked, boiled, without salt
+174252	Large lima beans, dry	2	oz	56.7	338	21.46 63.38 0.69 0.161 0 19 8.5 - 18 0 1724 81 7.51 0 0 0	Lima beans, large, mature seeds, raw
+174253	Large lima beans, cooked	1	cup	188	115	7.8 20.88 0.38 0.089 0 7 2.9 - 2 0 508 17 2.39 0 0 0	Lima beans, large, mature seeds, cooked, boiled, without salt
+174255	Baby lima beans, dry	2	oz	56.7	335	20.62 62.83 0.93 0.219 0 20.6 8.32 - 13 0 1403 81 6.19 0 0 0	Lima beans, thin seeded (baby), mature seeds, raw
+172422	Baby lima beans, cooked	1	cup	182	126	8.04 23.31 0.38 0.088 0 7.7 - - 3 0 401 29 2.4 0 0 0	Lima beans, thin seeded (baby), mature seeds, cooked, boiled, without salt
+174257	Mung beans, cooked	1	cup	202	105	7.02 19.15 0.38 0.116 0 7.6 2 - 2 0 266 27 1.4 1 1 0	Mung beans, mature seeds, cooked, boiled, without salt
+175186	Black turtle beans, dry	2	oz	56.7	339	21.25 63.25 0.9 0.232 0 15.5 2.12 - 9 0 1500 160 8.7 0 0 0	Beans, black turtle, mature seeds, raw
+175187	Black turtle beans, cooked	1	cup	185	130	8.18 24.35 0.35 0.089 0 8.3 0.32 - 3 0 433 55 2.85 0 0 0	Beans, black turtle, mature seeds, cooked, boiled, without salt
+173736	Cranberry beans, cooked	1	cup	177	136	9.34 24.46 0.46 0.119 0 8.6 - - 1 0 387 50 2.09 0 - 0	Beans, cranberry (roman), mature seeds, cooked, boiled, without salt
+175202	White beans, dry	2	oz	56.7	333	23.36 60.27 0.85 0.219 0 15.2 2.11 - 16 0 1795 240 10.44 0 0 0	Beans, white, mature seeds, raw
+175203	White beans, cooked	1	cup	179	139	9.73 25.09 0.35 0.091 0 6.3 0.34 - 6 0 561 90 3.7 0 0 0	Beans, white, mature seeds, cooked, boiled, without salt
+173753	Fava beans, cooked	1	cup	170	110	7.6 19.65 0.4 0.066 0 5.4 1.82 - 5 0 268 36 1.5 0.3 1 0	Broadbeans (fava beans), mature seeds, cooked, boiled, without salt
+167903	Ground pork, cooked	4	oz	113.4	297	25.69 0 20.77 7.72 - 0 0 - 73 94 362 22 1.29 0.7 2 0.5	Pork, fresh, ground, cooked
+168249	Lean pork tenderloin, raw	4	oz	113.4	109	20.95 0 2.17 0.698 0.021 0 0 - 53 65 399 5 0.98 0 0 0.2	Pork, fresh, loin, tenderloin, separable lean only, raw
+168250	Lean pork tenderloin, cooked	4	oz	113.4	143	26.17 0 3.51 1.198 0.033 0 0 - 57 73 421 6 1.15 0 0 0.2	Pork, fresh, loin, tenderloin, separable lean only, cooked, roasted
+168372	84% lean ground pork, raw	4	oz	113.4	218	17.99 0.44 16 4.93 0.124 0 0 - 68 68 244 15 0.88 0 0 0.4	Pork, ground, 84% lean / 16% fat, raw
+168374	84% lean ground pork, cooked	4	oz	113.4	301	27.14 0 21.39 7.453 0.192 0 0 - 89 97 345 20 1.16 0 0 0.5	Pork, ground, 84% lean / 16% fat, cooked, pan-broiled
+169190	96% lean ground pork, raw	4	oz	113.4	121	21.1 0.21 4 1.42 0.032 0 0 - 67 59 310 15 0.86 0 0 0.1	Pork, ground, 96% lean / 4% fat, raw
+168375	96% lean ground pork, cooked	4	oz	113.4	185	31.69 0.57 6.2 1.86 0.068 0 0 - 88 85 415 20 1.11 0 0 0.2	Pork, ground, 96% lean / 4% fat, cooked, pan-broiled
+171474	Chicken breast with skin, raw	4	oz	113.4	172	20.85 0 9.25 2.66 0.105 0 0 - 63 64 220 11 0.74 0 24 0.4	Chicken, broilers or fryers, breast, meat and skin, raw
+171075	Chicken breast with skin, cooked	4	oz	113.4	197	29.8 0 7.78 2.19 - 0 0 - 71 84 245 14 1.07 0 28 0.1	Chicken, broilers or fryers, breast, meat and skin, cooked, roasted
+173612	Chicken drumstick with skin, roasted	4	oz	113.4	191	23.35 0 10.15 2.74 0.055 0 0 - 123 130 247 11 1.11 0 12 0.1	Chicken, broilers or fryers, drumstick, meat and skin, cooked, roasted
+172378	Chicken leg with skin, raw	4	oz	113.4	214	16.37 0.17 15.95 4.366 0.06 0 0 - 84 93 203 9 0.69 0.2 28 0.1	Chicken, broilers or fryers, leg, meat and skin, raw
+173617	Chicken leg with skin, roasted	4	oz	113.4	184	24.03 0 8.99 2.446 0.032 0 0 - 98 127 264 12 1.09 0 20 0.1	Chicken, broilers or fryers, leg, meat and skin, cooked, roasted
+172385	Chicken thigh with skin, raw	4	oz	113.4	221	16.52 0.25 16.61 4.524 0.085 0 0 - 81 98 204 7 0.68 0 23 0.1	Chicken, broilers or fryers, thigh, meat and skin, raw
+172390	Chicken wings with skin, raw	4	oz	113.4	191	17.52 0 12.85 3.535 0.061 0 0 - 84 111 187 11 0.46 0 9 0.1	Chicken, broilers or fryers, wing, meat and skin, raw
+173630	Chicken wings with skin, cooked	4	oz	113.4	254	23.79 0 16.87 4.976 0.084 0 0 - 98 141 212 18 0.84 0 12 0.2	Chicken, broilers or fryers, wing, meat and skin, cooked, roasted
+172376	Skinless chicken drumstick, roasted	4	oz	113.4	155	24.24 0 5.7 1.505 0.03 0 0 - 128 130 256 11 1.14 0 6 0	Chicken, broilers or fryers, dark meat, drumstick, meat only, cooked, roasted
+173619	Skinless chicken leg, raw	4	oz	113.4	120	19.16 0 4.22 1.05 0.015 0 0 - 96 91 238 10 0.78 0 10 0	Chicken, broilers or fryers, leg, meat only, raw
+172380	Skinless chicken leg, cooked	4	oz	113.4	174	24.22 0 7.8 2.108 0.033 0 0 - 99 128 269 12 1.08 0 7 0.1	Chicken, broilers or fryers, leg, meat only, cooked, roasted
+173627	Skinless chicken thigh, raw	4	oz	113.4	121	19.66 0 4.12 1.097 0.02 0 0 - 95 94 242 7 0.81 0 7 0	Chicken, broilers or fryers, dark meat, thigh, meat only, raw
+172853	Skinless chicken thigh, braised	4	oz	113.4	176	24.55 0 8.63 2.346 0.046 0 0 - 77 141 266 12 1.27 0 8 0.3	Chicken, broilers or fryers, dark meat, thigh, meat only, cooked, braised
+173632	Skinless chicken wings, raw	4	oz	113.4	126	21.97 0 3.54 0.94 0.07 0 0 - 81 57 194 13 0.88 1.2 18 0.1	Chicken, broilers or fryers, wing, meat only, raw
+172392	Skinless chicken wings, cooked	4	oz	113.4	203	30.46 0 8.13 2.26 - 0 0 - 92 85 210 16 1.16 0 18 0.1	Chicken, broilers or fryers, wing, meat only, cooked, roasted
+171528	Turkey breast with skin, raw	4	oz	113.4	155	21.88 0 7.45 1.756 0.089 0 0 - 72 63 247 9 0.77 0 16 0.3	Turkey, retail parts, breast, meat and skin, raw
+171529	Turkey breast with skin, cooked	4	oz	113.4	164	29.01 0.05 5.33 1.657 0.08 0 0 - 114 79 292 15 1.03 0 10 0.3	Turkey, retail parts, breast, meat and skin, cooked, roasted
+171533	Turkey thigh with skin, raw	4	oz	113.4	161	19.54 0 9.16 2.386 0.106 0 0 - 75 83 239 4 1.31 0 29 0.5	Turkey, retail parts, thigh, meat and skin, raw
+171137	Turkey thigh with skin, cooked	4	oz	113.4	183	23.95 0.41 9.5 2.96 0.138 0 0 - 101 116 273 4 1.5 0 14 0.3	Turkey, retail parts, thigh, meat and skin, cooked, roasted
+171132	Turkey wing with skin, raw	4	oz	113.4	202	19.53 0.05 13.79 3.549 0.187 0 0.03 - 67 84 192 8 0.68 0 30 0.5	Turkey, retail parts, wing, meat and skin, raw
+171133	Turkey wing with skin, cooked	4	oz	113.4	235	28.74 0.13 13.29 3.656 0.175 0 0 - 106 115 215 14 1 0 24 0.8	Turkey, retail parts, wing, meat and skin, cooked, roasted
+171134	Turkey drumstick with skin, raw	4	oz	113.4	141	19.96 0 6.84 1.896 0.078 0 0 - 86 82 208 9 1.14 0 26 0.5	Turkey, retail parts, drumstick, meat and skin, raw
+174518	Skinless turkey thigh, raw	4	oz	113.4	116	20.6 0 3.69 0.782 0.031 0 0 - 75 78 269 4 1.42 0 19 0.5	Turkey, retail parts, thigh, meat only, raw
+172877	Skinless turkey thigh, roasted	4	oz	113.4	159	25.14 0.46 6.25 2.02 0.089 0 0 - 104 116 296 4 1.59 0 6 0.3	Turkey, retail parts, thigh, meat only, cooked, roasted
+174517	Skinless turkey wing, raw	4	oz	113.4	112	22.48 0 2.49 0.458 0.02 0 0 - 69 66 222 6 0.6 0 5 0.2	Turkey, retail parts, wing, meat only, raw
+172875	Skinless turkey drumstick, raw	4	oz	113.4	118	20.52 0 3.97 1.073 0.039 0 0 - 87 79 220 10 1.18 0 20 0.4	Turkey, retail parts, drumstick, meat only, raw
+172602	Ground venison, raw	4	oz	113.4	157	21.78 0 7.13 3.361 - 0 0 - 75 80 330 11 2.92 0 0 0	Game meat, deer, ground, raw
+172603	Ground venison, cooked	4	oz	113.4	187	26.45 0 8.22 3.993 - 0 0 - 78 98 364 14 3.35 0 0 0	Game meat, deer, ground, cooked, pan-broiled
+172544	Ground lamb, cooked	4	oz	113.4	283	24.75 0 19.65 8.12 - 0 0 - 81 97 339 22 1.79 0 0 0.1	Lamb, ground, cooked, broiled
+174426	Ground elk, cooked	4	oz	113.4	193	26.64 0 8.74 4.002 - 0 0 - 85 78 354 10 3.34 0 0 -	Game meat, elk, ground, cooked, pan-broiled
+175291	Ground veal, cooked	4	oz	113.4	172	24.38 0 7.56 3.04 - 0 0 - 83 103 337 17 0.99 0 0 0	Veal, ground, cooked, broiled
+175293	Grass-fed ground bison, raw	4	oz	113.4	146	20.23 0.05 7.21 2.917 - 0 0 - 70 55 328 11 2.78 0 0 0	Bison, ground, grass-fed, raw
+173847	Grass-fed ground bison, cooked	4	oz	113.4	179	25.45 0 8.62 3.489 - 0 0 - 76 71 353 14 3.19 0 0 0	Bison, ground, grass-fed, cooked
+168726	Top sirloin steak, raw	4	oz	113.4	201	20.3 0 12.71 5.127 - 0 0 - 52 75 315 24 1.48 0 0 -	Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, all grades, raw
+168727	Top sirloin steak, cooked	4	oz	113.4	243	26.96 0 14.23 5.603 - 0 0 - 56 92 336 20 1.73 0 0 0.2	Beef, top sirloin, steak, separable lean and fat, trimmed to 1/8" fat, all grades, cooked, broiled
+168734	Tri-tip roast, raw	4	oz	113.4	165	20.64 0 8.55 3.14 - 0 0 - 52 66 317 25 1.49 0 0 -	Beef, bottom sirloin, tri-tip roast, separable lean and fat, trimmed to 0" fat, all grades, raw
+169558	Tri-tip roast, cooked	4	oz	113.4	211	26.05 0 11.07 - - 0 0 - 53 83 323 19 1.66 0 0 -	Beef, bottom sirloin, tri-tip roast, separable lean and fat, trimmed to 0" fat, all grades, cooked, roasted
+172143	Lean ribeye steak, raw	4	oz	113.4	154	21.85 0 7.41 2.759 0.313 0 0 - 56 66 276 6 1.94 0 2 0.1	Beef, rib eye steak, boneless, lip off, separable lean only, trimmed to 0" fat, all grades, raw
+172142	Lean ribeye steak, cooked	4	oz	113.4	206	28.11 0 10.37 4.2 0.517 0 0 - 59 79 296 7 2.53 0 2 0.1	Beef, rib eye steak, boneless, lip off, separable lean only, trimmed to 0" fat, all grades, cooked, grilled
+172173	Lean sirloin cap steak, raw	4	oz	113.4	134	21.38 0 5.36 1.875 0.253 0 0 - 55 67 375 5 2 0 2 0.1	Beef, loin, top sirloin cap steak, boneless, separable lean only, trimmed to 1/8" fat, all grades, raw
+172170	Lean sirloin cap steak, cooked	4	oz	113.4	181	28.26 0.73 7.23 2.653 0.348 0 0 - 62 84 371 17 2.02 0 2 0.1	Beef, loin, top sirloin cap steak, boneless, separable lean only, trimmed to 1/8" fat, all grades, cooked, grilled
+174055	Lean top sirloin steak, raw	4	oz	113.4	131	22.09 0 4.08 1.508 - 0 0 - 56 60 349 25 1.61 0 0 0.1	Beef, top sirloin, steak, separable lean only, trimmed to 1/8" fat, all grades, raw
+174054	Lean top sirloin steak, cooked	4	oz	113.4	178	29.42 0 5.84 2.224 - 0 0 - 61 79 376 19 1.87 0 0 0.1	Beef, top sirloin, steak, separable lean only, trimmed to 1/8" fat, all grades, cooked, broiled
+174228	Striped bass, cooked	4	oz	113.4	124	22.73 0 2.99 0.65 - 0 - - 88 103 328 19 1.08 0 31 -	Fish, bass, striped, cooked, dry heat
+174229	Bluefish, cooked	4	oz	113.4	159	25.69 0 5.44 1.172 - 0 - - 77 76 477 9 0.62 0 138 -	Fish, bluefish, cooked, dry heat
+171952	Carp, raw	4	oz	113.4	127	17.83 0 5.6 1.083 - 0 0 - 49 66 333 41 1.24 1.6 9 24.7	Fish, carp, raw
+174185	Carp, cooked	4	oz	113.4	162	22.86 0 7.17 1.388 - 0 - - 63 84 427 52 1.59 1.6 10 -	Fish, carp, cooked, dry heat
+171956	Atlantic cod, cooked	4	oz	113.4	105	22.83 0 0.86 0.168 - 0 0 - 78 55 244 14 0.49 1 14 1.2	Fish, cod, Atlantic, cooked, dry heat
+171992	Mahi mahi, cooked	4	oz	113.4	109	23.72 0 0.9 0.241 - 0 - - 113 94 533 19 1.45 0 62 -	Fish, mahimahi, cooked, dry heat
+172007	Dungeness crab, cooked	4	oz	113.4	110	22.32 0.95 1.24 0.168 - 0 - - 378 76 408 59 0.43 3.6 31 -	Crustaceans, crab, dungeness, cooked, moist heat
+171969	Queen crab, raw	4	oz	113.4	90	18.5 0 1.18 0.143 - 0 - - 539 55 173 26 2.5 7 45 -	Crustaceans, crab, queen, raw
+172008	Queen crab, cooked	4	oz	113.4	115	23.72 0 1.51 0.183 - 0 - - 691 71 200 33 2.88 7.2 52 -	Crustaceans, crab, queen, cooked, moist heat
+174233	Pacific herring, cooked	4	oz	113.4	250	21.01 0 17.79 4.174 - 0 - - 95 99 542 106 1.44 0 35 -	Fish, herring, Pacific, cooked, dry heat
+173674	Spanish mackerel, cooked	4	oz	113.4	158	23.59 0 6.32 1.801 - 0 - - 66 73 554 13 0.74 1.6 33 -	Fish, mackerel, spanish, cooked, dry heat
+173676	Monkfish, raw	4	oz	113.4	76	14.48 0 1.52 0.34 - 0 - - 18 25 400 8 0.32 1 12 -	Fish, monkfish, raw
+173679	Perch, cooked	4	oz	113.4	117	24.86 0 1.18 0.237 - 0 - - 79 115 344 102 1.16 1.7 10 -	Fish, perch, mixed species, cooked, dry heat
+173684	Pacific rockfish, raw	4	oz	113.4	90	18.36 0 1.34 0.336 0.018 0 0 - 74 50 386 14 0.3 0 4 3.8	Fish, rockfish, Pacific, mixed species, raw
+175131	Pacific rockfish, cooked	4	oz	113.4	109	22.23 0 1.62 0.42 0.025 0 0 - 89 61 467 17 0.36 0 5 4.6	Fish, rockfish, Pacific, mixed species, cooked, dry heat
+173686	Wild Atlantic salmon, raw	4	oz	113.4	142	19.84 0 6.34 0.981 - 0 - - 44 55 490 12 0.8 0 12 -	Fish, salmon, Atlantic, wild, raw
+171998	Wild Atlantic salmon, cooked	4	oz	113.4	182	25.44 0 8.13 1.257 - 0 - - 56 71 628 15 1.03 0 13 -	Fish, salmon, Atlantic, wild, cooked, dry heat
+173688	Chinook salmon, raw	4	oz	113.4	179	19.93 0 10.43 3.1 - 0 0 - 47 50 394 26 0.25 4 136 -	Fish, salmon, chinook, raw
+171999	Chinook salmon, cooked	4	oz	113.4	231	25.72 0 13.38 3.214 - 0 - - 60 85 505 28 0.91 4.1 149 -	Fish, salmon, chinook, cooked, dry heat
+173703	Swordfish, raw	4	oz	113.4	144	19.66 0 6.65 1.614 0.047 0 0 - 81 66 418 5 0.38 0 36 13.9	Fish, swordfish, raw
+173704	Swordfish, cooked	4	oz	113.4	172	23.45 0 7.93 1.911 0.056 0 0 - 97 78 499 6 0.45 0 43 16.6	Fish, swordfish, cooked, dry heat
+173711	Whitefish, raw	4	oz	113.4	134	19.09 0 5.86 0.906 - 0 0 - 51 60 317 26 0.37 0 36 12	Fish, whitefish, mixed species, raw
+174246	Whitefish, cooked	4	oz	113.4	172	24.47 0 7.51 1.162 - 0 - - 65 77 406 33 0.47 0 39 -	Fish, whitefish, mixed species, cooked, dry heat
+173713	Whiting, raw	4	oz	113.4	90	18.31 0 1.31 0.247 - 0 0 - 72 67 249 48 0.34 0 30 1.4	Fish, whiting, mixed species, raw
+175161	Whiting, cooked	4	oz	113.4	116	23.48 0 1.69 0.4 - 0 0 - 132 84 434 62 0.42 0 38 1.8	Fish, whiting, mixed species, cooked, dry heat
+173715	Farmed coho salmon, raw	4	oz	113.4	160	21.27 0 7.67 1.816 - 0 - - 47 51 450 12 0.34 1.1 56 -	Fish, salmon, coho, farmed, raw
+173716	Farmed coho salmon, cooked	4	oz	113.4	178	24.3 0 8.23 1.944 - 0 - - 52 63 460 12 0.39 1.5 59 -	Fish, salmon, coho, farmed, cooked, dry heat
+173717	Farmed rainbow trout, raw	4	oz	113.4	141	19.94 0 6.18 1.383 0.047 0 0 - 51 59 377 25 0.31 2.9 84 15.9	Fish, trout, rainbow, farmed, raw
+173718	Farmed rainbow trout, cooked	4	oz	113.4	168	23.8 0 7.38 1.651 0.056 0 0 - 61 70 450 30 0.36 2.9 100 19	Fish, trout, rainbow, farmed, cooked, dry heat
+173725	Alaska pollock, raw	4	oz	113.4	76	17.17 0 0.82 0.148 0.003 - - - 159 61 331 12 0.27 - - -	Fish, pollock, Alaska, raw
+173726	Alaska pollock, cooked	4	oz	113.4	86.6164	19.42 0 0.9946 0.2029 0.0033 - - - 166 74 364 13 0.29 - - -	Fish, pollock, Alaska, cooked
+174186	Wild channel catfish, raw	4	oz	113.4	95	16.38 0 2.82 0.722 - 0 - - 43 58 358 14 0.3 0.7 15 12.5	Fish, catfish, channel, wild, raw
+173714	Wild channel catfish, cooked	4	oz	113.4	105	18.47 0 2.85 0.744 - 0 - - 50 72 419 11 0.35 0.8 15 -	Fish, catfish, channel, wild, cooked, dry heat
+174196	Flounder or sole, raw	4	oz	113.4	70	12.41 0 1.93 0.441 0.011 0 0 - 296 45 160 21 0.18 0 10 2.8	Fish, flatfish (flounder and sole species), raw
+174197	Flounder or sole, cooked	4	oz	113.4	86	15.24 0 2.37 0.542 0.014 0 0 - 363 56 197 25 0.23 0 12 3.5	Fish, flatfish (flounder and sole species), cooked, dry heat
+174200	Halibut, raw	4	oz	113.4	91	18.56 0 1.33 0.292 - 0 0 - 68 49 435 7 0.16 0 20 4.7	Fish, halibut, Atlantic and Pacific, raw
+174205	Blue crab, cooked	4	oz	113.4	83	17.88 0 0.74 0.201 0.014 0 0 - 395 97 259 91 0.5 3.3 1 0	Crustaceans, crab, blue, cooked, moist heat
+174206	Wild crayfish, raw	4	oz	113.4	77	15.97 0 0.95 0.159 - 0 0 - 58 114 302 27 0.84 1.2 16 0	Crustaceans, crayfish, mixed species, wild, raw
+174207	Wild crayfish, cooked	4	oz	113.4	82	16.77 0 1.2 0.181 - 0 0 - 94 133 296 60 0.83 0.9 15 0	Crustaceans, crayfish, mixed species, wild, cooked, moist heat
+174208	Northern lobster, raw	4	oz	113.4	77	16.52 0 0.75 0.181 0.011 0 0 - 423 127 200 84 0.26 0 1 0	Crustaceans, lobster, northern, raw
+174209	Northern lobster, cooked	4	oz	113.4	89	19 0 0.86 0.208 0.013 0 0 - 486 146 230 96 0.29 0 1 0	Crustaceans, lobster, northern, cooked, moist heat
+172009	Spiny lobster, cooked	4	oz	113.4	143	26.41 3.12 1.94 0.303 - 0 - - 227 90 208 63 1.41 2.1 6 -	Crustaceans, spiny lobster, mixed species, cooked, moist heat
+171975	Clams, cooked	4	oz	113.4	148	25.55 5.13 1.95 0.188 - 0 - - 1202 67 628 92 2.81 22.1 171 -	Mollusks, clam, mixed species, cooked, moist heat
+174216	Blue mussels, raw	4	oz	113.4	86	11.9 3.69 2.24 0.425 - 0 0 - 286 28 320 26 3.95 8 48 0	Mollusks, mussel, blue, raw
+174218	Octopus, raw	4	oz	113.4	82	14.91 2.2 1.04 0.227 - 0 0 - 230 48 350 53 5.3 5 45 0	Mollusks, octopus, common, raw
+174250	Pacific oysters, cooked	4	oz	113.4	163	18.9 9.9 4.6 1.02 - 0 0 - 212 100 302 16 9.2 12.8 146 -	Mollusks, oyster, Pacific, cooked, moist heat
+175116	Atlantic herring, raw	4	oz	113.4	158	17.96 0 9.04 2.04 - 0 0 - 90 60 327 57 1.1 0.7 28 4.2	Fish, herring, Atlantic, raw
+175117	Atlantic herring, cooked	4	oz	113.4	203	23.03 0 11.59 2.615 - 0 0 - 115 77 419 74 1.41 0.7 36 5.4	Fish, herring, Atlantic, cooked, dry heat
+175120	Atlantic mackerel, cooked	4	oz	113.4	262	23.85 0 17.81 4.176 - 0 - - 83 75 401 15 1.57 0.4 54 -	Fish, mackerel, Atlantic, cooked, dry heat
+175128	Walleye, raw	4	oz	113.4	93	19.14 0 1.22 0.249 - 0 - - 51 86 389 110 1.3 0 21 -	Fish, pike, walleye, raw
+175129	Atlantic pollock, raw	4	oz	113.4	92	19.44 0 0.98 0.135 - 0 0 - 86 71 356 60 0.46 0 14 1	Fish, pollock, Atlantic, raw
+174237	Atlantic pollock, cooked	4	oz	113.4	118	24.92 0 1.26 0.17 - 0 - - 110 91 456 77 0.59 0 12 -	Fish, pollock, Atlantic, cooked, dry heat
+175133	Orange roughy, raw	4	oz	113.4	76	16.41 0 0.7 0.015 - 0 0 - 72 60 167 9 1.01 0 21 -	Fish, roughy, orange, raw
+175134	Sablefish, raw	4	oz	113.4	195	13.41 0 15.3 3.201 - 0 - - 56 49 358 35 1.28 0 93 -	Fish, sablefish, raw
+175136	Wild coho salmon, raw	4	oz	113.4	146	21.62 0 5.93 1.26 - 0 0 - 46 45 423 36 0.56 1 40 9	Fish, salmon, coho, wild, raw
+173719	Wild coho salmon, cooked	4	oz	113.4	139	23.45 0 4.3 1.054 - 0 0 - 58 55 434 45 0.61 1.4 51 11.3	Fish, salmon, coho, wild, cooked, dry heat
+173694	Sea bass, cooked	4	oz	113.4	124	23.63 0 2.56 0.655 - 0 - - 87 53 328 13 0.37 0 64 -	Fish, sea bass, mixed species, cooked, dry heat
+175154	Wild rainbow trout, raw	4	oz	113.4	119	20.48 0 3.46 0.722 - 0 - - 31 59 481 67 0.7 2.4 19 -	Fish, trout, rainbow, wild, raw
+175155	Wild rainbow trout, cooked	4	oz	113.4	150	22.92 0 5.82 1.619 - 0 - - 56 69 448 86 0.38 2 15 -	Fish, trout, rainbow, wild, cooked, dry heat
+175164	Alaska king crab, raw	4	oz	113.4	84	18.29 0 0.6 0.09 - 0 - - 836 42 204 46 0.59 7 7 -	Crustaceans, crab, alaska king, raw
+174202	Alaska king crab, cooked	4	oz	113.4	97	19.35 0 1.54 0.133 - 0 - - 1072 53 262 59 0.76 7.6 9 -	Crustaceans, crab, alaska king, cooked, moist heat
+175165	Farmed channel catfish, raw	4	oz	113.4	119	15.23 0 5.94 1.31 0.052 0 0 - 98 55 302 8 0.23 0 0 0.2	Fish, catfish, channel, farmed, raw
+175166	Farmed channel catfish, cooked	4	oz	113.4	144	18.44 0 7.19 1.586 0.063 0 0 - 119 66 366 9 0.28 0 1 0.3	Fish, catfish, channel, farmed, cooked, dry heat
+175167	Farmed Atlantic salmon, raw	4	oz	113.4	208	20.42 0 13.42 3.05 - 0 0 - 59 55 363 9 0.34 3.9 58 11	Fish, salmon, Atlantic, farmed, raw
+175168	Farmed Atlantic salmon, cooked	4	oz	113.4	206	22.1 0 12.35 2.397 - 0 0 - 61 63 384 15 0.34 3.7 69 13.1	Fish, salmon, Atlantic, farmed, cooked, dry heat
+172850	93% lean ground turkey, raw	4	oz	113.4	150	18.73 0 8.34 2.17 0.112 0 0 - 69 74 213 21 1.17 0 22 0.4	Turkey, ground, 93% lean, 7% fat, raw
+172851	93% lean ground turkey, cooked	4	oz	113.4	213	27.1 0 11.6 2.966 0.144 0 0 - 90 104 304 31 1.56 0 30 0.2	Turkey, ground, 93% lean, 7% fat, pan-broiled crumbles
+174493	85% lean ground turkey, raw	4	oz	113.4	180	16.9 0 12.54 3.414 0.181 0 0 - 54 78 202 33 1.32 0 30 0.4	Turkey, ground, 85% lean, 15% fat, raw
+174494	85% lean ground turkey, cooked	4	oz	113.4	258	25.11 0 17.45 4.572 0.243 0 0 - 85 106 276 49 1.98 0 35 0.2	Turkey, ground, 85% lean, 15% fat, pan-broiled crumbles
+169473	70% lean ground beef, cooked	4	oz	113.4	270	25.56 0 17.86 6.942 1.147 0 0 - 96 89 328 41 2.48 0 3 0	Beef, ground, 70% lean meat / 30% fat, crumbles, cooked, pan-browned
+174040	75% lean ground beef, cooked	4	oz	113.4	277	26.28 0 18.21 6.926 0.95 0 0 - 93 89 354 34 2.63 0 3 0	Beef, ground, 75% lean meat / 25% fat, crumbles, cooked, pan-browned
+174028	95% lean ground beef, cooked	4	oz	113.4	193	29.17 0 7.58 3.298 0.162 0 0 - 85 89 459 9 3.23 0 3 0	Beef, ground, 95% lean meat / 5% fat, crumbles, cooked, pan-browned
+173111	97% lean ground beef, raw	4	oz	113.4	121	21.98 0 3 1.48 0.092 0 0 - 66 60 357 8 2.44 0 4 0.1	Beef, ground, 97% lean meat / 3% fat, raw
+174756	97% lean ground beef, cooked	4	oz	113.4	175	29.46 0 5.46 2.686 0.084 0 0 - 84 89 470 7 3.29 0 3 0	Beef, ground, 97% lean meat / 3% fat, crumbles, cooked, pan-browned
+171477	Roasted skinless chicken breast	4	oz	113.4	165	31.02 0 3.57 1.01 - 0 0 - 74 85 256 15 1.04 0 6 0.1	Chicken, broilers or fryers, breast, meat only, cooked, roasted
+172420	Lentils, dry	2	oz	56.7	352	24.63 63.35 1.06 0.154 0 10.7 2.03 - 6 0 677 35 6.51 4.5 2 0	Lentils, raw
+168482	Sweet potato, raw	1	cup	133	86	1.57 20.12 0.05 0.018 0 3 4.18 - 55 0 337 30 0.61 2.4 709 0	Sweet potato, raw, unprepared (Includes foods for USDA's Food Distribution Program)
+168484	Sweet potato, cooked, boiled without skin, mashed	1	cup	328	76	1.37 17.72 0.14 0.031 0 2.5 5.74 - 27 0 230 27 0.72 12.8 787 0	Sweet potato, cooked, boiled, without skin
+170026	Potato with skin, raw	1	cup	150	77	2.05 17.49 0.09 0.025 0 2.1 0.82 - 6 0 425 12 0.81 19.7 0 0	Potatoes, flesh and skin, raw
+170438	Potato, cooked, boiled in skin, flesh only	1	cup	156	87	1.87 20.13 0.1 0.026 0 1.8 0.91 - 4 0 379 5 0.31 13 0 0	Potatoes, boiled, cooked in skin, flesh, without salt
+168875	Medium grain brown rice, cooked	1	cup	195	112	2.32 23.51 0.83 0.165 - 1.8 - - 1 0 79 10 0.53 0 0 0	Rice, brown, medium-grain, cooked (Includes foods for USDA's Food Distribution Program)
+170685	Roasted buckwheat groats, dry	2	oz	56.7	346	11.73 74.95 2.71 0.591 - 10.3 - - 11 0 320 17 2.47 0 0 0	Buckwheat groats, roasted, dry
+170686	Roasted buckwheat groats, cooked	1	cup	168	92	3.38 19.94 0.62 0.134 - 2.7 0.9 - 4 0 88 7 0.8 0 0 0	Buckwheat groats, roasted, cooked
+168927	Pasta, dry	2	oz	56.7	371	13.04 74.67 1.51 0.277 0 3.2 2.67 - 6 0 223 21 1.3 0 0 0	Pasta, dry, unenriched
+171534	Grilled skinless chicken breast	4	oz	113.4	151	30.54 0 3.17 0.992 0.01 0 0 - 52 104 391 5 0.45 0 10 0	Chicken, broiler or fryers, breast, skinless, boneless, meat only, cooked, grilled

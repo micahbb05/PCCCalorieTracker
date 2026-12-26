@@ -96,6 +96,37 @@ def sentence_caser(texts):
     return convert
 
 
+def apply_verified_servings(foods):
+    """Keep OpenNutrition search IDs and aliases while replacing the entire serving profile."""
+    by_id = {food[0]: food for food in foods}
+    for line in lines("verified.tsv"):
+        key, name, brand, size, amount, unit, metric, kcal, nutrients, source = line.split("\t")
+        food = by_id.pop(key, None)
+        if not food or food[1:4] != [name, brand, size] or food[6:8] != [amount, unit]:
+            raise ValueError(f"Missing, changed or duplicate serving for {key} ({name})")
+        values = nutrients.split()
+        if (not source or len(values) != len(KEYS) or float(metric) <= 0 or float(kcal) < 0
+                or any(float(x) < 0 for x in values if x != "-")):
+            raise ValueError(f"Invalid serving for {key} ({name})")
+        food[8], food[10], food[11] = metric, kcal, nutrients
+
+
+def additional_foods():
+    """USDA values are per 100 g. The restaurant guides already report one menu serving."""
+    for line in lines("usda_additions.tsv"):
+        fdc, name, amount, unit, grams, energy, profile, description = line.split("\t")
+        scale = float(grams) / 100
+        nutrients = [number(float(x) * scale) if x != "-" else "-" for x in profile.split()]
+        yield [f"usda-{fdc}", name, "", "", "u", "1", amount, unit, grams, "g",
+               number(float(energy) * scale), " ".join(nutrients), " ".join(words(name)), ""]
+
+    for line in lines("restaurant_additions.tsv"):
+        key, brand, name, size, amount, unit, grams, kcal, protein, carbs, fat, sat, trans, fiber, sugar, sodium, cholesterol = line.split("\t")
+        nutrients = [protein, carbs, fat, sat, trans, fiber, sugar, "-", sodium, cholesterol] + ["-"] * len(MICROS)
+        yield [key, name, brand, size, "r", "1", amount, unit, grams, "g",
+               kcal, " ".join(nutrients), " ".join(words(name)), ""]
+
+
 def main(source, usda_path, output):
     csv.field_size_limit(10 ** 9)
     drop = set(lines("drop.txt"))
@@ -161,7 +192,24 @@ def main(source, usda_path, output):
                     " ".join(nutrients), " ".join(words(name)), ""])
         by_name["~" + name] = f"usda-{fdc}"
 
+    apply_verified_servings(out)
     ids = {f[0] for f in out}
+    for food in additional_foods():
+        key, name, brand, size = food[:4]
+        signature = (name.lower(), brand, size.lower())
+        if key in ids or signature in seen or (not brand and name.lower() in replaced):
+            raise ValueError(f"Duplicate food: {key} ({name})")
+        nutrients = food[11].split()
+        if (len(nutrients) != len(KEYS) or "-" in nutrients[:3]
+                or min(float(food[6]), float(food[8])) <= 0 or float(food[10]) < 0
+                or any(float(x) < 0 for x in nutrients if x != "-")):
+            raise ValueError(f"Invalid nutrient profile: {key} ({name})")
+        ids.add(key)
+        seen.add(signature)
+        if brand: brands[brand] = 1
+        else: by_name["~" + name] = key
+        out.append(food)
+
     with open(output, "w", encoding="utf-8") as f:
         f.write("# Contains information from OpenNutrition (https://www.opennutrition.app), made available under the Open Database License (ODbL) 1.0, "
                 "and from USDA FoodData Central. Built by scripts/common_foods/build.py.\n")

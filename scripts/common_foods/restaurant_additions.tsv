@@ -1,0 +1,167 @@
+# ID	brand	name	size	amount	unit	grams	kcal	protein	carbs	fat	sat fat	trans fat	fiber	sugar	sodium	cholesterol
+chick-fil-a-hash-brown-scramble-burrito-with-grilled-filet	Chick-fil-A	Hash Brown Scramble Burrito with Grilled Filet		1	burrito	301	650	35	46	36	12	0.5	3	2	1630	420
+chick-fil-a-hash-brown-scramble-burrito-with-spicy-chicken	Chick-fil-A	Hash Brown Scramble Burrito with Spicy Chicken		1	burrito	322	740	37	53	42	13	0.5	4	2	2020	420
+chick-fil-a-hash-brown-scramble-burrito-with-bacon	Chick-fil-A	Hash Brown Scramble Burrito with Bacon		1	burrito	271	680	30	46	42	14	0.5	3	2	1630	395
+chick-fil-a-hash-brown-scramble-burrito-with-no-meat	Chick-fil-A	Hash Brown Scramble Burrito with No Meat		1	burrito	251	580	22	47	34	11	0.5	5	1	1200	330
+chick-fil-a-hash-brown-scramble-burrito-with-nuggets-without-hash-browns	Chick-fil-A	Hash Brown Scramble Burrito with Nuggets without hash browns		1	burrito	261	550	33	38	30	11	0.5	2	2	1530	415
+chick-fil-a-hash-brown-scramble-burrito-with-sausage-without-hash-browns	Chick-fil-A	Hash Brown Scramble Burrito with Sausage without hash browns		1	burrito	240	570	26	34	37	14	0.5	2	1	1200	395
+chick-fil-a-hash-brown-scramble-burrito-with-grilled-filet-without-hash-brown	Chick-fil-A	Hash Brown Scramble Burrito with Grilled Filet without hash browns		1	burrito	258	500	34	34	26	10	0.5	2	2	1380	420
+chick-fil-a-hash-brown-scramble-burrito-with-spicy-chicken-without-hash-browns	Chick-fil-A	Hash Brown Scramble Burrito with Spicy Chicken without hash browns		1	burrito	279	590	36	40	32	11	0.5	2	2	1770	420
+chick-fil-a-hash-brown-scramble-burrito-with-bacon-without-hash-browns	Chick-fil-A	Hash Brown Scramble Burrito with Bacon without hash browns		1	burrito	228	540	27	34	32	13	0.5	2	2	1230	395
+chick-fil-a-hash-brown-scramble-burrito-with-no-meat-without-hash-browns	Chick-fil-A	Hash Brown Scramble Burrito with No Meat without hash browns		1	burrito	208	440	21	35	24	10	0.5	3	1	950	330
+chick-fil-a-hash-brown-scramble-bowl-with-grilled-filet	Chick-fil-A	Hash Brown Scramble Bowl with Grilled Filet		1	bowl	230	410	30	15	26	8	0	2	2	1200	420
+chick-fil-a-hash-brown-scramble-bowl-with-spicy-chicken	Chick-fil-A	Hash Brown Scramble Bowl with Spicy Chicken		1	bowl	251	500	32	21	32	9	0	3	2	1590	420
+chick-fil-a-hash-brown-scramble-bowl-with-bacon	Chick-fil-A	Hash Brown Scramble Bowl with Bacon		1	bowl	200	450	23	15	32	11	0	2	2	1060	395
+chick-fil-a-hash-brown-scramble-bowl-with-no-meat	Chick-fil-A	Hash Brown Scramble Bowl with No Meat		1	bowl	180	350	17	16	24	8	0	3	1	770	330
+chick-fil-a-hash-brown-scramble-bowl-with-nuggets-without-hash-browns	Chick-fil-A	Hash Brown Scramble Bowl with Nuggets without hash browns		1	bowl	190	320	28	7	20	8	0	0	2	1100	415
+chick-fil-a-hash-brown-scramble-bowl-with-sausage-without-hash-browns	Chick-fil-A	Hash Brown Scramble Bowl with Sausage without hash browns		1	bowl	169	340	21	2	27	11	0	0	1	780	395
+chick-fil-a-hash-brown-scramble-bowl-with-grilled-filet-without-hash-browns	Chick-fil-A	Hash Brown Scramble Bowl with Grilled Filet without hash browns		1	bowl	187	270	29	2	16	7	0	0	2	960	420
+chick-fil-a-hash-brown-scramble-bowl-with-spicy-chicken-without-hash-browns	Chick-fil-A	Hash Brown Scramble Bowl with Spicy Chicken without hash browns		1	bowl	208	350	31	9	22	8	0	1	2	1340	420
+chick-fil-a-hash-brown-scramble-bowl-with-bacon-without-hash-browns	Chick-fil-A	Hash Brown Scramble Bowl with Bacon without hash browns		1	bowl	158	300	22	2	22	10	0	0	2	810	395
+chick-fil-a-hash-brown-scramble-bowl-with-no-meat-without-hash-browns	Chick-fil-A	Hash Brown Scramble Bowl with No Meat without hash browns		1	bowl	137	200	16	3	14	6	0	2	1	530	330
+chick-fil-a-deluxe-sandwich-with-colby-jack	Chick-fil-A	Deluxe Sandwich with Colby Jack		1	sandwich	254	510	34	43	23	8	0	1	7	1620	90
+chick-fil-a-deluxe-sandwich-with-pepper-jack	Chick-fil-A	Deluxe Sandwich with Pepper Jack		1	sandwich	254	510	34	43	23	8	0	1	7	1620	90
+chick-fil-a-deluxe-sandwich-with-no-cheese	Chick-fil-A	Deluxe Sandwich with No Cheese		1	sandwich	233	430	29	42	16	3.5	0	1	7	1480	70
+chick-fil-a-spicy-deluxe-sandwich-with-american	Chick-fil-A	Spicy Deluxe Sandwich with American		1	sandwich	252	510	31	47	22	7	0	2	7	1980	80
+chick-fil-a-spicy-deluxe-sandwich-with-colby-jack	Chick-fil-A	Spicy Deluxe Sandwich with Colby Jack		1	sandwich	259	540	33	46	24	8	0	2	7	1890	85
+chick-fil-a-spicy-deluxe-sandwich-with-no-cheese	Chick-fil-A	Spicy Deluxe Sandwich with No Cheese		1	sandwich	238	460	28	46	18	4	0	2	7	1740	65
+chick-fil-a-grilled-chicken-club-with-american	Chick-fil-A	Grilled Chicken Club with American		1	sandwich	230	490	34	45	19	6	0	3	12	1145	100
+chick-fil-a-grilled-chicken-club-with-pepper-jack	Chick-fil-A	Grilled Chicken Club with Pepper Jack		1	sandwich	237	520	37	45	22	8	0	3	12	1045	105
+chick-fil-a-grilled-chicken-club-with-no-cheese	Chick-fil-A	Grilled Chicken Club with No Cheese		1	sandwich	216	440	31	45	15	4	0	3	11	905	85
+chick-fil-a-cobb-salad-with-spicy-grilled-filet-cold	Chick-fil-A	Cobb Salad with Spicy Grilled Filet (Cold)		1	salad	369	600	33	16	45	10	0	5	8	1610	205
+chick-fil-a-cobb-salad-with-grilled-nuggets	Chick-fil-A	Cobb Salad with Grilled Nuggets		1	salad	378	630	39	16	45	10	0	5	8	1330	225
+chick-fil-a-cobb-salad-with-chick-n-strips	Chick-fil-A	Cobb Salad with Chicken Strips		1	salad	420	810	43	31	56	12	0	5	9	1750	215
+chick-fil-a-cobb-salad-with-grilled-filet-cold	Chick-fil-A	Cobb Salad with Grilled Filet (Cold)		1	salad	369	610	35	16	44	10	0	5	8	1260	210
+chick-fil-a-cobb-salad-with-no-chicken	Chick-fil-A	Cobb Salad with No Chicken		1	salad	284	500	14	15	42	9.5	0	5	7	890	140
+chick-fil-a-spicy-southwest-salad-with-grilled-filet-cold	Chick-fil-A	Spicy Southwest Salad with Grilled Filet (Cold)		1	salad	424	680	35	26	48	9.5	0	7	7	1220	110
+chick-fil-a-spicy-southwest-salad-with-nuggets	Chick-fil-A	Spicy Southwest Salad with Nuggets		1	salad	448	800	39	35	56	11	0	7	7	2050	120
+chick-fil-a-spicy-southwest-salad-with-grilled-nuggets	Chick-fil-A	Spicy Southwest Salad with Grilled Nuggets		1	salad	434	700	39	26	49	10	0	7	7	1290	125
+chick-fil-a-spicy-southwest-salad-with-chick-n-strips	Chick-fil-A	Spicy Southwest Salad with Chicken Strips		1	salad	475	880	43	41	60	12	0	7	8	1710	115
+chick-fil-a-spicy-southwest-salad-with-grilled-filet	Chick-fil-A	Spicy Southwest Salad with Grilled Filet		1	salad	423	680	35	26	48	9.5	0	7	7	1220	110
+chick-fil-a-spicy-southwest-salad-with-no-chicken	Chick-fil-A	Spicy Southwest Salad with No Chicken		1	salad	339	570	14	25	47	9.5	0	7	6	850	35
+chick-fil-a-market-salad-with-spicy-grilled-filet-cold	Chick-fil-A	Market Salad with Spicy Grilled Filet (Cold)		1	salad	326	540	26	42	31	6	0	6	27	1360	70
+chick-fil-a-market-salad-with-chick-n-strips	Chick-fil-A	Market Salad with Chicken Strips		1	salad	377	750	36	57	43	8	0	5	27	1500	85
+chick-fil-a-market-salad-with-nuggets	Chick-fil-A	Market Salad with Nuggets		1	salad	354	700	34	51	40	8	0	5	27	1850	90
+chick-fil-a-market-salad-with-grilled-nuggets	Chick-fil-A	Market Salad with Grilled Nuggets		1	salad	335	570	32	41	32	6	0	6	27	1080	95
+chick-fil-a-market-salad-with-grilled-filet	Chick-fil-A	Market Salad with Grilled Filet		1	salad	325	550	28	42	31	6	0	5	26	1010	80
+chick-fil-a-market-salad-with-no-chicken	Chick-fil-A	Market Salad with No Chicken		1	salad	241	440	7	40	29	5.5	0	5	26	640	10
+chick-fil-a-fruit-cup-small	Chick-fil-A	Fruit Cup	Small	1	cup	107	60	1	14	0	0	0	2	11	0	0
+chick-fil-a-fruit-cup-medium	Chick-fil-A	Fruit Cup	Medium	1	cup	125	70	1	16	0	0	0	2	12	0	0
+chick-fil-a-fruit-cup-large	Chick-fil-A	Fruit Cup	Large	1	cup	215	120	1	28	0	0	0	4	21	0	0
+chick-fil-a-chicken-strips-10-count	Chick-fil-A	Chicken Strips	10-count	10	strip	452	1020	96	54	46	9	0	0	6	2870	250
+chick-fil-a-mini-yeast-rolls-4-count	Chick-fil-A	Mini Yeast Rolls	4-count	4	roll	70	300	6	52	8	2.5	0	2	19	450	20
+chick-fil-a-sausage-egg-cheese-muffin	Chick-fil-A	Sausage, Egg & Cheese Muffin		1	sandwich	173	490	23	29	32	13	0	1	1	1000	205
+chick-fil-a-bacon-egg-cheese-muffin	Chick-fil-A	Bacon, Egg & Cheese Muffin		1	sandwich	126	300	16	28	13	6	0	1	2	710	180
+chick-fil-a-chicken-egg-cheese-muffin	Chick-fil-A	Chicken, Egg & Cheese Muffin		1	sandwich	187	410	27	36	18	6	0	1	4	1320	215
+chick-fil-a-chicken-egg-cheese-biscuit	Chick-fil-A	Chicken, Egg & Cheese Biscuit		1	sandwich	211	550	27	48	28	12	0	3	7	1870	215
+chick-fil-a-sauce-flavored-waffle-potato-chips	Chick-fil-A	Sauce Flavored Waffle Potato Chips		1	bag	43	210	3	26	12	3	0	2	3	330	0
+chick-fil-a-buddy-fruits-apple-sauce	Chick-fil-A	Buddy Fruits Apple Sauce		1	serving	90	45	0	12	0	0	0	1	8	0	0
+chick-fil-a-dr-pepper-float	Chick-fil-A	Dr Pepper Float		1	serving	369	320	7	60	7	4.5	0	0	59	150	25
+chick-fil-a-caramel-frosted-coffee	Chick-fil-A	Caramel Frosted Coffee		1	serving	406	370	7	63	10	6	0	0	60	190	40
+chick-fil-a-mocha-frosted-coffee	Chick-fil-A	Mocha Frosted Coffee		1	serving	400	330	7	61	7	4.5	0	1	59	150	25
+chick-fil-a-vanilla-frosted-coffee	Chick-fil-A	Vanilla Frosted Coffee		1	serving	400	330	7	62	7	4.5	0	0	60	140	25
+chick-fil-a-icedream-cone	Chick-fil-A	Icedream Cone		1	serving	135	180	4	32	4	2.5	0	0	25	90	15
+chick-fil-a-icedream-cup	Chick-fil-A	Icedream Cup		1	serving	122	140	4	24	3.5	2.5	0	0	24	75	15
+chick-fil-a-simply-orange	Chick-fil-A	Simply Orange		1	serving	326	160	2	34	0	0	0	0	30	10	0
+chick-fil-a-honest-kids-apple-juice	Chick-fil-A	Honest Kids Apple Juice		1	serving	170	35	0	9	0	0	0	0	8	15	0
+chick-fil-a-1-milk	Chick-fil-A	1% Milk		1	serving	213	90	7	10	2	1.5	0	0	10	105	10
+chick-fil-a-1-chocolate-milk	Chick-fil-A	1% Chocolate Milk		1	serving	198	140	7	23	2	1.5	0	0	21	160	10
+chick-fil-a-spicy-sauce	Chick-fil-A	Spicy Sauce		1	packet	28	130	0	6	12	2	0	0	6	210	10
+chick-fil-a-classic-syrup	Chick-fil-A	Classic Syrup		1	packet	23	60	0	16	0	0	0	0	12	0	0
+chick-fil-a-light-italian-dressing	Chick-fil-A	Light Italian Dressing		1	packet	57	25	0	3	1	0	0	0	2	470	0
+chick-fil-a-gluten-free-bun	Chick-fil-A	Gluten Free Bun		1	bun	79	180	3	37	3.5	0	0	2	7	400	0
+chick-fil-a-buttery-white-bun	Chick-fil-A	Buttery White Bun		1	bun	60	180	5	29	6	1	0	1	4	240	0
+chick-fil-a-multigrain-brioche-bun	Chick-fil-A	Multigrain Brioche Bun		1	bun	71	210	7	38	4.5	1	0	3	7	310	0
+chick-fil-a-white-bun-unbuttered	Chick-fil-A	White Bun (Unbuttered)		1	bun	57	150	5	29	3	0	0	1	4	240	0
+chick-fil-a-pineapple-dragonfruit-frosted-lemonade	Chick-fil-A	Pineapple Dragonfruit Frosted Lemonade		1	drink	375	360	7	70	7	4.5	0	0	63	150	25
+chick-fil-a-pineapple-dragonfruit-frosted-lemonade-with-diet-lemonade	Chick-fil-A	Pineapple Dragonfruit Frosted Lemonade with Diet Lemonade		1	drink	375	300	7	54	7	4.5	0	0	48	150	25
+chick-fil-a-frosted-lemonade-with-diet-lemonade	Chick-fil-A	Frosted Lemonade with Diet Lemonade		1	drink	383	280	7	50	7	4.5	0	0	48	140	25
+chick-fil-a-frosted-dr-pepper	Chick-fil-A	Frosted Dr Pepper		1	drink	369	320	7	60	7	4.5	0	0	59	150	25
+chick-fil-a-frosted-diet-dr-pepper	Chick-fil-A	Frosted Diet Dr Pepper		1	drink	369	260	7	45	7	4.5	0	0	44	150	25
+chick-fil-a-frosted-barq-s-root-beer	Chick-fil-A	Frosted Barq’s Root Beer		1	drink	369	320	7	61	7	4.5	0	0	60	160	25
+chick-fil-a-frosted-coke	Chick-fil-A	Frosted Coke		1	drink	369	320	7	60	7	4.5	0	0	60	150	25
+chick-fil-a-frosted-coca-cola-cherry	Chick-fil-A	Frosted Coca-Cola Cherry		1	drink	369	320	7	61	7	4.5	0	0	60	150	25
+chick-fil-a-frosted-diet-coke	Chick-fil-A	Frosted Diet Coke		1	drink	369	260	7	45	7	4.5	0	0	44	160	25
+chick-fil-a-frosted-coke-zero-sugar	Chick-fil-A	Frosted Coke Zero Sugar		1	drink	369	260	7	45	7	4.5	0	0	44	160	25
+chick-fil-a-frosted-caffeine-free-diet-coke	Chick-fil-A	Frosted Caffeine Free Diet Coke		1	drink	369	260	7	45	7	4.5	0	0	44	160	25
+chick-fil-a-frosted-hi-c-fruit-punch	Chick-fil-A	Frosted Hi-C Fruit Punch		1	drink	369	320	7	61	7	4.5	0	0	60	140	25
+chick-fil-a-frosted-hi-c-orange	Chick-fil-A	Frosted Hi-C Orange		1	drink	369	310	7	58	7	4.5	0	0	57	150	25
+chick-fil-a-frosted-sprite	Chick-fil-A	Frosted Sprite		1	drink	369	320	7	59	7	4.5	0	0	59	160	25
+chick-fil-a-frosted-fanta-orange	Chick-fil-A	Frosted Fanta Orange		1	drink	369	320	7	60	7	4.5	0	0	60	150	25
+chick-fil-a-frosted-fanta-strawberry	Chick-fil-A	Frosted Fanta Strawberry		1	drink	369	320	7	61	7	4.5	0	0	61	170	25
+chick-fil-a-frosted-powerade-mountain-berry-blast	Chick-fil-A	Frosted Powerade Mountain Berry Blast		1	drink	369	290	7	53	7	4.5	0	0	52	180	25
+chick-fil-a-frosted-barq-s-red-flash	Chick-fil-A	Frosted Barq’s Red Flash		1	drink	369	320	7	61	7	4.5	0	0	60	150	25
+chick-fil-a-frosted-mello-yello	Chick-fil-A	Frosted Mello Yello		1	drink	369	320	7	62	7	4.5	0	0	61	160	25
+chick-fil-a-frosted-caffeine-free-barq-s-root-beer	Chick-fil-A	Frosted Caffeine Free Barq’s Root Beer		1	drink	369	320	7	62	7	4.5	0	0	61	160	25
+chick-fil-a-pineapple-dragonfruit-lemonade	Chick-fil-A	Pineapple Dragonfruit Lemonade		1	drink	691	290	0	72	0	0	0	0	60	15	0
+chick-fil-a-pineapple-dragonfruit-diet-lemonade	Chick-fil-A	Pineapple Dragonfruit Diet Lemonade		1	drink	662	90	0	21	0	0	0	0	10	25	0
+chick-fil-a-caramel-cream-cold-brew	Chick-fil-A	Caramel Cream Cold Brew		1	drink	700	520	9	75	22	14	1	0	71	440	80
+chick-fil-a-mocha-cream-cold-brew	Chick-fil-A	Mocha Cream Cold Brew		1	drink	689	460	9	71	17	11	0.5	1	68	370	65
+chick-fil-a-vanilla-cream-cold-brew	Chick-fil-A	Vanilla Cream Cold Brew		1	drink	689	470	8	72	17	10	0.5	0	69	360	65
+chick-fil-a-cream-cold-brew	Chick-fil-A	Cream Cold Brew		1	drink	652	370	8	48	17	10	0.5	0	47	360	65
+chick-fil-a-freshly-brewed-sweetened-iced-tea-small	Chick-fil-A	Freshly-Brewed Sweetened Iced Tea	Small	1	drink	451	90	0	22	0	0	0	0	22	0	0
+chick-fil-a-freshly-brewed-sweetened-iced-tea-medium	Chick-fil-A	Freshly-Brewed Sweetened Iced Tea	Medium	1	drink	604	120	0	31	0	0	0	0	30	0	0
+chick-fil-a-freshly-brewed-sweetened-iced-tea-large	Chick-fil-A	Freshly-Brewed Sweetened Iced Tea	Large	1	drink	893	170	0	44	0	0	0	0	44	0	0
+chick-fil-a-freshly-brewed-unsweetened-iced-tea-small	Chick-fil-A	Freshly-Brewed Unsweetened Iced Tea	Small	1	drink	451	0	0	0	0	0	0	0	0	0	0
+chick-fil-a-freshly-brewed-unsweetened-iced-tea-medium	Chick-fil-A	Freshly-Brewed Unsweetened Iced Tea	Medium	1	drink	604	0	0	0	0	0	0	0	0	0	0
+chick-fil-a-freshly-brewed-unsweetened-iced-tea-large	Chick-fil-A	Freshly-Brewed Unsweetened Iced Tea	Large	1	drink	893	0	0	0	0	0	0	0	0	0	0
+chick-fil-a-sunjoy-1-2-sweet-tea-1-2-diet-lemonade-small	Chick-fil-A	Sunjoy (1/2 Sweet Tea, 1/2 Diet Lemonade)	Small	1	drink	479	80	0	20	0	0	0	0	18	5	0
+chick-fil-a-sunjoy-1-2-sweet-tea-1-2-diet-lemonade-medium	Chick-fil-A	Sunjoy (1/2 Sweet Tea, 1/2 Diet Lemonade)	Medium	1	drink	641	110	0	29	0	0	0	0	26	5	0
+chick-fil-a-sunjoy-1-2-sweet-tea-1-2-diet-lemonade-large	Chick-fil-A	Sunjoy (1/2 Sweet Tea, 1/2 Diet Lemonade)	Large	1	drink	944	150	0	40	0	0	0	0	36	10	0
+chick-fil-a-sunjoy-1-2-unsweet-tea-1-2-lemonade-small	Chick-fil-A	Sunjoy (1/2 Unsweet Tea, 1/2 Lemonade)	Small	1	drink	479	130	0	33	0	0	0	0	30	0	0
+chick-fil-a-sunjoy-1-2-unsweet-tea-1-2-lemonade-medium	Chick-fil-A	Sunjoy (1/2 Unsweet Tea, 1/2 Lemonade)	Medium	1	drink	641	160	0	41	0	0	0	0	38	0	0
+chick-fil-a-sunjoy-1-2-unsweet-tea-1-2-lemonade-large	Chick-fil-A	Sunjoy (1/2 Unsweet Tea, 1/2 Lemonade)	Large	1	drink	944	260	0	66	0	0	0	0	60	0	0
+chick-fil-a-sunjoy-1-2-unsweet-tea-1-2-diet-lemonade-small	Chick-fil-A	Sunjoy (1/2 Unsweet Tea, 1/2 Diet Lemonade)	Small	1	drink	479	30	0	8	0	0	0	0	6	5	0
+chick-fil-a-sunjoy-1-2-unsweet-tea-1-2-diet-lemonade-medium	Chick-fil-A	Sunjoy (1/2 Unsweet Tea, 1/2 Diet Lemonade)	Medium	1	drink	641	35	0	10	0	0	0	0	7	5	0
+chick-fil-a-sunjoy-1-2-unsweet-tea-1-2-diet-lemonade-large	Chick-fil-A	Sunjoy (1/2 Unsweet Tea, 1/2 Diet Lemonade)	Large	1	drink	944	60	0	15	0	0	0	0	11	10	0
+chick-fil-a-coca-cola-small	Chick-fil-A	Coca-Cola	Small	1	drink	451	130	0	35	0	0	0	0	35	35	0
+chick-fil-a-coca-cola-medium	Chick-fil-A	Coca-Cola	Medium	1	drink	584	170	0	46	0	0	0	0	46	45	0
+chick-fil-a-coca-cola-large	Chick-fil-A	Coca-Cola	Large	1	drink	859	250	0	68	0	0	0	0	68	65	0
+chick-fil-a-dr-pepper-small	Chick-fil-A	Dr Pepper	Small	1	drink	451	130	0	34	0	0	0	0	34	40	0
+chick-fil-a-dr-pepper-medium	Chick-fil-A	Dr Pepper	Medium	1	drink	584	170	0	44	0	0	0	0	44	50	0
+chick-fil-a-dr-pepper-large	Chick-fil-A	Dr Pepper	Large	1	drink	859	250	0	64	0	0	0	0	64	75	0
+arby-s-chicken-cheesesteak	Arby's	Chicken Cheesesteak		1	sandwich	290	660	49	58	27	13	0.5	5	6	2040	170
+arby-s-chicken-cheesesteak-half-pound	Arby's	Chicken Cheesesteak Half Pound		1	sandwich	489	1040	88	65	50	25	1.5	7	8	3570	340
+arby-s-chicken-cheesesteak-deluxe	Arby's	Chicken Cheesesteak Deluxe		1	sandwich	352	670	50	60	27	13	0.5	6	7	2050	170
+arby-s-chicken-cheesesteak-deluxe-half-pound	Arby's	Chicken Cheesesteak Deluxe Half Pound		1	sandwich	550	1050	88	67	50	25	1.5	8	10	3580	340
+arby-s-spicy-chicken-cheesesteak	Arby's	Spicy Chicken Cheesesteak		1	sandwich	305	760	49	60	37	17	1	5	6	2150	170
+arby-s-spicy-chicken-cheesesteak-half-pound	Arby's	Spicy Chicken Cheesesteak Half Pound		1	sandwich	517	1250	88	69	71	32	2	7	9	3800	340
+arby-s-spicy-chicken-cheesesteak-deluxe	Arby's	Spicy Chicken Cheesesteak Deluxe		1	sandwich	366	770	50	62	37	17	1	6	7	2160	170
+arby-s-spicy-chicken-cheesesteak-deluxe-half-pound	Arby's	Spicy Chicken Cheesesteak Deluxe Half Pound		1	sandwich	579	1260	89	71	71	32	2	8	10	3810	340
+arby-s-angus-cheesesteak-deluxe	Arby's	Angus Cheesesteak Deluxe		1	sandwich	352	700	39	64	34	16	1	5	10	2120	110
+arby-s-spicy-angus-cheesesteak	Arby's	Spicy Angus Cheesesteak		1	sandwich	305	800	39	64	44	20	1.5	4	9	2230	110
+arby-s-spicy-angus-cheesesteak-deluxe	Arby's	Spicy Angus Cheesesteak Deluxe		1	sandwich	366	810	39	66	44	20	1.5	5	10	2240	110
+arby-s-spicy-angus-cheesesteak-half-pound	Arby's	Spicy Angus Cheesesteak Half Pound		1	sandwich	517	1320	67	77	84	39	3	5	14	3950	220
+arby-s-chicken-cordon-bleu	Arby's	Chicken Cordon Bleu		1	sandwich	233	650	35	59	30	9	0	4	11	1790	85
+arby-s-ham-swiss-melt	Arby's	Ham & Swiss Melt		1	sandwich	167	380	26	40	13	5	0	2	5	1370	60
+arby-s-angus-cheesesteak	Arby's	Angus Cheesesteak		1	sandwich	290	690	38	61	34	16	1	4	8	2110	110
+arby-s-angus-cheesesteak-half-pound	Arby's	Angus Cheesesteak Half Pound		1	sandwich	489	1110	66	72	63	31	2.5	5	13	3720	220
+arby-s-steak-nuggets-5-piece	Arby's	Steak Nuggets	5 Piece	5	nugget	79	140	20	2	5	2	0	1	2	440	40
+arby-s-steak-nuggets-9-piece	Arby's	Steak Nuggets	9 Piece	9	nugget	142	240	36	3	10	3.5	0	2	4	780	70
+arby-s-peach-cobbler-roll-1-piece	Arby's	Peach Cobbler Roll	1 Piece	1	roll	53	170	2	23	8	3	0	1	8	290	5
+arby-s-peach-cobbler-roll-2-piece	Arby's	Peach Cobbler Roll	2 Piece	2	roll	105	350	4	46	16	6	0	2	16	570	15
+arby-s-mozzarella-sticks-2-piece	Arby's	Mozzarella Sticks	2 Piece	2	stick	97	240	10	23	12	4.5	0	2	4	870	20
+arby-s-potato-cakes-3-piece	Arby's	Potato Cakes	3 Piece	3	cake	150	370	3	35	21	3	0	4	0	650	0
+arby-s-potato-cakes-4-piece	Arby's	Potato Cakes	4 Piece	4	cake	200	490	4	46	28	4.5	0	5	0	860	0
+arby-s-potato-cakes-5-piece	Arby's	Potato Cakes	5 Piece	5	cake	250	620	5	58	35	5	0	6	0	1080	0
+arby-s-potato-cakes-2-piece	Arby's	Potato Cakes	2 Piece	2	cake	100	250	2	23	14	2	0	2	0	430	0
+arby-s-chicken-tenders-2-piece	Arby's	Chicken Tenders	2 Piece	2	tender	67	160	13	7	9	1.5	0	1	0	420	40
+arby-s-steak-n-mac-bowl	Arby's	Steak 'n Mac Bowl		1	bowl	320	680	37	47	38	14	0.5	3	13	1880	95
+arby-s-steak-n-potato-bowl	Arby's	Steak 'n Potato Bowl		1	bowl	307	770	26	50	47	10	0.5	6	2	1640	55
+arby-s-horsey-ranch-dipping-sauce	Arby's	Horsey Ranch Dipping Sauce		1	serving	28	120	0	1	13	2	0	0	1	280	10
+arby-s-arby-s-sauce	Arby's	Arby’s Sauce		1	serving	14	15	0	3	0	0	0	0	2	180	0
+arby-s-bbq-dipping-sauce	Arby's	BBQ Dipping Sauce		1	serving	36	70	0	16	0	0	0	0	15	290	0
+arby-s-buffalo-dipping-sauce	Arby's	Buffalo Dipping Sauce		1	serving	28	10	0	2	1	0	0	0	0	720	0
+arby-s-honey-mustard-dipping-sauce	Arby's	Honey Mustard Dipping Sauce		1	serving	28	130	0	5	13	2	0	0	4	160	10
+arby-s-ranch-dipping-sauce	Arby's	Ranch Dipping Sauce		1	serving	28	100	1	1	10	2	0	0	1	135	15
+arby-s-ketchup	Arby's	Ketchup		1	serving	9	10	0	3	0	0	0	0	2	85	0
+arby-s-cheddar-cheese-sauce	Arby's	Cheddar Cheese Sauce		1	serving	43	50	1	4	3.5	0.5	0	0	0	370	0
+arby-s-marinara-sauce	Arby's	Marinara Sauce		1	serving	28	20	1	4	0	0	0	1	3	170	0
+arby-s-bronco-berry-sauce	Arby's	Bronco Berry Sauce		1	serving	28	60	0	15	0	0	0	0	15	25	0
+arby-s-horsey-sauce	Arby's	Horsey Sauce		1	serving	14	60	0	3	5	1	0	0	2	150	5
+arby-s-curly-fries-xl	Arby's	Curly Fries	XL	1	order	185	600	7	71	32	4.5	0	7	0	1360	0
+arby-s-crinkle-fries-xl	Arby's	Crinkle Fries	XL	1	order	227	630	8	81	31	4.5	0	7	0	750	0
+arby-s-ham-slider	Arby's	Ham Slider		1	slider	77	170	11	19	6	2	0	0	4	600	25
+arby-s-ranch-chicken-wrap	Arby's	Ranch Chicken Wrap		1	wrap	139	400	16	32	23	7	0	1	1	1000	45
+arby-s-honey-mustard-chicken-wrap	Arby's	Honey Mustard Chicken Wrap		1	wrap	139	380	15	34	21	7	0	1	3	990	35
+arby-s-tree-top-applesauce	Arby's	Tree Top Applesauce		1	pouch	91	45	0	13	0	0	0	2	11	0	0

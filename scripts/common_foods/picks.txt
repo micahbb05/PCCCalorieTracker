@@ -1,7 +1,8 @@
 # The first foods shown for the most searched words, best first.
 # word, other word: Food | Food | Food     (~ marks a USDA food from usda.tsv)
 chicken: Chicken Breast, Boneless Skinless, Cooked | ~Chicken thigh, skinless, cooked | Rotisserie Chicken | Boneless Skinless Chicken Breast, Raw | Chicken Nuggets | Chicken Tenders | Chicken Wings
-chicken breast, chicken breasts, grilled chicken breast, grilled chicken: Chicken Breast, Boneless Skinless, Cooked | Boneless Skinless Chicken Breast, Raw | Boneless Skin-On Chicken Breast, Cooked
+grilled chicken breast, grilled chicken: ~Grilled skinless chicken breast | Chicken Breast, Boneless Skinless, Cooked
+chicken breast, chicken breasts: Chicken Breast, Boneless Skinless, Cooked | Boneless Skinless Chicken Breast, Raw | Boneless Skin-On Chicken Breast, Cooked
 boneless skinless chicken breast, skinless chicken breast: Chicken Breast, Boneless Skinless, Cooked | Boneless Skinless Chicken Breast, Raw
 chicken thigh, thigh: ~Chicken thigh, skinless, cooked | Chicken Thighs, Boneless Skinless, Raw | ~Chicken thigh, with skin, cooked | Bone-In Skin-On Chicken Thighs, Raw
 boneless skinless chicken thigh, skinless chicken thigh, boneless chicken thigh: ~Chicken thigh, skinless, cooked | Chicken Thighs, Boneless Skinless, Raw

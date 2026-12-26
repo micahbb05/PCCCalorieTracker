@@ -93,6 +93,8 @@ struct CanopyState {
     /// The pace being dragged or typed on Goals, before it is saved.
     var goalPreview: Double?
     var setup = CanopySetup()
+    /// Finished requests waiting for a yes before they are thrown away together.
+    var discardingJobIDs: [String] = []
 }
 
 extension ContentView {
@@ -143,6 +145,7 @@ extension ContentView {
             canopyToast.padding(.bottom, jobs.isEmpty && timers.isEmpty ? 74 : 134)
         }
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
+        .modifier(canopyDiscardAlert(isOnList: false))
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
         .canopySheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
     }
@@ -242,7 +245,20 @@ extension ContentView {
                 }
             }
         }
+        .modifier(canopyDiscardAlert(isOnList: true))
         .presentationDetents([.medium, .large])
+    }
+
+    /// Asked from the bar or the list over it, whichever is in front.
+    private func canopyDiscardAlert(isOnList: Bool) -> CanopyDiscardAlert {
+        let ids = canopy.discardingJobIDs
+        return CanopyDiscardAlert(
+            foodCount: ids.reduce(0) { $0 + (aiJobs.job($1)?.foodNames?.count ?? 0) },
+            isPresented: Binding(
+                get: { !canopy.discardingJobIDs.isEmpty && canopy.isShowingAllJobs == isOnList },
+                set: { if !$0 { canopy.discardingJobIDs = [] } }
+            )
+        ) { discardAIJobs(ids) }
     }
 
     // MARK: - Confirmation
@@ -292,6 +308,21 @@ extension ContentView {
             .padding(.horizontal, 20)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(undo.id)
+        }
+    }
+}
+
+private struct CanopyDiscardAlert: ViewModifier {
+    let foodCount: Int
+    @Binding var isPresented: Bool
+    let onDiscard: () -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(foodCount == 1 ? "Discard 1 food?" : "Discard \(foodCount) foods?", isPresented: $isPresented) {
+            Button("Discard", role: .destructive, action: onDiscard)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("They haven't been logged yet.")
         }
     }
 }

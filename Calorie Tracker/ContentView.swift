@@ -686,6 +686,8 @@ struct ContentView: View {
     @ObservedObject var aiJobs = AIJobManager.shared
     /// Finished AI jobs whose foods are open for review; discarded once those foods are logged.
     @State var reviewingAIJobIDs: [String] = []
+    /// The job each food came from, when several are reviewed together.
+    @State var aiReviewJobByFoodID: [String: String] = [:]
     /// The job the user is adding details to while it runs.
     @State var aiDetailsRequest: AIDetailsRequest?
     @State var aiPlateReview: PlateEstimateReview?

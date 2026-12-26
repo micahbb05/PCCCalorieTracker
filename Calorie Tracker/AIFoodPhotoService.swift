@@ -67,19 +67,6 @@ struct AIFoodPhotoAnalysisResult: Decodable {
     var hasStatedMacros: Bool { macrosStated == true }
 }
 
-extension AIFoodPhotoAnalysisResult {
-    /// Combines separate scans so they can be reviewed together.
-    static func merged(_ results: [AIFoodPhotoAnalysisResult]) -> AIFoodPhotoAnalysisResult? {
-        guard results.count > 1 else { return results.first }
-        return AIFoodPhotoAnalysisResult(
-            mode: results.allSatisfy { $0.mode == .nutritionLabel } ? .nutritionLabel : .foodPhoto,
-            items: results.flatMap(\.items),
-            rawJson: nil,
-            macrosStated: results.allSatisfy(\.hasStatedMacros)
-        )
-    }
-}
-
 extension AIFoodPhotoAnalysisResult.Item {
     /// Totals for everything eaten; the item's own numbers are for one serving.
     var draftItem: AIJobDraft.Item {

@@ -162,10 +162,28 @@ final class AIJobManagerTests: XCTestCase {
         try await wait { jobs.jobs.isEmpty }
     }
 
-    func testMergedScansKeepEveryFood() throws {
-        let one = try JSONDecoder().decode(AIFoodPhotoAnalysisResult.self, from: Data(foods.utf8))
-        XCTAssertEqual(AIFoodPhotoAnalysisResult.merged([one, one])?.items.count, 2)
-        XCTAssertNil(AIFoodPhotoAnalysisResult.merged([]))
+    func testFinishedFoodIsReviewedTogether() {
+        var recipe = AIJob(kind: .photo, origin: .app, imageCount: 1)
+        recipe.isRecipe = true
+        let photo = AIJob(kind: .photo, origin: .app, imageCount: 1), share = AIJob(kind: .photo, origin: .share, imageCount: 1)
+        let text = AIJob(kind: .text, origin: .app, imageCount: 0), plate = AIJob(kind: .plate, origin: .app, imageCount: 1)
+        let ready = [photo, recipe, text, plate, share]
+        func ids(_ isCanopy: Bool) -> [[String]] { AIJobReview.groups(ready, isCanopy: isCanopy).map { $0.map(\.id) } }
+        XCTAssertEqual(ids(true), [[photo.id, text.id, share.id], [recipe.id], [plate.id]])
+        XCTAssertEqual(ids(false), [[share.id], [photo.id], [recipe.id], [text.id], [plate.id]])
+        XCTAssertEqual(AIJobReview.groups([], isCanopy: true).count, 0)
+    }
+
+    func testFoodsCheckedTogetherKeepTheirOwnMeals() {
+        let lunch = CanopyReviewOrigin(meal: .lunch, sentAt: Date()), snack = CanopyReviewOrigin(meal: .snack, sentAt: Date())
+        let late = CanopyReviewOrigin(meal: .lunch, sentAt: Date(), day: "yesterday")
+        XCTAssertEqual(CanopyReviewOrigin.labels(["a": lunch, "b": snack], picked: nil), ["a": "Lunch", "b": "Snack"])
+        XCTAssertNil(CanopyReviewOrigin.meal([lunch, snack], picked: nil))
+        // Nothing to tell apart once they go to the same meal.
+        XCTAssertEqual(CanopyReviewOrigin.labels(["a": lunch, "b": snack], picked: .dinner), [:])
+        XCTAssertEqual(CanopyReviewOrigin.meal([lunch, snack], picked: .dinner), .dinner)
+        XCTAssertEqual(CanopyReviewOrigin.meal([lunch, lunch], picked: nil), .lunch)
+        XCTAssertEqual(CanopyReviewOrigin.labels(["a": lunch, "b": late], picked: .dinner), ["a": "Dinner", "b": "Dinner yesterday"])
     }
 
     func testUploadPassSurvivesInTheSharedKeychain() throws {

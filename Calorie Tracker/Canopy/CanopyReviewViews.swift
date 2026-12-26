@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// Where one food goes when several requests are checked together.
+struct CanopyReviewOrigin: Equatable {
+    let meal: MealGroup
+    let sentAt: Date
+    /// Such as "yesterday". Nil for today.
+    var day: String?
+
+    /// Where each food goes, by food id. Empty when they all go to the same place.
+    static func labels(_ origins: [String: CanopyReviewOrigin], picked: MealGroup?) -> [String: String] {
+        let labels = origins.mapValues { [(picked ?? $0.meal).title, $0.day].compactMap(\.self).joined(separator: " ") }
+        return Set(labels.values).count > 1 ? labels : [:]
+    }
+
+    /// The meal picked for all of them, or the one they already share.
+    static func meal(_ origins: some Collection<CanopyReviewOrigin>, picked: MealGroup?) -> MealGroup? {
+        let meals = Set(origins.map(\.meal))
+        return picked ?? (meals.count == 1 ? meals.first : nil)
+    }
+}
+
 /// The foods AI found, ready to correct and log.
 struct CanopyEstimateView: View {
     let nutrients: [NutrientDefinition]
@@ -11,27 +31,32 @@ struct CanopyEstimateView: View {
     let updateError: String?
     /// Sends a correction to AI. Nil when there is nothing left to ask again about.
     let onAddDetails: ((String, [CanopyPortion]) -> Void)?
-    let onLog: ([CanopyPortion], MealGroup) -> Void
+    /// Where each food goes, by food id. Empty when they came from one request.
+    let origins: [String: CanopyReviewOrigin]
+    /// The meal is nil when each food goes to its own.
+    let onLog: ([CanopyPortion], MealGroup?) -> Void
     let onSaveFood: (CanopyPortion) -> Void
 
     @State private var portions: [CanopyPortion]
-    @State private var meal: MealGroup
+    @State private var pickedMeal: MealGroup?
     @State private var editing: CanopyPortion?
     @State private var isAddingDetails = false
 
     init(
         portions: [CanopyPortion],
-        meal: MealGroup,
+        meal: MealGroup?,
         mealDetail: String? = nil,
+        origins: [String: CanopyReviewOrigin] = [:],
         nutrients: [NutrientDefinition],
         isUpdating: Bool = false,
         updateError: String? = nil,
         onAddDetails: ((String, [CanopyPortion]) -> Void)? = nil,
         onSaveFood: @escaping (CanopyPortion) -> Void,
-        onLog: @escaping ([CanopyPortion], MealGroup) -> Void
+        onLog: @escaping ([CanopyPortion], MealGroup?) -> Void
     ) {
         self.nutrients = nutrients
         self.mealDetail = mealDetail
+        self.origins = origins
         estimate = portions
         self.isUpdating = isUpdating
         self.updateError = updateError
@@ -39,12 +64,20 @@ struct CanopyEstimateView: View {
         self.onLog = onLog
         self.onSaveFood = onSaveFood
         _portions = State(initialValue: portions)
-        _meal = State(initialValue: meal)
+        _pickedMeal = State(initialValue: meal)
     }
 
     private var calories: Int { portions.reduce(0) { $0 + $1.calories } }
 
+    private var listedOrigins: [String: CanopyReviewOrigin] {
+        let listed = Set(portions.map(\.id))
+        return origins.filter { listed.contains($0.key) }
+    }
+
+    private var meal: MealGroup? { CanopyReviewOrigin.meal(listedOrigins.values, picked: pickedMeal) }
+
     var body: some View {
+        let places = CanopyReviewOrigin.labels(listedOrigins, picked: pickedMeal)
         CanopyScreen(title: "Check your food", collapsedSubtitle: "\(calories.formatted()) cal", fadesBehindButton: true) {
             CanopyFoodHeader(
                 calories: calories,
@@ -54,7 +87,7 @@ struct CanopyEstimateView: View {
         } rows: {
             CanopySectionTitle(title: portions.count == 1 ? "1 food" : "\(portions.count) foods", isFirst: true)
             if portions.isEmpty {
-                Text("No foods were found. Close this and try another photo or description.")
+                Text(estimate.isEmpty ? "No foods were found. Close this and try another photo or description." : "You removed every food.")
                     .font(.subheadline)
                     .foregroundStyle(Canopy.secondary)
                     .listRowSeparator(.hidden)
@@ -64,7 +97,7 @@ struct CanopyEstimateView: View {
                     Button { editing = portion } label: {
                         CanopyRow(
                             title: portion.food.name,
-                            subtitle: ["\(portion.calories.formatted()) cal", portion.food.source].compactMap(\.self).joined(separator: ", ")
+                            subtitle: ["\(portion.calories.formatted()) cal", places[portion.id], portion.food.source].compactMap(\.self).joined(separator: ", ")
                         )
                     }
                     .canopyTap(.plain)
@@ -104,7 +137,10 @@ struct CanopyEstimateView: View {
                         .listRowSeparator(.hidden)
                 }
             }
-            CanopyMealRows(meal: $meal, detail: mealDetail)
+            CanopyMealRows(
+                meal: Binding(get: { meal }, set: { new in withAnimation(.snappy) { pickedMeal = new } }),
+                detail: meal == nil ? "Each to its own" : mealDetail
+            )
         }
         .animation(.snappy, value: portions.count)
         .animation(.snappy, value: isUpdating)
@@ -114,9 +150,10 @@ struct CanopyEstimateView: View {
         }
         .safeAreaBar(edge: .bottom) {
             CanopyMainButton(
-                title: "Log \(calories.formatted()) cal to \(meal.title.lowercased())", shortTitle: "Log \(calories.formatted()) cal"
+                title: portions.isEmpty ? "Done" : "Log \(calories.formatted()) cal" + (meal.map { " to \($0.title.lowercased())" } ?? ""),
+                shortTitle: portions.isEmpty ? "Done" : "Log \(calories.formatted()) cal"
             ) { onLog(portions, meal) }
-                .disabled(portions.isEmpty)
+                .disabled(estimate.isEmpty)
         }
         .canopySheet(item: $editing) { portion in
             CanopySheet {

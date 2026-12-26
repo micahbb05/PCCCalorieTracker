@@ -295,6 +295,22 @@ extension ContentView {
         confirmCanopyLog(added.count, on: day, saying: text) { removeCanopyEntries(Set(added.map(\.id))) }
     }
 
+    /// Logs foods from several requests at once, each at the time it was sent.
+    private func logCanopyFoods(_ portions: [CanopyPortion], to meal: MealGroup?, from origins: [String: CanopyReviewOrigin]) {
+        guard !portions.isEmpty else { return }
+        let added = Dictionary(grouping: portions.map { portion in
+            let origin = origins[portion.id], time = origin?.sentAt ?? Date()
+            return canopyEntry(
+                portion, meal: meal ?? origin?.meal ?? .snack, date: time,
+                timeZoneOffset: centralCalendar.timeZone.secondsFromGMT(for: time)
+            )
+        }) { centralDayIdentifier(for: $0.createdAt) }
+        for (day, entries) in added { addCanopyEntries(entries, on: day) }
+        confirmCanopyLog(portions.count, on: added.keys.first, saying: added.count > 1 ? "Added \(portions.count) foods" : nil) {
+            for entries in added.values { removeCanopyEntries(Set(entries.map(\.id))) }
+        }
+    }
+
     /// - Parameter saved: The saved recipe with the same changes, when it should change too.
     private func logCanopyRecipe(_ recipe: Recipe, to meal: MealGroup, saving saved: Recipe? = nil, on day: String? = nil) {
         let day = day ?? todayDayIdentifier
@@ -606,6 +622,7 @@ extension ContentView {
         meal: MealGroup,
         clear: @escaping () -> Void
     ) -> some View {
+        let origins = canopyReviewOrigins
         let sentAt = aiReviewSentAt
         return CanopySheet(onClose: {
             cancelAIJobReview()
@@ -613,8 +630,9 @@ extension ContentView {
         }) {
             CanopyEstimateView(
                 portions: canopyPortions(items, oz: oz, baseOz: baseOz),
-                meal: meal,
-                mealDetail: canopySentText(sentAt),
+                meal: origins.isEmpty ? meal : nil,
+                mealDetail: origins.isEmpty ? canopySentText(sentAt) : nil,
+                origins: origins,
                 nutrients: activeNutrients,
                 isUpdating: isUpdatingAIReview,
                 updateError: aiReviewError,
@@ -623,11 +641,29 @@ extension ContentView {
                 } : nil,
                 onSaveFood: saveCanopyFood
             ) { portions, meal in
-                logCanopyFoods(portions, to: meal, sentAt: sentAt)
+                if origins.isEmpty {
+                    logCanopyFoods(portions, to: meal ?? .snack, sentAt: sentAt)
+                } else {
+                    logCanopyFoods(portions, to: meal, from: origins)
+                }
                 finishAIJobReview()
                 clear()
             }
         }
+    }
+
+    /// Where the foods open for review go, when they came from several requests.
+    private var canopyReviewOrigins: [String: CanopyReviewOrigin] {
+        let byJob = Dictionary(uniqueKeysWithValues: Set(aiReviewJobByFoodID.values).compactMap { id in
+            aiJobs.job(id).map { job in
+                let sentAt = min(job.createdAt, Date())
+                let day = centralDayIdentifier(for: sentAt)
+                return (id, CanopyReviewOrigin(
+                    meal: genericMealGroup(for: sentAt), sentAt: sentAt, day: day == todayDayIdentifier ? nil : canopyDayPhrase(day)
+                ))
+            }
+        })
+        return aiReviewJobByFoodID.compactMapValues { byJob[$0] }
     }
 
     /// Several servings of the same food share a row on Today; this picks one to edit.

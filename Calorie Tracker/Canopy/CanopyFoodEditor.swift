@@ -530,11 +530,15 @@ struct CanopyFoodTotal: View {
 }
 
 struct CanopyMealPicker: View {
-    @Binding var meal: MealGroup
+    /// Nil when the foods go to different meals.
+    @Binding var meal: MealGroup?
+
+    init(meal: Binding<MealGroup?>) { _meal = meal }
+    init(meal: Binding<MealGroup>) { _meal = Binding(meal) }
 
     var body: some View {
         Picker("Meal", selection: $meal) {
-            ForEach(MealGroup.logDisplayOrder) { Text($0.title).tag($0) }
+            ForEach(MealGroup.logDisplayOrder) { Text($0.title).tag(Optional($0)) }
         }
         .canopySegmented()
         .sensoryFeedback(.selection, trigger: meal)

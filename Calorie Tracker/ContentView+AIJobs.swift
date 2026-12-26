@@ -16,6 +16,38 @@ struct AIJobStatusRow: Identifiable {
     var dismiss: (() -> Void)?
 }
 
+/// Foods AI found, as the review lists them, with how much of each was eaten.
+struct AIReviewFoods {
+    var items: [MenuItem] = []
+    var oz: [String: Double] = [:]
+    var baseOz: [String: Double] = [:]
+
+    mutating func add(_ other: AIReviewFoods) {
+        items += other.items
+        oz.merge(other.oz) { $1 }
+        baseOz.merge(other.baseOz) { $1 }
+    }
+}
+
+enum AIJobReview {
+    /// Finished jobs in the groups they are reviewed in. Canopy shows every photo and description on one page;
+    /// the classic interface only does that for shared photos.
+    static func groups(_ ready: [AIJob], isCanopy: Bool) -> [[AIJob]] {
+        let together = ready.filter {
+            $0.isRecipe != true && ($0.kind == .photo && (isCanopy || $0.origin == .share) || $0.kind == .text && isCanopy)
+        }
+        let others = ready.filter { job in !together.contains { $0.id == job.id } }
+        return (together.isEmpty ? [] : [together]) + others.map { [$0] }
+    }
+
+    /// The same correction goes to every job on the page, and each only has some of the foods.
+    /// The server explains that by itself when all of them are photos.
+    static func details(_ text: String, index: Int) -> String {
+        text + "\n(The earlier draft is only part of what I ate. Ignore anything above about foods that aren't in it"
+            + (index == 0 ? ", except foods I say to add.)" : ", and don't add foods.)")
+    }
+}
+
 extension ContentView {
 
     // MARK: - Starting work
@@ -100,6 +132,7 @@ extension ContentView {
 
     private func reviewAIJobs(_ jobs: [AIJob]) {
         guard let first = jobs.first else { return }
+        if jobs.count > 1 { return reviewTogether(jobs) }
         if first.isRecipe == true {
             guard var recipe = aiJobs.result(ImportedRecipe.Response.self, for: first.id)?.recipe.recipe else { return }
             (recipe.steps, recipe.link) = (first.recipeSteps, first.recipeLink)
@@ -107,11 +140,11 @@ extension ContentView {
             openRecipeImport(RecipeImportRequest(recipe: recipe, jobID: first.id))
             return
         }
-        reviewingAIJobIDs = jobs.map(\.id)
+        reviewingAIJobIDs = [first.id]
+        aiReviewJobByFoodID = [:]
         switch first.kind {
         case .photo:
-            let results = jobs.compactMap { aiJobs.result(AIFoodPhotoAnalysisResult.self, for: $0.id) }
-            guard let result = AIFoodPhotoAnalysisResult.merged(results) else { return }
+            guard let result = aiJobs.result(AIFoodPhotoAnalysisResult.self, for: first.id) else { return }
             handleAIFoodPhotoResult(result)
         case .text:
             guard let result = aiJobs.result(AITextMealAnalysisResult.self, for: first.id) else { return }
@@ -125,6 +158,30 @@ extension ContentView {
         case .recipe:
             break // Handled above.
         }
+        Haptics.selection()
+    }
+
+    /// Lists the foods of several photos and descriptions on one page.
+    private func reviewTogether(_ jobs: [AIJob]) {
+        var foods = AIReviewFoods(), jobByFoodID: [String: String] = [:], shown: [String] = []
+        for job in jobs {
+            let found: AIReviewFoods? = switch job.kind {
+            case .photo: aiJobs.result(AIFoodPhotoAnalysisResult.self, for: job.id).map { aiReviewFoods($0) }
+            case .text: aiJobs.result(AITextMealAnalysisResult.self, for: job.id).map { aiReviewFoods($0.items) }
+            case .chat, .plate, .recipe: nil
+            }
+            // One that can't be read stays on the status bar.
+            guard let found else { continue }
+            foods.add(found)
+            shown.append(job.id)
+            for item in found.items { jobByFoodID[item.id] = job.id }
+        }
+        guard !foods.items.isEmpty else { return }
+        reviewingAIJobIDs = shown
+        aiReviewJobByFoodID = jobByFoodID
+        aiPhotoItems = foods.items
+        aiPhotoOzByItemId = foods.oz
+        aiPhotoBaseOzByItemId = foods.baseOz
         Haptics.selection()
     }
 
@@ -159,13 +216,16 @@ extension ContentView {
             aiJobs.addDetails(text, to: id, draft: AIJobDraft(items: items))
             return
         }
-        // Shares reviewed together are separate jobs, listed in order, so each gets back only its own foods.
-        var remaining = (aiPhotoItems ?? []).map(\.id)[...]
+        // Foods reviewed together come from separate jobs, so each gets back only its own.
+        let listed = (aiPhotoItems ?? []).map(\.id)
+        let areAllPhotos = ids.allSatisfy { aiJobs.job($0)?.kind == .photo }
         for (index, id) in ids.enumerated() {
-            let count = aiJobs.result(AIFoodPhotoAnalysisResult.self, for: id)?.items.count ?? 0
-            let own = remaining.prefix(count)
-            remaining = remaining.dropFirst(count)
-            aiJobs.addDetails(text, to: id, draft: AIJobDraft(items: own.compactMap { foods[$0] }, index: index, count: ids.count))
+            let items = listed.filter { aiReviewJobByFoodID[$0] == id }.compactMap { foods[$0] }
+            if areAllPhotos {
+                aiJobs.addDetails(text, to: id, draft: AIJobDraft(items: items, index: index, count: ids.count))
+            } else {
+                aiJobs.addDetails(AIJobReview.details(text, index: index), to: id, draft: AIJobDraft(items: items))
+            }
         }
     }
 
@@ -185,19 +245,22 @@ extension ContentView {
     func finishAIJobReview() {
         aiJobs.discard(reviewingAIJobIDs)
         reviewingAIJobIDs = []
+        aiReviewJobByFoodID = [:]
     }
 
     /// The review was closed without logging. The results stay on the status card.
     func cancelAIJobReview() {
         reviewingAIJobIDs = []
+        aiReviewJobByFoodID = [:]
     }
 
     func handleAIJobReviewRequest() {
         guard let id = aiJobs.requestedReviewID, scenePhase == .active else { return }
         aiJobs.requestedReviewID = nil
         guard !isShowingModal else { return }
-        if let job = aiJobs.job(id) {
-            if job.state == .ready { reviewAIJobs([job]) }
+        if aiJobs.job(id) != nil {
+            let groups = AIJobReview.groups(aiJobs.jobs.filter { $0.state == .ready }, isCanopy: AppUI.isCanopy)
+            if let group = groups.first(where: { $0.contains { $0.id == id } }) { reviewAIJobs(group) }
         } else if smartLogChatStore.hasUnreadReply, !AppUI.isCanopy {
             openSmartLogChat()
         }
@@ -354,13 +417,15 @@ extension ContentView {
         // Its answer is about to appear on the page being looked at.
         let shownOnPage = selectedTab == .add ? canopy.lookupID : nil
         let foodJobs = aiJobs.jobs.filter { $0.kind != .chat && $0.id != shownOnPage }
-        return workingRows(foodJobs.filter(\.isInFlight))
-            + readyRows(foodJobs.filter { $0.state == .ready })
+        let working = workingRows(foodJobs.filter(\.isInFlight))
+        let ready = readyRows(foodJobs.filter { $0.state == .ready })
+        // Canopy's bar only has room for the first, and finished food is the one to act on.
+        return (AppUI.isCanopy ? ready + working : working + ready)
             + foodJobs.filter { $0.state == .failed }.map(failedRow)
             + chatRows
     }
 
-    private func discardAIJobs(_ ids: [String]) {
+    func discardAIJobs(_ ids: [String]) {
         aiJobs.discard(ids)
         Haptics.removal()
     }
@@ -401,12 +466,8 @@ extension ContentView {
         }
     }
 
-    /// Shared photos are reviewed together, however many separate shares they came in.
     private func readyRows(_ jobs: [AIJob]) -> [AIJobStatusRow] {
-        let sharedPhotos = jobs.filter { $0.origin == .share && $0.kind == .photo && $0.isRecipe != true }
-        let others = jobs.filter { job in !sharedPhotos.contains { $0.id == job.id } }
-        let groups = (sharedPhotos.isEmpty ? [] : [sharedPhotos]) + others.map { [$0] }
-        return groups.map { group in
+        AIJobReview.groups(jobs, isCanopy: AppUI.isCanopy).map { group in
             let names = group.flatMap { $0.foodNames ?? [] }
             return AIJobStatusRow(
                 id: group[0].id,
@@ -416,7 +477,14 @@ extension ContentView {
                     ? "Couldn't update with your details"
                     : names.isEmpty ? nil : names.joined(separator: ", "),
                 action: ("Review", { reviewAIJobs(group) }),
-                dismiss: { discardAIJobs(group.map(\.id)) }
+                dismiss: {
+                    // One tap shouldn't throw away several meals.
+                    if AppUI.isCanopy, group.count > 1 {
+                        canopy.discardingJobIDs = group.map(\.id)
+                    } else {
+                        discardAIJobs(group.map(\.id))
+                    }
+                }
             )
         }
     }

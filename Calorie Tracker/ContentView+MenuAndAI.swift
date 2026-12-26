@@ -456,7 +456,13 @@ extension ContentView {
 
     func presentAITextPlateResults(_ results: [AITextMealAnalysisResult.Item]) {
         guard !results.isEmpty else { return }
+        let foods = aiReviewFoods(results)
+        aiTextPlateItems = foods.items
+        aiTextOzByItemId = foods.oz
+        aiTextBaseOzByItemId = foods.baseOz
+    }
 
+    func aiReviewFoods(_ results: [AITextMealAnalysisResult.Item]) -> AIReviewFoods {
         let normalizedItems = results.map {
             normalizedCountServingForAIItem(
                 name: $0.name,
@@ -513,9 +519,7 @@ extension ContentView {
             }
         }
 
-        aiTextPlateItems = menuItems
-        aiTextOzByItemId = ozById
-        aiTextBaseOzByItemId = baseOzById
+        return AIReviewFoods(items: menuItems, oz: ozById, baseOz: baseOzById)
     }
 
     func presentAIChatPlateResults(_ result: SmartLogChatAnalysisResult) {
@@ -583,6 +587,55 @@ extension ContentView {
 
     @MainActor
     func handleAIFoodPhotoResult(_ result: AIFoodPhotoAnalysisResult) {
+        if let recipe = result.recipe {
+            openRecipeImport(RecipeImportRequest(recipe: recipe.recipe))
+            return
+        }
+
+        // The label review sheet holds one food, so several labels go to the multi-item review instead.
+        // So does a label with an amount eaten, and any correction to foods already open there.
+        let isPlainLabel = result.items.count == 1
+            && abs(result.items[0].estimatedServings - 1) < 0.001
+            && aiPhotoItems == nil
+        let reviewMode: AIFoodPhotoAnalysisResult.Mode = isPlainLabel ? result.mode : .foodPhoto
+        switch reviewMode {
+        case .recipe:
+            return
+        case .foodPhoto:
+            guard !result.items.isEmpty else { return }
+            let foods = aiReviewFoods(result)
+            aiPhotoItems = foods.items
+            aiPhotoOzByItemId = foods.oz
+            aiPhotoBaseOzByItemId = foods.baseOz
+
+        case .nutritionLabel:
+            guard let item = result.items.first else { return }
+            let serving = normalizedNutritionLabelServingAmountAndUnit(
+                amount: item.servingAmount,
+                unit: item.servingUnit
+            )
+
+            let nutrientValues = NutrientCatalog.acceptedImportedNutrientValues(item.nutrients)
+            let displayedKeys = trackedNutrientKeys
+                .map { $0.lowercased() }
+                .filter { nutrientValues.nutrient($0) != nil }
+            presentFoodReview(
+                FoodReviewItem(
+                    name: item.name,
+                    subtitle: "AI nutrition label scan",
+                    calories: item.calories,
+                    nutrientValues: nutrientValues,
+                    servingAmount: serving.amount,
+                    servingUnit: serving.unit,
+                    entrySource: .aiNutritionLabel,
+                    displayedNutrientKeys: displayedKeys
+                ),
+                initialMultiplier: 1.0
+            )
+        }
+    }
+
+    func aiReviewFoods(_ result: AIFoodPhotoAnalysisResult) -> AIReviewFoods {
         func makeAIPhotoMenuItem(
             _ item: AIFoodPhotoAnalysisResult.Item,
             normalized: AICountServingNormalization,
@@ -611,125 +664,46 @@ extension ContentView {
             )
         }
 
-        if let recipe = result.recipe {
-            openRecipeImport(RecipeImportRequest(recipe: recipe.recipe))
-            return
-        }
-
-        // The label review sheet holds one food, so several labels go to the multi-item review instead.
-        // So does a label with an amount eaten, and any correction to foods already open there.
-        let isPlainLabel = result.items.count == 1
-            && abs(result.items[0].estimatedServings - 1) < 0.001
-            && aiPhotoItems == nil
-        let reviewMode: AIFoodPhotoAnalysisResult.Mode = isPlainLabel ? result.mode : .foodPhoto
-        switch reviewMode {
-        case .recipe:
-            return
-        case .foodPhoto:
-            guard let firstItem = result.items.first else { return }
-
-            if result.items.count == 1 {
-                let normalized = normalizedCountServingForAIItem(
-                    name: firstItem.name,
-                    servingAmount: firstItem.servingAmount,
-                    servingUnit: firstItem.servingUnit,
-                    servingItemsCount: firstItem.servingItemsCount,
-                    estimatedServings: firstItem.estimatedServings,
-                    estimatedItemCount: firstItem.estimatedItemCount
-                )
-                let menuItem = makeAIPhotoMenuItem(firstItem, normalized: normalized, index: 0)
-
-                aiPhotoOzByItemId = [:]
-                aiPhotoBaseOzByItemId = [:]
-                let estimatedServings = normalizedEstimatedServingsForCountItems(
-                    name: firstItem.name,
-                    servingAmount: normalized.servingAmount,
-                    servingUnit: normalized.servingUnit,
-                    estimatedServings: normalized.estimatedServings
-                )
-                if menuItem.isCountBased {
-                    let consumedCount = normalized.consumedItemCount ?? max(normalized.servingAmount * estimatedServings, 0.01)
-                    aiPhotoOzByItemId[menuItem.id] = max(consumedCount, 0.25)
-                } else if isAmbiguousAIServingUnit(menuItem.servingUnit) {
-                    aiPhotoBaseOzByItemId[menuItem.id] = 1.0
-                    aiPhotoOzByItemId[menuItem.id] = max(estimatedServings, 0.01)
-                } else {
-                    let baseOz = menuItem.servingOzForPortions
-                    aiPhotoBaseOzByItemId[menuItem.id] = baseOz
-                    aiPhotoOzByItemId[menuItem.id] = max(baseOz * estimatedServings, 0.01)
-                }
-                aiPhotoItems = [menuItem]
-                return
-            }
-
-            let normalizedItems = result.items.map {
-                normalizedCountServingForAIItem(
-                    name: $0.name,
-                    servingAmount: $0.servingAmount,
-                    servingUnit: $0.servingUnit,
-                    servingItemsCount: $0.servingItemsCount,
-                    estimatedServings: $0.estimatedServings,
-                    estimatedItemCount: $0.estimatedItemCount
-                )
-            }
-
-            let menuItems = zip(result.items.enumerated(), normalizedItems).map { pair in
-                let (indexedItem, normalized) = pair
-                let (index, item) = indexedItem
-                return makeAIPhotoMenuItem(item, normalized: normalized, index: index)
-            }
-
-            var ozById: [String: Double] = [:]
-            var baseOzById: [String: Double] = [:]
-            for ((menuItem, aiItem), normalized) in zip(zip(menuItems, result.items), normalizedItems) {
-                let estimatedServings = normalizedEstimatedServingsForCountItems(
-                    name: aiItem.name,
-                    servingAmount: normalized.servingAmount,
-                    servingUnit: normalized.servingUnit,
-                    estimatedServings: normalized.estimatedServings
-                )
-                if menuItem.isCountBased {
-                    let consumedCount = normalized.consumedItemCount ?? max(normalized.servingAmount * estimatedServings, 0.01)
-                    ozById[menuItem.id] = max(consumedCount, 0.25)
-                } else if isAmbiguousAIServingUnit(menuItem.servingUnit) {
-                    baseOzById[menuItem.id] = 1.0
-                    ozById[menuItem.id] = max(estimatedServings, 0.01)
-                } else {
-                    let baseOz = menuItem.servingOzForPortions
-                    baseOzById[menuItem.id] = baseOz
-                    ozById[menuItem.id] = max(baseOz * estimatedServings, 0.01)
-                }
-            }
-
-            aiPhotoItems = menuItems
-            aiPhotoOzByItemId = ozById
-            aiPhotoBaseOzByItemId = baseOzById
-
-        case .nutritionLabel:
-            guard let item = result.items.first else { return }
-            let serving = normalizedNutritionLabelServingAmountAndUnit(
-                amount: item.servingAmount,
-                unit: item.servingUnit
-            )
-
-            let nutrientValues = NutrientCatalog.acceptedImportedNutrientValues(item.nutrients)
-            let displayedKeys = trackedNutrientKeys
-                .map { $0.lowercased() }
-                .filter { nutrientValues.nutrient($0) != nil }
-            presentFoodReview(
-                FoodReviewItem(
-                    name: item.name,
-                    subtitle: "AI nutrition label scan",
-                    calories: item.calories,
-                    nutrientValues: nutrientValues,
-                    servingAmount: serving.amount,
-                    servingUnit: serving.unit,
-                    entrySource: .aiNutritionLabel,
-                    displayedNutrientKeys: displayedKeys
-                ),
-                initialMultiplier: 1.0
+        let normalizedItems = result.items.map {
+            normalizedCountServingForAIItem(
+                name: $0.name,
+                servingAmount: $0.servingAmount,
+                servingUnit: $0.servingUnit,
+                servingItemsCount: $0.servingItemsCount,
+                estimatedServings: $0.estimatedServings,
+                estimatedItemCount: $0.estimatedItemCount
             )
         }
+
+        let menuItems = zip(result.items.enumerated(), normalizedItems).map { pair in
+            let (indexedItem, normalized) = pair
+            let (index, item) = indexedItem
+            return makeAIPhotoMenuItem(item, normalized: normalized, index: index)
+        }
+
+        var ozById: [String: Double] = [:]
+        var baseOzById: [String: Double] = [:]
+        for ((menuItem, aiItem), normalized) in zip(zip(menuItems, result.items), normalizedItems) {
+            let estimatedServings = normalizedEstimatedServingsForCountItems(
+                name: aiItem.name,
+                servingAmount: normalized.servingAmount,
+                servingUnit: normalized.servingUnit,
+                estimatedServings: normalized.estimatedServings
+            )
+            if menuItem.isCountBased {
+                let consumedCount = normalized.consumedItemCount ?? max(normalized.servingAmount * estimatedServings, 0.01)
+                ozById[menuItem.id] = max(consumedCount, 0.25)
+            } else if isAmbiguousAIServingUnit(menuItem.servingUnit) {
+                baseOzById[menuItem.id] = 1.0
+                ozById[menuItem.id] = max(estimatedServings, 0.01)
+            } else {
+                let baseOz = menuItem.servingOzForPortions
+                baseOzById[menuItem.id] = baseOz
+                ozById[menuItem.id] = max(baseOz * estimatedServings, 0.01)
+            }
+        }
+
+        return AIReviewFoods(items: menuItems, oz: ozById, baseOz: baseOzById)
     }
 
     func clearAIPhotoMultiItemState() {

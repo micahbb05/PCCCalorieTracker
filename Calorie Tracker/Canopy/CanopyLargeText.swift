@@ -243,9 +243,13 @@ struct CanopyLogFoodButton: View {
 
 /// The meal on a food's page: a heading over its choices, or one line with a menu at accessibility text sizes.
 struct CanopyMealRows: View {
-    @Binding var meal: MealGroup
+    /// Nil when the foods go to different meals.
+    @Binding var meal: MealGroup?
     var detail: String?
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(meal: Binding<MealGroup?>, detail: String? = nil) { (_meal, self.detail) = (meal, detail) }
+    init(meal: Binding<MealGroup>, detail: String? = nil) { self.init(meal: Binding(meal), detail: detail) }
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -258,8 +262,12 @@ struct CanopyMealRows: View {
 }
 
 struct CanopyMealLine: View {
-    @Binding var meal: MealGroup
+    /// Nil when the foods go to different meals.
+    @Binding var meal: MealGroup?
     var detail: String?
+
+    init(meal: Binding<MealGroup?>, detail: String? = nil) { (_meal, self.detail) = (meal, detail) }
+    init(meal: Binding<MealGroup>, detail: String? = nil) { self.init(meal: Binding(meal), detail: detail) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -267,7 +275,8 @@ struct CanopyMealLine: View {
                 Text("Meal").fontWeight(.medium).foregroundStyle(Canopy.ink)
             } trailing: {
                 Picker("Meal", selection: $meal) {
-                    ForEach(MealGroup.logDisplayOrder) { Text($0.title).tag($0) }
+                    if meal == nil { Text("Several").tag(MealGroup?.none) }
+                    ForEach(MealGroup.logDisplayOrder) { Text($0.title).tag(Optional($0)) }
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()

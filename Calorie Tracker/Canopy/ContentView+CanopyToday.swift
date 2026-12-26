@@ -467,7 +467,7 @@ struct CanopyLoggedFoodRow: View {
         let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
             .font(.subheadline)
             .monospacedDigit()
-            .foregroundStyle(serving == nil ? Canopy.secondary : Canopy.accent)
+            .foregroundStyle(Canopy.secondary)
             .customAttribute(CanopyAmountWords())
         return Text("\(nameText)  \(amount)")
     }

@@ -52,7 +52,7 @@ enum Canopy {
     static func meal(_ group: MealGroup) -> Color {
         switch group {
         case .breakfast: return Color(rgb: 0xE9B04A)
-        case .lunch: return Color(rgb: 0x6C9BF2)
+        case .lunch: return Color(rgb: 0x19AFD7)
         case .dinner: return color(0x2F4C96, 0x4469C4)
         case .snack: return Color(rgb: 0xF68D54)
         }
@@ -60,7 +60,11 @@ enum Canopy {
 
     /// The heading across the top of a meal's card.
     static func mealBar(_ group: MealGroup) -> Color {
-        (group == .dinner ? color(0x2F4C96, 0x5A78E1) : meal(group)).opacity(0.2)
+        switch group {
+        case .dinner: color(0x2F4C96, 0x5A78E1).opacity(0.2)
+        case .lunch: meal(group).opacity(0.26)
+        default: meal(group).opacity(0.2)
+        }
     }
 
     static func symbol(for group: MealGroup) -> String {
@@ -75,9 +79,11 @@ enum Canopy {
     static func foodHeading(_ meal: MealGroup?) -> Color {
         switch meal {
         case .breakfast: return color(0x99510B, 0xFFD180)
+        case .lunch: return color(0x0A5F78, 0x79DCF5)
         case .dinner: return color(0x344B8C, 0xB6C9FF)
         case .snack: return color(0xA54212, 0xFFB88B)
-        default: return color(0x2355A9, 0x9CC0FF)
+        // Headings that aren't a meal's.
+        case nil: return color(0x2355A9, 0x9CC0FF)
         }
     }
 
@@ -316,7 +322,7 @@ struct CanopyFoodHeading: View {
         .foregroundStyle(Canopy.foodHeading(meal))
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
-        .background(Canopy.meal(meal ?? .lunch).opacity(0.15), in: .rect(cornerRadius: 11))
+        .background((meal.map { Canopy.meal($0) } ?? Color(rgb: 0x6C9BF2)).opacity(0.15), in: .rect(cornerRadius: 11))
         .accessibilityElement(children: addLabel == nil ? .combine : .contain)
         .accessibilityAddTraits(.isHeader)
         .listRowInsets(EdgeInsets(top: 17, leading: 14, bottom: bottomGap, trailing: 14))

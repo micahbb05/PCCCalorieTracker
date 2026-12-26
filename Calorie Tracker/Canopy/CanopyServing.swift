@@ -113,7 +113,7 @@ struct CanopyServingButton: View {
         case capsule
         /// Blue text, for rows where a capsule would be too much.
         case quiet
-        /// Quiet, right after a food's name. It takes no more room than its words, but can be tapped just past them.
+        /// Gray, right after a food's name. It takes no more room than its words, but can be tapped just past them.
         case beside
         /// Beside, over the same words already drawn in the name's text, so it draws nothing itself.
         case over
@@ -243,7 +243,7 @@ struct CanopyServingButton: View {
     private func amountLabel(_ unitInfo: CanopyUnit) -> some View {
         let number = Text(CanopyUnit.number(amount)).fontWeight(isQuiet ? .regular : .semibold)
         let serving = Text("\(number) \(unitInfo.label(for: amount))")
-            .foregroundStyle(look == .over ? Color.clear : isQuiet ? Canopy.accent : Canopy.servingText)
+            .foregroundStyle(look == .over ? Color.clear : isBeside ? Canopy.secondary : isQuiet ? Canopy.accent : Canopy.servingText)
         // Only the part that can be changed is blue.
         let total = Text(showsCalories ? " · \(calories.formatted())" : "")
             .foregroundStyle(isQuiet ? Canopy.secondary : Canopy.servingText)

@@ -455,7 +455,7 @@ final class CanopyInsightUITests: XCTestCase {
         search.typeText("oatmeal 190 cal 6g protein")
         let typed = app.buttons.matching(NSPredicate(format: "label == 'Oatmeal' AND value == '190 calories'")).firstMatch
         tap(typed, in: app)
-        XCTAssertTrue(app.staticTexts["Your foods and recipes"].exists)
+        XCTAssertTrue(app.staticTexts["Saved"].exists || app.staticTexts["Recent"].exists)
         picture("typed-calories")
         tap(app.buttons.matching(starting("Log 190")).firstMatch, in: app)
         tap(app.buttons["Today"].firstMatch, in: app)

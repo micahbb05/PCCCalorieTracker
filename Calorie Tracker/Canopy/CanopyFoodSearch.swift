@@ -241,7 +241,7 @@ struct CanopyPickRow: View {
     }
 }
 
-/// Your own foods, then a few common ones, then what AI finds.
+/// Your saved foods, then other foods you logged, then a few common ones, then what AI finds.
 struct CanopySearchResults<RowMenu: View>: View {
     let query: String
     let library: CanopyFoodLibrary
@@ -258,13 +258,15 @@ struct CanopySearchResults<RowMenu: View>: View {
         let calories = CanopyTypedCalories(query)
         let words = CanopyTypedCalories.words(in: query)
         let typed = CanopyTypedAmount(words)
-        let mine = CanopyFoodLibrary.matches(library.foods, query: words, typed: typed)
+        let mine = CanopyFoodLibrary.ownMatches(library.foods, query: words, typed: typed)
         let plain = CanopyFoodLibrary.setting(typed, on: common.foods)
         if let calories { row(calories.asFood, place: .alone) }
-        if !mine.isEmpty {
-            CanopyFoodHeading(title: "Your foods and recipes", symbol: "bookmark")
-            // Shorter once AI is asked, to keep its answer in view.
-            rows(mine.prefix(ai.state == .idle ? 8 : 3))
+        if mine.recentComesFirst {
+            recentSection(mine)
+            savedSection(mine)
+        } else {
+            savedSection(mine)
+            recentSection(mine)
         }
         let menu = common.menu.map { $0.setting(typed) }
         if let restaurant = common.menuOf {
@@ -282,7 +284,7 @@ struct CanopySearchResults<RowMenu: View>: View {
             let hidesSome = plain.count > 3 && !common.showsAllFoods
             rows(plain.prefix(hidesSome ? 3 : plain.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllFoods = true } }
-        } else if common.state == .loading, mine.isEmpty, ai.state == .idle {
+        } else if common.state == .loading, mine.saved.isEmpty, mine.recent.isEmpty, ai.state == .idle {
             waiting("Searching…")
         }
         aiSection
@@ -293,6 +295,30 @@ struct CanopySearchResults<RowMenu: View>: View {
                 .foregroundStyle(Canopy.secondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .listRowSeparator(.hidden)
+        }
+    }
+
+    // Both are shorter once AI is asked, to keep its answer in view.
+
+    @ViewBuilder
+    private func savedSection(_ mine: CanopyOwnMatches) -> some View {
+        if !mine.saved.isEmpty {
+            CanopyFoodHeading(title: "Saved", symbol: "bookmark")
+            let limit = mine.savedLimit(isShort: ai.state != .idle)
+            let hidesSome = mine.saved.count > limit && !common.showsAllSaved
+            rows(mine.saved.prefix(hidesSome ? limit : mine.saved.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllSaved = true } }
+        }
+    }
+
+    @ViewBuilder
+    private func recentSection(_ mine: CanopyOwnMatches) -> some View {
+        if !mine.recent.isEmpty {
+            CanopyFoodHeading(title: "Recent", symbol: "clock")
+            let limit = mine.recentLimit(isShort: ai.state != .idle)
+            let hidesSome = mine.recent.count > limit && !common.showsAllRecent
+            rows(mine.recent.prefix(hidesSome ? limit : mine.recent.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllRecent = true } }
         }
     }
 
@@ -442,6 +468,8 @@ final class CanopyCommonSearch {
     private(set) var menuOf: String?
     private(set) var needsCredit = false
     private(set) var state = State.idle
+    var showsAllSaved = false
+    var showsAllRecent = false
     var showsAllFoods = false
     var showsAllMenu = false
     var isMenuOpen = false
@@ -490,11 +518,17 @@ final class CanopyCommonSearch {
         }
     }
 
+    func showLessOfYourFoods() {
+        showsAllSaved = false
+        showsAllRecent = false
+    }
+
     private func show(_ results: CommonFoods.Results) {
         foods = results.foods.map { CanopyFood($0) }
         menu = results.restaurantFoods.map { CanopyMenuItem($0, isInMenu: results.isMenu) }
         menuOf = results.isMenu ? results.restaurant : nil
         needsCredit = !results.isEmpty
+        showLessOfYourFoods()
         showsAllFoods = false
         showsAllMenu = false
         isMenuOpen = false

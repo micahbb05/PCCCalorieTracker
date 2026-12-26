@@ -69,7 +69,8 @@ struct CanopyFoodQuery {
             .map(\.food)
     }
 
-    private func matchesExactly(_ food: CanopyFood) -> Bool {
+    /// Whether it matches without allowing for a typo.
+    func matchesExactly(_ food: CanopyFood) -> Bool {
         words.allSatisfy { $0.isOptional || Self.isExact($0, in: food) } || matchesWithoutSpaces(food)
     }
 

@@ -888,6 +888,7 @@ struct CanopyFoodPicker: View {
     private func askAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
+        common.showLessOfYourFoods()
         withAnimation(.snappy) { ai.ask(trimmedQuery, with: sources.estimateText) }
     }
 

@@ -174,6 +174,7 @@ struct CanopyAddView: View {
     private func askAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
+        common.showLessOfYourFoods()
         withAnimation(.snappy) { ai.ask(trimmedQuery, with: lookUpLater) }
     }
 

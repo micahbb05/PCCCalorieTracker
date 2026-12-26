@@ -191,10 +191,52 @@ extension CanopyFoodLibrary {
         return whole + setting(typed, on: matches(foods, query: typed.food).filter { !known.contains($0.id) })
     }
 
+    /// The matches apart by whether they were saved, each with those that only match by allowing for a typo last.
+    static func ownMatches(_ foods: [CanopyFood], query: String, typed: CanopyTypedAmount?) -> CanopyOwnMatches {
+        let queries = [query, typed?.food].compactMap { $0 }.compactMap { CanopyFoodQuery($0) }
+        var saved: (exact: [CanopyFood], typos: [CanopyFood]) = ([], [])
+        var recent = saved
+        for food in matches(foods, query: query, typed: typed) {
+            let isExact = queries.contains { $0.matchesExactly(food) }
+            if case .logged = food.origin {
+                if isExact { recent.exact.append(food) } else { recent.typos.append(food) }
+            } else {
+                if isExact { saved.exact.append(food) } else { saved.typos.append(food) }
+            }
+        }
+        return CanopyOwnMatches(
+            saved: saved.exact + saved.typos,
+            recent: recent.exact + recent.typos,
+            exactSaved: saved.exact.count,
+            hasExactRecent: !recent.exact.isEmpty
+        )
+    }
+
     /// Foods that can't be measured the way it was typed keep their usual amount, and come last.
     static func setting(_ typed: CanopyTypedAmount?, on foods: [CanopyFood]) -> [CanopyFood] {
         guard let typed else { return foods }
         let set = foods.map { typed.applied(to: $0) ?? $0 }
         return set.filter(\.hasTypedAmount) + set.filter { !$0.hasTypedAmount }
     }
+}
+
+/// Your own foods found by search.
+struct CanopyOwnMatches {
+    /// Saved foods and recipes.
+    let saved: [CanopyFood]
+    /// Foods that were logged but never saved.
+    let recent: [CanopyFood]
+    let exactSaved: Int
+    let hasExactRecent: Bool
+
+    /// Saved foods come first, unless they are only guesses at a typo and a recent one isn't.
+    var recentComesFirst: Bool { hasExactRecent && exactSaved == 0 }
+
+    /// How many to show before "Show more". Guesses at a typo wait there when a recent food is spelled as typed.
+    func savedLimit(isShort: Bool) -> Int {
+        let limit = !isShort ? 5 : recent.isEmpty ? 3 : 2
+        return hasExactRecent && exactSaved > 0 ? min(limit, exactSaved) : limit
+    }
+
+    func recentLimit(isShort: Bool) -> Int { isShort && !saved.isEmpty ? 1 : 3 }
 }

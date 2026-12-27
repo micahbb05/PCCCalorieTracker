@@ -24,7 +24,7 @@ extension ContentView {
                     CanopySettingsCategory(
                         title: "Appearance", symbol: "paintpalette", value: CanopyThemeStore.shared.theme.title,
                         picture: selectedAppIconChoice.canopyPicture,
-                        spokenValue: "\(CanopyThemeStore.shared.theme.title) theme, \(selectedAppIconChoice.title) app icon"
+                        spokenValue: "\(CanopyThemeStore.shared.theme.title) theme, app icon: \(selectedAppIconChoice.title)"
                     )
                 }
                 NavigationLink { canopyAboutSettings } label: {
@@ -197,6 +197,8 @@ extension ContentView {
             }
         }
         .canopyPadHidesTabs()
+        // iOS shows an alert after every icon change, so trying several themes changes the icon once, at the end.
+        .onDisappear { AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw) }
     }
 
     private var canopyAboutSettings: some View {
@@ -441,7 +443,9 @@ extension AppIconChoice {
     /// The icon itself can't be shown inside the app, so this is a small copy of it.
     fileprivate var canopyPicture: String {
         switch self {
-        case .standard: "AppIconPictureStandard"
+        case .standard:
+            CanopyThemeStore.shared.theme == .blue
+                ? "AppIconPictureStandard" : "AppIconPictureTheme\(CanopyThemeStore.shared.theme.title)"
         case .pink: "AppIconPicturePink"
         }
     }

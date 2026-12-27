@@ -6,12 +6,106 @@ extension ContentView {
     // MARK: - Settings
 
     var canopySettings: some View {
-        CanopyScreen(title: "Settings", showsHeader: false) {
-            EmptyView()
-        } rows: {
-            AnyView(canopyTrackingSettings)
+        CanopySettingsPage(title: "Settings") {
+            CanopySettingsCard(lineInset: 54) {
+                NavigationLink { canopyTrackingSettings } label: {
+                    CanopySettingsCategory(title: "Tracking", symbol: "checklist", value: canopyNutrientCount)
+                }
+                NavigationLink { canopyAISettings } label: { CanopyAICategory() }
+                Observing {
+                    NavigationLink { canopyDataSettings } label: {
+                        CanopySettingsCategory(
+                            title: "Devices & data", symbol: "arrow.trianglehead.2.clockwise",
+                            value: canopySyncSummary.text, valueColor: canopySyncSummary.color
+                        )
+                    }
+                }
+                NavigationLink { canopyAppearanceSettings } label: {
+                    CanopySettingsCategory(
+                        title: "Appearance", symbol: "paintpalette", value: CanopyThemeStore.shared.theme.title,
+                        picture: CanopyThemeStore.shared.theme.iconPicture,
+                        spokenValue: "\(CanopyThemeStore.shared.theme.title) theme"
+                    )
+                }
+                NavigationLink { canopyAboutSettings } label: {
+                    CanopySettingsCategory(title: "About & setup", symbol: "info.circle")
+                }
+            }
+            .canopyTap(.plain)
+        }
+    }
+
+    private var canopyNutrientCount: String {
+        activeNutrients.count == 1 ? "1 nutrient" : "\(activeNutrients.count.formatted()) nutrients"
+    }
+
+    private var canopySyncSummary: (text: String, color: Color) {
+        if cloudSyncStatus.isInFlight { return ("Syncing", Canopy.secondary) }
+        return switch cloudSyncStatus.level {
+        case .checking: ("Checking sync", Canopy.secondary)
+        case .uploading: ("Syncing", Canopy.secondary)
+        case .synced: ("Synced", Canopy.SearchGroup.common.text)
+        case .warning, .error: ("Check sync", Canopy.overText)
+        }
+    }
+
+    private var canopyTrackingSettings: some View {
+        CanopySettingsPage(title: "Tracking") {
+            CanopySettingsCard {
+                NavigationLink { canopyNutrientPicker } label: {
+                    CanopySettingValue(title: "Nutrients", value: activeNutrients.count.formatted(), showsChevron: true)
+                }
+                .canopyTap(.plain)
+                CanopySettingToggle(title: "Meal reminders", detail: "When you miss a meal you usually log", isOn: $smartMealRemindersEnabled)
+                CanopyMenuSetting()
+            }
+        }
+    }
+
+    private var canopyAISettings: some View {
+        CanopySettingsPage(title: "AI & permissions") {
+            CanopySettingsCard(title: "Google AI") {
+                CanopyAIConsentSettings()
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 10) {
+                        CanopySettingLabel(title: "Photos and meals", detail: "The photo, text or recipe you submit and anything you add about it.")
+                        CanopySettingLabel(title: "Weekly write-up", detail: "Recent foods, calories eaten and burned, protein, exercise, your goal and weight. Some of this comes from Apple Health.")
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 10)
+                } label: {
+                    Text("See what’s sent").foregroundStyle(Canopy.accent)
+                }
+                .tint(Canopy.accent)
+                .canopySettingRow()
+            }
+            CanopySettingsCard(title: "Estimates") {
+                Menu {
+                    Picker("Portion units", selection: Binding(
+                        get: { aiPortionMeasurementPreference.rawValue },
+                        set: { aiPortionMeasurementPreferenceRaw = $0 }
+                    )) {
+                        ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                } label: {
+                    CanopySettingValue(title: "Portion units", value: aiPortionMeasurementPreference.title, showsChevron: true)
+                }
+                .canopyTap(.plain)
+                CanopySettingToggle(title: "Estimate unclear servings", detail: "When a label only says “serving” or “each”", isOn: $useAIBaseServings)
+            }
+            CanopySettingsCard(title: "On this \(UIDevice.current.model)") {
+                CanopyOnDeviceSetting()
+                CanopyOfflineSetting()
+                CanopyScreenshotSetting()
+            }
+        }
+    }
+
+    private var canopyDataSettings: some View {
+        CanopySettingsPage(title: "Devices & data") {
             AnyView(canopySyncSettings)
-            AnyView(canopyAppSettings)
+            AnyView(canopyBackupSettings)
+            CanopySettingsCard(title: "Food sharing") { CanopyFoodSharingSetting() }
         }
         .sheet(isPresented: $isShowingExportShareSheet, onDismiss: { exportShareURL = nil }) {
             if let exportShareURL {
@@ -22,107 +116,318 @@ extension ContentView {
                 )
             }
         }
+        .modifier(restorePrompts)
     }
 
-    @ViewBuilder
-    private var canopyTrackingSettings: some View {
-        CanopySectionTitle(title: "Tracking")
-        NavigationLink { canopyNutrientPicker.canopyPadHidesTabs() } label: {
-            LabeledContent("Nutrients", value: activeNutrients.count.formatted())
-        }
-        CanopySettingToggle(title: "Meal reminders", detail: "Only when you miss a usual meal", isOn: $smartMealRemindersEnabled)
-        CanopyMenuSetting()
-
-        CanopySectionTitle(title: "Google AI")
-        CanopyAIConsentSettings()
-
-        CanopySectionTitle(title: "AI estimates")
-        Picker("Portion units", selection: Binding(
-            get: { aiPortionMeasurementPreference.rawValue },
-            set: { aiPortionMeasurementPreferenceRaw = $0 }
-        )) {
-            ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
-        }
-        CanopySettingToggle(title: "Work out vague servings", detail: "When a label just says “serving”", isOn: $useAIBaseServings)
-        CanopyOnDeviceSetting()
-        CanopyOfflineSetting()
-        CanopyScreenshotSetting()
-    }
-
-    @ViewBuilder
     private var canopySyncSettings: some View {
-        CanopySectionTitle(title: "Sync")
-        if isCurrentDevicePrimaryHealthSource {
-            LabeledContent("Primary device", value: "This \(UIDevice.current.model)")
-        } else {
-            CanopySettingRow(title: "Primary device", detail: primaryHealthSourceStatusText) {
-                Button("Make this device primary") { makeThisDevicePrimaryHealthSource() }
-                    .canopyTap(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .tint(Canopy.accent)
-                    .disabled(cloudSyncStatus.isInFlight)
-            }
-            if cloudProgressUpdatedAt > 0 {
-                LabeledContent("Progress updated") {
-                    Text(Date(timeIntervalSince1970: cloudProgressUpdatedAt), style: .relative)
+        CanopySettingsCard(title: "Sync") {
+            Observing {
+                CanopySettingRow(title: "iCloud", detail: cloudSyncStatus.isInFlight ? "Syncing…" : cloudSyncStatus.title) {
+                    Button("Sync now") { Task(priority: .utility) { await bootstrapCloudSync(trigger: .manual) } }
+                        .canopyTap(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .tint(Canopy.accent)
+                        .disabled(cloudSyncStatus.isInFlight)
                 }
             }
-        }
-        Observing {
-            CanopySettingRow(title: "iCloud", detail: cloudSyncStatus.isInFlight ? "Syncing…" : cloudSyncStatus.title) {
-                Button("Sync now") { Task(priority: .utility) { await bootstrapCloudSync(trigger: .manual) } }
-                    .canopyTap(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .tint(Canopy.accent)
-                    .disabled(cloudSyncStatus.isInFlight)
+            if isCurrentDevicePrimaryHealthSource {
+                CanopySettingValue(title: "Primary device", value: "This \(UIDevice.current.model)")
+            } else {
+                CanopySettingRow(title: "Primary device", detail: primaryHealthSourceStatusText) {
+                    Button("Make primary") { makeThisDevicePrimaryHealthSource() }
+                        .canopyTap(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .tint(Canopy.accent)
+                        .disabled(cloudSyncStatus.isInFlight)
+                        .accessibilityLabel("Make this device primary")
+                }
+                if cloudProgressUpdatedAt > 0 {
+                    CanopySettingValue(
+                        title: "Goals updated",
+                        value: Date(timeIntervalSince1970: cloudProgressUpdatedAt).formatted(.relative(presentation: .named))
+                    )
+                }
             }
         }
     }
 
-    @ViewBuilder
-    private var canopyAppSettings: some View {
-        CanopySectionTitle(title: "App")
-        Picker("App icon", selection: Binding(
-            get: { selectedAppIconChoice.rawValue },
-            set: { selectedAppIconChoiceRaw = $0 }
-        )) {
-            ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            Menu {
-                Button { exportUserData(asSpreadsheet: true) } label: {
-                    Label("Spreadsheet", systemImage: "tablecells")
-                    Text("Every food, for Numbers or Excel")
+    private var canopyBackupSettings: some View {
+        CanopySettingsCard(title: "Backups") {
+            VStack(alignment: .leading, spacing: 0) {
+                Menu {
+                    Button { exportUserData(asSpreadsheet: true) } label: {
+                        Label("Spreadsheet", systemImage: "tablecells")
+                        Text("Every food, for Numbers or Excel")
+                    }
+                    Button { exportUserData() } label: {
+                        Label("Full copy", systemImage: "doc")
+                        Text("For restoring or giving to an AI")
+                    }
+                } label: {
+                    CanopySettingLink(title: isPreparingExport ? "Preparing…" : "Export data", symbol: "square.and.arrow.up")
                 }
-                Button { exportUserData() } label: {
-                    Label("Full copy", systemImage: "doc")
-                    Text("For restoring or giving to an AI")
+                .canopyTap(.plain)
+                .disabled(isPreparingExport)
+                if let exportErrorMessage {
+                    Text(exportErrorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .padding([.horizontal, .bottom], 16)
                 }
-            } label: {
-                CanopySettingLink(title: isPreparingExport ? "Preparing…" : "Export data", symbol: "square.and.arrow.up")
+            }
+            Button { isChoosingRestoreFile = true } label: {
+                CanopySettingLink(title: "Restore from export", symbol: "square.and.arrow.down")
             }
             .canopyTap(.plain)
-            .disabled(isPreparingExport)
-            if let exportErrorMessage {
-                Text(exportErrorMessage).font(.subheadline).foregroundStyle(.red)
+        }
+    }
+
+    private var canopyAppearanceSettings: some View {
+        CanopySettingsPage(title: "Appearance") {
+            CanopySettingsCard(title: "Theme") {
+                CanopyThemePicker()
+            }
+            CanopySettingsCard(title: "Light or dark") {
+                CanopyAppearancePicker()
             }
         }
-        Button { isChoosingRestoreFile = true } label: {
-            CanopySettingLink(title: "Restore from export", symbol: "square.and.arrow.down")
+        // iOS shows an alert after every icon change, so trying several themes changes the icon once, at the end.
+        .onDisappear { AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw) }
+    }
+
+    private var canopyAboutSettings: some View {
+        CanopySettingsPage(title: "About & setup") {
+            CanopySettingsCard {
+                Link(destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!) {
+                    CanopySettingLink(title: "Privacy policy", symbol: "arrow.up.forward")
+                }
+                Link(destination: CommonFoods.website) {
+                    CanopySettingLink(title: "Food data from OpenNutrition", symbol: "arrow.up.forward")
+                }
+                Button { replaySetup() } label: {
+                    CanopySettingLink(title: "Go through setup again", symbol: "arrow.counterclockwise")
+                }
+                .canopyTap(.plain)
+            }
         }
-        .canopyTap(.plain)
-        .modifier(restorePrompts)
-        CanopyFoodSharingSetting()
-        Link(destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!) {
-            CanopySettingLink(title: "Privacy policy", symbol: "arrow.up.forward")
+    }
+}
+
+// MARK: - Pieces
+
+/// A page of cards. The sheet's rounded corners stay in place while the cards scroll under them.
+private struct CanopySettingsPage<Cards: View>: View {
+    let title: String
+    @ViewBuilder let cards: Cards
+
+    var body: some View {
+        CanopyScreen(title: title, showsHeader: false, isStill: true) {
+            EmptyView()
+        } rows: {
+            VStack(spacing: 20) { cards }
+                .padding(.horizontal, 16)
+                .padding(.top, 18)
         }
-        Link(destination: CommonFoods.website) {
-            CanopySettingLink(title: "Food data from OpenNutrition", symbol: "arrow.up.forward")
+        .overlay(alignment: .top) { CanopyPadCorners() }
+    }
+}
+
+/// Settings that belong together, with a line between each.
+private struct CanopySettingsCard<Rows: View>: View {
+    var title: String?
+    /// How far in the lines start.
+    var lineInset: CGFloat = 16
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            if let title {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Canopy.secondary)
+                    .padding(.horizontal, 16)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            VStack(spacing: 0) {
+                Group(subviews: rows) { rows in
+                    ForEach(rows) { row in
+                        if row.id != rows.first?.id {
+                            Canopy.line
+                                .frame(height: 1)
+                                .padding(.leading, lineInset)
+                                .padding(.trailing, 16)
+                        }
+                        row
+                    }
+                }
+            }
+            .background(Canopy.mealCard, in: .rect(cornerRadius: 22, style: .continuous))
         }
-        Button { replaySetup() } label: {
-            CanopySettingLink(title: "Go through setup again", symbol: "arrow.counterclockwise")
+    }
+}
+
+extension View {
+    /// The space around a setting in its card. It belongs inside a button's label, so all of the row can be tapped.
+    fileprivate func canopySettingRow(minHeight: CGFloat = 52) -> some View {
+        padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
+            .contentShape(.rect)
+    }
+}
+
+private struct CanopySettingsChevron: View {
+    @Environment(\.canopyFaint) private var faint
+
+    var body: some View {
+        Image(systemName: "chevron.forward")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(faint)
+            .accessibilityHidden(true)
+    }
+}
+
+/// One of the five sections, with how it is set at the end.
+private struct CanopySettingsCategory: View {
+    let title: String
+    let symbol: String
+    var value: String?
+    var valueColor = Canopy.secondary
+    /// Shown after the value.
+    var picture: String?
+    var spokenValue: String?
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundStyle(Canopy.accent)
+                .frame(width: 24)
+            CanopyStackingRow(spacing: 8) {
+                Text(title).foregroundStyle(Canopy.ink)
+                CanopyRowSpacer(minLength: 0)
+                if let value { Text(value).foregroundStyle(valueColor) }
+                if let picture {
+                    Image(picture)
+                        .resizable()
+                        .frame(width: 30, height: 30)
+                        .clipShape(.rect(cornerRadius: 7, style: .continuous))
+                }
+            }
+            .multilineTextAlignment(.leading)
+            CanopySettingsChevron()
         }
-        .canopyTap(.plain)
+        .canopySettingRow(minHeight: 66)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(spokenValue ?? value ?? "")
+    }
+}
+
+private struct CanopyAICategory: View {
+    @AppStorage(AIConsent.food.rawValue, store: AIJobAPI.sharedDefaults) private var allowsFood = false
+    @AppStorage(AIConsent.week.rawValue, store: AIJobAPI.sharedDefaults) private var allowsWeek = false
+
+    var body: some View {
+        CanopySettingsCategory(
+            title: "AI & permissions", symbol: "sparkles",
+            value: allowsFood && allowsWeek ? "On" : allowsFood || allowsWeek ? "Partly on" : "Off"
+        )
+    }
+}
+
+/// Each theme as a small copy of the arc on Today.
+private struct CanopyThemePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: typeSize.isAccessibilitySize ? 2 : typeSize > .xLarge ? 3 : 5)
+        LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(CanopyTheme.allCases) { theme in
+                let isPicked = theme == CanopyThemeStore.shared.theme
+                Button { pick(theme) } label: {
+                    VStack(spacing: 7) {
+                        CanopyThemeSwatch(palette: CanopyThemeStore.palette(theme))
+                        Text(theme.title)
+                            .font(.caption.weight(isPicked ? .semibold : .regular))
+                            .foregroundStyle(isPicked ? Canopy.ink : Canopy.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(isPicked ? Canopy.pickedOnCard : .clear, in: .rect(cornerRadius: 16, style: .continuous))
+                    .contentShape(.rect)
+                }
+                .canopyTap(.plain)
+                .accessibilityAddTraits(isPicked ? .isSelected : [])
+            }
+        }
+        .padding(8)
+        .sensoryFeedback(.selection, trigger: CanopyThemeStore.shared.theme)
+    }
+
+    private func pick(_ theme: CanopyTheme) {
+        guard theme != CanopyThemeStore.shared.theme else { return }
+        CanopyThemeStore.shared.pick(theme)
+        CanopyThemeStore.shared.shareSoon()
+    }
+}
+
+private struct CanopyAppearancePicker: View {
+    var body: some View {
+        let store = CanopyThemeStore.shared
+        Picker("Light or dark", selection: Binding { store.appearance } set: { store.pick($0); store.shareSoon() }) {
+            ForEach(CanopyAppearance.allCases) { Text($0.title).tag($0) }
+        }
+        .canopySegmented()
+        .labelsHidden()
+        .padding(14)
+    }
+}
+
+private struct CanopyThemeSwatch: View {
+    let palette: CanopyPalette
+
+    var body: some View {
+        let style = StrokeStyle(lineWidth: 5, lineCap: .round)
+        ZStack {
+            Circle().trim(from: 0.5, to: 1).stroke(palette.headTrack, style: style)
+            Circle().trim(from: 0.5, to: 0.78).stroke(palette.arc, style: style)
+        }
+        .frame(width: 28, height: 28)
+        // Only the top half of the circle is drawn.
+        .offset(y: 7)
+        .frame(width: 52, height: 52)
+        .background(palette.head, in: .rect(cornerRadius: 14, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+extension CanopyTheme {
+    /// The app icon can't be shown inside the app, so this is a small copy of the theme's.
+    fileprivate var iconPicture: String { self == .blue ? "AppIconPictureStandard" : "AppIconPictureTheme\(title)" }
+}
+
+/// A setting's name with its value at the end.
+private struct CanopySettingValue: View {
+    let title: String
+    let value: String
+    var showsChevron = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            CanopyStackingRow(spacing: 8) {
+                Text(title).foregroundStyle(Canopy.ink)
+                CanopyRowSpacer(minLength: 0)
+                Text(value).foregroundStyle(Canopy.secondary)
+            }
+            if showsChevron { CanopySettingsChevron() }
+        }
+        .canopySettingRow()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
 
@@ -138,6 +443,7 @@ private struct CanopySettingRow<Control: View>: View {
             CanopyRowSpacer(minLength: 8)
             control
         }
+        .canopySettingRow()
     }
 }
 
@@ -162,6 +468,7 @@ struct CanopySettingToggle: View {
 
     var body: some View {
         Toggle(isOn: $isOn) { CanopySettingLabel(title: title, detail: detail) }
+            .canopySettingRow()
     }
 }
 
@@ -178,7 +485,7 @@ private struct CanopySettingLink: View {
                 .foregroundStyle(Canopy.accent)
                 .accessibilityHidden(true)
         }
-        .contentShape(.rect)
+        .canopySettingRow()
     }
 }
 
@@ -236,10 +543,10 @@ private struct CanopyScreenshotSetting: View {
     @State private var problem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             CanopySettingToggle(
                 title: "Find food screenshots",
-                detail: problem ?? "Checks recent ones when you open the app. Only those with nutrition facts or a recipe go to AI.",
+                detail: problem ?? "Checks recent screenshots for nutrition facts or recipes. Requires full photo library access.",
                 isOn: Binding(
                     get: { isEnabled },
                     set: { newValue in
@@ -265,6 +572,7 @@ private struct CanopyScreenshotSetting: View {
                 Link("Allow full photo access", destination: URL(string: UIApplication.openSettingsURLString)!)
                     .font(.subheadline.weight(.medium))
                     .tint(Canopy.accent)
+                    .padding([.horizontal, .bottom], 16)
             }
         }
     }

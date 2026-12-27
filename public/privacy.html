@@ -1,422 +1,82 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/pcc-ios-logo-blue.png?v=20260311c">
-  <link rel="shortcut icon" href="/assets/pcc-ios-logo-blue.png?v=20260311c">
-  <link rel="apple-touch-icon" href="/assets/pcc-ios-logo-blue.png?v=20260311c">
-  <title>Privacy Policy — PCC Calorie Tracker</title>
-  <meta name="description" content="Privacy Policy for the PCC Calorie Tracker iOS app.">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Lora:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
-
-  <style>
-    :root {
-      --parchment:  #F5F0E6;
-      --linen:      #ECE6D8;
-      --sand:       #D9D1C0;
-      --bark:       #19120B;
-      --earth:      #5A4A3A;
-      --clay:       #9A8878;
-      --moss:       #1B3828;
-      --fern:       #2F5E42;
-      --sage:       #64927A;
-      --sage-pale:  #E8F0EB;
-      --amber:      #B8924A;
-      --white:      #FFFEF9;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-
-    body {
-      font-family: 'Lora', Georgia, serif;
-      background: var(--parchment);
-      color: var(--bark);
-      line-height: 1.65;
-      -webkit-font-smoothing: antialiased;
-      -moz-osx-font-smoothing: grayscale;
-    }
-
-    /* Grain texture */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23g)' opacity='0.045'/%3E%3C/svg%3E");
-      background-size: 300px 300px;
-      pointer-events: none;
-      z-index: 9999;
-      mix-blend-mode: multiply;
-    }
-
-    /* ─── NAV ─── */
-    .site-nav {
-      background: #F5F0E6;
-      border-bottom: 1px solid var(--sand);
-      position: sticky;
-      top: calc(-1 * env(safe-area-inset-top));
-      z-index: 100;
-      padding-top: env(safe-area-inset-top);
-    }
-
-    .site-nav-inner {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 1.375rem 3rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .site-logo {
-      font-family: 'Cormorant Garamond', Georgia, serif;
-      font-size: 1.25rem;
-      font-weight: 600;
-      color: var(--bark);
-      text-decoration: none;
-      letter-spacing: 0.01em;
-    }
-
-    .nav-back {
-      font-family: 'Lora', Georgia, serif;
-      font-style: italic;
-      font-size: 0.875rem;
-      color: var(--clay);
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      transition: color 0.25s ease;
-    }
-
-    .nav-back:hover { color: var(--bark); }
-
-    .nav-back svg {
-      width: 14px;
-      height: 14px;
-      transition: transform 0.25s ease;
-      flex-shrink: 0;
-    }
-
-    .nav-back:hover svg { transform: translateX(-3px); }
-
-    @media (max-width: 640px) {
-      .site-nav-inner { padding: 1.25rem 1.5rem; }
-    }
-
-    /* ─── CONTENT ─── */
-    .page-wrap {
-      max-width: 720px;
-      margin: 0 auto;
-      padding: 5rem 3rem 7rem;
-    }
-
-    @media (max-width: 640px) {
-      .page-wrap { padding: 3.5rem 1.5rem 5rem; }
-    }
-
-    .page-label {
-      font-family: 'Lora', Georgia, serif;
-      font-style: italic;
-      font-size: 0.9375rem;
-      color: var(--sage);
-      display: block;
-      margin-bottom: 1rem;
-    }
-
-    .page-title {
-      font-family: 'Cormorant Garamond', Georgia, serif;
-      font-size: clamp(2.5rem, 5vw, 3.75rem);
-      font-weight: 500;
-      line-height: 1.05;
-      color: var(--bark);
-      letter-spacing: -0.02em;
-      margin-bottom: 0.75rem;
-    }
-
-    .page-meta {
-      font-family: 'Lora', Georgia, serif;
-      font-style: italic;
-      font-size: 0.9rem;
-      color: var(--clay);
-      margin-bottom: 3rem;
-      padding-bottom: 2.5rem;
-      border-bottom: 1px solid var(--sand);
-    }
-
-    .page-intro {
-      font-size: 1.0625rem;
-      color: var(--earth);
-      line-height: 1.85;
-      margin-bottom: 3rem;
-    }
-
-    /* Section */
-    .policy-section {
-      margin-bottom: 2.75rem;
-    }
-
-    .policy-section h2 {
-      font-family: 'Cormorant Garamond', Georgia, serif;
-      font-size: 1.5rem;
-      font-weight: 600;
-      color: var(--bark);
-      letter-spacing: -0.015em;
-      margin-bottom: 0.875rem;
-    }
-
-    .policy-section p {
-      font-size: 1rem;
-      color: var(--earth);
-      line-height: 1.85;
-      margin-bottom: 0.875rem;
-    }
-
-    .policy-section ul {
-      list-style: none;
-      margin: 0.5rem 0 1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-
-    .policy-section li {
-      font-size: 1rem;
-      color: var(--earth);
-      line-height: 1.75;
-      display: flex;
-      gap: 0.75rem;
-    }
-
-    .policy-section li::before {
-      content: '';
-      display: inline-block;
-      width: 18px;
-      height: 1px;
-      background: var(--amber);
-      flex-shrink: 0;
-      margin-top: 0.75em;
-    }
-
-    .policy-section strong {
-      color: var(--bark);
-      font-weight: 500;
-    }
-
-    .policy-section a {
-      color: var(--fern);
-      text-decoration: underline;
-      text-decoration-color: rgba(47,94,66,0.3);
-      text-underline-offset: 3px;
-      transition: color 0.2s;
-    }
-
-    .policy-section a:hover { color: var(--moss); }
-
-    /* Divider */
-    .rule {
-      width: 100%;
-      height: 1px;
-      background: linear-gradient(to right, transparent, var(--sand), transparent);
-      margin: 2.75rem 0;
-    }
-
-    /* ─── FOOTER ─── */
-    .site-footer {
-      background: var(--linen);
-      border-top: 1px solid var(--sand);
-      padding: 2.5rem 3rem;
-    }
-
-    .site-footer-inner {
-      max-width: 1100px;
-      margin: 0 auto;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 1.25rem;
-    }
-
-    .footer-logo {
-      font-family: 'Cormorant Garamond', Georgia, serif;
-      font-size: 1.125rem;
-      font-weight: 600;
-      color: var(--bark);
-      text-decoration: none;
-    }
-
-    .footer-links {
-      display: flex;
-      gap: 2rem;
-    }
-
-    .footer-links a {
-      font-family: 'Lora', Georgia, serif;
-      font-style: italic;
-      font-size: 0.875rem;
-      color: var(--clay);
-      text-decoration: none;
-      transition: color 0.25s;
-    }
-
-    .footer-links a:hover { color: var(--bark); }
-
-    .footer-copy {
-      width: 100%;
-      font-family: 'Lora', Georgia, serif;
-      font-size: 0.8rem;
-      color: var(--clay);
-      opacity: 0.65;
-    }
-
-    @media (max-width: 640px) {
-      .site-footer { padding: 2rem 1.5rem; }
-      .site-footer-inner { flex-direction: column; text-align: center; }
-      .footer-links { justify-content: center; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy: Calorie Tracker</title>
+<meta name="description" content="What Calorie Tracker stores, what leaves your phone, and how to delete it.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121517" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/img/icon.png">
+<link rel="stylesheet" href="/style.css?v=4">
 </head>
-
 <body>
+<nav class="w"><a class="brand" href="/"><img src="/img/icon.png" alt="">Calorie Tracker</a><a href="/support">Support</a><a class="opt" href="/privacy">Privacy</a></nav>
+<main class="doc">
 
-  <!-- NAV -->
-  <nav class="site-nav">
-    <div class="site-nav-inner">
-      <a href="/" class="site-logo">Calorie Tracker</a>
-      <a href="/" class="nav-back">
-        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>
-        Back to home
-      </a>
-    </div>
-  </nav>
+<h1>Privacy policy</h1>
+<p class="when">Last updated December 27, 2026</p>
+<p class="intro">Your food log lives on your devices and in your own iCloud. There’s no account to make, no ads, and nothing is sold. Some features, mainly the AI ones, need to send something out to work. This page says what, and where it goes.</p>
 
-  <!-- CONTENT -->
-  <div class="page-wrap">
-    <span class="page-label">Legal</span>
-    <h1 class="page-title">Privacy Policy</h1>
-    <p class="page-meta">Last updated: December 26, 2026</p>
+<h2>What stays with you</h2>
+<p>Your meals, recipes, goals, exercise and settings are saved on your device. If you use iCloud, they also sync to your other devices through your private iCloud storage, including your weigh-ins, the body details your goal is based on, and today’s workouts. The developer can’t see any of it there.</p>
+<p>If you have an Apple Watch, your iPhone shares today’s numbers and your usual foods with it directly.</p>
 
-    <p class="page-intro">Calorie Tracker is designed with privacy in mind. This policy explains what data is processed by the app, where it is stored, and which third-party services are used for specific features.</p>
+<h2>Apple Health</h2>
+<p>If you connect Apple Health, the app reads your sex, date of birth, height, weight, steps, walking and running distance, and workouts. It uses them to work out what you burn, set your goal and show your weight over time.</p>
+<p>When you log your weight in the app, it’s saved to Apple Health if you allow that. Nothing else is written there.</p>
+<p>Health data is never used for advertising and never sold. The only time any of it goes to an outside company is the written weekly review described below, and only if you allow it and open it.</p>
 
-    <div class="policy-section">
-      <h2>1. Data Stored Locally on Your Device</h2>
-      <p>The app stores your tracking data locally on your device using iOS storage:</p>
-      <ul>
-        <li>Meal entries and nutrients</li>
-        <li>Exercise entries and calorie burn history</li>
-        <li>Goal settings and nutrient targets</li>
-        <li>Tracked nutrient preferences</li>
-        <li>PCC menu cache and related app preferences</li>
-        <li>Onboarding and app customization settings</li>
-      </ul>
-    </div>
+<h2>What’s sent when you use AI</h2>
+<p>The app asks before it sends anything to Google’s AI. It asks once for photos, meals and recipes, and separately for the full write-up of your weeks. If you say no, nothing is sent, and you can still search foods, scan barcodes and enter food yourself. You can change either answer anytime in Settings, under “AI &amp; permissions.”</p>
+<p>AI features send what they need to the app’s server, which runs on Google Firebase, and from there to Google’s Gemini. Your name and email are never part of it, because the app doesn’t have them.</p>
+<ul>
+<li><strong>Food photos, labels and screenshots:</strong> the pictures, and anything you add about them.</li>
+<li><strong>Meals you describe:</strong> the words you typed. This includes a search that your food list can’t answer.</li>
+<li><strong>Recipes you import:</strong> the recipe’s text or pictures. For a link, your device opens the web page itself, so that website sees a normal visit.</li>
+<li><strong>Full write-up, in Week in review:</strong> a summary of recent weeks. It includes the foods you logged, calories eaten and burned, protein, exercise, your goal and your weight. It’s sent only if you’ve allowed it and you open the write-up, and the rest of Week in review doesn’t need it.</li>
+</ul>
+<p>Photos and text wait on the server only until the answer is ready, then they’re deleted. If something goes wrong, they’re cleared after about a day. Answers your phone never picks up are cleared after about three days. Error records can include part of an AI answer that failed.</p>
+<p>The app uses Google’s paid service, so Google doesn’t use what’s sent, or the answers, to improve its products. It keeps them for up to 55 days to check for misuse. When an answer needs a Google search, Google also keeps the request and answer for 30 days, and may use them to fix problems with its search service. This is covered by the <a href="https://ai.google.dev/gemini-api/terms">Gemini API terms</a> and its <a href="https://policies.google.com/privacy">privacy policy</a>.</p>
+<p>On iPhones that support it, you can have labels read on the phone, and meals estimated there when you’re offline. Both are in Settings, under “AI &amp; permissions.” Anything unclear on a label still goes to AI online.</p>
 
-    <div class="rule"></div>
+<h2>Your camera and photos</h2>
+<p>The camera is used for barcodes and food photos. “Find food screenshots” is off unless you turn it on. It looks through recent screenshots on your phone, and only ones with nutrition facts or a recipe are sent to AI, if you’ve allowed that.</p>
 
-    <div class="policy-section">
-      <h2>2. iCloud Private Sync (CloudKit)</h2>
-      <p>If your iCloud account is available, the app can sync app-state data through your private CloudKit database to keep data consistent across your Apple devices. This includes saved entries, goals, archives, and preferences needed to restore your tracker state.</p>
-      <p>CloudKit data is associated with your Apple ID and managed under Apple's iCloud privacy and security model.</p>
-    </div>
+<h2>Looking up foods</h2>
+<ul>
+<li><strong>Food list:</strong> it’s stored on your phone. The app checks for a newer one about once a day and sends only which version it has.</li>
+<li><strong>Barcodes and packaged foods:</strong> the barcode number, or the words you search online, go to <a href="https://world.openfoodfacts.org/privacy">Open Food Facts</a>.</li>
+<li><strong>PCC dining menu:</strong> menus are downloaded from Nutrislice. Nothing from your log is sent.</li>
+</ul>
+<p>As with any website, these services can see your internet address when your device contacts them.</p>
 
-    <div class="rule"></div>
+<h2>Sharing foods you add</h2>
+<p>The app asks whether foods you type or scan can be added to the list everyone searches. Nothing is shared unless you say yes.</p>
+<p>If you do, it sends the food’s name, brand, serving, nutrition and barcode. It doesn’t send when you ate it, how much, or the rest of your log. The server keeps the day the food was sent and a scrambled code that counts how many people sent the same one. The code is different for every food, so your foods can’t be grouped together.</p>
+<p>Shared foods are checked with the help of AI services. Ones that are added become part of a public list under the Open Database License. You can stop anytime in Settings, under “Devices &amp; data,” with “Share the foods you add.” Foods already sent can’t be traced back to you, so they can’t be picked out and removed.</p>
 
-    <div class="policy-section">
-      <h2>3. Health Data (Apple Health)</h2>
-      <p>If you connect Apple Health, the app reads the following data to calculate and adjust goals:</p>
-      <ul>
-        <li><strong>Biological sex</strong> — for BMR calculation</li>
-        <li><strong>Date of birth</strong> — to calculate age for BMR</li>
-        <li><strong>Height</strong> — for BMR calculation</li>
-        <li><strong>Body mass (weight)</strong> — for BMR calculation and weight trend charts</li>
-        <li><strong>Step count</strong> — to estimate daily activity burn</li>
-        <li><strong>Walking/running distance</strong> — to estimate daily activity burn</li>
-        <li><strong>Workouts</strong> — to include supported workout activity in daily burn estimates</li>
-      </ul>
-      <p>The app does <strong>not write</strong> data to Apple Health. Health data is used in-app for BMR, activity estimates, and calorie-goal calculations only.</p>
-    </div>
+<h2>What the server keeps</h2>
+<p>To stop abuse, the server checks that requests come from the real app and counts them. It keeps those counts with scrambled versions of a random app ID and your internet address. Google also keeps ordinary server records, such as the time of a request, its internet address and any error.</p>
+<p>There are no analytics or tracking tools in the app.</p>
 
-    <div class="rule"></div>
+<h2 id="delete">Deleting your data</h2>
+<ul>
+<li>Delete any food, recipe or entry in the app, and it’s removed from your other devices the next time they sync.</li>
+<li>Deleting the app removes what’s on that device. Your iCloud copy stays, so your log comes back if you reinstall.</li>
+<li>To remove the iCloud copy, open your device’s Settings, tap your name, then iCloud, then Storage, and look for Calorie Tracker.</li>
+<li>Weights saved to Apple Health stay there until you delete them in the Health app.</li>
+</ul>
+<p>You can also save a full copy of your log first, with “Export data” in Settings, under “Devices &amp; data.”</p>
 
-    <div class="policy-section">
-      <h2>4. Apple Watch</h2>
-      <p>If you have a paired Apple Watch with the app installed, the app sends a snapshot of your current goal, activity calories, and recent meal entries to the Watch over WatchConnectivity. This data transfer stays on your local devices and does not pass through external servers.</p>
-    </div>
+<h2>Children</h2>
+<p>Calorie Tracker isn’t meant for children under 13, and doesn’t knowingly collect information from them.</p>
 
-    <div class="rule"></div>
+<h2>Changes and questions</h2>
+<p>If this policy changes, the new version will be here with a new date at the top. For anything else, write to <a href="mailto:micahbb05@gmail.com">micahbb05@gmail.com</a> or visit <a href="/support">Support</a>.</p>
+<p class="fine">Version 1.2 and earlier: AI features send what they need when you use them, without asking first. Food searches go through the app’s server to USDA FoodData Central.</p>
 
-    <div class="policy-section">
-      <h2>5. Camera and Photo Library</h2>
-      <p>The app can use camera or photo-library access for:</p>
-      <ul>
-        <li><strong>Barcode scanning</strong> — to detect barcode values for food lookup</li>
-        <li><strong>AI plate portion estimates</strong> — plate photos are analyzed with selected menu items to estimate portions</li>
-        <li><strong>AI food photo / nutrition-label scan</strong> — food photos or nutrition labels are analyzed to create draft entries</li>
-      </ul>
-    </div>
-
-    <div class="rule"></div>
-
-    <div class="policy-section">
-      <h2>6. Data Sent to External Services</h2>
-      <p>The app makes limited network requests for specific features:</p>
-      <ul>
-        <li><strong>Food list</strong> — searches use a food list kept on your device. About once a day the app asks our Firebase backend for a newer list and sends only the version it has</li>
-        <li><strong>Foods you type or scan</strong> — only if you choose to share them, foods you enter by hand and foods from a scanned barcode or nutrition label are sent to our Firebase backend to be considered for the food list everyone uses. This includes the food's name, brand, serving, nutrition and barcode, the day it was first sent, and a scrambled code used only to count how many people sent the same food. It does not include when you ate it, how much, or the rest of your log. Foods are reviewed with the help of AI services, and those added become part of a public list under the Open Database License. You can change your choice anytime in Settings with “Share the foods you add”</li>
-        <li><strong>Open Food Facts</strong> — scanned barcode numbers are sent to retrieve nutrition data</li>
-        <li><strong>PCC Dining Nutrislice API</strong> — menu data is fetched from Nutrislice endpoints</li>
-        <li><strong>Google Gemini (via backend)</strong> — for AI plate estimates and food/label analysis, the app sends image data and selected food-item context to backend endpoints that call Gemini</li>
-        <li><strong>Apple CloudKit (private database)</strong> — used for app-state sync when iCloud is available</li>
-      </ul>
-      <p>The app does not require creating an in-app account. So that AI analysis can finish while the app is closed, the backend temporarily stores what you submit (photos, files, or text). It is deleted as soon as the analysis finishes, and leftovers from interrupted requests are removed automatically after about a day. Results are deleted once the app has collected them, and uncollected results are removed automatically after about three days.</p>
-    </div>
-
-    <div class="rule"></div>
-
-    <div class="policy-section">
-      <h2>7. Analytics &amp; Tracking</h2>
-      <p>The app does not include third-party advertising SDKs and does not sell personal data. We use limited operational logging in backend services — such as request status codes and error diagnostics — to keep features reliable.</p>
-    </div>
-
-    <div class="rule"></div>
-
-    <div class="policy-section">
-      <h2>8. Children</h2>
-      <p>The app is not directed at children under 13. We do not knowingly collect personal information from children.</p>
-    </div>
-
-    <div class="rule"></div>
-
-    <div class="policy-section">
-      <h2>9. Changes to This Policy</h2>
-      <p>We may update this Privacy Policy from time to time. The "Last updated" date at the top reflects the most recent version. Continued use of the app after changes constitutes acceptance of the updated policy.</p>
-    </div>
-
-    <div class="rule"></div>
-
-    <div class="policy-section">
-      <h2>10. Contact</h2>
-      <p>For questions about this Privacy Policy or the app's data practices, contact the developer through the app's listed support channel.</p>
-    </div>
-  </div>
-
-  <!-- FOOTER -->
-  <footer class="site-footer">
-    <div class="site-footer-inner">
-      <a href="/" class="footer-logo">PCC Calorie Tracker</a>
-      <div class="footer-links">
-        <a href="https://github.com/micahbb05/PCCCalorieTracker" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="/privacy.html">Privacy Policy</a>
-      </div>
-      <p class="footer-copy">&copy; 2026 Calorie Tracker &mdash; Not officially affiliated with Pensacola Christian College.</p>
-    </div>
-  </footer>
-
-</body>
-</html>
+</main>
+<footer><div class="w"><span>Calorie Tracker</span><span class="fl"><a href="/support">Support</a><a href="/privacy">Privacy policy</a></span></div></footer>
+</body></html>

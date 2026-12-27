@@ -36,6 +36,8 @@ extension ContentView {
         correctCompletedDayIfNeeded()
         resetSyncBaseline()
         syncInputFieldsToTrackedNutrients()
+        // Pink could be picked before the icon followed the theme, and older widgets still color themselves by it.
+        if AppUI.isCanopy, selectedAppIconChoice != .standard { selectedAppIconChoiceRaw = AppIconChoice.standard.rawValue }
         AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
         stepActivityService.refreshIfAuthorized()
         startLiveInputTimeout()

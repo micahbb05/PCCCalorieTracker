@@ -110,6 +110,8 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     var healthWorkoutChangesData: String?
     /// See `ProteinByWeight`. Zero for a fixed goal, and nil from older versions.
     var proteinPerPound: Int?
+    /// The theme, and light or dark. Nil from older versions.
+    var look: CanopyLook?
     var progressUpdatedAt: Double? = nil
     var weightPlanPreferences: SyncedWeightPlanPreferences? = nil
     /// An `AdjustmentMode`. Nil from older versions.

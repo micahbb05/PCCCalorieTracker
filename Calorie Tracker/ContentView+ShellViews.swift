@@ -11,7 +11,7 @@ extension ContentView {
     var body: some View {
         if AppUI.isCanopy {
             // Each Canopy tab has its own navigation stack.
-            rootHost
+            AnyView(rootHost).canopyPickedAppearance()
         } else {
             NavigationStack {
                 rootHost

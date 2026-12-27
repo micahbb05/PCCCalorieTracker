@@ -22,7 +22,7 @@ struct DashboardView: View {
                 button
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .containerBackground(WatchPalette.head, for: .navigation)
+            .containerBackground(Canopy.head, for: .navigation)
             // By value, and the list reads the store itself: a destination that captures this view's
             // state redraws both screens without end.
             .navigationDestination(for: String.self) { meal in
@@ -58,20 +58,13 @@ struct DashboardView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, logged == nil ? 22 : 16)
             .frame(height: 36)
-            .background(WatchPalette.track, in: .capsule)
+            .background(Canopy.headTrack, in: .capsule)
             .frame(minHeight: 44)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .animation(.snappy, value: logged)
     }
-}
-
-/// Matches `Canopy` in the iPhone app, which this target can't see.
-private enum WatchPalette {
-    static let head = Color(red: 26 / 255, green: 43 / 255, blue: 88 / 255)
-    static let secondary = Color(red: 185 / 255, green: 198 / 255, blue: 230 / 255)
-    static let track = Color.white.opacity(0.16)
 }
 
 /// What's usually eaten at this time of day. One tap logs it.
@@ -88,7 +81,7 @@ private struct WatchFoodList: View {
             if foods.isEmpty {
                 Text("Open Calorie Tracker on your iPhone to get your foods.")
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(WatchPalette.secondary)
+                    .foregroundStyle(Canopy.headSecondary)
                     .padding()
             } else {
                 List {
@@ -100,12 +93,12 @@ private struct WatchFoodList: View {
                                     Text("\(food.calories.formatted()) cal")
                                         .font(.footnote)
                                         .monospacedDigit()
-                                        .foregroundStyle(WatchPalette.secondary)
+                                        .foregroundStyle(Canopy.headSecondary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .accessibilityHint("Logs it")
-                            .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(WatchPalette.track))
+                            .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(Canopy.headTrack))
                         }
                     } header: {
                         Text(meal.capitalized)
@@ -118,7 +111,7 @@ private struct WatchFoodList: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .containerBackground(WatchPalette.head, for: .navigation)
+        .containerBackground(Canopy.head, for: .navigation)
     }
 
     private func log(_ food: WatchFood) {
@@ -144,7 +137,7 @@ private struct WatchGauge: View {
             VStack(spacing: 0) {
                 ZStack(alignment: .bottom) {
                     ZStack {
-                        GaugeArc().stroke(WatchPalette.track, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                        GaugeArc().stroke(Canopy.headTrack, style: StrokeStyle(lineWidth: line, lineCap: .round))
                         ForEach(reading.segments(gap: gap), id: \.tone) { segment in
                             GaugeArc()
                                 .trim(from: segment.start, to: segment.end)
@@ -162,11 +155,11 @@ private struct WatchGauge: View {
                 }
                 Text(reading.caption)
                     .font(.system(size: radius * 0.22))
-                    .foregroundStyle(WatchPalette.secondary)
+                    .foregroundStyle(Canopy.headSecondary)
                 Text("\(eaten.formatted()) of \(goal.formatted())")
                     .font(.system(size: radius * 0.18))
                     .monospacedDigit()
-                    .foregroundStyle(WatchPalette.secondary)
+                    .foregroundStyle(Canopy.headSecondary)
                     .padding(.top, radius * 0.06)
             }
             .lineLimit(1)

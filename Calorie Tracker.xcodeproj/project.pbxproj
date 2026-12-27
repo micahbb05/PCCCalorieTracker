@@ -137,6 +137,7 @@
 		C4A10F012F90000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Watch" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Canopy/CanopyPalette.swift,
 				WatchFoodLog.swift,
 			);
 			target = 248280C7D44C147F11F395BA /* Calorie Tracker Watch */;
@@ -144,6 +145,7 @@
 		C4A10F022F90000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Widgets" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Canopy/CanopyPalette.swift,
 				CookTimerActivity.swift,
 			);
 			target = 7599AA4E2F62000100A8457B /* Calorie Tracker Widgets */;
@@ -821,7 +823,7 @@
 			buildSettings = {
 				APP_ICON_canopy = AppIconCanopy;
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha AppIconThemeLagoon AppIconThemeCocoa AppIconThemePink AppIconThemeEvergreen";
 				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";
@@ -867,7 +869,7 @@
 			buildSettings = {
 				APP_ICON_canopy = AppIconCanopy;
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha AppIconThemeLagoon AppIconThemeCocoa AppIconThemePink AppIconThemeEvergreen";
 				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "Calorie Tracker/Calorie Tracker.entitlements";

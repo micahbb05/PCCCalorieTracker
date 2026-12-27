@@ -88,6 +88,11 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
         }
     }
 
+    /// Sends the last numbers again, now with the theme just picked.
+    func themeChanged() {
+        if !latestContext.isEmpty { push(context: latestContext) }
+    }
+
     func session(
         _ session: WCSession,
         activationDidCompleteWith activationState: WCSessionActivationState,
@@ -177,6 +182,7 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
             Self.syncTimestampKey: context[Self.syncTimestampKey] as? TimeInterval ?? Date().timeIntervalSince1970
         ]
         payload["burnedCalories"] = context["burnedCalories"]
+        payload[CanopyThemeStore.key] = context[CanopyThemeStore.key]
         payload[WatchLogRequest.receivedKey] = context[WatchLogRequest.receivedKey]
         return payload
     }
@@ -184,6 +190,7 @@ final class WatchAppSyncService: NSObject, WCSessionDelegate {
     private func enrichContextWithSyncTimestamp(_ context: [String: Any]) -> [String: Any] {
         var enriched = context
         enriched[Self.syncTimestampKey] = Date().timeIntervalSince1970
+        enriched[CanopyThemeStore.key] = CanopyThemeStore.shared.theme.rawValue
         return enriched
     }
 

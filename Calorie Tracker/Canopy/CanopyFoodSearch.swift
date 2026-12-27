@@ -111,9 +111,11 @@ private struct CanopySearchInput: UIViewRepresentable {
     let common: CanopyCommonSearch
     let prompt: String
     let submit: () -> Void
+    var theme = CanopyThemeStore.shared.theme
 
     final class Field: UITextField, UITextFieldDelegate {
         var input: CanopySearchInput?
+        var theme: CanopyTheme?
 
         @objc func edited() {
             guard let input, markedTextRange == nil else { return }
@@ -169,7 +171,6 @@ private struct CanopySearchInput: UIViewRepresentable {
         field.returnKeyType = .search
         field.autocorrectionType = .no
         field.textColor = .white
-        field.tintColor = UIColor(Canopy.arc)
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -180,7 +181,9 @@ private struct CanopySearchInput: UIViewRepresentable {
     func updateUIView(_ field: Field, context: Context) {
         field.input = self
         if field.markedTextRange == nil, field.text != text { field.text = text }
-        if field.placeholder != prompt {
+        if field.placeholder != prompt || field.theme != theme {
+            field.theme = theme
+            field.tintColor = UIColor(Canopy.arc)
             field.attributedPlaceholder = NSAttributedString(string: prompt,
                 attributes: [.foregroundColor: UIColor(Canopy.headSecondary)])
             field.accessibilityLabel = prompt

@@ -396,6 +396,7 @@ extension ContentView {
             breakPlanData: progress.breakPlanData,
             healthWorkoutChangesData: nil,
             proteinPerPound: progress.proteinPerPound,
+            look: .latest(primary.look, secondary.look),
             progressUpdatedAt: progress.progressUpdatedAt,
             weightPlanPreferences: progress.weightPlanPreferences,
             adjustmentMode: progress.adjustmentMode,
@@ -657,6 +658,7 @@ extension ContentView {
         differentGoalDays = payload.differentGoalDays ?? differentGoalDays
         storedSaveUpPlanData = payload.saveUpPlanData ?? storedSaveUpPlanData
         storedBreakPlanData = payload.breakPlanData ?? storedBreakPlanData
+        if let look = payload.look, CanopyThemeStore.shared.adopt(look) { CanopyThemeStore.shared.shareSoon() }
         cloudProgressUpdatedAt = payload.progressUpdatedAt ?? 0
         cloudSyncLocalModifiedAt = updatedAt
 
@@ -749,6 +751,7 @@ extension ContentView {
             breakPlanData: storedBreakPlanData,
             healthWorkoutChangesData: nil,
             proteinPerPound: proteinPerPound,
+            look: CanopyThemeStore.shared.synced,
             progressUpdatedAt: cloudProgressUpdatedAt > 0 ? cloudProgressUpdatedAt : nil,
             weightPlanPreferences: isCurrentDevicePrimaryHealthSource
                 ? SyncedWeightPlanPreferences(weightGoalState)

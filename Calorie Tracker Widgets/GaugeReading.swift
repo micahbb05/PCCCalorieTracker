@@ -73,12 +73,12 @@ struct GaugeReading: Equatable {
 }
 
 extension GaugeReading.Tone {
-    /// The same in light and dark, on navy.
+    /// The same in light and dark, on the header.
     var color: Color {
         switch self {
-        case .goal: Color(red: 156 / 255, green: 192 / 255, blue: 1)
-        case .slightlyOver: Color(red: 1, green: 180 / 255, blue: 84 / 255)
-        case .wellOver: Color(red: 1, green: 138 / 255, blue: 112 / 255)
+        case .goal: Canopy.arc
+        case .slightlyOver: Canopy.arcOverGoal
+        case .wellOver: Canopy.arcWellOver
         }
     }
 }

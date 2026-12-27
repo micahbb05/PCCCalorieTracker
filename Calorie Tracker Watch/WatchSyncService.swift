@@ -248,6 +248,10 @@ final class WatchSyncService: NSObject, ObservableObject {
             venueMenuItems: venueMenuItems,
             entries: mapped
         )
+        // Missing from an iPhone app older than this one.
+        if let theme = (payload[CanopyThemeStore.key] as? String).flatMap(CanopyTheme.init) {
+            CanopyThemeStore.shared.pick(theme)
+        }
         let received = payload[WatchLogRequest.receivedKey] as? [String] ?? []
         activeStore.confirm(Set(received.compactMap(UUID.init(uuidString:)) + mapped.map(\.id)))
         if let text = payload[WatchFoodMenu.payloadKey] as? String,

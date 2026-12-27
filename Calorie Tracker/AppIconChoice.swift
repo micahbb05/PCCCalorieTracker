@@ -16,10 +16,13 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 
     /// The alternate icon name to request from UIApplication for the given theme.
     func alternateIconName(for themeRaw: String) -> String? {
+        // Canopy's icon only follows its theme. Blue's is the primary one (APP_ICON_canopy in the build settings).
+        if AppUI.isCanopy {
+            let theme = CanopyThemeStore.shared.theme
+            return theme == .blue ? nil : "AppIconTheme\(theme.title)"
+        }
         switch self {
         case .standard:
-            // Canopy builds have their own primary icon (APP_ICON_canopy in the build settings), whatever the old theme was.
-            if AppUI.isCanopy { return nil }
             // Ember uses the primary AppIcon. Blueprint uses the slate alternate.
             return themeRaw == AppThemeStyle.blueprint.rawValue ? "AppIconSlate" : nil
         case .pink:

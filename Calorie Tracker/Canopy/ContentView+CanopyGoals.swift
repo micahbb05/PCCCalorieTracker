@@ -14,13 +14,10 @@ extension ContentView {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    canopySettings.canopyPadHidesTabs()
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
-                }
+                CanopySettingsButton { canopy.goalSheet = .settings } page: { canopySettings }
             }
         }
+        .canopySheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
     }
 
     /// What the primary device's goals are set to, laid out to be read instead of changed.
@@ -155,7 +152,6 @@ extension ContentView {
             title: canopyPreviewGoal.map { "Set goal to \($0.formatted()) cal" } ?? "Set goal",
             isEnabled: canopy.goalSheet == nil
         ))
-        .canopySheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
     }
 
     // MARK: - Header
@@ -496,6 +492,8 @@ extension ContentView {
         switch sheet {
         case .basis:
             canopyGoalSheet("Based on", detents: [.medium, .large]) { canopyBasisChoices }
+        case .settings:
+            CanopySheet(closesWithDone: true) { canopySettings }
         case .nutrientList:
             CanopySheet(closesWithDone: true) { canopyNutrientPicker }
                 .presentationDragIndicator(.visible)

@@ -133,9 +133,6 @@ def with_reviewed(text, lines):
     return "\n".join(new.get(l.split("\t", 1)[0], l) if is_food(l) else l for l in text.split("\n"))
 
 
-def key(name, brand, size): return (brand.lower(), frozenset(words(f"{name} {size}")))
-
-
 def with_added(text, added):
     """The list with exactly these added foods."""
     lines = [l for l in text.rstrip("\n").split("\n") if not l.startswith(("user-", "#v ")) and not l.endswith("\tuser")]
@@ -327,7 +324,31 @@ def similar(food, foods):
         shared = len(own & theirs)
         if shared and shared / len(own | theirs) >= 0.4: found.append((shared / len(own | theirs), f))
     found.sort(key=lambda x: -x[0])
-    return [f"{f[2]} {f[1]} {f[3]}: {f[6]} {f[7]} ({f[8]} {f[9]}), {f[10]} cal".replace("  ", " ").strip() for _, f in found[:5]]
+    return [f"{f[0]}: {f[2]} {f[1]} {f[3]}, {f[6]} {f[7]} ({f[8]} {f[9]}), {f[10]} cal".replace("  ", " ").strip() for _, f in found[:5]]
+
+
+def looks_like(line, foods):
+    """Listed foods that may be the same one under another name, closest first, and whether the first surely is."""
+    p = line.split("\t")
+    name, whole, size = set(words(f"{p[2]} {p[1]}")), set(words(f"{p[2]} {p[1]} {p[3]}")), set(words(p[3]))
+    numbers = lambda f: [float(f[10]), *(float(n) for n in f[11].split(" ")[:3] if n != "-")]
+    mine, found = numbers(p), []
+    for f, their_name, their_whole, their_size, aliases in foods:
+        if whole == their_whole: return [f], True
+        # Another size of the same thing isn't a copy.
+        if size and their_size and size != their_size and name == their_name: continue
+        share = len(name & their_name) / len(name | their_name)
+        if frozenset(whole) in aliases or frozenset(name) in aliases: share = 1
+        theirs = numbers(f) if share >= 0.4 else []
+        same_numbers = len(theirs) == len(mine) and all(abs(a - b) <= max(1, 0.03 * b) for a, b in zip(mine, theirs))
+        if share >= 0.6 or (share >= 0.4 and same_numbers): found.append((share + same_numbers, f))
+    found.sort(key=lambda x: -x[0])
+    return [f for _, f in found[:5]], False
+
+
+def comparable(line):
+    f = line.split("\t")
+    return f, set(words(f"{f[2]} {f[1]}")), set(words(f"{f[2]} {f[1]} {f[3]}")), set(words(f[3])), {frozenset(words(f"{f[2]} {a}")) for a in f[13].split("|") if a}
 
 
 def show(held=False):
@@ -349,7 +370,7 @@ def apply(path, save):
     before = query("foodAdditions")
     added = {a["id"]: a for a in before}
     listed = {l.split("\t", 1)[0]: l for l in text.split("\n") if is_food(l)}
-    known = {key(p[1], p[2], p[3]): p[0] for p in (l.split("\t") for l in listed.values())}
+    known = [comparable(l) for l in listed.values()] if any(d.get("decision") == "add" for d in decisions if isinstance(d, dict)) else []
     queue = {f["id"] for s in ("waiting", "held") for f in query("foodQueue", status=s)}
     problems, new, updates, seen, reviewed, corrected = [], [], [], set(), {}, []
     today = datetime.date.today().isoformat()
@@ -383,9 +404,13 @@ def apply(path, save):
                 if not source: raise Mistake("a source is needed to add a food")
                 line = make_line(d.get("food") or {})
                 p = line.split("\t")
-                same = known.get(key(p[1], p[2], p[3]))
-                if same: raise Mistake(f"already in the list as {same}")
-                known[key(p[1], p[2], p[3])] = p[0]
+                close, is_same = looks_like(line, known)
+                if is_same: raise Mistake(f"already in the list as {close[0][0]}")
+                told = d.get("different_from") or {}
+                left = [f for f in close if not str(told.get(f[0]) or "").strip()]
+                if left: raise Mistake("may already be in the list. Reject it, or say in different_from how it differs from: " + "; ".join(
+                    f"{f[0]} ({' '.join(f'{f[2]} {f[1]} {f[3]}'.split())}, {f[6]} {f[7]}, {f[10]} cal)" for f in left))
+                known.append(comparable(line))
                 new.append({"id": p[0], "line": line, "source": source, "day": today, "from": ids})
                 result["food"] = p[0]
             updates += [put(f"foodQueue/{i}", result, list(result)) for i in ids]

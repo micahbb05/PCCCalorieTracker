@@ -152,6 +152,14 @@ test("listed foods are checked against a source, and foods it adds itself start 
   const next = batch().map((f) => f.id);
   for (const id of [same.id, wrong.id, unknown.id, added[1]]) assert.ok(!next.includes(id));
 
+  // Copies are refused, and close ones need a reason.
+  const refused = (...foods) => spawnSync("python3", [nightly, "check", decide(foods)], { encoding: "utf8" }).stderr;
+  const named = (name, more = {}) => ({ ...own, ...more, food: { ...own.food, name } });
+  assert.match(refused(named("Lone Wafers, Testco")), /already in the list as user-/);
+  assert.match(refused(named("Testco Lone Wafer Original")), new RegExp(`different_from.*${added[1]}`));
+  assert.equal(refused(named("Testco Lone Wafer Original", { different_from: { [added[1]]: "Another recipe, by its label" } })), "");
+  assert.match(refused(named("Zyx Mint Puffs"), named("Zyx Mint Puffs Snack")), /Decision 2 .*may already be in the list/);
+
   await db.doc(`foodAdditions/${added[1]}`).update({ day: "2026-01-01" });
   assert.ok(batch().some((f) => f.id === added[1]));
   run("apply", decide([{ ...verify, id: added[1], food: own.food }]));

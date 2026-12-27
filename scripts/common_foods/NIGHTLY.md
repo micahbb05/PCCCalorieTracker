@@ -28,7 +28,7 @@ Only these commands change anything. Don't edit the code or the list, deploy, co
 
 **Add** a food only when all of this is true:
 - Other people would search for it: a product sold in stores, a restaurant's menu item, or a common everyday food.
-- The list doesn't already have it, by any name. `similar` shows the closest ones, and `find` searches the rest.
+- The list doesn't already have it, by any name. `similar` shows the closest ones, and `find` searches the rest. See "No copies" below.
 - You found its nutrition in a source you opened yourself: the maker's or restaurant's own site, a store page showing the label, or USDA FoodData Central. Use the source's numbers, not the sent ones. `proof` tells where the sent numbers came from (`typed`, `label` or `barcode`); it helps you find the food, but isn't a source. Don't use Open Food Facts, calorie-counting sites or your own memory as the source.
 
 **Hold** a real food you couldn't confirm. It comes back when someone else sends the same numbers.
@@ -36,6 +36,15 @@ Only these commands change anything. Don't edit the code or the list, deploy, co
 **Reject** homemade dishes and meals, personal names or notes, a food with an amount in its name, jokes, vague names ("protein shake"), duplicates, and anything that isn't food.
 
 At most 100 foods can be added in a night, yours included. Leave the rest waiting.
+
+## No copies
+
+The list must not get the same food twice. This holds for sent foods and your own.
+
+- A food is a copy when someone looking for it would be just as well served by the one already listed: another spelling or word order, a brand's plain version of an everyday food with about the same numbers, or a package size of the same product.
+- It's a different food when it is prepared differently, is another flavor or size that people choose, or has clearly different numbers per gram.
+- `check` refuses an exact copy, and stops on anything close, including two close ones in the same file. Look at each food it names. If yours is a copy, reject it (or drop it, if it was your own idea). If it's really different, add `"different_from": {"<id>": "how it differs"}` with every id it named. "Different name" is not a reason. When in doubt, don't add it.
+- If the listed food is the same but has wrong numbers, don't add a second one. Correct the listed one with `verify`.
 
 ## Listed foods: verify or unsure
 

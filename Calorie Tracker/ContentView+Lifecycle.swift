@@ -316,6 +316,7 @@ extension ContentView {
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
         AIJobAPI.sharedDefaults?.set(aiPortionMeasurementPreference.rawValue, forKey: AIJobAPI.portionPreferenceKey)
         if newPhase == .background {
+            AppIconManager.applyOnLeaving(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
             aiJobs.stopPolling()
             FoodSharing.sendIfNeeded()
             if WatchAppSyncService.shared.hasWatchApp { updateWatchFoods() }

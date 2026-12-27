@@ -40,12 +40,43 @@ enum AppIconManager {
     @MainActor private static var retryCountByIconKey: [String: Int] = [:]
     private static let debounceDelay: TimeInterval = 0.20
     private static let maxRetryCount = 8
+    private static let maxRetryCountWhileLeaving = 3
+    /// The page where themes are picked is open. iOS shows an alert after every icon change, so the icon waits until
+    /// the page or the app is left.
+    @MainActor static var isPickingTheme = false
+    /// Keeps the app running after it is left, until the icon has changed.
+    @MainActor private static var leavingTask = UIBackgroundTaskIdentifier.invalid
 
     static func apply(_ choice: AppIconChoice, themeRaw: String) {
-        let desired = choice.alternateIconName(for: themeRaw)
         DispatchQueue.main.async {
-            enqueue(desiredIconName: desired)
+            guard !isPickingTheme else { return }
+            enqueue(desiredIconName: choice.alternateIconName(for: themeRaw))
         }
+    }
+
+    /// For when the app goes to the background, with the theme page possibly still open. If iOS refuses the change
+    /// there, it happens when the app is opened again.
+    @MainActor
+    static func applyOnLeaving(_ choice: AppIconChoice, themeRaw: String) {
+        let desired = choice.alternateIconName(for: themeRaw)
+        guard UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != desired else { return }
+        ensureActivationObservers()
+        pendingDesiredIconName = desired
+        if leavingTask == .invalid {
+            leavingTask = UIApplication.shared.beginBackgroundTask(withName: "App icon") {
+                MainActor.assumeIsolated { endLeavingTask() }
+            }
+        }
+        applyWorkItem?.cancel()
+        applyPendingIfNeeded()
+    }
+
+    @MainActor
+    private static func endLeavingTask() {
+        guard leavingTask != .invalid else { return }
+        let task = leavingTask
+        leavingTask = .invalid
+        UIApplication.shared.endBackgroundTask(task)
     }
 
     @MainActor
@@ -68,14 +99,17 @@ enum AppIconManager {
     private static func applyPendingIfNeeded() {
         applyWorkItem = nil
         guard UIApplication.shared.supportsAlternateIcons else { return }
-        guard isForegroundActive() else {
+        guard isForegroundActive() || leavingTask != .invalid else {
             scheduleRetry(after: 0.5)
             return
         }
         guard !isApplying else { return }
 
         let desired = pendingDesiredIconName
-        guard UIApplication.shared.alternateIconName != desired else { return }
+        guard UIApplication.shared.alternateIconName != desired else {
+            endLeavingTask()
+            return
+        }
 
         isApplying = true
         UIApplication.shared.setAlternateIconName(desired) { error in
@@ -83,6 +117,7 @@ enum AppIconManager {
                 isApplying = false
                 let iconKey = desired ?? "__PRIMARY__"
 
+                let maxRetryCount = leavingTask == .invalid ? maxRetryCount : maxRetryCountWhileLeaving
                 if let error, shouldRetry(error), (retryCountByIconKey[iconKey] ?? 0) < maxRetryCount {
                     retryCountByIconKey[iconKey, default: 0] += 1
                     let retryIndex = retryCountByIconKey[iconKey] ?? 1
@@ -99,8 +134,12 @@ enum AppIconManager {
                 }
 #endif
 
-                if UIApplication.shared.alternateIconName != pendingDesiredIconName {
+                // Only for another icon asked for in the meantime. Trying the same one again would never end if iOS keeps
+                // refusing it; that waits until the app is next opened.
+                if pendingDesiredIconName != desired {
                     applyPendingIfNeeded()
+                } else {
+                    endLeavingTask()
                 }
             }
         }

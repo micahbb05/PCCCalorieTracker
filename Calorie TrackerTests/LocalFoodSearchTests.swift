@@ -76,16 +76,15 @@ final class LocalFoodSearchTests: XCTestCase {
         let result = await search("fried rice", library: [serving, measured])
         XCTAssertNotNil(result.best)
         XCTAssertNotEqual(result.best?.id, serving.id)
-        XCTAssertEqual(result.recent.items.map(\.id), [measured.id])
         // Its calories are your own, so a common food of the same name doesn't replace it.
-        XCTAssertEqual(result.unmeasured.items.map(\.id), [serving.id])
-        XCTAssertEqual(result.unmeasured.limit, 1)
+        XCTAssertEqual(result.recent.items.map(\.id), [measured.id, serving.id])
+        XCTAssertEqual(result.recent.limit, 2)
 
-        // Still the answer when nothing else is.
+        // Never the best match, even alone, but AI isn't asked for a food you have.
         let only = logged("Xyzzy casserole", 1, "serving")
         let alone = await search("xyzzy casserole", library: [only])
-        XCTAssertEqual(alone.best?.id, only.id)
-        XCTAssertTrue(alone.unmeasured.items.isEmpty)
+        XCTAssertNil(alone.best)
+        XCTAssertEqual(alone.recent.items.map(\.id), [only.id])
         XCTAssertFalse(alone.needsAI)
 
         // Saved foods keep their place whatever they are measured in.

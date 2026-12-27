@@ -17,8 +17,6 @@ struct LocalFoodSearch {
     var bestMenu: CanopyMenuItem?
     var saved = Section<CanopyFood>()
     var recent = Section<CanopyFood>()
-    /// Recent foods logged only as a serving. They come after everything else.
-    var unmeasured = Section<CanopyFood>()
     var served = Section<CanopyFood>()
     var plain = Section<CanopyFood>()
     var menu = Section<CanopyMenuItem>()
@@ -70,11 +68,11 @@ struct LocalFoodSearch {
         func rank(_ food: CanopyFood) -> (Int, Int, Int, Int) {
             (score(food), savedIDs.contains(food.id) ? 1 : 0, food.logCount, food.wasEaten ? 1 : 0)
         }
-        // A food with no real measurement is the best match only when nothing else is one.
+        // A recent food with no real measurement is never the best match, but it still answers the search without AI.
         let winner = direct.max { rank($0) < rank($1) }
-            ?? unmeasuredFoods.filter { score($0) > 0 }.max { rank($0) < rank($1) }
+        let hasUnmeasured = unmeasuredFoods.contains { score($0) > 0 }
         let counted = CanopyTypedCalories(query) != nil
-        needsAI = !counted && winner == nil && !(current && common.browsingRestaurant)
+        needsAI = !counted && winner == nil && !hasUnmeasured && !(current && common.browsingRestaurant)
         var seen = Set<String>()
         func key(_ food: CanopyFood) -> String {
             if let restaurant = common.restaurant(for: food) {
@@ -111,11 +109,11 @@ struct LocalFoodSearch {
         recent = section(recentFoods, limit: mine.recentLimit, isMine: true) { $0 }
         served = section(pcc, limit: 3) { $0 }
         plain = section(foods, limit: 3) { $0 }
-        // Kept beside a common food of the same name, because its calories are your own.
+        // Last of the recent foods, and kept beside a common food of the same name because its calories are your own.
         let ownKeys = Set((mine.saved + recentFoods).map(key))
-        let others = unmeasuredFoods.filter { $0.id != best?.id && !ownKeys.contains(key($0)) }
-        let ordered = others.filter { score($0) > 0 } + others.filter { score($0) == 0 }
-        unmeasured = Section(items: ordered, limit: min(mine.recentLimit, ordered.count))
+        let others = unmeasuredFoods.filter { !ownKeys.contains(key($0)) }
+        recent.items += others.filter { score($0) > 0 } + others.filter { score($0) == 0 }
+        recent.limit = min(mine.recentLimit, recent.items.count)
         menu = common.menuOf == nil ? section(items, limit: 3) { $0.usual } : Section(items: restaurants, limit: restaurants.count)
     }
 }

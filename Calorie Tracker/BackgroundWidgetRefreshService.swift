@@ -17,6 +17,7 @@ final class BackgroundWidgetRefreshService {
         var goalArchive: [String: Int] = [:]
         var burnedArchive: [String: Int] = [:]
         var goalTypeByDay: [String: String] = [:]
+        var usesPrimaryDeviceTotals = false
         var lastDayIdentifier = ""
         var trackedNutrientKeys: [String] = ["g_protein"]
         var nutrientGoals: [String: Int] = [:]
@@ -49,7 +50,7 @@ final class BackgroundWidgetRefreshService {
     private let defaults = UserDefaults.standard
 
     func refreshSnapshot() async -> Bool {
-        guard canRefresh else { return false }
+        guard canRefresh, !usesSyncedHealthSource() else { return false }
 
         let dayIdentifier = CalorieModelEngine.dayIdentifier()
         let localProfile: HealthKitService.SyncedProfile?
@@ -69,7 +70,7 @@ final class BackgroundWidgetRefreshService {
         let finishedDay = await finishedDayTotals(profile: localProfile)
 
         // Health reads take time. The app may have opened, or the day may have changed, meanwhile.
-        guard canRefresh, dayIdentifier == CalorieModelEngine.dayIdentifier() else { return false }
+        guard canRefresh, !usesSyncedHealthSource(), dayIdentifier == CalorieModelEngine.dayIdentifier() else { return false }
 
         // Loaded only now, so food logged during the reads above isn't overwritten.
         var state = loadState()
@@ -80,23 +81,16 @@ final class BackgroundWidgetRefreshService {
             state.burnedArchive[finishedDay.day] = finishedDay.burned
         }
         let profile = effectiveProfile(local: localProfile, bmrSource: state.bmrSource)
-        let usesSyncedSource = usesSyncedHealthSource()
 
         var activity: Activity?
-        if !usesSyncedSource, steps.stepError == nil, let workouts {
+        if steps.stepError == nil, let workouts {
             let isToday = { (entry: ExerciseEntry) in
                 CalorieModelEngine.dayIdentifier(for: entry.createdAt) == dayIdentifier && entry.symbolName != "figure.walk"
             }
-            let synced: [ExerciseEntry] = decode("syncedTodayWorkoutsData") ?? []
             activity = Activity(
                 steps: steps.steps,
                 distanceMeters: steps.distanceMeters,
-                workouts: HealthWorkoutChanges.load(defaults: defaults).applied(to: ContentView.effectiveWorkouts(
-                    local: workouts.filter(isToday),
-                    synced: synced.filter(isToday),
-                    usesSyncedSource: false,
-                    hasFreshLocalData: hasHealthAccess
-                ))
+                workouts: HealthWorkoutChanges.load(defaults: defaults).applied(to: workouts.filter(isToday))
             )
             CachedStepMetrics(
                 dayIdentifier: dayIdentifier, steps: steps.steps, distanceMeters: steps.distanceMeters
@@ -179,7 +173,9 @@ final class BackgroundWidgetRefreshService {
         let baselineBurned = adjustment.burned(formula: bmr, resting: bmr)
 
         let burned: Int
-        if state.planningMode == .weightGoal {
+        if state.usesPrimaryDeviceTotals {
+            burned = state.burnedArchive[today] ?? state.goalArchive[today] ?? state.fixedGoalCalories
+        } else if state.planningMode == .weightGoal {
             burned = settings.weightGoalTDEE
         } else if let activity {
             burned = CalorieModelEngine.burned(
@@ -196,7 +192,9 @@ final class BackgroundWidgetRefreshService {
         }
 
         let balance = balance(for: today, state: state, settings: settings)
-        let goal = settings.goal(burned: burned, on: today, balance: balance)
+        let goal = state.usesPrimaryDeviceTotals
+            ? (state.goalArchive[today] ?? state.fixedGoalCalories)
+            : settings.goal(burned: burned, on: today, balance: balance)
         let entries = entries(for: today, state: state)
         let consumed = max(entries.reduce(0) { $0 + $1.calories }, 0)
         let nextDay = CalorieModelEngine.nextDayBaseline(
@@ -217,11 +215,12 @@ final class BackgroundWidgetRefreshService {
             burnedCalories: burned,
             caloriesLeft: max(goal - consumed, 0),
             progress: Double(consumed) / Double(goal),
-            goalTypeRaw: settings.goalType(on: today).rawValue,
+            goalTypeRaw: state.usesPrimaryDeviceTotals
+                ? (state.goalTypeByDay[today] ?? state.goalType.rawValue) : settings.goalType(on: today).rawValue,
             selectedAppIconChoiceRaw: state.selectedAppIconChoiceRaw,
             trackedNutrients: trackedNutrients(entries: entries, state: state),
-            nextDayGoalCalories: nextDay?.goal,
-            nextDayBurnedCalories: nextDay?.burned
+            nextDayGoalCalories: state.usesPrimaryDeviceTotals ? nil : nextDay?.goal,
+            nextDayBurnedCalories: state.usesPrimaryDeviceTotals ? nil : nextDay?.burned
         )
     }
 
@@ -348,20 +347,10 @@ final class BackgroundWidgetRefreshService {
             )
             if manual.problem == nil { return manual }
         }
-        let synced: HealthKitService.SyncedProfile? = decode("syncedHealthProfileData")
-        if isCurrentDevicePrimaryHealthSource() {
-            return (local ?? synced)?.bmrProfile
-        }
-        return (synced ?? (primaryHealthSourceDeviceID().isEmpty ? local : nil))?.bmrProfile
+        return isCurrentDevicePrimaryHealthSource() ? local?.bmrProfile : nil
     }
 
-    /// Mirrors `ContentView.shouldUseSyncedPrimaryHealthSource`.
-    private func usesSyncedHealthSource() -> Bool {
-        if primaryHealthSourceDeviceID().isEmpty {
-            return currentCloudOriginDeviceType() != .iphone && syncedHealthSourceDeviceType() == .iphone
-        }
-        return !isCurrentDevicePrimaryHealthSource()
-    }
+    private func usesSyncedHealthSource() -> Bool { !isCurrentDevicePrimaryHealthSource() }
 
     private func currentCloudOriginDeviceType() -> CloudSyncOriginDeviceType {
         switch UIDevice.current.userInterfaceIdiom {
@@ -374,11 +363,6 @@ final class BackgroundWidgetRefreshService {
         default:
             return .unknown
         }
-    }
-
-    private func syncedHealthSourceDeviceType() -> CloudSyncOriginDeviceType {
-        let raw = defaults.string(forKey: "syncedHealthSourceDeviceTypeRaw") ?? ""
-        return CloudSyncOriginDeviceType(rawValue: raw) ?? .unknown
     }
 
     private func syncedHealthSourceDeviceID() -> String {
@@ -415,6 +399,7 @@ final class BackgroundWidgetRefreshService {
         }
 
         var state = StoredState()
+        state.usesPrimaryDeviceTotals = usesSyncedHealthSource()
         state.entries = decode("mealEntriesData") ?? []
         state.dailyEntryArchive = decode("dailyEntryArchiveData") ?? [:]
         state.exercisesByDay = decode("dailyExerciseArchiveData") ?? [:]

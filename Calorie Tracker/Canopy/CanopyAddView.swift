@@ -16,6 +16,7 @@ struct CanopyAddView: View {
     let caloriesEaten: Int
     let caloriesBurned: Int
     let goalType: ContentView.GoalType
+    let canLogExercise: Bool
     /// Nil when protein isn't tracked.
     let protein: CanopyProteinToday?
     let openingMeal: MealGroup
@@ -123,7 +124,9 @@ struct CanopyAddView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
-                Button("Add exercise", systemImage: "figure.run") { Haptics.impact(.light); onMethod(.exercise) }
+                if canLogExercise {
+                    Button("Add exercise", systemImage: "figure.run") { Haptics.impact(.light); onMethod(.exercise) }
+                }
             }
         }
         .animation(.snappy, value: picked.isEmpty)

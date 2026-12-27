@@ -87,6 +87,42 @@ final class SyncMergeTests: XCTestCase {
         }
     }
 
+    func testDerivedProgressMergeKeepsPhoneTotalsAndDropsLegacyHealthFields() throws {
+        let view = ContentView()
+        let today = view.todayDayIdentifier
+        let earlier = "2026-12-22"
+        func payload(goals: [String: Int], burned: [String: Int], foods: [QuickAddFood]) throws -> CloudSyncPayload {
+            let seed = view.cloudSyncPayload
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(seed)) as? [String: Any])
+            json["dailyCalorieGoalArchiveData"] = try XCTUnwrap(StableJSON.string(goals))
+            json["dailyBurnedCalorieArchiveData"] = try XCTUnwrap(StableJSON.string(burned))
+            json["quickAddFoodsData"] = try XCTUnwrap(StableJSON.string(foods))
+            json["healthWeighInsData"] = "legacy weigh-ins"
+            json["syncedHealthProfileData"] = "legacy profile"
+            json["syncedTodayWorkoutsData"] = "legacy workouts"
+            json["dailyExerciseArchiveData"] = "legacy exercise archive"
+            json["healthWorkoutChangesData"] = "legacy workout corrections"
+            json["manualProfileWeightPounds"] = 180
+            json["weightGoalStateData"] = "legacy weight plan"
+            return try JSONDecoder().decode(CloudSyncPayload.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+
+        let phone = try payload(goals: [today: 2300], burned: [today: 2600], foods: [food("Toast")])
+        let ipad = try payload(goals: [today: 1800, earlier: 2100], burned: [today: 1900, earlier: 2400], foods: [food("Soup")])
+        let merged = view.mergedCloudSyncPayload(primary: ipad, secondary: phone, progress: phone, previousProgress: ipad)
+        XCTAssertEqual(view.decodedArchive(merged.dailyCalorieGoalArchiveData, as: [String: Int].self), [today: 2300, earlier: 2100])
+        XCTAssertEqual(view.decodedArchive(merged.dailyBurnedCalorieArchiveData, as: [String: Int].self), [today: 2600, earlier: 2400])
+        let foods = try XCTUnwrap(view.decodedArchive(merged.quickAddFoodsData, as: [QuickAddFood].self))
+        XCTAssertEqual(Set(foods.map(\.name)), ["Toast", "Soup"])
+        XCTAssertNil(merged.healthWeighInsData)
+        XCTAssertNil(merged.syncedHealthProfileData)
+        XCTAssertNil(merged.syncedTodayWorkoutsData)
+        XCTAssertTrue(merged.dailyExerciseArchiveData.isEmpty)
+        XCTAssertNil(merged.healthWorkoutChangesData)
+        XCTAssertNil(merged.manualProfileWeightPounds)
+        XCTAssertNil(merged.weightGoalStateData)
+    }
+
     func testSameWorkoutUnderTwoIDsKeepsThePreferredCopy() throws {
         let view = ContentView()
         let date = Date(timeIntervalSince1970: 1_000)

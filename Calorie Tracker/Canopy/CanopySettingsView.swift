@@ -53,13 +53,19 @@ extension ContentView {
     private var canopySyncSettings: some View {
         CanopySectionTitle(title: "Sync")
         if isCurrentDevicePrimaryHealthSource {
-            LabeledContent("Health data", value: "This iPhone")
+            LabeledContent("Primary device", value: "This \(UIDevice.current.model)")
         } else {
-            CanopySettingRow(title: "Health data", detail: primaryHealthSourceStatusText) {
-                Button("Use this \(UIDevice.current.model)") { makeThisDevicePrimaryHealthSource() }
+            CanopySettingRow(title: "Primary device", detail: primaryHealthSourceStatusText) {
+                Button("Make this device primary") { makeThisDevicePrimaryHealthSource() }
                     .canopyTap(.bordered)
                     .buttonBorderShape(.capsule)
                     .tint(Canopy.accent)
+                    .disabled(cloudSyncStatus.isInFlight)
+            }
+            if cloudProgressUpdatedAt > 0 {
+                LabeledContent("Progress updated") {
+                    Text(Date(timeIntervalSince1970: cloudProgressUpdatedAt), style: .relative)
+                }
             }
         }
         Observing {

@@ -188,22 +188,24 @@ extension ContentView {
                 dailyExerciseArchive[lastCentralDayIdentifier] = lastDayExercises
             }
 
-            // Burned first: once a goal is archived, a missing burned value falls back to that goal.
-            if dailyBurnedCalorieArchive[lastCentralDayIdentifier] == nil,
-               dailyCalorieGoalArchive[lastCentralDayIdentifier] == nil {
-                // Health was never read that day: resting burn is the best estimate available.
-                dailyBurnedCalorieArchive[lastCentralDayIdentifier] = caloriePlanningMode == .weightGoal
-                    ? resolvedAdaptiveTDEECalories
-                    : restingBurnedCalories
-            }
-            dailyBurnedCalorieArchive[lastCentralDayIdentifier] = burnedCaloriesForDay(lastCentralDayIdentifier)
-            dailyCalorieGoalArchive[lastCentralDayIdentifier] = calorieGoalForDay(lastCentralDayIdentifier)
-            // A weight plan has its own direction, apart from the calorie goal setting.
-            dailyGoalTypeArchive[lastCentralDayIdentifier] = finishedGoalType(lastCentralDayIdentifier).rawValue
-            // Traveling west can move the date back; that day isn't finished, so don't balance it.
-            if lastCentralDayIdentifier < currentCentralDay {
-                reconcileAdjustmentDay(lastCentralDayIdentifier)
-                applyCalorieBalanceForCompletedDay(lastCentralDayIdentifier)
+            if isCurrentDevicePrimaryHealthSource {
+                // Burned first: once a goal is archived, a missing burned value falls back to that goal.
+                if dailyBurnedCalorieArchive[lastCentralDayIdentifier] == nil,
+                   dailyCalorieGoalArchive[lastCentralDayIdentifier] == nil {
+                    // Health was never read that day: resting burn is the best estimate available.
+                    dailyBurnedCalorieArchive[lastCentralDayIdentifier] = caloriePlanningMode == .weightGoal
+                        ? resolvedAdaptiveTDEECalories
+                        : restingBurnedCalories
+                }
+                dailyBurnedCalorieArchive[lastCentralDayIdentifier] = burnedCaloriesForDay(lastCentralDayIdentifier)
+                dailyCalorieGoalArchive[lastCentralDayIdentifier] = calorieGoalForDay(lastCentralDayIdentifier)
+                // A weight plan has its own direction, apart from the calorie goal setting.
+                dailyGoalTypeArchive[lastCentralDayIdentifier] = finishedGoalType(lastCentralDayIdentifier).rawValue
+                // Traveling west can move the date back; that day isn't finished, so don't balance it.
+                if lastCentralDayIdentifier < currentCentralDay {
+                    reconcileAdjustmentDay(lastCentralDayIdentifier)
+                    applyCalorieBalanceForCompletedDay(lastCentralDayIdentifier)
+                }
             }
             lastCentralDayIdentifier = currentCentralDay
             let savedEntries = entries(forDayIdentifier: currentCentralDay)

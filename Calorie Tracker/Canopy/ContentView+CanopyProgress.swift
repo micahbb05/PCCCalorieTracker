@@ -48,7 +48,7 @@ extension ContentView {
             CanopyPadColumns {
                 if let average, let burned { canopyNet(average - burned, burned: burned) }
                 canopyNutrientTrends(points, range: range)
-                canopyWeight(range)
+                if isCurrentDevicePrimaryHealthSource { canopyWeight(range) }
                 canopyAverageSplit(range)
             } second: {
                 canopyCalendar
@@ -57,7 +57,7 @@ extension ContentView {
         }
         .sensoryFeedback(.selection, trigger: range)
         .task(id: healthKitService.authorizationState) {
-            guard !canopy.hasLoadedWeights, healthKitService.authorizationState == .connected else { return }
+            guard isCurrentDevicePrimaryHealthSource, !canopy.hasLoadedWeights, healthKitService.authorizationState == .connected else { return }
             canopy.hasLoadedWeights = true
             await refreshWeightChangeComparisonIfNeeded()
         }

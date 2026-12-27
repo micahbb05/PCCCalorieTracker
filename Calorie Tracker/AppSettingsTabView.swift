@@ -185,7 +185,7 @@ struct AppSettingsTabView: View {
                 }
             }
 
-            settingsCard(title: "Health Source", subtitle: "Choose which device supplies Health workouts and body details for synced calorie estimates.") {
+            settingsCard(title: "Health Source", subtitle: "Choose which device calculates the calorie totals shown on your other devices.") {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: isCurrentDevicePrimaryHealthSource ? "checkmark.circle.fill" : "iphone.gen3")
@@ -198,7 +198,7 @@ struct AppSettingsTabView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(titleColor)
 
-                            Text("Use this when switching phones so workouts, steps, and Health profile data come from the phone you actually carry.")
+                            Text("Use this when switching phones so your new device can update goals and progress.")
                                 .font(.caption)
                                 .foregroundStyle(secondaryTextColor)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -220,7 +220,7 @@ struct AppSettingsTabView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(nutritionAccentColor)
-                    .disabled(isCurrentDevicePrimaryHealthSource)
+                    .disabled(isCurrentDevicePrimaryHealthSource || isCloudSyncInFlight)
                 }
             }
 

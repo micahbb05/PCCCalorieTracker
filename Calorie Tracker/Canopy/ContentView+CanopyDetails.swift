@@ -154,11 +154,11 @@ extension ContentView {
                 calendar: centralCalendar
             ),
             bars: CanopyProgressBar.bars(days, by: .day, calendar: centralCalendar, goalType: goalTypeForDay),
-            weightChange: canopyWeightTrend(.sevenDays).change,
-            canSetWeekendGoal: canopyCanSetWeekendGoal,
+            weightChange: isCurrentDevicePrimaryHealthSource ? canopyWeightTrend(.sevenDays).change : nil,
+            canSetWeekendGoal: isCurrentDevicePrimaryHealthSource && canopyCanSetWeekendGoal,
             foods: { canopySources.library().foods },
             weekendGoal: { AnyView(canopyGoalSheet(.weekends)) },
-            writeUp: { AnyView(canopyWriteUp) }
+            writeUp: isCurrentDevicePrimaryHealthSource ? { AnyView(canopyWriteUp) } : nil
         )
     }
 

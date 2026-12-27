@@ -190,12 +190,23 @@ extension ContentView {
 
         guard let cloud else {
             ensureExplicitPrimaryHealthSourceForNewCloudAccount()
-            return envelope(cloudSyncPayload)
+            var payload = cloudSyncPayload
+            if isCurrentDevicePrimaryHealthSource, dailyCalorieGoalArchive[todayDayIdentifier] != nil {
+                payload.progressUpdatedAt = now
+                cloudProgressUpdatedAt = now
+            }
+            return envelope(payload)
         }
 
         let localPayload = cloudSyncPayload
-        let mergedPayload: CloudSyncPayload
-        if cloud.payload == localPayload || (isUploadingChange && cloud.payload == cloudSyncStatus.lastSyncedPayload) {
+        // The stored CloudKit owner wins even if a former primary has newer offline food edits.
+        let ownerID = cloud.payload.primaryHealthSourceDeviceID ?? cloud.payload.syncedHealthSourceDeviceID
+            ?? localPayload.primaryHealthSourceDeviceID
+        let ownerType = cloud.payload.primaryHealthSourceDeviceTypeRaw ?? cloud.payload.syncedHealthSourceDeviceTypeRaw
+            ?? localPayload.primaryHealthSourceDeviceTypeRaw
+        let isPublishingProgress = ownerID == localDeviceID && isCurrentDevicePrimaryHealthSource
+        var mergedPayload: CloudSyncPayload
+        if cloud.payload == localPayload || (isUploadingChange && isPublishingProgress && cloud.payload == cloudSyncStatus.lastSyncedPayload) {
             // Merging decodes the whole history, so skip it when no other device has saved anything.
             mergedPayload = localPayload
         } else {
@@ -204,11 +215,26 @@ extension ContentView {
             mergedPayload = mergedCloudSyncPayload(
                 primary: cloudIsNewer ? cloud.payload : localPayload,
                 secondary: cloudIsNewer ? localPayload : cloud.payload,
-                primaryDeviceType: cloudIsNewer ? cloud.originDeviceType : localDeviceType,
-                secondaryDeviceType: cloudIsNewer ? localDeviceType : cloud.originDeviceType,
-                primaryDeviceID: cloudIsNewer ? cloud.originDeviceID : localDeviceID,
-                secondaryDeviceID: cloudIsNewer ? localDeviceID : cloud.originDeviceID
+                progress: isPublishingProgress ? localPayload : cloud.payload,
+                previousProgress: isPublishingProgress ? cloud.payload : nil,
+                preferSecondaryFoodDays: preferredSecondaryFoodDays(
+                    primaryDeviceID: cloudIsNewer ? cloud.originDeviceID : localDeviceID,
+                    secondaryDeviceID: cloudIsNewer ? localDeviceID : cloud.originDeviceID,
+                    ownerID: ownerID, otherDay: cloud.payload.lastCentralDayIdentifier
+                )
             )
+        }
+
+        mergedPayload.primaryHealthSourceDeviceID = ownerID
+        mergedPayload.primaryHealthSourceDeviceTypeRaw = ownerType
+        let progressChanged = mergedPayload.dailyCalorieGoalArchiveData != cloud.payload.dailyCalorieGoalArchiveData
+            || mergedPayload.dailyBurnedCalorieArchiveData != cloud.payload.dailyBurnedCalorieArchiveData
+            || mergedPayload.dailyGoalTypeArchiveData != cloud.payload.dailyGoalTypeArchiveData
+        if isPublishingProgress, progressChanged {
+            mergedPayload.progressUpdatedAt = max(now, cloud.payload.progressUpdatedAt ?? 0)
+        } else if mergedPayload.progressUpdatedAt == nil, cloud.storageVersion < Self.cloudSyncStorageVersion,
+                  !mergedPayload.dailyCalorieGoalArchiveData.isEmpty {
+            mergedPayload.progressUpdatedAt = cloud.updatedAt
         }
 
         let mergedUpdatedAt = max(localUpdatedAt, cloud.updatedAt)
@@ -230,7 +256,6 @@ extension ContentView {
     /// Call after loading, so what was just read isn't recorded as a change made here.
     func resetSyncBaseline() {
         syncBaseline.entries = entries
-        syncBaseline.exercises = exercises
         syncBaseline.savedFoods = quickAddFoods
         syncBaseline.recipes = recipes
     }
@@ -241,14 +266,6 @@ extension ContentView {
         syncBaseline.entries = entries
         recordSyncChanges(from: old, to: entries, isSame: ==) { id in
             dailyEntryArchive.values.contains { $0.contains { $0.id == id } }
-        }
-    }
-
-    func recordExerciseChanges() {
-        let old = syncBaseline.exercises
-        syncBaseline.exercises = exercises
-        recordSyncChanges(from: old, to: exercises, isSame: ==) { id in
-            dailyExerciseArchive.values.contains { $0.contains { $0.id == id } }
         }
     }
 
@@ -280,102 +297,63 @@ extension ContentView {
         storedSyncMarksData = json
     }
 
+    private func preferredSecondaryFoodDays(
+        primaryDeviceID: String?, secondaryDeviceID: String?, ownerID: String?, otherDay: String
+    ) -> Set<String> {
+        guard let ownerID, secondaryDeviceID == ownerID, primaryDeviceID != ownerID else { return [] }
+        return Set([todayDayIdentifier, lastCentralDayIdentifier, otherDay].filter { !$0.isEmpty })
+    }
+
     func mergedCloudSyncPayload(
         primary: CloudSyncPayload,
         secondary: CloudSyncPayload,
-        primaryDeviceType: CloudSyncOriginDeviceType,
-        secondaryDeviceType: CloudSyncOriginDeviceType,
-        primaryDeviceID: String?,
-        secondaryDeviceID: String?
+        progress: CloudSyncPayload,
+        previousProgress: CloudSyncPayload?,
+        preferSecondaryFoodDays: Set<String> = []
     ) -> CloudSyncPayload {
-        let primaryIsPhone = primaryDeviceType == .iphone
-        let secondaryIsPhone = secondaryDeviceType == .iphone
-        let preferredSecondaryDayIdentifiers: Set<String>
-        let selectedPrimaryHealthSourceID = preferredNonEmptyString(
-            primary.primaryHealthSourceDeviceID,
-            fallback: secondary.primaryHealthSourceDeviceID
-        )
-        let secondaryIsSelectedPrimaryHealthSource =
-            selectedPrimaryHealthSourceID?.isEmpty == false
-            && secondaryDeviceID == selectedPrimaryHealthSourceID
-            && primaryDeviceID != selectedPrimaryHealthSourceID
-
-        if secondaryIsSelectedPrimaryHealthSource || (primaryIsPhone != secondaryIsPhone && secondaryIsPhone) {
-            preferredSecondaryDayIdentifiers = Set(
-                [todayDayIdentifier, primary.lastCentralDayIdentifier, secondary.lastCentralDayIdentifier]
-                    .filter { !$0.isEmpty }
-            )
-        } else {
-            preferredSecondaryDayIdentifiers = []
-        }
-
         let primaryMarks = SyncMerge.marks(from: primary.syncMarksData)
         let secondaryMarks = SyncMerge.marks(from: secondary.syncMarksData)
         let mergedMarks = SyncMerge.merged(primaryMarks, secondaryMarks)
         let mergedEntryArchiveData = mergedMealEntryArchiveData(
             primaryData: primary.dailyEntryArchiveData,
             secondaryData: secondary.dailyEntryArchiveData,
-            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers,
+            preferSecondaryDayIdentifiers: preferSecondaryFoodDays,
             primaryMarks: primaryMarks,
             secondaryMarks: secondaryMarks
         )
-        let mergedExerciseArchiveData = mergedExerciseArchiveData(
-            primaryData: primary.dailyExerciseArchiveData,
-            secondaryData: secondary.dailyExerciseArchiveData,
-            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers,
-            primaryMarks: primaryMarks,
-            secondaryMarks: secondaryMarks
+        // Keep old days missing from the current primary, including records written by older versions.
+        let goals = backfilledProgressArchive(
+            progress.dailyCalorieGoalArchiveData, previousProgress?.dailyCalorieGoalArchiveData, values: Int.self
         )
-        let mergedGoalArchiveData = mergedIntegerArchiveData(
-            primaryData: primary.dailyCalorieGoalArchiveData,
-            secondaryData: secondary.dailyCalorieGoalArchiveData,
-            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
+        let burned = backfilledProgressArchive(
+            progress.dailyBurnedCalorieArchiveData, previousProgress?.dailyBurnedCalorieArchiveData, values: Int.self
         )
-        let mergedBurnedArchiveData = mergedIntegerArchiveData(
-            primaryData: primary.dailyBurnedCalorieArchiveData,
-            secondaryData: secondary.dailyBurnedCalorieArchiveData,
-            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
-        )
-        let mergedGoalTypeArchiveData = mergedStringArchiveData(
-            primaryData: primary.dailyGoalTypeArchiveData,
-            secondaryData: secondary.dailyGoalTypeArchiveData,
-            preferSecondaryDayIdentifiers: preferredSecondaryDayIdentifiers
-        )
-        let mergedHealthWeighInsData = mergedHealthWeighInsData(
-            primaryData: primary.healthWeighInsData,
-            secondaryData: secondary.healthWeighInsData
-        )
-        let resolvedPrimaryHealthSource = mergedPrimaryHealthSource(
-            primary: primary,
-            secondary: secondary,
-            primaryDeviceType: primaryDeviceType,
-            secondaryDeviceType: secondaryDeviceType,
-            primaryDeviceID: primaryDeviceID,
-            secondaryDeviceID: secondaryDeviceID
+        let goalTypes = backfilledProgressArchive(
+            progress.dailyGoalTypeArchiveData, previousProgress?.dailyGoalTypeArchiveData, values: String.self
         )
         return CloudSyncPayload(
             hasCompletedOnboarding: primary.hasCompletedOnboarding || secondary.hasCompletedOnboarding,
-            deficitCalories: primary.deficitCalories,
-            useWeekendDeficit: primary.useWeekendDeficit,
-            weekendDeficitCalories: primary.weekendDeficitCalories,
-            goalTypeRaw: primary.goalTypeRaw,
-            surplusCalories: primary.surplusCalories,
-            fixedGoalCalories: primary.fixedGoalCalories,
-            dailyGoalTypeArchiveData: mergedGoalTypeArchiveData,
-            proteinGoal: primary.proteinGoal,
+            deficitCalories: progress.deficitCalories,
+            useWeekendDeficit: progress.useWeekendDeficit,
+            weekendDeficitCalories: progress.weekendDeficitCalories,
+            goalTypeRaw: progress.goalTypeRaw,
+            surplusCalories: progress.surplusCalories,
+            fixedGoalCalories: progress.fixedGoalCalories,
+            dailyGoalTypeArchiveData: goalTypes,
+            proteinGoal: progress.proteinGoal,
             mealEntriesData: mergedTodayEntriesData(
                 todayIdentifier: todayDayIdentifier,
                 archiveData: mergedEntryArchiveData,
                 fallback: preferredNonEmptyString(primary.mealEntriesData, fallback: secondary.mealEntriesData)
             ),
             trackedNutrientsData: preferredNonEmptyString(primary.trackedNutrientsData, fallback: secondary.trackedNutrientsData),
-            nutrientGoalsData: preferredNonEmptyString(primary.nutrientGoalsData, fallback: secondary.nutrientGoalsData),
+            nutrientGoalsData: progress.nutrientGoalsData,
             lastCentralDayIdentifier: max(primary.lastCentralDayIdentifier, secondary.lastCentralDayIdentifier),
             selectedAppIconChoiceRaw: primary.selectedAppIconChoiceRaw,
             dailyEntryArchiveData: mergedEntryArchiveData,
-            dailyCalorieGoalArchiveData: mergedGoalArchiveData,
-            dailyBurnedCalorieArchiveData: mergedBurnedArchiveData,
-            dailyExerciseArchiveData: mergedExerciseArchiveData,
+            dailyCalorieGoalArchiveData: goals,
+            dailyBurnedCalorieArchiveData: burned,
+            dailyExerciseArchiveData: "",
             venueMenusData: preferredNonEmptyString(primary.venueMenusData, fallback: secondary.venueMenusData),
             venueMenuSignaturesData: preferredNonEmptyString(primary.venueMenuSignaturesData, fallback: secondary.venueMenuSignaturesData),
             quickAddFoodsData: mergedListData(
@@ -383,57 +361,38 @@ extension ContentView {
             ) { (food: QuickAddFood, other: QuickAddFood) in food.withLastUsedAt(max(food.lastUsedAt, other.lastUsedAt)) } ?? "",
             useAIBaseServings: primary.useAIBaseServings,
             aiPortionMeasurementPreferenceRaw: primary.aiPortionMeasurementPreferenceRaw,
-            calibrationStateData: preferredNonEmptyString(primary.calibrationStateData, fallback: secondary.calibrationStateData),
-            calorieBalanceStateData: mergedCalorieBalanceData(primary.calorieBalanceStateData, secondary.calorieBalanceStateData),
-            healthWeighInsData: mergedHealthWeighInsData,
-            syncedHealthProfileData: preferredNonEmptyString(primary.syncedHealthProfileData, fallback: secondary.syncedHealthProfileData),
-            syncedTodayWorkoutsData: preferredNonEmptyString(primary.syncedTodayWorkoutsData, fallback: secondary.syncedTodayWorkoutsData),
-            syncedHealthSourceDeviceTypeRaw: preferredNonEmptyString(
-                primary.syncedHealthSourceDeviceTypeRaw,
-                fallback: secondary.syncedHealthSourceDeviceTypeRaw
-            ),
-            syncedHealthSourceDeviceID: preferredNonEmptyString(
-                primary.syncedHealthSourceDeviceID,
-                fallback: secondary.syncedHealthSourceDeviceID
-            ),
-            primaryHealthSourceDeviceID: resolvedPrimaryHealthSource.id,
-            primaryHealthSourceDeviceTypeRaw: resolvedPrimaryHealthSource.typeRaw,
-            caloriePlanningModeRaw: preferredNonEmptyString(primary.caloriePlanningModeRaw, fallback: secondary.caloriePlanningModeRaw),
-            weightGoalStateData: preferredNonEmptyString(primary.weightGoalStateData, fallback: secondary.weightGoalStateData),
-            bmrSourceRaw: preferredNonEmptyString(primary.bmrSourceRaw, fallback: secondary.bmrSourceRaw),
-            manualBMRCalories: primary.manualBMRCalories ?? secondary.manualBMRCalories,
-            manualProfileAge: primary.manualProfileAge ?? secondary.manualProfileAge,
-            manualProfileSexRaw: preferredNonEmptyString(primary.manualProfileSexRaw, fallback: secondary.manualProfileSexRaw),
-            manualProfileHeightFeet: primary.manualProfileHeightFeet ?? secondary.manualProfileHeightFeet,
-            manualProfileHeightInches: primary.manualProfileHeightInches ?? secondary.manualProfileHeightInches,
-            manualProfileWeightPounds: primary.manualProfileWeightPounds ?? secondary.manualProfileWeightPounds,
+            calibrationStateData: progress.calibrationStateData,
+            calorieBalanceStateData: progress.calorieBalanceStateData,
+            healthWeighInsData: nil,
+            syncedHealthProfileData: nil,
+            syncedTodayWorkoutsData: nil,
+            syncedHealthSourceDeviceTypeRaw: nil,
+            syncedHealthSourceDeviceID: nil,
+            primaryHealthSourceDeviceID: progress.primaryHealthSourceDeviceID,
+            primaryHealthSourceDeviceTypeRaw: progress.primaryHealthSourceDeviceTypeRaw,
+            caloriePlanningModeRaw: progress.caloriePlanningModeRaw,
+            weightGoalStateData: nil,
+            bmrSourceRaw: progress.bmrSourceRaw,
+            manualBMRCalories: progress.manualBMRCalories,
+            manualProfileAge: nil,
+            manualProfileSexRaw: nil,
+            manualProfileHeightFeet: nil,
+            manualProfileHeightInches: nil,
+            manualProfileWeightPounds: nil,
             recipesData: mergedListData(
                 primary.recipesData, secondary.recipesData, primaryMarks: primaryMarks, secondaryMarks: secondaryMarks
             ) { (recipe: Recipe, other: Recipe) in recipe.withLastUsedAt(max(recipe.lastUsedAt, other.lastUsedAt)) },
             syncMarksData: mergedMarks.isEmpty ? nil : StableJSON.string(mergedMarks),
-            // Only the device that reads Health records both adjustment methods, so its copy is the current one.
-            adjustmentLedgerData: secondaryIsSelectedPrimaryHealthSource
-                ? AdjustmentLedger.combinedData(secondary.adjustmentLedgerData, primary.adjustmentLedgerData)
-                : AdjustmentLedger.combinedData(primary.adjustmentLedgerData, secondary.adjustmentLedgerData),
-            nutrientGoalHistoryData: NutrientGoalHistory.combinedData(primary.nutrientGoalHistoryData, secondary.nutrientGoalHistoryData),
-            differentGoalDays: primary.differentGoalDays ?? secondary.differentGoalDays,
-            saveUpPlanData: primary.saveUpPlanData ?? secondary.saveUpPlanData,
-            breakPlanData: primary.breakPlanData ?? secondary.breakPlanData,
-            healthWorkoutChangesData: HealthWorkoutChanges.combinedData(
-                primary.healthWorkoutChangesData, secondary.healthWorkoutChangesData
-            ),
-            proteinPerPound: primary.proteinPerPound ?? secondary.proteinPerPound
+            adjustmentLedgerData: nil,
+            nutrientGoalHistoryData: progress.nutrientGoalHistoryData,
+            differentGoalDays: progress.differentGoalDays,
+            saveUpPlanData: progress.saveUpPlanData,
+            breakPlanData: progress.breakPlanData,
+            healthWorkoutChangesData: nil,
+            proteinPerPound: progress.proteinPerPound,
+            progressUpdatedAt: progress.progressUpdatedAt,
+            weightPlanPreferences: progress.weightPlanPreferences
         )
-    }
-
-    func mergedCalorieBalanceData(_ primaryData: String?, _ secondaryData: String?) -> String? {
-        guard let primaryData, let secondaryData,
-              let primary = decodedArchive(primaryData, as: CalorieBalanceState.self),
-              let secondary = decodedArchive(secondaryData, as: CalorieBalanceState.self)
-        else { return preferredNonEmptyString(primaryData, fallback: secondaryData) }
-        return CalorieBalanceState.moreCurrent(primary: primary, secondary: secondary) == primary
-            ? primaryData
-            : secondaryData
     }
 
     /// Combines two saved lists. A list that is missing or can't be read, as from an older version, leaves the other as it is.
@@ -464,7 +423,8 @@ extension ContentView {
     }
 
     func ensureExplicitPrimaryHealthSourceForNewCloudAccount() {
-        guard storedPrimaryHealthSourceDeviceID.isEmpty, storedSyncedHealthSourceDeviceID.isEmpty else {
+        guard currentCloudOriginDeviceType == .iphone, storedPrimaryHealthSourceDeviceID.isEmpty,
+              storedSyncedHealthSourceDeviceID.isEmpty else {
             return
         }
 
@@ -474,35 +434,6 @@ extension ContentView {
         storedSyncedHealthSourceDeviceID = deviceID
         storedSyncedHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
         persistStateSnapshot()
-    }
-
-    func mergedPrimaryHealthSource(
-        primary: CloudSyncPayload,
-        secondary: CloudSyncPayload,
-        primaryDeviceType: CloudSyncOriginDeviceType,
-        secondaryDeviceType: CloudSyncOriginDeviceType,
-        primaryDeviceID: String?,
-        secondaryDeviceID: String?
-    ) -> (id: String?, typeRaw: String?) {
-        if let id = preferredNonEmptyString(primary.primaryHealthSourceDeviceID, fallback: secondary.primaryHealthSourceDeviceID) {
-            let typeRaw = preferredNonEmptyString(primary.primaryHealthSourceDeviceTypeRaw, fallback: secondary.primaryHealthSourceDeviceTypeRaw)
-            return (id, typeRaw)
-        }
-
-        if let id = preferredNonEmptyString(primary.syncedHealthSourceDeviceID, fallback: secondary.syncedHealthSourceDeviceID) {
-            let typeRaw = preferredNonEmptyString(primary.syncedHealthSourceDeviceTypeRaw, fallback: secondary.syncedHealthSourceDeviceTypeRaw)
-            return (id, typeRaw)
-        }
-
-        if primaryDeviceType == .iphone, let primaryDeviceID, !primaryDeviceID.isEmpty {
-            return (primaryDeviceID, primaryDeviceType.rawValue)
-        }
-
-        if secondaryDeviceType == .iphone, let secondaryDeviceID, !secondaryDeviceID.isEmpty {
-            return (secondaryDeviceID, secondaryDeviceType.rawValue)
-        }
-
-        return (nil, nil)
     }
 
     func mergedMealEntryArchiveData(
@@ -578,64 +509,12 @@ extension ContentView {
         }
     }
 
-    func mergedIntegerArchiveData(
-        primaryData: String,
-        secondaryData: String,
-        preferSecondaryDayIdentifiers: Set<String>
+    private func backfilledProgressArchive<Value: Codable>(
+        _ current: String, _ older: String?, values: Value.Type
     ) -> String {
-        guard
-            let primaryArchive = decodedArchive(primaryData, as: [String: Int].self),
-            let secondaryArchive = decodedArchive(secondaryData, as: [String: Int].self)
-        else {
-            return primaryData
-        }
-
-        var merged = secondaryArchive
-        for (dayIdentifier, primaryValue) in primaryArchive {
-            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
-                ? (secondaryArchive[dayIdentifier] ?? primaryValue)
-                : primaryValue
-        }
-        return encodedArchive(merged, fallback: primaryData)
-    }
-
-    func mergedStringArchiveData(
-        primaryData: String,
-        secondaryData: String,
-        preferSecondaryDayIdentifiers: Set<String>
-    ) -> String {
-        guard
-            let primaryArchive = decodedArchive(primaryData, as: [String: String].self),
-            let secondaryArchive = decodedArchive(secondaryData, as: [String: String].self)
-        else {
-            return primaryData
-        }
-
-        var merged = secondaryArchive
-        for (dayIdentifier, primaryValue) in primaryArchive {
-            merged[dayIdentifier] = preferSecondaryDayIdentifiers.contains(dayIdentifier)
-                ? (secondaryArchive[dayIdentifier] ?? primaryValue)
-                : primaryValue
-        }
-        return encodedArchive(merged, fallback: primaryData)
-    }
-
-    func mergedHealthWeighInsData(primaryData: String?, secondaryData: String?) -> String? {
-        guard
-            let primaryData,
-            let secondaryData,
-            let primaryWeighIns = decodedArchive(primaryData, as: [HealthWeighInDay].self),
-            let secondaryWeighIns = decodedArchive(secondaryData, as: [HealthWeighInDay].self)
-        else {
-            return preferredNonEmptyString(primaryData, fallback: secondaryData)
-        }
-
-        var mergedByDay = Dictionary(uniqueKeysWithValues: secondaryWeighIns.map { ($0.dayIdentifier, $0) })
-        for weighIn in primaryWeighIns {
-            mergedByDay[weighIn.dayIdentifier] = weighIn
-        }
-        let merged = mergedByDay.values.sorted { $0.selectedSampleDate < $1.selectedSampleDate }
-        return encodedArchive(merged, fallback: primaryData)
+        guard let older, let saved = decodedArchive(older, as: [String: Value].self) else { return current }
+        guard let latest = decodedArchive(current, as: [String: Value].self) else { return older }
+        return encodedArchive(saved.merging(latest) { _, current in current }, fallback: current)
     }
 
     func decodedArchive<T: Decodable>(_ raw: String, as type: T.Type) -> T? {
@@ -713,6 +592,8 @@ extension ContentView {
         isApplyingCloudSync = true
         let balanceBefore = calorieBalanceState
         let lastDayBefore = lastCentralDayIdentifier
+        let lastBalancedDay = balanceBefore.lastObservedDayIdentifier
+        let previousIntake = lastBalancedDay.map { dailyCalories(for: $0) }
 
         // Going through setup again on one device neither opens it on the others nor gets cut short by them.
         if payload.hasCompletedOnboarding, !canopy.setup.isReplay { hasCompletedOnboarding = true }
@@ -729,36 +610,29 @@ extension ContentView {
         storedEntriesData = payload.mealEntriesData
         storedTrackedNutrientsData = payload.trackedNutrientsData
         storedNutrientGoalsData = payload.nutrientGoalsData
-        lastCentralDayIdentifier = payload.lastCentralDayIdentifier
         selectedAppIconChoiceRaw = payload.selectedAppIconChoiceRaw
         storedDailyEntryArchiveData = payload.dailyEntryArchiveData
         storedDailyCalorieGoalArchiveData = payload.dailyCalorieGoalArchiveData
         storedDailyBurnedCalorieArchiveData = payload.dailyBurnedCalorieArchiveData
-        storedDailyExerciseArchiveData = payload.dailyExerciseArchiveData
         storedVenueMenusData = payload.venueMenusData
         storedVenueMenuSignaturesData = payload.venueMenuSignaturesData
         storedQuickAddFoodsData = payload.quickAddFoodsData
+        storedCalibrationStateData = payload.calibrationStateData ?? storedCalibrationStateData
+        storedCalorieBalanceStateData = payload.calorieBalanceStateData ?? storedCalorieBalanceStateData
+        bmrSourceRaw = payload.bmrSourceRaw ?? bmrSourceRaw
+        storedManualBMRCalories = payload.manualBMRCalories ?? storedManualBMRCalories
+        proteinPerPound = payload.proteinPerPound ?? proteinPerPound
         useAIBaseServings = payload.useAIBaseServings
         aiPortionMeasurementPreferenceRaw = payload.aiPortionMeasurementPreferenceRaw
             ?? AIPortionMeasurementPreference.preferWeight.rawValue
-        storedCalibrationStateData = payload.calibrationStateData ?? ""
-        storedCalorieBalanceStateData = payload.calorieBalanceStateData ?? ""
-        storedHealthWeighInsData = payload.healthWeighInsData ?? ""
-        storedSyncedHealthProfileData = payload.syncedHealthProfileData ?? ""
-        storedSyncedTodayWorkoutsData = payload.syncedTodayWorkoutsData ?? ""
-        storedSyncedHealthSourceDeviceTypeRaw = payload.syncedHealthSourceDeviceTypeRaw ?? ""
-        storedSyncedHealthSourceDeviceID = payload.syncedHealthSourceDeviceID ?? ""
         storedPrimaryHealthSourceDeviceID = payload.primaryHealthSourceDeviceID ?? ""
         storedPrimaryHealthSourceDeviceTypeRaw = payload.primaryHealthSourceDeviceTypeRaw ?? ""
+        // A secondary can enter the new day first. Only this device closes out its own calorie balance.
+        if !isCurrentDevicePrimaryHealthSource || lastDayBefore.isEmpty {
+            lastCentralDayIdentifier = payload.lastCentralDayIdentifier
+        }
         caloriePlanningModeRaw = payload.caloriePlanningModeRaw ?? caloriePlanningModeRaw
-        storedWeightGoalStateData = payload.weightGoalStateData ?? ""
-        bmrSourceRaw = payload.bmrSourceRaw ?? bmrSourceRaw
-        storedManualBMRCalories = payload.manualBMRCalories ?? storedManualBMRCalories
-        storedManualProfileAge = payload.manualProfileAge ?? storedManualProfileAge
-        storedManualProfileSexRaw = payload.manualProfileSexRaw ?? storedManualProfileSexRaw
-        storedManualProfileHeightFeet = payload.manualProfileHeightFeet ?? storedManualProfileHeightFeet
-        storedManualProfileHeightInches = payload.manualProfileHeightInches ?? storedManualProfileHeightInches
-        storedManualProfileWeightPounds = payload.manualProfileWeightPounds ?? storedManualProfileWeightPounds
+        storedSyncedWeightPlanPreferences = payload.weightPlanPreferences.flatMap { StableJSON.string($0) } ?? ""
         storedRecipesData = payload.recipesData ?? storedRecipesData
         storedSyncMarksData = payload.syncMarksData ?? ""
         // An older version of the app on another device doesn't send this.
@@ -768,17 +642,13 @@ extension ContentView {
         differentGoalDays = payload.differentGoalDays ?? differentGoalDays
         storedSaveUpPlanData = payload.saveUpPlanData ?? storedSaveUpPlanData
         storedBreakPlanData = payload.breakPlanData ?? storedBreakPlanData
-        storedHealthWorkoutChangesData = HealthWorkoutChanges.combinedData(
-            payload.healthWorkoutChangesData, storedHealthWorkoutChangesData
-        ) ?? ""
-        proteinPerPound = payload.proteinPerPound ?? proteinPerPound
+        cloudProgressUpdatedAt = payload.progressUpdatedAt ?? 0
         cloudSyncLocalModifiedAt = updatedAt
-        if let ledger = payload.adjustmentLedgerData {
-            UserDefaults.standard.set(ledger, forKey: AdjustmentLedger.syncedKey)
-            recoverAdjustmentLedger()
-        }
 
         reloadStoredState(balanceBefore: balanceBefore, lastDayBefore: lastDayBefore)
+        if let lastBalancedDay, previousIntake != dailyCalories(for: lastBalancedDay) {
+            recountCalorieBalance(afterChanging: lastBalancedDay)
+        }
 
         isApplyingCloudSync = false
     }
@@ -791,11 +661,12 @@ extension ContentView {
         loadCalibrationState()
         loadWeightGoalState()
         loadDailyEntryArchive()
-        restoreAdjustmentMode(balanceBefore: balanceBefore ?? calorieBalanceState, before: lastDayBefore)
+        if isCurrentDevicePrimaryHealthSource {
+            restoreAdjustmentMode(balanceBefore: balanceBefore ?? calorieBalanceState, before: lastDayBefore)
+        }
         loadHealthWeighIns()
         loadQuickAddFoods()
         loadRecipes()
-        loadCloudSyncedHealthState()
         loadVenueMenus()
         selectedMenuType = menuService.currentMenuType()
         applyCentralTimeTransitions(forceMenuReload: false)
@@ -806,51 +677,12 @@ extension ContentView {
         resetSyncBaseline()
     }
 
-    func loadCloudSyncedHealthState() {
-        if
-            !storedSyncedHealthProfileData.isEmpty,
-            let data = storedSyncedHealthProfileData.data(using: .utf8),
-            let decoded = try? JSONDecoder().decode(HealthKitService.SyncedProfile.self, from: data)
-        {
-            cloudSyncedHealthProfile = decoded
-        } else {
-            cloudSyncedHealthProfile = nil
-        }
-
-        if
-            !storedSyncedTodayWorkoutsData.isEmpty,
-            let data = storedSyncedTodayWorkoutsData.data(using: .utf8),
-            let decoded = try? JSONDecoder().decode([ExerciseEntry].self, from: data)
-        {
-            cloudSyncedTodayWorkouts = decoded
-        } else {
-            cloudSyncedTodayWorkouts = []
-        }
-    }
-
     var selectedAppIconChoice: AppIconChoice {
         AppIconChoice(rawValue: selectedAppIconChoiceRaw) ?? .standard
     }
 
     var cloudSyncPayload: CloudSyncPayload {
-        let liveProfileData: String? = {
-            guard isCurrentDevicePrimaryHealthSource, let profile = healthKitService.profile else {
-                return storedSyncedHealthProfileData.isEmpty ? nil : storedSyncedHealthProfileData
-            }
-            return StableJSON.string(profile)
-        }()
-
-        let liveWorkoutData: String? = {
-            // Until Health has answered, an empty list means "unknown", not "no workouts".
-            guard isCurrentDevicePrimaryHealthSource, healthKitService.hasFreshDataToday else {
-                return storedSyncedTodayWorkoutsData.isEmpty ? nil : storedSyncedTodayWorkoutsData
-            }
-            return StableJSON.string(healthKitService.todayWorkouts)
-        }()
-        let effectivePrimaryHealthSourceDeviceID = primaryHealthSourceDeviceIDForSync
-        let effectivePrimaryHealthSourceDeviceTypeRaw = primaryHealthSourceDeviceTypeForSync.rawValue
-
-        return CloudSyncPayload(
+        CloudSyncPayload(
             hasCompletedOnboarding: hasCompletedOnboarding || canopy.setup.isReplay,
             deficitCalories: storedDeficitCalories,
             useWeekendDeficit: useWeekendDeficit,
@@ -868,7 +700,7 @@ extension ContentView {
             dailyEntryArchiveData: storedDailyEntryArchiveData,
             dailyCalorieGoalArchiveData: storedDailyCalorieGoalArchiveData,
             dailyBurnedCalorieArchiveData: storedDailyBurnedCalorieArchiveData,
-            dailyExerciseArchiveData: storedDailyExerciseArchiveData,
+            dailyExerciseArchiveData: "",
             venueMenusData: storedVenueMenusData,
             venueMenuSignaturesData: storedVenueMenuSignaturesData,
             quickAddFoodsData: storedQuickAddFoodsData,
@@ -876,39 +708,35 @@ extension ContentView {
             aiPortionMeasurementPreferenceRaw: aiPortionMeasurementPreferenceRaw,
             calibrationStateData: storedCalibrationStateData,
             calorieBalanceStateData: storedCalorieBalanceStateData,
-            healthWeighInsData: storedHealthWeighInsData,
-            syncedHealthProfileData: liveProfileData,
-            syncedTodayWorkoutsData: liveWorkoutData,
-            syncedHealthSourceDeviceTypeRaw: isCurrentDevicePrimaryHealthSource
-                ? currentCloudOriginDeviceType.rawValue
-                : (storedSyncedHealthSourceDeviceTypeRaw.isEmpty ? nil : storedSyncedHealthSourceDeviceTypeRaw),
-            syncedHealthSourceDeviceID: isCurrentDevicePrimaryHealthSource
-                ? currentHealthSourceDeviceID
-                : (storedSyncedHealthSourceDeviceID.isEmpty ? nil : storedSyncedHealthSourceDeviceID),
-            primaryHealthSourceDeviceID: effectivePrimaryHealthSourceDeviceID.isEmpty
-                ? nil
-                : effectivePrimaryHealthSourceDeviceID,
-            primaryHealthSourceDeviceTypeRaw: effectivePrimaryHealthSourceDeviceTypeRaw,
+            healthWeighInsData: nil,
+            syncedHealthProfileData: nil,
+            syncedTodayWorkoutsData: nil,
+            syncedHealthSourceDeviceTypeRaw: nil,
+            syncedHealthSourceDeviceID: nil,
+            primaryHealthSourceDeviceID: primaryHealthSourceDeviceIDForSync.isEmpty ? nil : primaryHealthSourceDeviceIDForSync,
+            primaryHealthSourceDeviceTypeRaw: primaryHealthSourceDeviceTypeForSync.rawValue,
             caloriePlanningModeRaw: caloriePlanningModeRaw,
-            weightGoalStateData: storedWeightGoalStateData,
+            weightGoalStateData: nil,
             bmrSourceRaw: bmrSourceRaw,
             manualBMRCalories: storedManualBMRCalories,
-            manualProfileAge: storedManualProfileAge,
-            manualProfileSexRaw: storedManualProfileSexRaw,
-            manualProfileHeightFeet: storedManualProfileHeightFeet,
-            manualProfileHeightInches: storedManualProfileHeightInches,
-            manualProfileWeightPounds: storedManualProfileWeightPounds,
+            manualProfileAge: nil,
+            manualProfileSexRaw: nil,
+            manualProfileHeightFeet: nil,
+            manualProfileHeightInches: nil,
+            manualProfileWeightPounds: nil,
             recipesData: storedRecipesData.isEmpty ? nil : storedRecipesData,
             syncMarksData: storedSyncMarksData.isEmpty ? nil : storedSyncMarksData,
-            adjustmentLedgerData: UserDefaults.standard.string(
-                forKey: isCurrentDevicePrimaryHealthSource ? AdjustmentLedger.key : AdjustmentLedger.syncedKey
-            ),
+            adjustmentLedgerData: nil,
             nutrientGoalHistoryData: storedNutrientGoalHistoryData.isEmpty ? nil : storedNutrientGoalHistoryData,
             differentGoalDays: differentGoalDays,
             saveUpPlanData: storedSaveUpPlanData,
             breakPlanData: storedBreakPlanData,
-            healthWorkoutChangesData: storedHealthWorkoutChangesData.isEmpty ? nil : storedHealthWorkoutChangesData,
-            proteinPerPound: proteinPerPound
+            healthWorkoutChangesData: nil,
+            proteinPerPound: proteinPerPound,
+            progressUpdatedAt: cloudProgressUpdatedAt > 0 ? cloudProgressUpdatedAt : nil,
+            weightPlanPreferences: isCurrentDevicePrimaryHealthSource
+                ? SyncedWeightPlanPreferences(weightGoalState)
+                : decodedArchive(storedSyncedWeightPlanPreferences, as: SyncedWeightPlanPreferences.self)
         )
     }
 
@@ -988,33 +816,54 @@ extension ContentView {
     }
 
     func makeThisDevicePrimaryHealthSource() {
-        let deviceID = currentHealthSourceDeviceID
-        storedPrimaryHealthSourceDeviceID = deviceID
-        storedPrimaryHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
-        storedSyncedHealthSourceDeviceID = deviceID
-        storedSyncedHealthSourceDeviceTypeRaw = currentCloudOriginDeviceType.rawValue
-
-        if let profile = healthKitService.profile,
-           let json = StableJSON.string(profile) {
-            storedSyncedHealthProfileData = json
-            cloudSyncedHealthProfile = profile
-        }
-
-        if let json = StableJSON.string(healthKitService.todayWorkouts) {
-            storedSyncedTodayWorkoutsData = json
-            cloudSyncedTodayWorkouts = healthKitService.todayWorkouts
-        }
-
-        recoverAdjustmentLedger()
-        syncCurrentDayGoalArchive()
-        persistStateSnapshot()
-        scheduleCloudSyncUpload()
-
+        guard !cloudSyncStatus.isInFlight else { return }
+        cloudSyncStatus.isInFlight = true
+        setCloudSyncStatus(level: .checking, title: "Switching primary device", detail: "Checking Apple Health and iCloud.")
         Task {
-            await requestUnifiedHealthAccessAndRefresh()
-            await MainActor.run {
-                syncCurrentDayGoalArchive()
-                scheduleCloudSyncUpload()
+            defer { cloudSyncStatus.isInFlight = false }
+            await healthKitService.requestAccessAndRefresh()
+            guard healthKitService.authorizationState == .connected else {
+                setCloudSyncStatus(level: .warning, title: "Apple Health access is needed",
+                                   detail: "Allow Apple Health access on this device and try again.")
+                return
+            }
+            let deviceID = currentHealthSourceDeviceID
+            let deviceType = currentCloudOriginDeviceType
+            var saved: CloudSyncEnvelope?
+            do {
+                try await AppCloudSyncService.shared.update { cloud in
+                    var payload = combineWithCloud(cloud, isUploadingChange: false)?.payload
+                        ?? cloud?.payload ?? cloudSyncPayload
+                    payload.primaryHealthSourceDeviceID = deviceID
+                    payload.primaryHealthSourceDeviceTypeRaw = deviceType.rawValue
+                    let envelope = CloudSyncEnvelope(
+                        updatedAt: max(Date().timeIntervalSince1970, cloud?.updatedAt ?? 0),
+                        payload: payload, storageVersion: Self.cloudSyncStorageVersion,
+                        originDeviceType: deviceType, originDeviceID: deviceID
+                    )
+                    saved = envelope
+                    return envelope
+                }
+                if let saved {
+                    if let preferences = saved.payload.weightPlanPreferences {
+                        // The new primary starts from the last published estimate and reads its own weight history.
+                        preferences.apply(to: &weightGoalState)
+                        let burned = decodedArchive(saved.payload.dailyBurnedCalorieArchiveData, as: [String: Int].self)
+                        weightGoalState.estimatedTDEECalories = burned?[todayDayIdentifier].map(Double.init)
+                        saveWeightGoalState()
+                    }
+                    applyCloudSyncPayload(saved.payload, updatedAt: saved.updatedAt)
+                    cloudSyncStatus.lastSyncedPayload = saved.payload
+                    stepActivityService.refreshIfAuthorized()
+                    scheduleAdaptiveWeightGoalEvaluation(force: true)
+                    syncCurrentDayGoalArchive()
+                    handleCloudSyncPayloadChange(oldPayload: saved.payload, newPayload: cloudSyncPayload)
+                }
+                setCloudSyncStatus(level: .synced, title: "This device is primary",
+                                   detail: "This device now updates your calorie goals and progress.",
+                                   markSuccessAt: Date())
+            } catch {
+                updateCloudSyncStatusAfterFailure(error)
             }
         }
     }

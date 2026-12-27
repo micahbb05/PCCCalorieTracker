@@ -21,7 +21,6 @@ extension ContentView {
         loadCalorieBalanceState()
         loadDailyEntryArchive()
         loadHealthWeighIns()
-        loadCloudSyncedHealthState()
         loadQuickAddFoods()
         loadRecipes()
         loadVenueMenus()

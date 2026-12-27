@@ -39,7 +39,11 @@ extension ContentView {
             }
             canopyMeals
             canopyOtherNutrients
-            canopyActivity
+            if isCurrentDevicePrimaryHealthSource {
+                canopyActivity
+            } else if !isCanopyDayToday || displayedCalorieGoal != nil {
+                LabeledContent("Estimated burn", value: "\(burnedCaloriesForDay(canopyDay).formatted()) cal")
+            }
             canopyDaySplit
             if !isCanopyDayToday {
                 // At accessibility text sizes it is at the top instead.
@@ -77,7 +81,10 @@ extension ContentView {
             }
         }
         .sensoryFeedback(.selection, trigger: canopyDay)
-        .task(id: canopyDay) { await loadCanopyActivity(on: canopyDay) }
+        .task(id: canopyDay) {
+            guard isCurrentDevicePrimaryHealthSource else { return }
+            await loadCanopyActivity(on: canopyDay)
+        }
     }
 
     private func moveCanopyDay(by days: Int) {

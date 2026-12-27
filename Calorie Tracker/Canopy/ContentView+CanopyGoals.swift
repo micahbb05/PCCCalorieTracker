@@ -5,6 +5,48 @@ extension ContentView {
     // MARK: - Goals
 
     var canopyGoals: some View {
+        Group {
+            if isCurrentDevicePrimaryHealthSource {
+                canopyEditableGoals
+            } else {
+                canopyReadOnlyGoals
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    canopySettings.canopyPadHidesTabs()
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+            }
+        }
+    }
+
+    var canopyReadOnlyGoals: some View {
+        CanopyScreen(title: "Goals") {
+            let goal = displayedCalorieGoal
+            VStack(spacing: 8) {
+                Text(goal?.formatted() ?? "—")
+                    .canopyBigNumber(60)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                Text(goal == nil ? "Waiting for your primary device" : "calories today")
+                    .foregroundStyle(Canopy.headSecondary)
+            }
+            .accessibilityElement(children: .combine)
+        } rows: {
+            Text("Edit goals on your primary device.")
+                .font(.subheadline)
+                .foregroundStyle(Canopy.secondary)
+                .canopyFirstRow()
+            ForEach(activeNutrients) { nutrient in
+                LabeledContent(nutrient.name, value: "\(goalForNutrient(nutrient.key).formatted()) \(nutrient.unit)")
+            }
+        }
+    }
+
+    private var canopyEditableGoals: some View {
         CanopyScreen(
             title: "Goals",
             collapsedSubtitle: canopyPreviewGoal.map { "\($0.formatted()) calories today" }
@@ -15,15 +57,6 @@ extension ContentView {
             // Before the nutrients, which rarely change.
             AnyView(canopyFineTuning)
             AnyView(canopyNutrientGoals)
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    canopySettings.canopyPadHidesTabs()
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
-                }
-            }
         }
         .modifier(CanopyGoalTypingBar(
             title: canopyPreviewGoal.map { "Set goal to \($0.formatted()) cal" } ?? "Set goal",

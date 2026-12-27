@@ -93,7 +93,7 @@ struct CanopyWeekReview: View {
     let canSetWeekendGoal: Bool
     let foods: () -> [CanopyFood]
     let weekendGoal: () -> AnyView
-    let writeUp: () -> AnyView
+    let writeUp: (() -> AnyView)?
 
     private enum Sheet: Identifiable {
         case weekendGoal, proteinFoods
@@ -140,7 +140,7 @@ struct CanopyWeekReview: View {
         } rows: {
             CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
                 figure((week.net ?? 0) > 0 ? "Surplus a day" : "Deficit a day", week.net.map { abs($0).formatted() })
-                figure("Weight", weightChange.map { "\(CanopyWeightTrend.signed($0)) lb" })
+                if let weightChange { figure("Weight", "\(CanopyWeightTrend.signed(weightChange)) lb") }
                 if let protein = week.protein { figure("Protein a day", "\(protein) g") }
             }
             .canopyFirstRow()
@@ -148,8 +148,10 @@ struct CanopyWeekReview: View {
                 CanopySectionTitle(title: "Worth noticing")
                 ForEach(week.notes, content: note)
             }
-            NavigationLink { writeUp() } label: { CanopyRow("Full write-up", symbol: "sparkles") }
-                .padding(.top, 8)
+            if let writeUp {
+                NavigationLink { writeUp() } label: { CanopyRow("Full write-up", symbol: "sparkles") }
+                    .padding(.top, 8)
+            }
         }
         .canopySheet(item: $sheet) { sheet in
             switch sheet {

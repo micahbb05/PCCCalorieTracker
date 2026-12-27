@@ -67,8 +67,8 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     let syncedTodayWorkoutsData: String?
     let syncedHealthSourceDeviceTypeRaw: String?
     let syncedHealthSourceDeviceID: String?
-    let primaryHealthSourceDeviceID: String?
-    let primaryHealthSourceDeviceTypeRaw: String?
+    var primaryHealthSourceDeviceID: String?
+    var primaryHealthSourceDeviceTypeRaw: String?
     let caloriePlanningModeRaw: String?
     let weightGoalStateData: String?
     let bmrSourceRaw: String?
@@ -95,6 +95,26 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     var healthWorkoutChangesData: String?
     /// See `ProteinByWeight`. Zero for a fixed goal, and nil from older versions.
     var proteinPerPound: Int?
+    var progressUpdatedAt: Double? = nil
+    var weightPlanPreferences: SyncedWeightPlanPreferences? = nil
+}
+
+struct SyncedWeightPlanPreferences: Codable, Equatable, Sendable {
+    let weeklyRateFraction: Double
+    let weeklyChangePounds: Double?
+    let activityLevel: TDEEActivityLevel
+
+    init(_ state: WeightGoalState) {
+        weeklyRateFraction = state.weeklyRateFraction
+        weeklyChangePounds = state.weeklyChangePounds
+        activityLevel = state.activityLevel
+    }
+
+    func apply(to state: inout WeightGoalState) {
+        state.weeklyRateFraction = weeklyRateFraction
+        state.weeklyChangePounds = weeklyChangePounds
+        state.activityLevel = activityLevel
+    }
 }
 
 enum CloudSyncOriginDeviceType: String, Codable, Sendable {

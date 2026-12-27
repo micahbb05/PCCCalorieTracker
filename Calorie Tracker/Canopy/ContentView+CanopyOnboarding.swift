@@ -589,7 +589,7 @@ extension ContentView {
             storedManualBMRCalories = canopy.setup.restingCalories
             bmrSourceRaw = BMRSource.manual.rawValue
         } else if canopy.setup.source == .health, canopy.setup.fromHealth.count == CanopyBodyDetails.Field.allCases.count,
-                  healthKitService.profile != nil || cloudSyncedHealthProfile != nil {
+                  healthKitService.profile != nil {
             bmrSourceRaw = BMRSource.automatic.rawValue
         } else if let profile = canopy.setup.body.profile {
             storedManualProfileAge = profile.age

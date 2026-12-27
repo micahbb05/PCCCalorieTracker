@@ -95,7 +95,7 @@ extension ContentView {
 
     /// Moves the protein goal to match a new weight.
     func followWeightWithProteinGoal() {
-        guard AppUI.isCanopy, proteinPerPound > 0, let weight = proteinGoalWeight else { return }
+        guard AppUI.isCanopy, isCurrentDevicePrimaryHealthSource, proteinPerPound > 0, let weight = proteinGoalWeight else { return }
         let protein = NutrientCatalog.definition(for: ProteinByWeight.nutrientKey)
         guard let goal = nutrientGoals[protein.key] else { return }
         let new = ProteinByWeight.goal(goal, following: weight.pounds, rate: proteinPerPound, in: protein.minGoal...protein.maxGoal)

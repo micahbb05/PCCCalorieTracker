@@ -11,14 +11,12 @@ import WatchConnectivity
 import UserNotifications
 
 struct ContentView: View {
-    static let cloudSyncStorageVersion = 3
+    static let cloudSyncStorageVersion = 4
     static let dailyEntryArchiveStorageKey = "dailyEntryArchiveData"
     static let dailyCalorieGoalArchiveStorageKey = "dailyCalorieGoalArchiveData"
     static let dailyBurnedCalorieArchiveStorageKey = "dailyBurnedCalorieArchiveData"
     static let dailyExerciseArchiveStorageKey = "dailyExerciseArchiveData"
     static let dailyGoalTypeArchiveStorageKey = "dailyGoalTypeArchiveData"
-    static let syncedHealthProfileStorageKey = "syncedHealthProfileData"
-    static let syncedTodayWorkoutsStorageKey = "syncedTodayWorkoutsData"
 
     struct LaunchCacheState {
         let todayDayIdentifier: String
@@ -27,8 +25,6 @@ struct ContentView: View {
         let dailyBurnedCalorieArchive: [String: Int]
         let dailyExerciseArchive: [String: [ExerciseEntry]]
         let dailyGoalTypeArchive: [String: String]
-        let cloudSyncedHealthProfile: HealthKitService.SyncedProfile?
-        let cloudSyncedTodayWorkouts: [ExerciseEntry]
         let calibrationState: CalibrationState
         let weightGoalState: WeightGoalState
         let calorieBalanceState: CalorieBalanceState
@@ -177,8 +173,6 @@ struct ContentView: View {
         _dailyBurnedCalorieArchive = State(initialValue: launchCache.dailyBurnedCalorieArchive)
         _dailyExerciseArchive = State(initialValue: launchCache.dailyExerciseArchive)
         _dailyGoalTypeArchive = State(initialValue: launchCache.dailyGoalTypeArchive)
-        _cloudSyncedHealthProfile = State(initialValue: launchCache.cloudSyncedHealthProfile)
-        _cloudSyncedTodayWorkouts = State(initialValue: launchCache.cloudSyncedTodayWorkouts)
         // Today's goal depends on these, so they have to be right on the very first frame.
         _calibrationState = State(initialValue: launchCache.calibrationState)
         _adjustmentLedger = State(initialValue: .load())
@@ -223,21 +217,6 @@ struct ContentView: View {
             defaults: defaults,
             fallbackJSONString: snapshot?.dailyGoalTypeArchiveData
         ) ?? [:]
-        let cloudSyncedHealthProfile = decodeArchive(
-            HealthKitService.SyncedProfile.self,
-            key: syncedHealthProfileStorageKey,
-            defaults: defaults,
-            fallbackJSONString: nil
-        )
-        let cloudSyncedTodayWorkouts = (decodeArchive(
-            [ExerciseEntry].self,
-            key: syncedTodayWorkoutsStorageKey,
-            defaults: defaults,
-            fallbackJSONString: nil
-        ) ?? []).filter { entry in
-            launchDayIdentifier(for: entry.createdAt) == todayDayIdentifier
-        }
-
         return LaunchCacheState(
             todayDayIdentifier: todayDayIdentifier,
             dailyEntryArchive: dailyEntryArchive,
@@ -245,8 +224,6 @@ struct ContentView: View {
             dailyBurnedCalorieArchive: dailyBurnedCalorieArchive,
             dailyExerciseArchive: dailyExerciseArchive,
             dailyGoalTypeArchive: dailyGoalTypeArchive,
-            cloudSyncedHealthProfile: cloudSyncedHealthProfile,
-            cloudSyncedTodayWorkouts: cloudSyncedTodayWorkouts,
             calibrationState: decodeArchive(
                 CalibrationState.self, key: "calibrationStateData", defaults: defaults,
                 fallbackJSONString: snapshot?.calibrationStateData
@@ -614,10 +591,10 @@ struct ContentView: View {
     @AppStorage("weightGoalStateData") var storedWeightGoalStateData: String = ""
     @AppStorage("calorieBalanceStateData") var storedCalorieBalanceStateData: String = ""
     @AppStorage("healthWeighInsData") var storedHealthWeighInsData: String = ""
-    @AppStorage("syncedHealthProfileData") var storedSyncedHealthProfileData: String = ""
-    @AppStorage("syncedTodayWorkoutsData") var storedSyncedTodayWorkoutsData: String = ""
     @AppStorage("syncedHealthSourceDeviceTypeRaw") var storedSyncedHealthSourceDeviceTypeRaw: String = ""
     @AppStorage("syncedHealthSourceDeviceID") var storedSyncedHealthSourceDeviceID: String = ""
+    @AppStorage("syncedWeightPlanPreferences") var storedSyncedWeightPlanPreferences = ""
+    @AppStorage("cloudProgressUpdatedAt") var cloudProgressUpdatedAt: Double = 0
     @AppStorage("primaryHealthSourceDeviceID") var storedPrimaryHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceTypeRaw") var storedPrimaryHealthSourceDeviceTypeRaw: String = ""
     @AppStorage(AppDeviceIdentity.deviceIDKey) var localHealthSourceDeviceID: String = ""
@@ -649,8 +626,6 @@ struct ContentView: View {
     @State var weightGoalState: WeightGoalState = .default
     @State var calorieBalanceState: CalorieBalanceState = .default
     @State var healthWeighIns: [HealthWeighInDay] = []
-    @State var cloudSyncedHealthProfile: HealthKitService.SyncedProfile?
-    @State var cloudSyncedTodayWorkouts: [ExerciseEntry] = []
     @State var trackedNutrientKeys: [String] = ["g_protein"]
     @State var nutrientGoals: [String: Int] = [:]
     @State var nutrientGoalHistory = NutrientGoalHistory()

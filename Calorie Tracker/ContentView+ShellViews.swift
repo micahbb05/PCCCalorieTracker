@@ -73,7 +73,6 @@ extension ContentView {
             }
             .onChange(of: exercises) { _, _ in
                 syncCurrentEntriesToArchive()
-                recordExerciseChanges()
                 syncCurrentDayGoalArchive()
                 pushWatchSnapshot()
             }
@@ -570,6 +569,7 @@ extension ContentView {
     }
 
     func addExercise(_ draft: AddExerciseDraft) {
+        guard isCurrentDevicePrimaryHealthSource else { return }
         let reclassifiedWalkingCalories: Int
         if draft.exerciseType == .running {
             let walkingEquivalent = ExerciseCalorieService.walkingEquivalentCalories(

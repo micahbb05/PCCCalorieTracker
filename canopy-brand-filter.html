@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calorie Tracker · Add food filter preview</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 17px/1.3 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    --navy: #1b2747;
+    --page: #11141b;
+    --card: #1a1f29;
+    --line: #272d39;
+    --ink: #f1f4fa;
+    --secondary: #a0a9bb;
+    --blue: #9cc0ff;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #080b11; color: var(--ink); }
+  button, input { font: inherit; color: inherit; }
+  button { border: 0; background: none; padding: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+  .icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .phone {
+    position: relative; max-width: 402px; height: min(874px, 100dvh); margin: auto;
+    display: flex; flex-direction: column; overflow: hidden; background: var(--page);
+  }
+  .header { background: var(--navy); color: white; }
+  .status { height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 30px 0 47px; }
+  .status time { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .island { position: absolute; top: 11px; left: 50%; translate: -50%; width: 120px; height: 35px; border-radius: 30px; background: #060810; }
+  .status-icons { display: flex; align-items: center; gap: 5px; }
+  .battery { width: 25px; height: 14px; border: 1px solid #ffffff80; border-radius: 4px; padding: 2px; position: relative; }
+  .battery::before { content: ""; display: block; width: 15px; height: 8px; border-radius: 2px; background: #fff; }
+  .battery::after { content: ""; position: absolute; right: -3px; top: 4px; height: 4px; width: 1px; background: #ffffff80; }
+  .toolbar { height: 52px; position: relative; text-align: center; padding-top: 7px; }
+  h1 { font-size: 17px; margin: 0; font-weight: 600; }
+  .budget { display: block; color: #a9b7da; font-size: 13px; margin-top: 1px; }
+  .glass {
+    background: #ffffff13; border: 1px solid #ffffff27; border-radius: 25px;
+    box-shadow: inset 0 1px 0 #ffffff14, 0 2px 7px #0c142322;
+  }
+  .tools { position: absolute; right: 16px; top: 3px; display: flex; align-items: center; gap: 16px; height: 44px; padding: 0 12px; color: var(--blue); }
+  .search { display: flex; align-items: center; gap: 8px; margin: 4px 16px 10px; padding: 0 13px 0 6px; height: 46px; }
+  .search > .icon { margin-left: 7px; color: #a9b7da; }
+  .search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; }
+  .search input::placeholder { color: #a9b7da; }
+  .search:focus-within { border-color: #9cc0ff9c; }
+  .chip { flex: none; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: 18px; background: #ffffff29; color: var(--blue); font-size: 15px; font-weight: 500; }
+  .chip .icon { width: 13px; height: 13px; stroke-width: 2.4; }
+  .clear { display: grid; place-items: center; width: 24px; height: 40px; color: #a9b7da; }
+  .clear .icon { width: 17px; height: 17px; }
+  main { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 12px; }
+  .card { margin-top: 12px; border-radius: 22px; overflow: hidden; background: var(--card); }
+  h2 { margin: 0; display: flex; align-items: center; gap: 7px; padding: 11px 16px; font-size: 15px; font-weight: 600; }
+  h2 .icon { width: 16px; height: 16px; }
+  .saved h2 { color: #b9d2ff; background: #24365f; }
+  .catalog h2 { color: #a5e0c8; background: #1d4238; }
+  .menu h2 { color: #f8bccb; background: #4b2a37; }
+  .rows { list-style: none; padding: 5px 16px; margin: 0; }
+  .rows li + li { border-top: 1px solid var(--line); }
+  .food { padding: 10px 0; min-height: 59px; display: flex; align-items: center; gap: 8px; }
+  .food-name { flex: 1; min-width: 0; }
+  .food .bookmark { color: #b9d2ff; width: 13px; height: 13px; fill: currentColor; stroke: none; }
+  .serving { color: var(--secondary); font-size: 15px; flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .calories { color: var(--blue); font-weight: 550; }
+  .hint { color: var(--secondary); font-size: 15px; padding: 4px 16px; }
+  .tabs { flex: none; display: flex; gap: 8px; margin: 0 20px 8px; }
+  .tabs-list, .add-tab { height: 61px; display: flex; align-items: center; border-radius: 34px; background: #282d38; box-shadow: inset 0 0 0 1px #ffffff21; }
+  .tabs-list { flex: 1; }
+  .tab { flex: 1; display: flex; flex-direction: column; gap: 2px; align-items: center; font-size: 10px; font-weight: 500; }
+  .tab .icon, .add-tab .icon { width: 24px; height: 24px; }
+  .add-tab { width: 61px; justify-content: center; color: var(--blue); }
+  .home { height: 5px; width: 134px; flex: none; margin: 6px auto 7px; background: #f1f4fa; border-radius: 4px; }
+  @media (max-width: 359px) {
+    .food { align-items: start; }
+    .serving { font-size: 13px; }
+    .status { padding-inline: 24px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4-6 4z"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10"/></symbol>
+  <symbol id="fork" viewBox="0 0 24 24"><path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18m11 0V3c-2 2-4 6-4 11h4"/></symbol>
+  <symbol id="chart" viewBox="0 0 24 24"><path d="M4 12h3v8H4zm6-7h3v15h-3zm6 4h3v11h-3z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="clear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m9 9 6 6m-6 0 6-6" stroke="#253353" stroke-width="2"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+  <symbol id="edit" viewBox="0 0 24 24"><path d="M12 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6m-11 3 1-4 8-8 3 3-8 8z"/></symbol>
+  <symbol id="run" viewBox="0 0 24 24"><circle cx="15" cy="5" r="2"/><path d="m5 12 4-4 4 1 3 4h4m-7-4-3 6 4 2-1 5M10 15l-4 4H3"/></symbol>
+</svg>
+<div class="phone">
+  <header class="header">
+    <div class="status" aria-hidden="true">
+      <time>9:41</time><span class="island"></span>
+      <div class="status-icons">
+        <svg width="16" height="13" viewBox="0 0 16 13" fill="currentColor"><path d="M0 9h2v4H0zm4-3h2v7H4zm4-3h2v10H8zm4-3h2v13h-2z"/></svg>
+        <svg width="16" height="15" viewBox="0 0 16 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1 5a11 11 0 0 1 14 0M3.5 8a7 7 0 0 1 9 0m-6.5 3a3 3 0 0 1 4 0"/><circle cx="8" cy="13" r=".7" fill="currentColor" stroke="none"/></svg>
+        <span class="battery"></span>
+      </div>
+    </div>
+    <div class="toolbar">
+      <h1>Add</h1><span class="budget">412 left</span>
+      <div class="tools glass" aria-hidden="true"><svg class="icon"><use href="#edit"/></svg><svg class="icon"><use href="#run"/></svg></div>
+    </div>
+    <div class="search glass" role="search">
+      <svg id="search-icon" class="icon" aria-hidden="true"><use href="#search"/></svg>
+      <button type="button" id="chip" class="chip"><span></span><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+      <input id="query" type="text" aria-label="Search foods" autocomplete="off" spellcheck="false">
+      <button type="button" id="clear-query" class="clear" aria-label="Clear search"><svg class="icon" aria-hidden="true"><use href="#clear"/></svg></button>
+    </div>
+  </header>
+  <main id="results" aria-label="Food results" aria-live="polite"></main>
+  <footer class="tabs" aria-label="App tabs">
+    <div class="tabs-list">
+      <span class="tab"><svg class="icon" aria-hidden="true"><use href="#fork"/></svg>Today</span>
+      <span class="tab"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg>Progress</span>
+      <span class="tab"><svg class="icon" aria-hidden="true"><use href="#target"/></svg>Goals</span>
+    </div>
+    <span class="add-tab" aria-current="page" aria-label="Add"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg></span>
+  </footer>
+  <div class="home" aria-hidden="true"></div>
+</div>
+<template id="card-template">
+  <section class="card"><h2><svg class="icon" aria-hidden="true"><use/></svg><span></span></h2><ul class="rows"></ul></section>
+</template>
+<template id="food-template">
+  <li class="food">
+    <svg class="icon bookmark" aria-label="Saved" role="img"><use href="#bookmark"/></svg>
+    <span class="food-name"></span>
+    <span class="serving"><span class="portion"></span> · <span class="calories"></span></span>
+  </li>
+</template>
+<script>
+  const greatValue = { name: "Great Value" };
+  const starbucks = { name: "Starbucks", restaurant: true };
+  const brands = [greatValue, starbucks];
+
+  // Sample foods for the preview. Matching IDs represent the same food.
+  const foods = [
+    { id: "low-fat", brand: greatValue, name: "Low Fat Cottage Cheese", portion: "½ cup", calories: 90, saved: true },
+    { id: "small-curd", brand: greatValue, name: "Small Curd Cottage Cheese", portion: "½ cup", calories: 110, saved: true },
+    { id: "low-fat", brand: greatValue, name: "Low Fat Cottage Cheese", portion: "½ cup", calories: 90 },
+    { id: "fat-free", brand: greatValue, name: "Fat Free Cottage Cheese", portion: "½ cup", calories: 80 },
+    { id: "large-curd", brand: greatValue, name: "Large Curd Cottage Cheese", portion: "½ cup", calories: 120 },
+    { id: "plain-yogurt", brand: greatValue, name: "Plain Greek Yogurt", portion: "¾ cup", calories: 110 },
+    { id: "saved-latte", brand: starbucks, name: "Vanilla Latte, oatmilk", portion: "12 fl oz", calories: 190, saved: true },
+    { id: "latte", brand: starbucks, name: "Caffè Latte", portion: "16 fl oz", calories: 190 },
+    { id: "iced-latte", brand: starbucks, name: "Iced Caffè Latte", portion: "16 fl oz", calories: 130 },
+    { id: "cold-brew", brand: starbucks, name: "Cold Brew", portion: "16 fl oz", calories: 5 }
+  ];
+
+  const chip = document.querySelector("#chip");
+  const searchIcon = document.querySelector("#search-icon");
+  const query = document.querySelector("#query");
+  const clearQuery = document.querySelector("#clear-query");
+  const results = document.querySelector("#results");
+  const cardTemplate = document.querySelector("#card-template");
+  const foodTemplate = document.querySelector("#food-template");
+
+  const restaurantPreview = new URLSearchParams(location.search).get("filter") === "restaurant";
+  let scope = restaurantPreview ? starbucks : greatValue;
+  query.value = restaurantPreview ? "latte" : "cottage cheese";
+
+  function searchText(value) {
+    return value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
+  }
+
+  function activateTypedFilter() {
+    if (scope) return;
+    const text = searchText(query.value);
+    scope = brands.find(brand => {
+      const name = searchText(brand.name);
+      return text === name || text.startsWith(name + " ");
+    });
+    if (scope) query.value = query.value.trimStart().slice(scope.name.length).trimStart();
+  }
+
+  function makeCard(title, icon, kind, matches) {
+    const card = cardTemplate.content.firstElementChild.cloneNode(true);
+    card.classList.add(kind);
+    card.querySelector("h2 span").textContent = title;
+    card.querySelector("h2 use").setAttribute("href", "#" + icon);
+    const list = card.querySelector("ul");
+    for (const food of matches) {
+      const row = foodTemplate.content.firstElementChild.cloneNode(true);
+      row.querySelector(".food-name").textContent = scope ? food.name : food.brand.name + " " + food.name;
+      row.querySelector(".portion").textContent = food.portion;
+      row.querySelector(".calories").textContent = food.calories;
+      row.querySelector(".calories").setAttribute("aria-label", food.calories + " calories");
+      if (!food.saved) row.querySelector(".bookmark").remove();
+      list.append(row);
+    }
+    return card;
+  }
+
+  function render() {
+    chip.hidden = !scope;
+    searchIcon.toggleAttribute("hidden", Boolean(scope));
+    if (scope) {
+      chip.querySelector("span").textContent = scope.name;
+      chip.setAttribute("aria-label", "Remove " + scope.name + " filter");
+    }
+    query.placeholder = scope?.restaurant ? "Search menu" : scope ? "Search brand" : "Search or describe";
+    clearQuery.hidden = !query.value;
+
+    const words = searchText(query.value).split(/\s+/);
+    const matches = foods.filter(food => {
+      if (scope && food.brand !== scope) return false;
+      const searchable = searchText(scope ? food.name : food.brand.name + " " + food.name);
+      return words.every(word => searchable.includes(word));
+    });
+    const saved = matches.filter(food => food.saved);
+    const savedIDs = new Set(saved.map(food => food.id));
+    const catalog = matches.filter(food => !food.saved && !savedIDs.has(food.id));
+
+    results.replaceChildren();
+    if (saved.length) results.append(makeCard("Saved", "bookmark", "saved", saved));
+    if (catalog.length) {
+      const title = scope?.restaurant ? "Menu" : scope ? "Brand results" : "Results";
+      results.append(makeCard(title, scope?.restaurant ? "fork" : "box", scope?.restaurant ? "menu" : "catalog", catalog));
+    }
+    if (!matches.length) {
+      const empty = document.createElement("p");
+      empty.className = "hint";
+      empty.textContent = "No matches.";
+      results.append(empty);
+    }
+  }
+
+  query.addEventListener("input", () => {
+    activateTypedFilter();
+    render();
+  });
+  chip.addEventListener("click", () => {
+    scope = undefined;
+    render();
+    query.focus();
+  });
+  clearQuery.addEventListener("click", () => {
+    query.value = "";
+    render();
+    query.focus();
+  });
+  render();
+</script>
+</body>
+</html>

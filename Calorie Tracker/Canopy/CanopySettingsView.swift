@@ -183,16 +183,22 @@ extension ContentView {
     }
 
     private var canopyAppearanceSettings: some View {
-        CanopySettingsPage(title: "Appearance") {
-            CanopySettingsCard(title: "Theme") {
+        CanopySettingsPage(title: "Appearance", usesSolidBar: true) {
+            CanopySettingsCard(title: "Theme", titleDetail: CanopyThemeStore.shared.theme.title) {
                 CanopyThemePicker()
             }
             CanopySettingsCard(title: "Light or dark") {
                 CanopyAppearancePicker()
             }
         }
+        .toolbarBackground(Canopy.head, for: .navigationBar)
         // iOS shows an alert after every icon change, so trying several themes changes the icon once, at the end.
-        .onDisappear { AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw) }
+        // Leaving the app from here changes it too, in `handleScenePhaseChange`.
+        .onAppear { AppIconManager.isPickingTheme = true }
+        .onDisappear {
+            AppIconManager.isPickingTheme = false
+            AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
+        }
     }
 
     private var canopyAboutSettings: some View {
@@ -218,10 +224,11 @@ extension ContentView {
 /// A page of cards. The sheet's rounded corners stay in place while the cards scroll under them.
 private struct CanopySettingsPage<Cards: View>: View {
     let title: String
+    var usesSolidBar = false
     @ViewBuilder let cards: Cards
 
     var body: some View {
-        CanopyScreen(title: title, showsHeader: false, isStill: true) {
+        CanopyScreen(title: title, showsHeader: false, isStill: true, usesSolidBar: usesSolidBar) {
             EmptyView()
         } rows: {
             VStack(spacing: 20) { cards }
@@ -235,6 +242,8 @@ private struct CanopySettingsPage<Cards: View>: View {
 /// Settings that belong together, with a line between each.
 private struct CanopySettingsCard<Rows: View>: View {
     var title: String?
+    /// What is picked, beside the title.
+    var titleDetail: String?
     /// How far in the lines start.
     var lineInset: CGFloat = 16
     @ViewBuilder let rows: Rows
@@ -242,11 +251,15 @@ private struct CanopySettingsCard<Rows: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             if let title {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Canopy.secondary)
-                    .padding(.horizontal, 16)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    Text(title).fontWeight(.semibold)
+                    if let titleDetail { Text(titleDetail) }
+                }
+                .font(.subheadline)
+                .foregroundStyle(Canopy.secondary)
+                .padding(.horizontal, 16)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
             }
             VStack(spacing: 0) {
                 Group(subviews: rows) { rows in
@@ -336,34 +349,29 @@ private struct CanopyAICategory: View {
     }
 }
 
-/// Each theme as a small copy of the arc on Today.
+/// Each theme as a dot of its two main colors. The small pages under Light or dark show the rest of the picked one.
 private struct CanopyThemePicker: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-
     var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: typeSize.isAccessibilitySize ? 2 : typeSize > .xLarge ? 3 : 5)
-        LazyVGrid(columns: columns, spacing: 4) {
+        HStack(spacing: 0) {
             ForEach(CanopyTheme.allCases) { theme in
                 let isPicked = theme == CanopyThemeStore.shared.theme
                 Button { pick(theme) } label: {
-                    VStack(spacing: 7) {
-                        CanopyThemeSwatch(palette: CanopyThemeStore.palette(theme))
-                        Text(theme.title)
-                            .font(.caption.weight(isPicked ? .semibold : .regular))
-                            .foregroundStyle(isPicked ? Canopy.ink : Canopy.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity)
-                    .background(isPicked ? Canopy.pickedOnCard : .clear, in: .rect(cornerRadius: 16, style: .continuous))
-                    .contentShape(.rect)
+                    CanopyThemeDot(palette: CanopyThemeStore.palette(theme))
+                        .frame(width: 40, height: 40)
+                        .padding(6)
+                        .overlay {
+                            if isPicked { Circle().strokeBorder(Canopy.accent, lineWidth: 3) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .contentShape(.rect)
                 }
                 .canopyTap(.plain)
+                .accessibilityLabel(theme.title)
                 .accessibilityAddTraits(isPicked ? .isSelected : [])
             }
         }
-        .padding(8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
         .sensoryFeedback(.selection, trigger: CanopyThemeStore.shared.theme)
     }
 
@@ -374,33 +382,133 @@ private struct CanopyThemePicker: View {
     }
 }
 
-private struct CanopyAppearancePicker: View {
-    var body: some View {
-        let store = CanopyThemeStore.shared
-        Picker("Light or dark", selection: Binding { store.appearance } set: { store.pick($0); store.shareSoon() }) {
-            ForEach(CanopyAppearance.allCases) { Text($0.title).tag($0) }
-        }
-        .canopySegmented()
-        .labelsHidden()
-        .padding(14)
-    }
-}
-
-private struct CanopyThemeSwatch: View {
+/// The header's color with the arc's across one half, the same in light and dark.
+private struct CanopyThemeDot: View {
     let palette: CanopyPalette
 
     var body: some View {
-        let style = StrokeStyle(lineWidth: 5, lineCap: .round)
-        ZStack {
-            Circle().trim(from: 0.5, to: 1).stroke(palette.headTrack, style: style)
-            Circle().trim(from: 0.5, to: 0.78).stroke(palette.arc, style: style)
+        palette.head
+            .overlay {
+                Path { path in
+                    path.addLines([CGPoint(x: 40, y: 0), CGPoint(x: 40, y: 40), CGPoint(x: 0, y: 40)])
+                    path.closeSubpath()
+                }
+                .fill(palette.arc)
+            }
+            .clipShape(.circle)
+            .environment(\.colorScheme, .light)
+    }
+}
+
+/// Light, dark or the device's own, each as a small Today page in the picked theme.
+private struct CanopyAppearancePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let store = CanopyThemeStore.shared
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: typeSize.isAccessibilitySize ? 2 : 3)
+        LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(CanopyAppearance.allCases) { appearance in
+                let isPicked = appearance == store.appearance
+                Button {
+                    guard !isPicked else { return }
+                    Haptics.impact(.light)
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { store.pick(appearance) }
+                    store.shareSoon()
+                } label: {
+                    VStack(spacing: 9) {
+                        CanopyAppearancePicture(appearance: appearance)
+                        Text(appearance.title)
+                            .font(.subheadline.weight(isPicked ? .semibold : .regular))
+                            .foregroundStyle(isPicked ? Canopy.ink : Canopy.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .padding(.top, 12)
+                    .padding(.bottom, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(isPicked ? Canopy.pickedOnCard : .clear, in: .rect(cornerRadius: 16, style: .continuous))
+                    .contentShape(.rect)
+                }
+                .buttonStyle(AppearanceButtonStyle())
+                .accessibilityAddTraits(isPicked ? .isSelected : [])
+            }
         }
-        .frame(width: 28, height: 28)
-        // Only the top half of the circle is drawn.
-        .offset(y: 7)
-        .frame(width: 52, height: 52)
-        .background(palette.head, in: .rect(cornerRadius: 14, style: .continuous))
-        .accessibilityHidden(true)
+        .padding(8)
+    }
+}
+
+// Keep the preview colors stable while the window changes appearance.
+private struct AppearanceButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+
+/// Today in one appearance, or half in each for the device's own.
+private struct CanopyAppearancePicture: View {
+    let appearance: CanopyAppearance
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        CanopySmallToday()
+            .environment(\.colorScheme, appearance == .dark ? .dark : .light)
+            .overlay {
+                if appearance == .system {
+                    CanopySmallToday()
+                        .environment(\.colorScheme, .dark)
+                        .mask(alignment: .trailing) { Rectangle().frame(width: CanopySmallToday.size.width / 2) }
+                }
+            }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Canopy.ink.opacity(0.14), lineWidth: 1) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// The header with its arc, and two meals under it.
+private struct CanopySmallToday: View {
+    static let size = CGSize(width: 76, height: 112)
+
+    var body: some View {
+        let style = StrokeStyle(lineWidth: 5, lineCap: .round)
+        VStack(spacing: 0) {
+            ZStack {
+                Circle().trim(from: 0.5, to: 1).stroke(Canopy.headTrack, style: style)
+                Circle().trim(from: 0.5, to: 0.81).stroke(Canopy.arc, style: style)
+            }
+            .frame(width: 46, height: 46)
+            .padding(.top, 13)
+            // Only the top half of the circle is drawn.
+            .frame(height: 45, alignment: .top)
+            VStack(spacing: 5) {
+                meal(Canopy.breakfast)
+                meal(Canopy.lunch)
+            }
+            .padding(.horizontal, 6)
+            .padding(.top, 7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Canopy.background, in: .rect(topLeadingRadius: 9, topTrailingRadius: 9))
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .background(Canopy.head)
+    }
+
+    private func meal(_ tint: CanopyPalette.Tint) -> some View {
+        VStack(spacing: 0) {
+            tint.bar.frame(height: 9)
+            HStack {
+                Capsule().fill(Canopy.secondary.opacity(0.55)).frame(width: 29, height: 4)
+                Spacer(minLength: 0)
+                Capsule().fill(Canopy.ink.opacity(0.75)).frame(width: 12, height: 4)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 18)
+        }
+        .background(Canopy.mealCard)
+        .clipShape(.rect(cornerRadius: 6, style: .continuous))
     }
 }
 

@@ -68,6 +68,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     /// of rows below the screen and corrects itself as they appear, which makes the first scroll stick and jump.
     /// Its rows bring their own space and lines with `canopyStillRow`.
     var isStill = false
+    /// Keep the dark bar scheme active while the window switches appearance.
+    var usesSolidBar = false
     /// Goes over the rows when the header is beside them. The page puts it at the top itself otherwise.
     var wideBar: AnyView?
     @ViewBuilder let header: Header
@@ -129,7 +131,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
                 .background(Canopy.head, ignoresSafeAreaEdges: .top)
                 .allowsHitTesting(false)
         }
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbarBackgroundVisibility(usesSolidBar ? .visible : .hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
     }
 

@@ -101,6 +101,14 @@ Outputs are written under `output/stress/<run-id>/`.
 - The iOS services currently default to the deployed backend URL:
   `https://us-central1-calorie-tracker-364e3.cloudfunctions.net`
 
+## Food list updates
+
+`nightly.py` publishes the list to Firestore. `foodListPush` then sends a silent push to the `food-list-2` topic,
+and the app asks `foodList` for the lines that changed since its version. The last 14 lists are kept for that; an
+app with an older one, or whose result doesn't match the list's SHA-256, downloads the whole list. The app also
+still checks once a day, because iOS can delay or drop silent pushes. Pushing needs an APNs key (.p8) uploaded in
+the Firebase console under Project settings > Cloud Messaging.
+
 ## Incremental iCloud sync (branch rollout)
 
 The app uses its existing private CloudKit container and `AppState` record type.

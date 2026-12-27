@@ -24,6 +24,8 @@
 	<array>
 		<string>Micah.Calorie-Tracker.refreshMenu</string>
 	</array>
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<false/>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 </dict>

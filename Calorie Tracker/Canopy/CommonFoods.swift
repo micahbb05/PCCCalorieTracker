@@ -26,6 +26,12 @@ nonisolated final class CommonFoods: Sendable {
         current.withLock { $0 = Task { foods } }
     }
 
+    /// The file behind this version, which the server's changes are applied to. Nil when neither file is that version.
+    static func file(version wanted: Int) -> Data? {
+        let files = [CommonFoodsUpdate.savedFile, Bundle.main.url(forResource: "CommonFoods", withExtension: "tsv")].compactMap(\.self)
+        return files.first { version(of: $0) == wanted }.flatMap { try? Data(contentsOf: $0) }
+    }
+
     /// Without reading the whole file.
     private static func version(of file: URL) -> Int {
         guard let handle = try? FileHandle(forReadingFrom: file) else { return 0 }

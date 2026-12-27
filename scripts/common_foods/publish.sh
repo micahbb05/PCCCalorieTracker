@@ -1,5 +1,5 @@
 #!/bin/bash
-# Puts the whole food list on the server, where every app picks it up within about a day.
+# Puts the whole food list on the server, which tells every app. One that misses it checks within about a day.
 #   publish.sh <folder of downloads>   builds the list again first (see merge/README.md)
 #   publish.sh                         sends CommonFoods.tsv as it is
 set -euo pipefail

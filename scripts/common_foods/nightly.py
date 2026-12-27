@@ -31,6 +31,8 @@ MOST_VERIFIED = 300
 SOURCED = {"checked", "usda", "label"}
 WEIGHTS = {"g": (1, "g"), "oz": (28.3495, "g"), "lb": (453.592, "g"), "ml": (1, "ml"), "fl oz": (29.5735, "ml")}
 PART = 700_000
+# Lists kept after they are replaced. An app with one of these downloads only what changed since.
+KEPT = 14
 
 
 class Mistake(Exception): pass
@@ -162,8 +164,8 @@ def publishing(text, current):
     parts = [data[n:n + PART] for n in range(0, len(data), PART)]
     older = current.get("older", []) + [{"version": current["version"], "parts": current["parts"]}] if current else []
     writes = [put(f"foodListParts/{version}-{n}", {"data": part}) for n, part in enumerate(parts)]
-    writes += [{"delete": f"{ROOT}/foodListParts/{o['version']}-{n}"} for o in older[:-3] for n in range(o["parts"])]
-    writes.append(put("foodList/current", {"version": version, "sha256": hashlib.sha256(raw).hexdigest(), "parts": len(parts), "older": older[-3:]}))
+    writes += [{"delete": f"{ROOT}/foodListParts/{o['version']}-{n}"} for o in older[:-KEPT] for n in range(o["parts"])]
+    writes.append(put("foodList/current", {"version": version, "sha256": hashlib.sha256(raw).hexdigest(), "parts": len(parts), "older": older[-KEPT:]}))
     return writes, version, text
 
 

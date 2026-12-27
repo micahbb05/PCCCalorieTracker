@@ -14,6 +14,7 @@
 		3B9D04E6AE99456AADC9E45F /* CalibrationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE94B6A11834CBCA77A2604 /* CalibrationEngine.swift */; };
 		5A4E000A2F80000100A8457B /* Calorie Tracker Share.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5A4E00012F80000100A8457B /* Calorie Tracker Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6B2A90002F70000100A8457B /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90022F70000100A8457B /* FirebaseCore */; };
+		6B2A90052F70000100A8457B /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90062F70000100A8457B /* FirebaseMessaging */; };
 		6B2A90012F70000100A8457B /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = 6B2A90032F70000100A8457B /* FirebaseAppCheck */; };
 		7599AA562F62000100A8457B /* Calorie Tracker Widgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 7599AA502F62000100A8457B /* Calorie Tracker Widgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		97BC18349E10C32914BD87E3 /* CalorieTrackerWatchMVPApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BA400B2873148EB85090C68 /* CalorieTrackerWatchMVPApp.swift */; };
@@ -210,6 +211,7 @@
 			files = (
 				6B2A90012F70000100A8457B /* FirebaseAppCheck in Frameworks */,
 				6B2A90002F70000100A8457B /* FirebaseCore in Frameworks */,
+				6B2A90052F70000100A8457B /* FirebaseMessaging in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -370,6 +372,7 @@
 			packageProductDependencies = (
 				6B2A90022F70000100A8457B /* FirebaseCore */,
 				6B2A90032F70000100A8457B /* FirebaseAppCheck */,
+				6B2A90062F70000100A8457B /* FirebaseMessaging */,
 			);
 			productName = "Calorie Tracker";
 			productReference = 7587F51C2F5209DE00A8457B /* Calorie Tracker.app */;
@@ -1217,6 +1220,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 6B2A90042F70000100A8457B /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAppCheck;
+		};
+		6B2A90062F70000100A8457B /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6B2A90042F70000100A8457B /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

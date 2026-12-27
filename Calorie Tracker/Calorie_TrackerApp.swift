@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         registerBackgroundTasks()
         KeyboardSwipeDismissal.shared.start()
         FirebaseBootstrap.configureIfAvailable()
+        FoodListPush.shared.start()
         UNUserNotificationCenter.current().delegate = self
         CanopyCooking.shared.connectActivity()
         application.registerForRemoteNotifications()
@@ -43,9 +44,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             let delivery = CloudSyncPushDelivery(completion: completionHandler)
             NotificationCenter.default.post(name: .cloudKitAppStateDidChange, object: delivery)
             delivery.startTimeout()
+        } else if let version = CommonFoodsUpdate.pushedVersion(in: userInfo) {
+            let delivery = CloudSyncPushDelivery(completion: completionHandler)
+            delivery.startTimeout()
+            Task {
+                do {
+                    delivery.finish(try await CommonFoodsUpdate.refresh.run(expecting: version) ? .newData : .noData)
+                } catch {
+                    delivery.finish(.failed)
+                }
+            }
         } else {
             completionHandler(.noData)
         }
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        FoodListPush.shared.registered(with: deviceToken)
     }
 
     func application(

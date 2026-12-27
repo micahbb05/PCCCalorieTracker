@@ -686,7 +686,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     private func row(_ food: CanopyFood, place: CanopyCardPlace, mark: CanopyFoodMark? = nil) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, restaurant: common.restaurant(for: food), onOpenRecipe: onOpenRecipe, place: place, mark: mark).contextMenu { rowMenu(food) }
+        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, restaurant: common.brand(for: food), onOpenRecipe: onOpenRecipe, place: place, mark: mark).contextMenu { rowMenu(food) }
     }
 
     private func waiting(_ text: String) -> some View {
@@ -752,6 +752,14 @@ final class CanopyCommonSearch {
     func restaurant(for food: CanopyFood) -> (dish: String, brand: String)? {
         guard !food.isNew, food.recipe == nil else { return nil }
         return restaurantNames.split(food.name)
+    }
+
+    /// The restaurant, store or maker to show below one of your own foods. Restaurants come first, and only match
+    /// a name like "Chipotle" when the rest is on its menu, so "Chipotle mayo" stays whole.
+    func brand(for food: CanopyFood) -> (dish: String, brand: String)? {
+        if let restaurant = restaurant(for: food) { return restaurant }
+        guard !food.isNew, food.recipe == nil else { return nil }
+        return BrandNames.split(food.name)
     }
 
     private(set) var needsCredit = false

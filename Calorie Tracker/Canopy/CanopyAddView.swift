@@ -413,7 +413,7 @@ struct CanopyAddView: View {
     }
 
     private func pickRow(_ food: CanopyFood, isSuggested: Bool = false, isLast: Bool) -> some View {
-        CanopyPickRow(food: food, picked: $picked, restaurant: common.restaurant(for: food), onOpenRecipe: onOpenRecipe, place: isLast ? .last : .middle).contextMenu {
+        CanopyPickRow(food: food, picked: $picked, restaurant: common.brand(for: food), onOpenRecipe: onOpenRecipe, place: isLast ? .last : .middle).contextMenu {
             rowMenu(food)
             if isSuggested {
                 Button("Suggest less for \(currentMeal.title.lowercased())", systemImage: "hand.thumbsdown") {

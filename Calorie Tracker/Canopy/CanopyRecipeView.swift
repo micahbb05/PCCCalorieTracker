@@ -890,7 +890,7 @@ struct CanopyFoodPicker: View {
     }
 
     private func pickRow(_ food: CanopyFood, isLast: Bool) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: pickingIngredient, restaurant: common.restaurant(for: food), onOpenRecipe: recipeOpener, place: isLast ? .last : .middle)
+        CanopyPickRow(food: food, picked: $picked, isIngredient: pickingIngredient, restaurant: common.brand(for: food), onOpenRecipe: recipeOpener, place: isLast ? .last : .middle)
             .contextMenu { unchangedButton(food) }
     }
 

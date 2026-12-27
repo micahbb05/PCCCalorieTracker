@@ -3,30 +3,69 @@ import SwiftUI
 /// Search on navy, with the barcode and camera buttons beside it.
 struct CanopySearchBar: View {
     @Binding var text: String
-    var isTyping: FocusState<Bool>.Binding
+    let common: CanopyCommonSearch
+    @Binding var isTyping: Bool
     let onSubmit: () -> Void
     let onBarcode: () -> Void
     let onPhoto: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.canopyPad) private var pad
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        field
+            .padding(.horizontal, 16)
+            .frame(maxWidth: pad == nil ? .infinity : CanopyPad.columnWidth)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 4)
+            .padding(.bottom, 10)
+            .canopyAlwaysDark()
+            .background(Canopy.head)
+            .task {
+                await common.prepareRestaurants()
+                if !Task.isCancelled, common.scope == nil, let filter = common.filter(in: text) {
+                    common.scope = filter.brand
+                    text = filter.rest
+                }
+            }
+    }
+
+    private var field: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(Canopy.headSecondary)
-                    .accessibilityHidden(true)
-                TextField(
-                    "Search",
-                    text: $text,
-                    prompt: Text(typeSize.isAccessibilitySize ? "Search" : "Search or describe").foregroundStyle(Canopy.headSecondary)
+                if let brand = common.scope {
+                    Button {
+                        common.scope = nil
+                        isTyping = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(brand).lineLimit(1).minimumScaleFactor(0.85)
+                            Image(systemName: "xmark").font(.caption.bold())
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Canopy.arc)
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
+                        .background(Canopy.headTrack, in: .capsule)
+                        .frame(maxWidth: 165, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Remove \(brand) filter")
+                    .transition(.opacity)
+                } else {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Canopy.headSecondary)
+                        .accessibilityHidden(true)
+                }
+                CanopySearchInput(
+                    text: $text, focused: $isTyping, common: common,
+                    prompt: common.scope != nil ? "Search menu" : typeSize.isAccessibilitySize ? "Search" : "Search or describe",
+                    submit: onSubmit
                 )
                 .canopyKeyboardMatchesPhone()
-                .foregroundStyle(.white)
-                .focused(isTyping)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .onSubmit(onSubmit)
+                .frame(maxWidth: .infinity)
                 if !text.isEmpty {
                     Button("Clear", systemImage: "xmark.circle.fill") { text = "" }
                         .canopyTap(.plain)
@@ -37,7 +76,7 @@ struct CanopySearchBar: View {
             .buttonStyle(.plain)
             // The bar keeps its height, beside buttons that do too.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-            .padding(.leading, 14)
+            .padding(.leading, common.scope == nil ? 14 : 6)
             .padding(.trailing, 14)
             .frame(height: typeSize.isAccessibilitySize ? 60 : 46)
             // Behind the field, not on it: glass makes a field dark, and its keyboard with it. The buttons' glass
@@ -45,7 +84,7 @@ struct CanopySearchBar: View {
             .background { Color.clear.glassEffect(.regular.interactive(), in: .capsule) }
 
             // Large words need the whole bar once something is typed.
-            if !typeSize.isAccessibilitySize || text.isEmpty {
+            if common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
                 GlassEffectContainer(spacing: 8) {
                     HStack(spacing: 8) {
                         Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
@@ -56,18 +95,93 @@ struct CanopySearchBar: View {
                             .accessibilityLabel("Use a photo")
                     }
                 }
+                .transition(.opacity)
             }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        // In line with the foods on an iPad.
-        .frame(maxWidth: pad == nil ? .infinity : CanopyPad.columnWidth)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-        .padding(.bottom, 10)
-        .canopyAlwaysDark()
-        // Outside the dark environment, so it is the same navy as the header below.
-        .background(Canopy.head)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: common.scope)
+    }
+}
+
+/// Replace the restaurant prefix in the live editor as well as the search model.
+/// The next keystroke must start from the remaining dish, even during rapid typing.
+private struct CanopySearchInput: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var focused: Bool
+    let common: CanopyCommonSearch
+    let prompt: String
+    let submit: () -> Void
+
+    final class Field: UITextField, UITextFieldDelegate {
+        var input: CanopySearchInput?
+
+        @objc func edited() {
+            guard let input, markedTextRange == nil else { return }
+            let value = text ?? ""
+            if let filter = input.common.filter(in: value),
+               input.common.scope == nil || input.common.scope == filter.brand {
+                text = filter.rest
+                input.common.scope = filter.brand
+                input.text = filter.rest
+            } else {
+                input.text = value
+            }
+        }
+
+        override func deleteBackward() {
+            guard !hasText, let input, let brand = input.common.scope else {
+                super.deleteBackward()
+                return
+            }
+            input.common.scope = nil
+            text = brand
+            input.text = brand
+        }
+
+        func textFieldDidBeginEditing(_ textField: UITextField) {
+            if let input, !input.focused { input.focused = true }
+        }
+
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            if let input, input.focused { input.focused = false }
+        }
+
+        func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            input?.submit()
+            return false
+        }
+    }
+
+    func makeUIView(context: Context) -> Field {
+        let field = Field()
+        field.delegate = field
+        field.addTarget(field, action: #selector(Field.edited), for: .editingChanged)
+        field.returnKeyType = .search
+        field.autocorrectionType = .no
+        field.textColor = .white
+        field.tintColor = UIColor(Canopy.arc)
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: Field, context: Context) {
+        field.input = self
+        if field.markedTextRange == nil, field.text != text { field.text = text }
+        if field.placeholder != prompt {
+            field.attributedPlaceholder = NSAttributedString(string: prompt,
+                attributes: [.foregroundColor: UIColor(Canopy.headSecondary)])
+            field.accessibilityLabel = prompt
+        }
+        if focused != field.isFirstResponder {
+            if focused {
+                field.becomeFirstResponder()
+            } else {
+                field.resignFirstResponder()
+            }
+        }
     }
 }
 
@@ -93,6 +207,7 @@ struct CanopyPickRow: View {
     var isIngredient = false
     /// A restaurant's food, in every size it comes in. `food` is the one offered or picked.
     var menuItem: CanopyMenuItem?
+    var restaurant: (dish: String, brand: String)? = nil
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
     var onOpenRecipe: ((Recipe) -> Void)?
     var place = CanopyCardPlace.middle
@@ -105,6 +220,7 @@ struct CanopyPickRow: View {
 
     var body: some View {
         let portion = index.map { picked[$0] } ?? CanopyPortion(food)
+        let subtitle = restaurant?.brand ?? (food.isNew && menuItem?.isInMenu != true ? food.source : nil)
         let isPicked = index != nil
         CanopyStackingRow(spacing: 12, stackedSpacing: 0) {
             Button(action: tap) {
@@ -116,12 +232,12 @@ struct CanopyPickRow: View {
                             .accessibilityHidden(true)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(menuItem.map { $0.title(for: isPicked ? food : nil) } ?? food.name)
+                        Text(menuItem.map { $0.title(for: isPicked ? food : nil) } ?? restaurant?.dish ?? food.name)
                             .foregroundStyle(isPicked ? Canopy.pickedText : Canopy.ink)
                             .multilineTextAlignment(.leading)
                             // Two, to tell similar foods apart.
                             .canopyLineLimit(2)
-                        if food.isNew, let brand = food.source, !brand.isEmpty, menuItem?.isInMenu != true {
+                        if let brand = subtitle, !brand.isEmpty {
                             Text(brand)
                                 .font(.subheadline)
                                 .foregroundStyle(Canopy.secondary)
@@ -262,51 +378,38 @@ struct CanopySearchResults<RowMenu: View>: View {
     var isIngredient = false
     /// The dining hall menu being looked at, when it is turned on.
     var diningMenu: (title: String, foods: [CanopyFood])?
+    let onRestaurant: (String) -> Void
     let onAskAI: () -> Void
     var onOpenRecipe: ((Recipe) -> Void)?
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
 
+    // Keep the same list in place when the restaurant becomes a filter. A new
+    // keystroke can reuse the last rows until the local lookup finishes.
+    private var previewingMenu: Bool {
+        guard common.scope == nil, let restaurant = common.menuOf, common.browsingRestaurant else { return false }
+        return common.filter(in: query + " ")?.brand == restaurant
+    }
+
     var body: some View {
-        let results = LocalFoodSearch(query: query, library: library.foods, served: diningMenu?.foods ?? [], common: common)
-        if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
-        if let best = results.best {
-            CanopyFoodHeading(title: "Best Match", symbol: "star.fill")
-            if let item = results.bestMenu { row(item, place: .last) }
-            else { row(best, place: .last) }
-        }
-        if results.recentFirst {
-            recentSection(results.recent)
-            savedSection(results.saved)
+        if common.scope != nil || previewingMenu {
+            let ready = common.scope == common.loadedScope && (previewingMenu ||
+                common.loadedKey == CanopyCommonSearch.words(in: query).lowercased())
+            let sameMenu = common.loadedScope == common.scope || common.menuOf == common.scope
+            let typed = ready && !previewingMenu ? CanopyTypedAmount(query) : nil
+            let menu = sameMenu ? common.menu.map { $0.setting(typed) } : []
+            CanopyFoodHeading(title: query.isEmpty || previewingMenu ? "Menu" : "Matches",
+                              symbol: "fork.knife", detail: menu.isEmpty && !ready ? nil : String(menu.count))
+            if !menu.isEmpty {
+                rows(menu[...])
+                    .allowsHitTesting(ready)
+            } else if ready {
+                Text("No matches on this menu.")
+                    .foregroundStyle(Canopy.secondary).canopyCardRow(.last)
+            }
+            if !previewingMenu && !query.isEmpty { aiSection }
         } else {
-            savedSection(results.saved)
-            recentSection(results.recent)
+            generalResults
         }
-        let served = results.served.items
-        if let diningMenu, !served.isEmpty {
-            CanopyFoodHeading(title: "PCC menu", symbol: "fork.knife", detail: diningMenu.title)
-            let hidesSome = served.count > results.served.limit && !common.showsAllServed
-            rows(served.prefix(hidesSome ? results.served.limit : served.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllServed = true } }
-        }
-        let menu = results.menu.items
-        if let restaurant = common.menuOf, !menu.isEmpty {
-            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
-            menuRow(restaurant, place: common.isMenuOpen && !menu.isEmpty ? .middle : .last)
-            if common.isMenuOpen { rows(menu[...]) }
-        } else if !menu.isEmpty {
-            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
-            let hidesSome = menu.count > results.menu.limit && !common.showsAllMenu
-            rows(menu.prefix(hidesSome ? results.menu.limit : menu.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllMenu = true } }
-        }
-        let plain = results.plain.items
-        if !plain.isEmpty {
-            CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
-            let hidesSome = plain.count > results.plain.limit && !common.showsAllFoods
-            rows(plain.prefix(hidesSome ? results.plain.limit : plain.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllFoods = true } }
-        }
-        aiSection
         if common.needsCredit {
             // Its license asks for this wherever its foods are shown.
             Link("Food data from OpenNutrition", destination: CommonFoods.website)
@@ -318,8 +421,92 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     @ViewBuilder
+    private var generalResults: some View {
+        let results = LocalFoodSearch(query: query, library: library.foods, served: diningMenu?.foods ?? [], common: common)
+        if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
+        if let best = results.best {
+            CanopyFoodHeading(title: "Best Match", symbol: "star.fill")
+            if let item = results.bestMenu { row(item, place: .last) }
+            else { row(best, place: .last) }
+        }
+        sections(results, extra: false)
+        if results.disclosureCount > 0 {
+            disclosure(count: results.disclosureCount)
+            if common.revealedQuery == query {
+                sections(results, extra: true)
+            }
+        }
+        aiSection
+    }
+
+    @ViewBuilder
+    private func sections(_ results: LocalFoodSearch, extra: Bool) -> some View {
+        let saved = results.saved.forDisclosure(extra)
+        let recent = results.recent.forDisclosure(extra)
+        if results.recentFirst {
+            recentSection(recent)
+            savedSection(saved)
+        } else {
+            savedSection(saved)
+            recentSection(recent)
+        }
+        let served = results.served.forDisclosure(extra).items
+        if let diningMenu, !served.isEmpty && results.served.limit > 0 {
+            CanopyFoodHeading(title: "PCC menu", symbol: "fork.knife", detail: diningMenu.title)
+            let hidesSome = served.count > results.served.limit && !common.showsAllServed
+            rows(served.prefix(hidesSome ? results.served.limit : served.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllServed = true } }
+        }
+        let menu = results.menu.forDisclosure(extra).items
+        if let restaurant = common.menuOf, !menu.isEmpty {
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
+            menuRow(restaurant, place: .last)
+        } else if !menu.isEmpty && results.menu.limit > 0 {
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
+            let hidesSome = menu.count > results.menu.limit && !common.showsAllMenu
+            rows(menu.prefix(hidesSome ? results.menu.limit : menu.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllMenu = true } }
+        }
+        let plain = results.plain.forDisclosure(extra).items
+        if !plain.isEmpty && results.plain.limit > 0 {
+            CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
+            let hidesSome = plain.count > results.plain.limit && !common.showsAllFoods
+            rows(plain.prefix(hidesSome ? results.plain.limit : plain.count), endsCard: !hidesSome)
+            if hidesSome { showMore { common.showsAllFoods = true } }
+        }
+    }
+
+    private func disclosure(count: Int) -> some View {
+        let expanded = common.revealedQuery == query
+        return Button {
+            withAnimation(.snappy) { common.revealedQuery = expanded ? nil : query }
+        } label: {
+            HStack(spacing: 5) {
+                if expanded {
+                    Text("Show fewer results")
+                } else if count == 1 {
+                    Text("Show 1 more result")
+                } else {
+                    Text("Show \(count) more results")
+                }
+                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Canopy.accent)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+    }
+
+    @ViewBuilder
     private func savedSection(_ section: LocalFoodSearch.Section<CanopyFood>) -> some View {
-        if !section.items.isEmpty {
+        if section.limit > 0 {
             CanopyFoodHeading(title: "Saved", symbol: "bookmark")
             let limit = section.limit
             let hidesSome = section.items.count > limit && !common.showsAllSaved
@@ -330,7 +517,7 @@ struct CanopySearchResults<RowMenu: View>: View {
 
     @ViewBuilder
     private func recentSection(_ section: LocalFoodSearch.Section<CanopyFood>) -> some View {
-        if !section.items.isEmpty {
+        if section.limit > 0 {
             CanopyFoodHeading(title: "Recent", symbol: "clock")
             let limit = section.limit
             let hidesSome = section.items.count > limit && !common.showsAllRecent
@@ -340,23 +527,17 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     private func menuRow(_ restaurant: String, place: CanopyCardPlace) -> some View {
-        Button {
-            Haptics.impact(.light)
-            withAnimation(.snappy) { common.isMenuOpen.toggle() }
-        } label: {
-            HStack {
-                Text("\(restaurant) menu").foregroundStyle(Canopy.ink)
-                Spacer(minLength: 8)
-                Image(systemName: common.isMenuOpen ? "chevron.down" : "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .frame(minHeight: 44)
-            .contentShape(.rect)
+        HStack {
+            Text(restaurant).foregroundStyle(Canopy.ink)
+            Spacer(minLength: 8)
+            Button("Browse menu") { onRestaurant(restaurant) }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Canopy.accent)
+                .canopyTap(.plain)
+                .frame(minHeight: 44)
+                .accessibilityLabel("Browse \(restaurant) menu")
         }
-        .canopyTap(.plain)
         .canopyCardRow(place)
-        .accessibilityValue(common.isMenuOpen ? "Open" : "Closed")
     }
 
     private func showMore(_ action: @escaping () -> Void) -> some View {
@@ -428,7 +609,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     private func row(_ food: CanopyFood, place: CanopyCardPlace) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, onOpenRecipe: onOpenRecipe, place: place).contextMenu { rowMenu(food) }
+        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, restaurant: common.restaurant(for: food), onOpenRecipe: onOpenRecipe, place: place).contextMenu { rowMenu(food) }
     }
 
     private func waiting(_ text: String) -> some View {
@@ -489,14 +670,41 @@ final class CanopyCommonSearch {
     private(set) var loadedKey: String?
     private(set) var confidence: [String: Int] = [:]
     private(set) var browsingRestaurant = false
+    private var restaurantNames = CommonFoods.RestaurantNames()
+
+    func restaurant(for food: CanopyFood) -> (dish: String, brand: String)? {
+        guard !food.isNew, food.recipe == nil else { return nil }
+        return restaurantNames.split(food.name)
+    }
+
     private(set) var needsCredit = false
     private(set) var state = State.idle
+    var revealedQuery: String?
     var showsAllSaved = false
     var showsAllRecent = false
     var showsAllFoods = false
     var showsAllMenu = false
     var showsAllServed = false
-    var isMenuOpen = false
+    var scope: String?
+    private(set) var loadedScope: String?
+
+    func prepareRestaurants() async {
+        if let catalog = await CommonFoods.shared.value { restaurantNames = catalog.restaurantNames }
+    }
+
+    func filter(in text: String, submitted: Bool = false) -> (brand: String, rest: String)? {
+        restaurantNames.filter(in: text, submitted: submitted)
+    }
+
+    /// Keep the restaurant in the estimate even though the editor only contains the dish.
+    func estimateQuery(_ text: String) -> String {
+        guard let scope, !text.isEmpty else { return text }
+        return scope + " " + text
+    }
+
+    func searchID(_ text: String) -> String {
+        (scope ?? "") + "\n" + Self.words(in: text)
+    }
 
     /// What to look up for the text: the food without how much of it, so changing the amount doesn't search again.
     static func words(in query: String) -> String {
@@ -507,10 +715,31 @@ final class CanopyCommonSearch {
 
     func search(_ text: String) async {
         let key = text.lowercased()
-        guard key != loadedKey else { return }
-        guard key.count >= 3 else {
+        let brand = scope
+        guard key != loadedKey || brand != loadedScope else { return }
+        if let brand {
+            if key.isEmpty, menuOf == brand {
+                loadedScope = brand
+                loadedKey = key
+                menuOf = nil
+                return
+            }
+            let matches = await CommonFoods.menu(brand, matching: key)
+            guard !Task.isCancelled, scope == brand else { return }
             loadedKey = key
-            show(CommonFoods.Results())
+            loadedScope = brand
+            menu = matches.map { CanopyMenuItem($0, isInMenu: true) }
+            menuOf = nil
+            needsCredit = !menu.isEmpty
+            return
+        }
+        guard key.count >= 3 || filter(in: key, submitted: true) != nil else {
+            let catalog = await CommonFoods.shared.value
+            guard !Task.isCancelled else { return }
+            loadedKey = key
+            var results = CommonFoods.Results()
+            if let catalog { results.restaurantNames = catalog.restaurantNames }
+            show(results)
             state = .idle
             return
         }
@@ -527,18 +756,20 @@ final class CanopyCommonSearch {
     }
 
     private func show(_ results: CommonFoods.Results) {
+        loadedScope = nil
         let prefersCups = UserDefaults.standard.string(forKey: "aiPortionMeasurementPreferenceRaw") == AIPortionMeasurementPreference.preferHousehold.rawValue
         foods = results.foods.map { prefersCups ? CanopyFood($0).inPiecesOrCups() : CanopyFood($0) }
         menu = results.restaurantFoods.map { CanopyMenuItem($0, isInMenu: results.isMenu) }
         menuOf = results.isMenu ? results.restaurant : nil
         confidence = results.confidence
         browsingRestaurant = results.browsingRestaurant
+        restaurantNames = results.restaurantNames
+        revealedQuery = nil
         needsCredit = !results.isEmpty
         showLessOfYourFoods()
         showsAllFoods = false
         showsAllMenu = false
         showsAllServed = false
-        isMenuOpen = false
     }
 }
 

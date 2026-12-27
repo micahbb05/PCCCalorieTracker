@@ -30,6 +30,7 @@ struct CanopyFood: Identifiable {
     var usualAmount: Double
     /// Logged before, so the usual amount is what was eaten.
     var wasEaten = false
+    var logCount = 0
     /// The usual amount is the one typed in search.
     var hasTypedAmount = false
     /// Worked out by this iPhone's own model.
@@ -436,6 +437,7 @@ struct CanopyFoodLibrary {
         /// Offers the amount eaten last time, when it was logged in the same unit.
         func withHistory(_ food: CanopyFood) -> CanopyFood {
             var food = food
+            food.logCount = byName[key(food.name)]?.count ?? 0
             let unit = CanopyUnit(food.servingUnit).label(for: 2)
             for entry in (byName[key(food.name)] ?? []).prefix(30) {
                 guard let serving = CanopyRecentCleanup.serving(of: entry),

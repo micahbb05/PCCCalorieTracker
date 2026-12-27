@@ -57,6 +57,25 @@ nonisolated final class CommonFoods: Sendable {
         return await Task.detached(priority: .userInitiated) { foods?.search(text) ?? Results() }.value
     }
 
+    /// A scoped search never falls back to another restaurant or the full menu on a miss.
+    static func menu(_ brand: String, matching text: String) async -> [Sizes] {
+        guard let foods = await shared.value else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            let own = { (i: Int) in foods.entries[i].brand == brand }
+            // A pasted full query may still include the selected restaurant.
+            let prefix = foods.restaurantNames.filter(in: text, submitted: true)
+            let terms = words(prefix.flatMap { $0.brand == brand ? $0.rest : nil } ?? text)
+            if terms.isEmpty { return foods.sizes(foods.entries.indices.filter(own), for: []) }
+            let found = foods.restaurantFoods(terms, where: own)
+            if !found.isEmpty { return found }
+            // During typing even a single letter can narrow the small, selected menu.
+            let matches = foods.entries.indices.filter { i in
+                own(i) && terms.allSatisfy { term in foods.entries[i].words.contains { $0.hasPrefix(term) } }
+            }
+            return foods.sizes(matches, for: Set(terms))
+        }.value
+    }
+
     struct Entry: Sendable {
         enum Kind: Substring, Sendable { case everyday = "e", prepared = "p", restaurant = "r", usda = "u" }
 
@@ -107,6 +126,7 @@ nonisolated final class CommonFoods: Sendable {
         /// `restaurantFoods` is the restaurant's whole menu.
         var isMenu = false
         var browsingRestaurant = false
+        var restaurantNames = RestaurantNames()
         /// Only complete matches can answer a submitted query. Prefixes are suggestions.
         var confidence: [String: Int] = [:]
 
@@ -132,6 +152,7 @@ nonisolated final class CommonFoods: Sendable {
     let version: Int
     private let entries: [Entry]
     private let restaurants: [Restaurant]
+    let restaurantNames: RestaurantNames
     /// The foods chosen by hand for common words.
     private let picks: [Pick]
     private let pickIndex: [String: Int]
@@ -182,6 +203,14 @@ nonisolated final class CommonFoods: Sendable {
         let byID = Dictionary(entries.enumerated().map { ($1.id[...], $0) }, uniquingKeysWith: { first, _ in first })
         self.entries = entries
         self.restaurants = restaurants
+        var names = RestaurantNames()
+        for restaurant in restaurants {
+            names.add(restaurant.name, aliases: restaurant.aliases)
+        }
+        for entry in entries where entry.kind == .restaurant {
+            names.record(entry.name, at: entry.brand)
+        }
+        restaurantNames = names
         picks = lines.map { Pick(key: $0.key, foods: $0.ids.compactMap { byID[$0] }) }
         pickIndex = Dictionary(lines.enumerated().map { (Self.key($1.key.split(separator: " ").map(String.init)), $0) }, uniquingKeysWith: { first, _ in first })
         picked = Set(picks.flatMap(\.foods))
@@ -197,6 +226,7 @@ nonisolated final class CommonFoods: Sendable {
         let typed = Self.words(text)
         guard !typed.isEmpty else { return Results() }
         var results = Results()
+        results.restaurantNames = restaurantNames
         var rest = typed
         if let (restaurant, left) = restaurant(in: typed) {
             results.restaurant = restaurant.name
@@ -226,8 +256,7 @@ nonisolated final class CommonFoods: Sendable {
                 for food in results.foods {
                     let exact = Set(food.words) == words
                     let alias = food.aliases.contains { $0 == rest.joined(separator: " ") }
-                    let variant = words.isSubset(of: food.words)
-                        && Set(food.words).subtracting(words).isSubset(of: Self.variations)
+                    let variant = Self.isVariation(Set(food.words), of: words)
                     if exact || alias || variant || preferred == food.id {
                         results.confidence[food.id] = original != rest ? 1 : (exact || preferred == food.id) ? 4 : alias ? 3 : 2
                     }
@@ -389,7 +418,21 @@ nonisolated final class CommonFoods: Sendable {
 
     /// Words that don't make it another food.
     private static let expected: Set<String> = ["raw", "cooked", "whole", "boneless", "skinless", "lean", "extra", "reduced", "fat", "large", "without", "skin"]
-    static let variations = expected.union([
+    // Keep prepared fruit behind Show more unless the preparation was requested.
+    private static let fruits: Set<String> = [
+        "banana", "apple", "pear", "peach", "pineapple", "mango", "orange", "grape",
+        "strawberry", "blueberry", "raspberry", "berry", "cherry", "plum", "apricot"
+    ]
+    static func isVariation(_ food: Set<String>, of query: Set<String>) -> Bool {
+        guard !query.isEmpty, query.isSubset(of: food) else { return false }
+        let extra = food.subtracting(query)
+        if !query.isDisjoint(with: fruits) {
+            return extra.isSubset(of: ["raw", "whole", "small", "medium", "large"])
+        }
+        return extra.isSubset(of: variations)
+    }
+
+    private static let variations = expected.union([
         "white", "brown", "dry", "steamed", "baked", "grilled", "roasted", "boiled",
         "fried", "scrambled", "hard", "medium", "small", "nonfat", "lowfat", "unsweetened"
     ])
@@ -438,6 +481,69 @@ private extension CommonFoods.Results {
             guard size.isEmpty || (size.count == 1 && size.first == entry.size.lowercased().split(separator: " ").first.map(String.init)),
                   extra.isEmpty || extra == ["world", "famous"] || extra == ["french"] else { continue }
             confidence[entry.id] = extra.isEmpty ? 4 : 3
+        }
+    }
+}
+
+
+extension CommonFoods {
+    /// A presentation-only index. Never rewrite a saved name or a historical log.
+    nonisolated struct RestaurantNames: Sendable {
+        private var brands: [String: String] = [:]
+        private var dishes: [String: Set<String>] = [:]
+        private var longest = 0
+
+        private static func key(_ text: String) -> String {
+            text.lowercased().filter { $0.isLetter || $0.isNumber }
+        }
+
+        fileprivate mutating func add(_ name: String, aliases: [[String]]) {
+            for spelling in [name] + aliases.map({ $0.joined(separator: " ") }) {
+                let key = Self.key(spelling)
+                guard !key.isEmpty else { continue }
+                brands[key] = name
+                longest = max(longest, key.count)
+            }
+        }
+
+        fileprivate mutating func record(_ name: String, at brand: String) {
+            dishes[brand, default: []].insert(Self.key(name))
+        }
+
+        /// Only complete names at word boundaries can turn into a filter.
+        func filter(in text: String, submitted: Bool) -> (brand: String, rest: String)? {
+            var prefix = ""
+            var result: (String, String)?
+            for word in text.split(whereSeparator: \.isWhitespace) {
+                prefix += Self.key(String(word))
+                if prefix.count > longest { break }
+                guard let brand = brands[prefix], word.endIndex != text.endIndex || submitted else { continue }
+                let rest = text[word.endIndex...].drop(while: \.isWhitespace)
+                // "Chipotle chicken" can be a food. Require an explicit restaurant selection.
+                if ["chipotle", "cava", "chilis", "chickfil"].contains(prefix),
+                   !(submitted && rest.isEmpty) { continue }
+                result = (brand, String(rest))
+            }
+            return result
+        }
+
+        func split(_ name: String) -> (dish: String, brand: String)? {
+            var prefix = ""
+            var result: (String, String)?
+            let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":–—-,|"))
+            for word in name.split(whereSeparator: { $0.isWhitespace || ":–—|".contains($0) }) {
+                prefix += Self.key(String(word))
+                if prefix.count > longest { break }
+                guard let brand = brands[prefix] else { continue }
+                let dish = String(name[word.endIndex...]).trimmingCharacters(in: separators)
+                guard dish.contains(where: { $0.isLetter }) else { return nil }
+                // Ingredient names and short aliases can also be ordinary words.
+                if prefix.count <= 2 || ["chipotle", "cava", "chilis", "chickfil"].contains(prefix) {
+                    guard dishes[brand]?.contains(Self.key(dish)) == true else { continue }
+                }
+                result = (dish, brand)
+            }
+            return result
         }
     }
 }

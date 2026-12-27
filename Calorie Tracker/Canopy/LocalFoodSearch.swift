@@ -5,6 +5,12 @@ struct LocalFoodSearch {
     struct Section<Item> {
         var items: [Item] = []
         var limit = 0
+
+        var disclosureCount = 0
+
+        func forDisclosure(_ extra: Bool) -> Self {
+            (disclosureCount > 0) == extra ? self : Self()
+        }
     }
 
     var best: CanopyFood?
@@ -14,6 +20,10 @@ struct LocalFoodSearch {
     var served = Section<CanopyFood>()
     var plain = Section<CanopyFood>()
     var menu = Section<CanopyMenuItem>()
+    var disclosureCount: Int {
+        saved.disclosureCount + recent.disclosureCount + served.disclosureCount + plain.disclosureCount + menu.disclosureCount
+    }
+
     let recentFirst: Bool
     let needsAI: Bool
 
@@ -26,7 +36,7 @@ struct LocalFoodSearch {
         let mine = CanopyFoodLibrary.ownMatches(library, query: words, typed: typed)
         recentFirst = mine.recentComesFirst
         let pcc = CanopyFoodLibrary.matches(dining, query: words, typed: typed)
-        let current = common.loadedKey == CanopyCommonSearch.words(in: query).lowercased()
+        let current = common.loadedScope == nil && common.loadedKey == CanopyCommonSearch.words(in: query).lowercased()
         let foods = current ? CanopyFoodLibrary.setting(typed, on: common.foods) : []
         let restaurants = current ? common.menu.map { $0.setting(typed) } : []
         let items = common.menuOf == nil ? restaurants : []
@@ -35,8 +45,13 @@ struct LocalFoodSearch {
             if match?.isWholeName(of: food) == true {
                 scores[food.id] = 4
             } else if !tokens.isEmpty {
-                let parts = Set(CommonFoods.words(food.name))
-                if tokens.isSubset(of: parts), parts.subtracting(tokens).isSubset(of: CommonFoods.variations) {
+                // Logged names can include the restaurant even when the brand field is gone.
+                // Strip only a recognized prefix, and never discard a requested brand.
+                let dish = Set(CommonFoods.words(common.restaurant(for: food)?.dish ?? food.name))
+                let parts = tokens.isSubset(of: dish) ? dish : Set(CommonFoods.words(food.name))
+                if tokens == parts {
+                    scores[food.id] = 4
+                } else if CommonFoods.isVariation(parts, of: tokens) {
                     scores[food.id] = 2
                 }
             }
@@ -48,12 +63,19 @@ struct LocalFoodSearch {
         }
         let all = mine.saved + mine.recent + pcc + foods + items.map(\.usual)
         let direct = all.filter { score($0) > 0 }
-        // Existing order breaks ties, keeping the catalog's curated defaults and personal history.
-        let winner = direct.max { (score($0), $0.wasEaten ? 1 : 0) < (score($1), $1.wasEaten ? 1 : 0) }
+        // Personal history breaks ties only after matching the dish and requested amount.
+        let savedIDs = Set(mine.saved.map(\.id))
+        func rank(_ food: CanopyFood) -> (Int, Int, Int, Int) {
+            (score(food), savedIDs.contains(food.id) ? 1 : 0, food.logCount, food.wasEaten ? 1 : 0)
+        }
+        let winner = direct.max { rank($0) < rank($1) }
         let counted = CanopyTypedCalories(query) != nil
         needsAI = !counted && winner == nil && !(current && common.browsingRestaurant)
         var seen = Set<String>()
         func key(_ food: CanopyFood) -> String {
+            if let restaurant = common.restaurant(for: food) {
+                return CanopyFoodLibrary.normalized(restaurant.brand + " " + restaurant.dish)
+            }
             let brand = CanopyFoodLibrary.normalized(food.source ?? "")
             let title = food.searchName
             return (brand.isEmpty || title.hasPrefix(brand + " ") ? "" : brand + " ") + title
@@ -73,12 +95,16 @@ struct LocalFoodSearch {
                 let identity = key(food($0))
                 return !directKeys.contains(identity) && seen.insert(identity).inserted
             }
+            if !direct.isEmpty && shown.isEmpty {
+                return Section(items: more, limit: common.revealedQuery == query ? more.count : 0,
+                               disclosureCount: more.count)
+            }
             return Section(items: shown + more, limit: min(limit, direct.isEmpty ? more.count : shown.count))
         }
         saved = section(mine.saved, limit: mine.savedLimit) { $0 }
         recent = section(mine.recent, limit: mine.recentLimit) { $0 }
         served = section(pcc, limit: 3) { $0 }
         plain = section(foods, limit: 3) { $0 }
-        menu = common.menuOf == nil ? section(items, limit: 3) { $0.usual } : Section(items: restaurants)
+        menu = common.menuOf == nil ? section(items, limit: 3) { $0.usual } : Section(items: restaurants, limit: restaurants.count)
     }
 }

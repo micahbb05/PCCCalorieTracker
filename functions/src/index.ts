@@ -3751,5 +3751,5 @@ export const {
     }
   }
 });
-export { foodList } from "./foodList.js";
+export { foodList, foodListPush } from "./foodList.js";
 export const submitFoods = createSubmitFoods({ verifyIdentity: verifyAIRequestIdentity });

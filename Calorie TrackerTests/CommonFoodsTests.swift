@@ -185,6 +185,34 @@ final class CommonFoodsTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: file), data)
     }
 
+    func testOnlyChangesAreDownloadedAndTheWholeListWhenTheyDoNotFit() async throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID()).tsv")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "CommonFoods", withExtension: "tsv"))
+        let base = try Data(contentsOf: url), next = try list()
+        let lines = base.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).count
+        let changes = Data("+#v 2099010101\n=1 \(lines - 1)".utf8)
+        XCTAssertEqual(FoodListChanges.apply(changes, to: base), next)
+        for bad in ["=0 \(lines + 1)", "=-1 2", "=5", "Apple", "=\(Int.max) 1"] {
+            XCTAssertNil(FoodListChanges.apply(Data(bad.utf8), to: base), bad)
+        }
+
+        let hash = SHA256.hash(data: next).map { String(format: "%02x", $0) }.joined()
+        for sent in [changes, Data("+#v 2099010101\n=2 5".utf8)] {
+            var queries: [String?] = []
+            let foods = try await CommonFoodsUpdate.check(against: 5, expecting: 2_099_010_101, base: base, saveTo: file) { request in
+                queries.append(request.url?.query())
+                let isChanges = queries.count == 1
+                let headers = ["X-Food-List-SHA256": hash].merging(isChanges ? ["X-Food-List-Changes-From": "5"] : [:]) { $1 }
+                return (isChanges ? sent : next, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: headers)!)
+            }
+            XCTAssertEqual(foods?.version, 2_099_010_101)
+            XCTAssertEqual(try Data(contentsOf: file), next)
+            XCTAssertEqual(queries.first, "version=5&format=2&changes=1&expected=2099010101")
+            XCTAssertEqual(queries.count, sent == changes ? 1 : 2)
+        }
+    }
+
     func testABadListIsNeverSaved() async throws {
         let file = URL.temporaryDirectory.appending(path: "\(UUID()).tsv")
         let whole = try list(), cut = Data(whole.prefix(whole.count / 2))

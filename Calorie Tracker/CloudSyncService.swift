@@ -248,11 +248,34 @@ actor AppCloudSyncService {
     static let shared = AppCloudSyncService()
     static let containerIdentifier = "iCloud.Micah.Calorie-Tracker"
 
-    private let recordID = CKRecord.ID(recordName: "user-state")
+    private let legacyRecordID = CKRecord.ID(recordName: "user-state")
+    private let zoneID = CKRecordZone.ID(zoneName: "AppStateIncrementalV1", ownerName: CKCurrentUserDefaultName)
     private let recordType = "AppState"
     private let assetFieldName = "payloadAsset"
     private let updatedAtFieldName = "updatedAt"
-    private let subscriptionID = "app-state-private-changes"
+    private let subscriptionID = "app-state-incremental-v1"
+    private var headID: CKRecord.ID { CKRecord.ID(recordName: "head", zoneID: zoneID) }
+    private var zoneReady = false
+    private var subscriptionReady = false
+    private var cachedChunks: [String: Data] = [:]
+    private var cachedRecords: [String: CKRecord] = [:]
+    private var cachedManifest: CloudSyncChunkManifest?
+    private var cachedEnvelope: CloudSyncEnvelope?
+    private var accountID: CKRecord.ID?
+    private nonisolated struct DiskCache: Codable {
+        let account: String
+        let manifest: CloudSyncChunkManifest
+        let chunks: [String: Data]
+        let systemFields: [String: Data]
+    }
+
+    private var cacheURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("incremental-cloud-sync-v1.json")
+    }
+    // Actors are reentrant while awaiting CloudKit. Serialize whole transactions, not just individual calls.
+    private var updating = false
+    private var updateWaiters: [CheckedContinuation<Void, Never>] = []
 
     private nonisolated static var isCloudKitRuntimeAvailable: Bool {
 #if targetEnvironment(simulator)
@@ -262,52 +285,217 @@ actor AppCloudSyncService {
 #endif
     }
 
-    /// Reads the synced data and saves what `makeEnvelope` returns for it, or nothing when that is nil. If another
-    /// device saves in between, its data is read and combined again rather than overwritten.
+    private func acquireUpdate() async {
+        if !updating { updating = true; return }
+        await withCheckedContinuation { updateWaiters.append($0) }
+    }
+
+    private func releaseUpdate() {
+        if updateWaiters.isEmpty { updating = false }
+        else { updateWaiters.removeFirst().resume() }
+    }
+
+    /// Pull only changed sections; commit the changed sections and head in a single
+    /// compare-and-swap transaction. The old snapshot is imported once, never deleted.
     func update(
         replacingUnreadable: Bool = false,
         _ makeEnvelope: @MainActor @Sendable (CloudSyncEnvelope?) throws -> CloudSyncEnvelope?
     ) async throws {
-        _ = try await requireCloudAccountAvailable()
-
-        var attemptsRemaining = 3
-        while true {
-            var record = CKRecord(recordType: recordType, recordID: recordID)
-            var current: CloudSyncEnvelope?
+        await acquireUpdate()
+        defer { releaseUpdate() }
+        try Task.checkCancellation()
+        for attempt in 0...3 {
             do {
-                record = try await fetchRecord()
-                do {
-                    current = try envelope(in: record)
-                } catch let error as AppCloudSyncError {
-                    guard replacingUnreadable else { throw error }
-                }
-            } catch let error as CKError where error.code == .unknownItem {
-                // Nothing has been synced yet, so the new record is saved.
-            }
-
-            guard let envelope = try await makeEnvelope(current) else { return }
-
-            let tempURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("cloud-sync-\(UUID().uuidString).json")
-            try JSONEncoder().encode(envelope).write(to: tempURL, options: .atomic)
-            defer { try? FileManager.default.removeItem(at: tempURL) }
-            record[assetFieldName] = CKAsset(fileURL: tempURL)
-            record[updatedAtFieldName] = envelope.updatedAt as NSNumber
-
-            do {
-                _ = try await saveRecord(record)
+                // Inside the loop, so a deleted zone is made again before retrying.
+                let database = try await prepareDatabase()
+                try await updateOnce(database, replacingUnreadable: replacingUnreadable, makeEnvelope)
                 return
-            } catch let error as CKError where error.code == .serverRecordChanged && attemptsRemaining > 0 {
-                attemptsRemaining -= 1
+            } catch {
+                let isZoneMissing = Self.isZoneMissing(error)
+                if isZoneMissing {
+                    zoneReady = false
+                    subscriptionReady = false
+                    clearCache()
+                }
+                guard attempt < 3, isZoneMissing || Self.isRetryableConflict(error) else { throw error }
+                clearCache()
             }
         }
     }
 
-    private func envelope(in record: CKRecord) throws -> CloudSyncEnvelope {
+    private func updateOnce(
+        _ database: CKDatabase,
+        replacingUnreadable: Bool,
+        _ makeEnvelope: @MainActor @Sendable (CloudSyncEnvelope?) throws -> CloudSyncEnvelope?
+    ) async throws {
+        let head = try await recordIfPresent(headID, in: database)
+        let manifest: CloudSyncChunkManifest?
+        let current: CloudSyncEnvelope?
+        if let head {
+            manifest = try JSONDecoder().decode(CloudSyncChunkManifest.self, from: assetData(head))
+            guard let manifest, manifest.version == CloudSyncChunkManifest.format else {
+                throw CloudSyncChunks.Failure.unsupportedVersion
+            }
+            if cachedManifest == manifest, let cachedEnvelope {
+                current = cachedEnvelope
+            } else {
+                try await loadChunks(manifest, database: database)
+                // Never replace damaged incremental data with local data: other devices may have edited it.
+                // Done here rather than on the main actor: a long history takes long enough to drop frames.
+                let snapshot = try CloudSyncChunks.assemble(CloudSyncEnvelope.self, chunks: cachedChunks)
+                cachedManifest = manifest
+                cachedEnvelope = snapshot
+                persistCache()
+                current = snapshot
+            }
+        } else {
+            manifest = nil
+            clearCache()
+            if let legacy = try await recordIfPresent(legacyRecordID, in: database) {
+                do {
+                    current = try legacyEnvelope(in: legacy)
+                } catch let error as AppCloudSyncError {
+                    // Only data that can never be read. A failed file read is thrown, and tried again next time.
+                    guard replacingUnreadable else { throw error }
+                    current = nil
+                }
+            } else {
+                current = nil
+            }
+        }
+
+        let proposed = try await makeEnvelope(current)
+        // Even an unchanged legacy snapshot must be migrated on first successful sync.
+        guard let envelope = proposed ?? (head == nil ? current : nil) else { return }
+        let chunks = try CloudSyncChunks.split(envelope)
+        let next = CloudSyncChunkManifest(chunks: chunks)
+        let changed = next.changedKeys(comparedTo: manifest)
+        let removed = next.removedKeys(comparedTo: manifest)
+        guard head == nil || !changed.isEmpty || !removed.isEmpty else { return }
+
+        var temporaryFiles: [URL] = []
+        defer { for url in temporaryFiles { try? FileManager.default.removeItem(at: url) } }
+        func setAsset(_ data: Data, on record: CKRecord) throws {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-sync-\(UUID().uuidString).json")
+            try data.write(to: url, options: .atomic)
+            temporaryFiles.append(url)
+            record[assetFieldName] = CKAsset(fileURL: url)
+            record[updatedAtFieldName] = envelope.updatedAt as NSNumber
+        }
+
+        var saves: [CKRecord] = []
+        for key in changed.sorted() {
+            let record = cachedRecords[key] ?? CKRecord(recordType: recordType, recordID: chunkID(key))
+            try setAsset(chunks[key]!, on: record)
+            saves.append(record)
+        }
+        let headToSave = head ?? CKRecord(recordType: recordType, recordID: headID)
+        try setAsset(JSONEncoder().encode(next), on: headToSave)
+        saves.append(headToSave)
+        do {
+            let result = try await database.modifyRecords(
+                saving: saves, deleting: removed.map(chunkID),
+                savePolicy: .ifServerRecordUnchanged, atomically: true
+            )
+            // The async API reports per-record failures separately from operation errors.
+            let failures = result.saveResults.values.compactMap { result -> Error? in
+                if case .failure(let error) = result { return error }; return nil
+            } + result.deleteResults.values.compactMap { result -> Error? in
+                if case .failure(let error) = result { return error }; return nil
+            }
+            if let error = failures.first(where: { Self.isRetryableConflict($0) }) ?? failures.first { throw error }
+            for key in changed {
+                guard let saved = result.saveResults[chunkID(key)] else { throw CloudSyncChunks.Failure.inconsistent }
+                cachedRecords[key] = try saved.get()
+            }
+            for key in removed { cachedRecords.removeValue(forKey: key) }
+            cachedChunks = chunks
+            cachedManifest = next
+            cachedEnvelope = envelope
+            persistCache()
+        } catch {
+            // CKRecord is mutable; don't retain records carrying unsaved edits or temporary assets.
+            clearCache()
+            throw error
+        }
+    }
+
+    private func clearCache() {
+        cachedChunks.removeAll()
+        cachedRecords.removeAll()
+        cachedManifest = nil
+        cachedEnvelope = nil
+    }
+
+    private func restoreCache(for user: CKRecord.ID) {
+        guard let url = cacheURL,
+              let data = try? Data(contentsOf: url),
+              let cache = try? JSONDecoder().decode(DiskCache.self, from: data),
+              cache.account == user.recordName,
+              cache.manifest.validates(cache.chunks),
+              Set(cache.systemFields.keys) == Set(cache.chunks.keys) else { return }
+        var records: [String: CKRecord] = [:]
+        for (key, fields) in cache.systemFields {
+            guard let decoder = try? NSKeyedUnarchiver(forReadingFrom: fields) else { return }
+            decoder.requiresSecureCoding = true
+            let record = CKRecord(coder: decoder)
+            decoder.finishDecoding()
+            guard let record, record.recordID == chunkID(key) else { return }
+            records[key] = record
+        }
+        cachedChunks = cache.chunks
+        cachedRecords = records
+        cachedManifest = cache.manifest
+    }
+
+    private func persistCache() {
+        guard let url = cacheURL, let user = accountID, let manifest = cachedManifest else { return }
+        let fields = cachedRecords.mapValues { record in
+            let encoder = NSKeyedArchiver(requiringSecureCoding: true)
+            record.encodeSystemFields(with: encoder)
+            encoder.finishEncoding()
+            return encoder.encodedData
+        }
+        let cache = DiskCache(account: user.recordName, manifest: manifest, chunks: cachedChunks, systemFields: fields)
+        // A cache is optional. Keep it outside backups and protected on a locked device.
+        if let data = try? JSONEncoder().encode(cache) {
+            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    private func chunkID(_ key: String) -> CKRecord.ID {
+        CKRecord.ID(recordName: "chunk-" + key, zoneID: zoneID)
+    }
+
+    private func loadChunks(_ manifest: CloudSyncChunkManifest, database: CKDatabase) async throws {
+        let needed = manifest.digests.keys.filter { key in
+            guard let data = cachedChunks[key], cachedRecords[key] != nil else { return true }
+            return CloudSyncChunkManifest.digest(data) != manifest.digests[key]
+        }
+        if !needed.isEmpty {
+            let results = try await database.records(for: needed.map(chunkID))
+            for key in needed {
+                guard let result = results[chunkID(key)] else { throw CloudSyncChunks.Failure.inconsistent }
+                let record = try result.get()
+                cachedChunks[key] = try assetData(record)
+                cachedRecords[key] = record
+            }
+        }
+        cachedChunks = cachedChunks.filter { manifest.digests[$0.key] != nil }
+        cachedRecords = cachedRecords.filter { manifest.digests[$0.key] != nil }
+        // Another device may have committed while we fetched. Retry from a new head.
+        guard manifest.validates(cachedChunks) else { throw CloudSyncChunks.Failure.inconsistent }
+    }
+
+    private func assetData(_ record: CKRecord) throws -> Data {
         guard let fileURL = (record[assetFieldName] as? CKAsset)?.fileURL else {
             throw AppCloudSyncError.missingPayloadAsset
         }
-        let data = try Data(contentsOf: fileURL)
+        return try Data(contentsOf: fileURL)
+    }
+
+    private func legacyEnvelope(in record: CKRecord) throws -> CloudSyncEnvelope {
+        let data = try assetData(record)
         do {
             return try JSONDecoder().decode(CloudSyncEnvelope.self, from: data)
         } catch {
@@ -315,37 +503,72 @@ actor AppCloudSyncService {
         }
     }
 
-    func ensureSubscription() async throws {
-        _ = try await requireCloudAccountAvailable()
+    private func recordIfPresent(_ id: CKRecord.ID, in database: CKDatabase) async throws -> CKRecord? {
+        do { return try await database.record(for: id) }
+        catch let error as CKError where error.code == .unknownItem { return nil }
+    }
 
-        do {
-            _ = try await fetchSubscription()
-        } catch let error as CKError where error.code == .unknownItem {
-            let subscription = CKDatabaseSubscription(subscriptionID: subscriptionID)
+    private nonisolated static func isRetryableConflict(_ error: Error) -> Bool {
+        if case CloudSyncChunks.Failure.inconsistent = error { return true }
+        guard let error = error as? CKError else { return false }
+        if error.code == .serverRecordChanged || error.code == .unknownItem || error.code == .batchRequestFailed { return true }
+        return error.partialErrorsByItemID?.values.contains(where: isRetryableConflict) == true
+    }
+
+    private nonisolated static func isZoneMissing(_ error: Error) -> Bool {
+        guard let error = error as? CKError else { return false }
+        if error.code == .zoneNotFound || error.code == .userDeletedZone { return true }
+        return error.partialErrorsByItemID?.values.contains(where: isZoneMissing) == true
+    }
+
+    private func prepareDatabase() async throws -> CKDatabase {
+        _ = try await requireCloudAccountAvailable()
+        let container = CKContainer(identifier: Self.containerIdentifier)
+        let user = try await container.userRecordID()
+        if accountID != user {
+            accountID = user
+            zoneReady = false
+            subscriptionReady = false
+            clearCache()
+            restoreCache(for: user)
+        }
+        let database = container.privateCloudDatabase
+        if !zoneReady {
+            do { _ = try await database.recordZone(for: zoneID) }
+            catch let error as CKError where Self.isZoneMissing(error) || error.code == .unknownItem {
+                _ = try await database.save(CKRecordZone(zoneID: zoneID))
+            }
+            zoneReady = true
+        }
+        return database
+    }
+
+    func ensureSubscription() async throws {
+        await acquireUpdate()
+        defer { releaseUpdate() }
+        let database = try await prepareDatabase()
+        guard !subscriptionReady else { return }
+        do { _ = try await database.subscription(for: subscriptionID) }
+        catch let error as CKError where error.code == .unknownItem {
+            let subscription = CKRecordZoneSubscription(zoneID: zoneID, subscriptionID: subscriptionID)
             let notificationInfo = CKSubscription.NotificationInfo()
             notificationInfo.shouldSendContentAvailable = true
             subscription.notificationInfo = notificationInfo
-            _ = try await saveSubscription(subscription)
+            _ = try await database.save(subscription)
         }
+        subscriptionReady = true
     }
 
     nonisolated static func isAppStateChangeNotification(userInfo: [AnyHashable: Any]) -> Bool {
-        guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else {
-            return false
-        }
-
-        return notification.subscriptionID == "app-state-private-changes"
+        guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return false }
+        return notification.subscriptionID == "app-state-incremental-v1"
+            || notification.subscriptionID == "app-state-private-changes"
     }
 
     private func requireCloudKitRuntimeAvailable() throws {
         guard Self.isCloudKitRuntimeAvailable else {
             throw AppCloudSyncError.cloudKitUnavailable
         }
-    }
-
-    private func privateCloudDatabase() throws -> CKDatabase {
-        try requireCloudKitRuntimeAvailable()
-        return CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase
     }
 
     private func cloudAccountStatus() async throws -> CKAccountStatus {
@@ -371,63 +594,4 @@ actor AppCloudSyncService {
         return status
     }
 
-    private func fetchRecord() async throws -> CKRecord {
-        let database = try privateCloudDatabase()
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CKRecord, Error>) in
-            database.fetch(withRecordID: recordID) { record, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let record {
-                    continuation.resume(returning: record)
-                } else {
-                    continuation.resume(throwing: CKError(.unknownItem))
-                }
-            }
-        }
-    }
-
-    private func saveRecord(_ record: CKRecord) async throws -> CKRecord {
-        let database = try privateCloudDatabase()
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CKRecord, Error>) in
-            database.save(record) { savedRecord, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let savedRecord {
-                    continuation.resume(returning: savedRecord)
-                } else {
-                    continuation.resume(throwing: CKError(.internalError))
-                }
-            }
-        }
-    }
-
-    private func fetchSubscription() async throws -> CKSubscription {
-        let database = try privateCloudDatabase()
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CKSubscription, Error>) in
-            database.fetch(withSubscriptionID: subscriptionID) { subscription, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let subscription {
-                    continuation.resume(returning: subscription)
-                } else {
-                    continuation.resume(throwing: CKError(.unknownItem))
-                }
-            }
-        }
-    }
-
-    private func saveSubscription(_ subscription: CKSubscription) async throws -> CKSubscription {
-        let database = try privateCloudDatabase()
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<CKSubscription, Error>) in
-            database.save(subscription) { savedSubscription, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if let savedSubscription {
-                    continuation.resume(returning: savedSubscription)
-                } else {
-                    continuation.resume(throwing: CKError(.internalError))
-                }
-            }
-        }
-    }
 }

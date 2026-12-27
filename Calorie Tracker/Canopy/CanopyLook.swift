@@ -54,8 +54,31 @@ private struct CanopyWindowAppearance: UIViewRepresentable {
             apply()
         }
 
+        private weak var fadingSnapshot: UIView?
+
         func apply() {
-            if let window, window.overrideUserInterfaceStyle != style { window.overrideUserInterfaceStyle = style }
+            guard let window, window.overrideUserInterfaceStyle != style else { return }
+            // Fade the previous frame as a whole so dynamic colors and the picker
+            // can settle together underneath. Skip initial setup and Reduce Motion.
+            let snapshot = window.isKeyWindow && !UIAccessibility.isReduceMotionEnabled
+                ? window.snapshotView(afterScreenUpdates: false) : nil
+            fadingSnapshot?.removeFromSuperview()
+            if let snapshot {
+                snapshot.frame = window.bounds
+                snapshot.isUserInteractionEnabled = false
+                snapshot.accessibilityElementsHidden = true
+                window.addSubview(snapshot)
+                fadingSnapshot = snapshot
+            }
+            UIView.performWithoutAnimation {
+                window.overrideUserInterfaceStyle = style
+            }
+            guard let snapshot else { return }
+            UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+                snapshot.alpha = 0
+            } completion: { _ in
+                snapshot.removeFromSuperview()
+            }
         }
     }
 }

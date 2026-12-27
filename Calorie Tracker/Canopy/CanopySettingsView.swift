@@ -183,7 +183,7 @@ extension ContentView {
     }
 
     private var canopyAppearanceSettings: some View {
-        CanopySettingsPage(title: "Appearance") {
+        CanopySettingsPage(title: "Appearance", usesSolidBar: true) {
             CanopySettingsCard(title: "Theme", titleDetail: CanopyThemeStore.shared.theme.title) {
                 CanopyThemePicker()
             }
@@ -191,6 +191,7 @@ extension ContentView {
                 CanopyAppearancePicker()
             }
         }
+        .toolbarBackground(Canopy.head, for: .navigationBar)
         // iOS shows an alert after every icon change, so trying several themes changes the icon once, at the end.
         // Leaving the app from here changes it too, in `handleScenePhaseChange`.
         .onAppear { AppIconManager.isPickingTheme = true }
@@ -223,10 +224,11 @@ extension ContentView {
 /// A page of cards. The sheet's rounded corners stay in place while the cards scroll under them.
 private struct CanopySettingsPage<Cards: View>: View {
     let title: String
+    var usesSolidBar = false
     @ViewBuilder let cards: Cards
 
     var body: some View {
-        CanopyScreen(title: title, showsHeader: false, isStill: true) {
+        CanopyScreen(title: title, showsHeader: false, isStill: true, usesSolidBar: usesSolidBar) {
             EmptyView()
         } rows: {
             VStack(spacing: 20) { cards }
@@ -410,7 +412,10 @@ private struct CanopyAppearancePicker: View {
                 let isPicked = appearance == store.appearance
                 Button {
                     guard !isPicked else { return }
-                    store.pick(appearance)
+                    Haptics.impact(.light)
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { store.pick(appearance) }
                     store.shareSoon()
                 } label: {
                     VStack(spacing: 9) {
@@ -427,11 +432,18 @@ private struct CanopyAppearancePicker: View {
                     .background(isPicked ? Canopy.pickedOnCard : .clear, in: .rect(cornerRadius: 16, style: .continuous))
                     .contentShape(.rect)
                 }
-                .canopyTap(.plain)
+                .buttonStyle(AppearanceButtonStyle())
                 .accessibilityAddTraits(isPicked ? .isSelected : [])
             }
         }
         .padding(8)
+    }
+}
+
+// Keep the preview colors stable while the window changes appearance.
+private struct AppearanceButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
     }
 }
 

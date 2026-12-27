@@ -23,8 +23,8 @@ extension ContentView {
                 NavigationLink { canopyAppearanceSettings } label: {
                     CanopySettingsCategory(
                         title: "Appearance", symbol: "paintpalette", value: CanopyThemeStore.shared.theme.title,
-                        picture: selectedAppIconChoice.canopyPicture,
-                        spokenValue: "\(CanopyThemeStore.shared.theme.title) theme, app icon: \(selectedAppIconChoice.title)"
+                        picture: CanopyThemeStore.shared.theme.iconPicture,
+                        spokenValue: "\(CanopyThemeStore.shared.theme.title) theme"
                     )
                 }
                 NavigationLink { canopyAboutSettings } label: {
@@ -184,16 +184,6 @@ extension ContentView {
             }
             CanopySettingsCard(title: "Light or dark") {
                 CanopyAppearancePicker()
-            }
-            CanopySettingsCard(title: "App icon") {
-                HStack(spacing: 8) {
-                    ForEach(AppIconChoice.allCases) { choice in
-                        CanopyAppIconButton(choice: choice, isPicked: choice == selectedAppIconChoice) {
-                            selectedAppIconChoiceRaw = choice.rawValue
-                        }
-                    }
-                }
-                .padding(10)
             }
         }
         .canopyPadHidesTabs()
@@ -411,44 +401,9 @@ private struct CanopyThemeSwatch: View {
     }
 }
 
-private struct CanopyAppIconButton: View {
-    let choice: AppIconChoice
-    let isPicked: Bool
-    let onPick: () -> Void
-
-    var body: some View {
-        Button(action: onPick) {
-            VStack(spacing: 8) {
-                Image(choice.canopyPicture)
-                    .resizable()
-                    .frame(width: 68, height: 68)
-                    .clipShape(.rect(cornerRadius: 16, style: .continuous))
-                    .accessibilityHidden(true)
-                Text(choice.title)
-                    .font(.subheadline.weight(isPicked ? .semibold : .regular))
-                    .foregroundStyle(isPicked ? Canopy.ink : Canopy.secondary)
-            }
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            .frame(maxWidth: .infinity)
-            .background(isPicked ? Canopy.pickedOnCard : .clear, in: .rect(cornerRadius: 16, style: .continuous))
-            .contentShape(.rect)
-        }
-        .canopyTap(.plain)
-        .accessibilityAddTraits(isPicked ? .isSelected : [])
-    }
-}
-
-extension AppIconChoice {
-    /// The icon itself can't be shown inside the app, so this is a small copy of it.
-    fileprivate var canopyPicture: String {
-        switch self {
-        case .standard:
-            CanopyThemeStore.shared.theme == .blue
-                ? "AppIconPictureStandard" : "AppIconPictureTheme\(CanopyThemeStore.shared.theme.title)"
-        case .pink: "AppIconPicturePink"
-        }
-    }
+extension CanopyTheme {
+    /// The app icon can't be shown inside the app, so this is a small copy of the theme's.
+    fileprivate var iconPicture: String { self == .blue ? "AppIconPictureStandard" : "AppIconPictureTheme\(title)" }
 }
 
 /// A setting's name with its value at the end.

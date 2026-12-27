@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import http from "node:http";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -17,6 +17,10 @@ const bar = { name: "Test Peanut Crunch Bar", brand: "Testco", amount: 1, unit: 
   nutrients: { g_protein: 10, g_carbs: 24, g_fat: 8, junk: 4 }, proof: "barcode", barcode: "012345678905" };
 const nightly = join(import.meta.dirname, "../../scripts/common_foods/nightly.py");
 const run = (...args) => execFileSync("python3", [nightly, ...args], { encoding: "utf8" });
+const listed = () => {
+  run("list");
+  return JSON.parse(readFileSync(join(nightly, "../review/foods.json"), "utf8"));
+};
 const decide = (decisions) => {
   const path = join(mkdtempSync(join(tmpdir(), "foods-")), "decisions.json");
   writeFileSync(path, JSON.stringify({ decisions }));
@@ -73,7 +77,7 @@ test("a day's foods are limited", async () => {
 
 test("the nightly review adds a food to the published list, and can take it out", async () => {
   await send([{ ...bar, name: "Moms Secret Bake", proof: "typed" }]);
-  const { foods } = JSON.parse(run("list"));
+  const { foods } = listed();
   assert.equal(foods.length, 2);
   assert.equal(foods[0].people, 2);
   const [good, other] = foods;
@@ -93,11 +97,11 @@ test("the nightly review adds a food to the published list, and can take it out"
   run("apply", decisions);
   const list = await publishedFoodList();
   assert.match(list.text.toString(), /\nuser-\w+\tTestco Peanut Crunch Bar\t\t\tp\t1\t1\tbar\t50\tg\t210\t10 24 8 [- ]+\ttestco peanut crunch bar\t\tbar\tbar=50\tuser\n/);
-  assert.equal(JSON.parse(run("list")).waiting, 0);
+  assert.equal(listed().waiting, 0);
 
   // Sent by someone else, a held food is looked at again.
   await send([{ ...bar, name: "Moms Secret Bake", proof: "typed" }], "person-9876543210");
-  const again = JSON.parse(run("list")).foods;
+  const again = listed().foods;
   assert.deepEqual([again.length, again[0].id], [1, other.id]);
   const place = { ids: [other.id], decision: "add", reason: "On its menu", source: "https://example.com/menu",
     food: { name: "Secret Bake", brand: "Testy's Diner", kind: "restaurant", amount: 1, unit: "bake", calories: 210, nutrients: food.nutrients } };

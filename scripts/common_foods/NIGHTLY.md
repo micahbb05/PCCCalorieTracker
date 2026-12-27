@@ -4,12 +4,12 @@ The server holds the official food list. Every app downloads it when there is a 
 
 ## Steps
 
-Run everything from the repository's root.
+Run everything from the repository's root. On Windows, use `py` in place of `python3`.
 
-1. `python3 scripts/common_foods/nightly.py list > /tmp/foods.json`. When `waiting` is 0, stop and say so.
+1. `python3 scripts/common_foods/nightly.py list`. When it says 0 waiting, stop and say so. Otherwise read `scripts/common_foods/review/foods.json`.
 2. Decide on each food (rules below). The same food may be there several times with different names or numbers: decide those together, with all their `ids`.
-3. Write the decisions to `/tmp/decisions.json`, then run `python3 scripts/common_foods/nightly.py check /tmp/decisions.json` and fix what it reports. If a food can't pass with true numbers, hold or reject it. Never bend a number to make it pass.
-4. `python3 scripts/common_foods/nightly.py apply /tmp/decisions.json`. It saves everything at once, publishes the new list and waits until the server sends it.
+3. Write the decisions to `scripts/common_foods/review/decisions.json` (git ignores that folder), then run `python3 scripts/common_foods/nightly.py check scripts/common_foods/review/decisions.json` and fix what it reports. If a food can't pass with true numbers, hold or reject it. Never bend a number to make it pass.
+4. `python3 scripts/common_foods/nightly.py apply scripts/common_foods/review/decisions.json`. It saves everything at once, publishes the new list and waits until the server sends it.
 5. Report what was added (name, calories, source), and how many were rejected and held, with the reasons in short.
 
 Only these commands change anything. Don't edit the code or the list, deploy, commit, or write to Firebase another way. If a command fails twice, stop and report its message.

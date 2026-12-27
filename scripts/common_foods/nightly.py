@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Reviews the foods people sent and publishes the food list. See NIGHTLY.md.
 
-  nightly.py list [--held]        the waiting foods, as JSON, each with the closest ones already in the list
+  nightly.py list [--held]        writes the waiting foods to review/foods.json, each with the closest ones already in the list
   nightly.py check decisions.json tries the decisions without changing anything
   nightly.py apply decisions.json saves them, and publishes a new list if foods were added
   nightly.py added                the foods added so far
   nightly.py remove <id>...       takes added foods out again and publishes
   nightly.py publish <list.tsv>   replaces everything but the added foods, for publish.sh
 """
-import base64, datetime, gzip, hashlib, json, os, re, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import base64, datetime, gzip, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -33,7 +33,10 @@ class Mistake(Exception): pass
 
 def token():
     if EMULATOR: return "owner"
-    found = subprocess.run(["gcloud", "auth", "print-access-token"], capture_output=True, text=True)
+    # On Windows it's gcloud.cmd, which has to be found by its whole path.
+    gcloud = shutil.which("gcloud")
+    if not gcloud: raise SystemExit("The Google Cloud CLI isn't installed, or this was started before it was. See https://cloud.google.com/sdk/docs/install")
+    found = subprocess.run([gcloud, "auth", "print-access-token"], capture_output=True, text=True)
     if found.returncode: raise SystemExit("Google sign-in has run out. Micah needs to run: gcloud auth login")
     return found.stdout.strip()
 
@@ -136,9 +139,10 @@ def publishing(text, current):
                 version = max(version, int(answer.headers["X-Food-List-Version"]) + 1)
         except urllib.error.URLError: pass
     text = f"#v {version}\n{text}"
-    with tempfile.NamedTemporaryFile("w", suffix=".tsv", encoding="utf-8") as f:
-        f.write(text); f.flush()
-        checked = subprocess.run([sys.executable, os.path.join(HERE, "check.py"), f.name], capture_output=True, text=True)
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "foods.tsv")
+        with open(path, "w", encoding="utf-8", newline="\n") as f: f.write(text)
+        checked = subprocess.run([sys.executable, os.path.join(HERE, "check.py"), path], capture_output=True, text=True)
     if checked.returncode: raise SystemExit("The new list didn't pass its check, so nothing changed.\n" + checked.stderr[-800:])
     raw = text.encode()
     data = gzip.compress(raw, 9, mtime=0)
@@ -236,11 +240,15 @@ def show(held=False):
     waiting = sorted(query("foodQueue", status="held" if held else "waiting"), key=lambda f: (-len(f["senders"]), f["firstDay"], f["id"]))
     out = [{**{k: f[k] for k in ("id", "name", "brand", "amount", "unit", "calories", "nutrients", "proof", "barcode", "firstDay")},
             "people": len(f["senders"]), "reason": f.get("reason"), "similar": similar(f, foods)} for f in waiting]
-    print(json.dumps({"waiting": len(out), "foods": out[:150]}, indent=1, ensure_ascii=False))
+    path = os.path.join(HERE, "review", "foods.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f: json.dump({"waiting": len(out), "foods": out[:150]}, f, indent=1, ensure_ascii=False)
+    print(f"{len(out)} waiting. The first {min(len(out), 150)} are in {path}" if out else "0 waiting")
 
 
 def apply(path, save):
-    with open(path, encoding="utf-8") as f: decisions = json.load(f)["decisions"]
+    # Some Windows programs start a file with a mark that JSON doesn't allow.
+    with open(path, encoding="utf-8-sig") as f: decisions = json.load(f)["decisions"]
     status = {"add": "added", "reject": "rejected", "hold": "held"}
     text, current = live_list()
     before = query("foodAdditions")
@@ -300,12 +308,14 @@ def publish_file(path):
     with open(path, encoding="utf-8") as f: text = f.read()
     publish, version, text = publishing(with_added(text, query("foodAdditions")), get("foodList/current"))
     commit(publish)
-    with open(path, "w", encoding="utf-8") as f: f.write(text)
+    with open(path, "w", encoding="utf-8", newline="\n") as f: f.write(text)
     with open(os.path.join(HERE, "version.txt"), "w") as f: f.write(f"{version}\n")
     wait_until_live(version)
 
 
 def main():
+    # A Windows console can't show every letter otherwise.
+    for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8")
     command, rest = (sys.argv[1:2] or [""])[0], sys.argv[2:]
     if command == "list": show("--held" in rest)
     elif command in ("check", "apply") and len(rest) == 1: apply(rest[0], command == "apply")

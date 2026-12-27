@@ -673,6 +673,7 @@ struct CanopyFoodPicker: View {
     @State private var found: [CanopyFood] = []
     @State private var common = CanopyCommonSearch()
     @State private var ai = CanopyAISearch()
+    @State private var submittedQuery: String?
     @State private var isTakingPhoto = false
     /// Set when the photo camera should give way to the barcode one.
     @State private var scansNext = false
@@ -821,7 +822,19 @@ struct CanopyFoodPicker: View {
             if let findSwaps { swaps = findSwaps(foods) }
         }
         .task(id: CanopyCommonSearch.words(in: trimmedQuery)) { await common.search(CanopyCommonSearch.words(in: trimmedQuery)) }
-        .onChange(of: trimmedQuery) { _, text in ai.textChanged(to: text) }
+        .task(id: submittedQuery) {
+            guard let text = submittedQuery, !text.isEmpty else { return }
+            await common.search(CanopyCommonSearch.words(in: text))
+            guard !Task.isCancelled, text == trimmedQuery else { return }
+            submittedQuery = nil
+            if LocalFoodSearch(query: text, library: library.foods, served: [], common: common).needsAI {
+                askAI()
+            }
+        }
+        .onChange(of: trimmedQuery) { _, text in
+            submittedQuery = nil
+            ai.textChanged(to: text)
+        }
         .fullScreenCover(isPresented: $isTakingPhoto, onDismiss: {
             if scansNext { isScanning = true }
             scansNext = false
@@ -888,13 +901,9 @@ struct CanopyFoodPicker: View {
         }
     }
 
-    /// The search key. Food you already have is on screen, so AI waits for its button.
     private func submitSearch() {
-        if CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods) {
-            isTyping = false
-        } else {
-            askAI()
-        }
+        isTyping = false
+        submittedQuery = trimmedQuery
     }
 
     private func askAI() {

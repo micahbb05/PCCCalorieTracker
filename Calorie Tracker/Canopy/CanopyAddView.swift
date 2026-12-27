@@ -65,6 +65,7 @@ struct CanopyAddView: View {
     @State private var showsAllRecent = false
     @State private var common = CanopyCommonSearch()
     @State private var ai = CanopyAISearch()
+    @State private var submittedQuery: String?
     @State private var categories = CanopyFoodCategories()
     @AppStorage(CanopyMenuStore.enabledKey) private var showsMenu = false
     @AppStorage("pccMenuVenue") private var menuVenue = DiningVenue.fourWinds
@@ -161,7 +162,17 @@ struct CanopyAddView: View {
         }
         .task(id: libraryVersion) { library = sources.library() }
         .task(id: CanopyCommonSearch.words(in: trimmedQuery)) { await common.search(CanopyCommonSearch.words(in: trimmedQuery)) }
+        .task(id: submittedQuery) {
+            guard let text = submittedQuery, !text.isEmpty else { return }
+            await common.search(CanopyCommonSearch.words(in: text))
+            guard !Task.isCancelled, text == trimmedQuery else { return }
+            submittedQuery = nil
+            if LocalFoodSearch(query: text, library: library.foods, served: menuFoods, common: common).needsAI {
+                askAI()
+            }
+        }
         .onChange(of: trimmedQuery) { _, text in
+            submittedQuery = nil
             // Emptying the bar moves on to another food. Rewording the same one replaces what was asked.
             onLeaveLookup(text.isEmpty)
             ai.textChanged(to: text)
@@ -203,13 +214,9 @@ struct CanopyAddView: View {
         )
     }
 
-    /// The search key. Food you already have is on screen, so AI waits for its button.
     private func submitSearch() {
-        if CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods + menuFoods) {
-            isTyping = false
-        } else {
-            askAI()
-        }
+        isTyping = false
+        submittedQuery = trimmedQuery
     }
 
     private func askAI() {

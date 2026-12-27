@@ -106,6 +106,9 @@ nonisolated final class CommonFoods: Sendable {
         var restaurant: String?
         /// `restaurantFoods` is the restaurant's whole menu.
         var isMenu = false
+        var browsingRestaurant = false
+        /// Only complete matches can answer a submitted query. Prefixes are suggestions.
+        var confidence: [String: Int] = [:]
 
         var isEmpty: Bool { foods.isEmpty && restaurantFoods.isEmpty }
     }
@@ -197,6 +200,7 @@ nonisolated final class CommonFoods: Sendable {
         var rest = typed
         if let (restaurant, left) = restaurant(in: typed) {
             results.restaurant = restaurant.name
+            results.browsingRestaurant = left.isEmpty
             let isOwn = { (offset: Int) in self.entries[offset].brand == restaurant.name }
             if !left.isEmpty { results.restaurantFoods = restaurantFoods(left, where: isOwn) }
             if results.restaurantFoods.isEmpty {
@@ -204,16 +208,32 @@ nonisolated final class CommonFoods: Sendable {
                 results.isMenu = true
                 results.restaurantFoods = sizes(entries.indices.filter(isOwn), for: [])
             } else {
+                results.rateMenu(left)
                 rest = []
             }
         }
         if !rest.isEmpty {
+            let original = rest
             // Typos are fixed first, so "bananna" gets the foods chosen for "banana".
             rest = rest.enumerated().map { position, word in
                 index[word] != nil || (position == rest.count - 1 && !known(startingWith: word).isEmpty) ? word : corrected(word) ?? word
             }
             results.foods = foods(rest).map { entries[$0] }
-            if results.restaurant == nil { results.restaurantFoods = unnamedRestaurantFoods(rest, hasOthers: !results.foods.isEmpty) }
+            if results.restaurant == nil {
+                results.restaurantFoods = unnamedRestaurantFoods(rest, hasOthers: !results.foods.isEmpty)
+                let preferred = pickIndex[Self.key(rest)].flatMap { picks[$0].foods.first }.map { entries[$0].id }
+                let words = Set(rest)
+                for food in results.foods {
+                    let exact = Set(food.words) == words
+                    let alias = food.aliases.contains { $0 == rest.joined(separator: " ") }
+                    let variant = words.isSubset(of: food.words)
+                        && Set(food.words).subtracting(words).isSubset(of: Self.variations)
+                    if exact || alias || variant || preferred == food.id {
+                        results.confidence[food.id] = original != rest ? 1 : (exact || preferred == food.id) ? 4 : alias ? 3 : 2
+                    }
+                }
+                results.rateMenu(rest)
+            }
         }
         return results
     }
@@ -369,6 +389,10 @@ nonisolated final class CommonFoods: Sendable {
 
     /// Words that don't make it another food.
     private static let expected: Set<String> = ["raw", "cooked", "whole", "boneless", "skinless", "lean", "extra", "reduced", "fat", "large", "without", "skin"]
+    static let variations = expected.union([
+        "white", "brown", "dry", "steamed", "baked", "grilled", "roasted", "boiled",
+        "fried", "scrambled", "hard", "medium", "small", "nonfat", "lowfat", "unsweetened"
+    ])
     private static let skipped: Set<String> = ["a", "an", "the", "of", "with", "and", "some", "my", "in", "on", "for", "or", "plain", "fresh", "n"]
 
     private static func key(_ words: [String]) -> String { words.sorted().joined(separator: " ") }
@@ -399,5 +423,21 @@ nonisolated final class CommonFoods: Sendable {
             found.append(word)
         }
         return found
+    }
+}
+
+private extension CommonFoods.Results {
+    nonisolated mutating func rateMenu(_ words: [String]) {
+        guard !isMenu else { return }
+        for item in restaurantFoods {
+            let entry = item.entries[item.usual]
+            let name = Set(entry.words)
+            let requested = Set(words)
+            let extra = name.subtracting(requested)
+            let size = requested.subtracting(name)
+            guard size.isEmpty || (size.count == 1 && size.first == entry.size.lowercased().split(separator: " ").first.map(String.init)),
+                  extra.isEmpty || extra == ["world", "famous"] || extra == ["french"] else { continue }
+            confidence[entry.id] = extra.isEmpty ? 4 : 3
+        }
     }
 }

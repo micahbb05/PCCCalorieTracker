@@ -267,47 +267,46 @@ struct CanopySearchResults<RowMenu: View>: View {
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
 
     var body: some View {
-        let calories = CanopyTypedCalories(query)
-        let words = CanopyTypedCalories.words(in: query)
-        let typed = CanopyTypedAmount(words)
-        let mine = CanopyFoodLibrary.ownMatches(library.foods, query: words, typed: typed)
-        let plain = CanopyFoodLibrary.setting(typed, on: common.foods)
-        if let calories { row(calories.asFood, place: .alone) }
-        if mine.recentComesFirst {
-            recentSection(mine)
-            savedSection(mine)
-        } else {
-            savedSection(mine)
-            recentSection(mine)
+        let results = LocalFoodSearch(query: query, library: library.foods, served: diningMenu?.foods ?? [], common: common)
+        if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
+        if let best = results.best {
+            CanopyFoodHeading(title: "Best Match", symbol: "star.fill")
+            if let item = results.bestMenu { row(item, place: .last) }
+            else { row(best, place: .last) }
         }
-        // Right below the food when you already have it, since search doesn't ask by itself then.
-        let served = diningMenu.map { CanopyFoodLibrary.matches($0.foods, query: words, typed: typed) } ?? []
-        let hasFood = CanopyFoodLibrary.hasFood(named: query, in: mine.saved + mine.recent + served)
-        if hasFood { aiSection }
+        if results.recentFirst {
+            recentSection(results.recent)
+            savedSection(results.saved)
+        } else {
+            savedSection(results.saved)
+            recentSection(results.recent)
+        }
+        let served = results.served.items
         if let diningMenu, !served.isEmpty {
             CanopyFoodHeading(title: "PCC menu", symbol: "fork.knife", detail: diningMenu.title)
-            let hidesSome = served.count > 3 && !common.showsAllServed
-            rows(served.prefix(hidesSome ? 3 : served.count), endsCard: !hidesSome)
+            let hidesSome = served.count > results.served.limit && !common.showsAllServed
+            rows(served.prefix(hidesSome ? results.served.limit : served.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllServed = true } }
         }
-        let menu = common.menu.map { $0.setting(typed) }
-        if let restaurant = common.menuOf {
+        let menu = results.menu.items
+        if let restaurant = common.menuOf, !menu.isEmpty {
             CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
             menuRow(restaurant, place: common.isMenuOpen && !menu.isEmpty ? .middle : .last)
             if common.isMenuOpen { rows(menu[...]) }
         } else if !menu.isEmpty {
             CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
-            let hidesSome = menu.count > 3 && !common.showsAllMenu
-            rows(menu.prefix(hidesSome ? 3 : menu.count), endsCard: !hidesSome)
+            let hidesSome = menu.count > results.menu.limit && !common.showsAllMenu
+            rows(menu.prefix(hidesSome ? results.menu.limit : menu.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllMenu = true } }
         }
+        let plain = results.plain.items
         if !plain.isEmpty {
             CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
-            let hidesSome = plain.count > 3 && !common.showsAllFoods
-            rows(plain.prefix(hidesSome ? 3 : plain.count), endsCard: !hidesSome)
+            let hidesSome = plain.count > results.plain.limit && !common.showsAllFoods
+            rows(plain.prefix(hidesSome ? results.plain.limit : plain.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllFoods = true } }
         }
-        if !hasFood { aiSection }
+        aiSection
         if common.needsCredit {
             // Its license asks for this wherever its foods are shown.
             Link("Food data from OpenNutrition", destination: CommonFoods.website)
@@ -319,23 +318,23 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     @ViewBuilder
-    private func savedSection(_ mine: CanopyOwnMatches) -> some View {
-        if !mine.saved.isEmpty {
+    private func savedSection(_ section: LocalFoodSearch.Section<CanopyFood>) -> some View {
+        if !section.items.isEmpty {
             CanopyFoodHeading(title: "Saved", symbol: "bookmark")
-            let limit = mine.savedLimit
-            let hidesSome = mine.saved.count > limit && !common.showsAllSaved
-            rows(mine.saved.prefix(hidesSome ? limit : mine.saved.count), endsCard: !hidesSome)
+            let limit = section.limit
+            let hidesSome = section.items.count > limit && !common.showsAllSaved
+            rows(section.items.prefix(hidesSome ? limit : section.items.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllSaved = true } }
         }
     }
 
     @ViewBuilder
-    private func recentSection(_ mine: CanopyOwnMatches) -> some View {
-        if !mine.recent.isEmpty {
+    private func recentSection(_ section: LocalFoodSearch.Section<CanopyFood>) -> some View {
+        if !section.items.isEmpty {
             CanopyFoodHeading(title: "Recent", symbol: "clock")
-            let limit = mine.recentLimit
-            let hidesSome = mine.recent.count > limit && !common.showsAllRecent
-            rows(mine.recent.prefix(hidesSome ? limit : mine.recent.count), endsCard: !hidesSome)
+            let limit = section.limit
+            let hidesSome = section.items.count > limit && !common.showsAllRecent
+            rows(section.items.prefix(hidesSome ? limit : section.items.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllRecent = true } }
         }
     }
@@ -487,6 +486,9 @@ final class CanopyCommonSearch {
     private(set) var menu: [CanopyMenuItem] = []
     /// The restaurant whose whole menu `menu` is.
     private(set) var menuOf: String?
+    private(set) var loadedKey: String?
+    private(set) var confidence: [String: Int] = [:]
+    private(set) var browsingRestaurant = false
     private(set) var needsCredit = false
     private(set) var state = State.idle
     var showsAllSaved = false
@@ -505,13 +507,16 @@ final class CanopyCommonSearch {
 
     func search(_ text: String) async {
         let key = text.lowercased()
+        guard key != loadedKey else { return }
         guard key.count >= 3 else {
+            loadedKey = key
             show(CommonFoods.Results())
             state = .idle
             return
         }
         let results = await CommonFoods.results(for: key)
         guard !Task.isCancelled else { return }
+        loadedKey = key
         show(results)
         state = .loaded
     }
@@ -526,6 +531,8 @@ final class CanopyCommonSearch {
         foods = results.foods.map { prefersCups ? CanopyFood($0).inPiecesOrCups() : CanopyFood($0) }
         menu = results.restaurantFoods.map { CanopyMenuItem($0, isInMenu: results.isMenu) }
         menuOf = results.isMenu ? results.restaurant : nil
+        confidence = results.confidence
+        browsingRestaurant = results.browsingRestaurant
         needsCredit = !results.isEmpty
         showLessOfYourFoods()
         showsAllFoods = false

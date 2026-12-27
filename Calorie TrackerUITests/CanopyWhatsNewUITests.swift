@@ -1,0 +1,87 @@
+import XCTest
+
+/// Goes through What's new and setup, page by page.
+final class CanopyWhatsNewUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    private var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
+
+    private func see(_ title: String, _ app: XCUIApplication, _ name: String) {
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
+        sleep(1)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertFalse(hasIconAlert(app), "The icon changed before the end, on \(title)")
+    }
+
+    private func hasIconAlert(_ app: XCUIApplication) -> Bool { app.alerts.firstMatch.exists || springboard.alerts.firstMatch.exists }
+
+    /// Picks a theme that isn't in use, so the icon has to change.
+    private func pickAnotherTheme(_ app: XCUIApplication) {
+        let evergreen = app.buttons["Evergreen"]
+        (evergreen.isSelected ? app.buttons["Lagoon"] : evergreen).tap()
+    }
+
+    private func expectIconAlertAtTheEnd(_ app: XCUIApplication) {
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+        for _ in 0..<10 where !hasIconAlert(app) { sleep(1) }
+        XCTAssertTrue(hasIconAlert(app), "The icon didn't change at the end")
+        for alert in [springboard.alerts.firstMatch, app.alerts.firstMatch] where alert.exists { alert.buttons.firstMatch.tap() }
+    }
+
+    func testWhatsNew() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-hasCompletedOnboarding", "YES"]
+        app.launch()
+        see("Welcome to version 2.0. Your food, recipes and goals are all still here.", app, "new-1-welcome")
+        app.buttons["Continue"].tap()
+        see("Pick your color", app, "new-2-color")
+        pickAnotherTheme(app)
+        see("Pick your color", app, "new-2-color-picked")
+        app.buttons["Continue"].tap()
+        see("Room for big days", app, "new-3-big-days")
+        app.buttons["Continue"].tap()
+        see("Quicker to add food", app, "new-4-food")
+        app.buttons["Continue"].tap()
+        see("Do you eat at PCC?", app, "new-5-menu")
+        app.buttons["Not now"].tap()
+        see("Share the foods you add?", app, "new-6-sharing")
+        app.buttons["Don’t share"].tap()
+        expectIconAlertAtTheEnd(app)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10), "It showed twice")
+    }
+
+    func testSetup() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-bmrSourceRaw", "manual", "-manualBMRCalories", "1700"]
+        app.launch()
+        see("Choose a daily calorie target or let it adjust with your activity.", app, "setup-1-welcome")
+        app.buttons["Continue"].tap()
+        see("About you", app, "setup-2-details")
+        app.buttons["Continue"].tap()
+        see("Your daily goal", app, "setup-3-goal")
+        app.buttons["Continue"].tap()
+        see("What matters to you?", app, "setup-4-nutrients")
+        app.buttons["Continue"].tap()
+        see("Pick your color", app, "setup-5-color")
+        pickAnotherTheme(app)
+        app.buttons["Continue"].tap()
+        see("Do you eat at PCC?", app, "setup-6-menu")
+        app.buttons["Turn on the menu"].tap()
+        see("Share the foods you add?", app, "setup-7-sharing")
+        app.buttons["Don’t share"].tap()
+        see("You’re all set.", app, "setup-8-review")
+        app.buttons["Start tracking"].tap()
+        expectIconAlertAtTheEnd(app)
+
+        // Someone new has nothing to catch up on.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+    }
+}

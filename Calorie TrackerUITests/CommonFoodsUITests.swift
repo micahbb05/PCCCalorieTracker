@@ -7,7 +7,7 @@ final class CommonFoodsUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
-        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-sharesFoods", "NO"]
+        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO"]
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         let add = app.buttons["Add"].firstMatch

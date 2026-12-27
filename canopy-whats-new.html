@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Canopy · What’s new and setup</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html{background:#e9ecf2}
+body{font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color:#17213a;min-height:100vh;display:flex;flex-direction:column;align-items:center;gap:18px;padding:20px 12px 28px}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--arc,#9cc0ff);outline-offset:3px}
+#tabs{overflow-x:auto}#flows{display:flex;gap:22px;font-weight:600}#flows button{padding:4px 0;color:#5a6580;border-bottom:2px solid transparent}#flows [aria-current=true]{color:#17213a;border-color:#2a5bd0}
+#tabs{display:flex;gap:2px;padding:3px;border-radius:20px;background:#d8dde7;max-width:100%}
+#tabs button{font-size:14px;font-weight:500;padding:7px 13px;border-radius:17px;color:#4a5570;white-space:nowrap}
+#tabs [aria-current=true]{background:#fff;color:#17213a}
+#tabs button:focus-visible{outline-color:#2a5bd0}
+#fit{position:relative}
+#phone{width:402px;height:874px;border-radius:56px;overflow:hidden;position:relative;transform-origin:0 0;background:var(--page);color:#fff;box-shadow:0 0 0 10px #0b0c0f,0 24px 50px -18px #17213a80;transition:background-color .3s}
+canvas{position:absolute;pointer-events:none}
+.clock{position:absolute;z-index:5;inset:0 0 auto;height:54px;padding:19px 34px 0;display:flex;justify-content:space-between;font-weight:600;font-size:16px;pointer-events:none}
+.clock svg{height:13px;margin-top:4px}
+.nav{position:absolute;z-index:4;top:58px;left:16px;right:16px;height:44px;display:flex;align-items:center;justify-content:space-between}
+.nav b{font-size:20px;letter-spacing:-.3px;padding-left:4px}
+.glass{height:44px;min-width:44px;padding:0 16px;border-radius:22px;background:#ffffff1f;box-shadow:inset 0 0 0 .7px #ffffff38;color:var(--arc)}
+.back{padding:0;display:grid;place-items:center}
+.dots{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:5px}
+.dots i{width:30px;height:4px;border-radius:2px;background:#ffffff38}.dots .on{background:#fff}
+.hero{position:absolute;top:495px;left:24px;right:24px;text-align:center}
+h1{font-size:34px;line-height:41px;letter-spacing:-.4px;font-weight:700;text-wrap:balance}
+.soft{color:var(--soft)}
+.hero p{margin:12px auto 0;max-width:330px;line-height:22px}
+.words{position:absolute;inset:122px 24px 0;display:flex;flex-direction:column;gap:22px}
+.words p{text-wrap:pretty}.words h1+p{margin-top:10px!important;line-height:22px}
+.card{background:#ffffff14;border-radius:22px;padding:18px}
+.card h2,.part h2{font-size:17px;line-height:22px;font-weight:600;letter-spacing:-.2px}
+.card h2+p,.part p{font-size:15px;line-height:20px;margin-top:2px;color:var(--soft)}
+.bar{position:absolute;z-index:3;bottom:0;left:0;right:0;padding:12px 0 34px;background:linear-gradient(transparent,var(--page) 12px)}
+.main{display:block;width:358px;height:50px;margin:8px auto;border-radius:25px;background:#fff;color:var(--action);font-weight:600}
+.main:active,.glass:active{opacity:.8}
+.second{display:block;width:100%;height:44px}
+.home{position:absolute;z-index:6;bottom:8px;left:131px;width:140px;height:5px;border-radius:3px;background:currentColor;pointer-events:none}
+/* color page */
+.peek{height:372px;border-radius:30px;overflow:hidden;margin:0 32px}
+.picker{display:flex;justify-content:space-between;margin-top:-6px}
+.picker button{width:56px;height:56px;border-radius:50%;padding:7px;border:3px solid transparent}
+.picker [aria-pressed=true]{border-color:var(--arc)}
+.picker span{display:block;width:100%;height:100%;border-radius:50%}
+.name{text-align:center;font-weight:600;margin-top:-12px}
+/* Today */
+.today{background:#fff;color:#131a2b;height:100%;font-size:15px}
+.today header{background:var(--head);color:#fff;text-align:center;padding:14px 18px 34px}
+.today header svg{display:block;width:74%;margin:8px auto 0;overflow:visible}
+.sheet{background:#fff;border-radius:22px 22px 0 0;margin-top:-20px;padding:14px 10px}
+.meal{border-radius:16px;overflow:hidden;background:var(--fill);margin-bottom:10px}
+.meal div{display:flex;justify-content:space-between;padding:9px 14px}
+.meal div:first-child{font-weight:600}.meal div:first-child b{color:#131a2b;font-weight:600}
+.meal small{font-size:.86em;color:#5c6578;margin-left:7px}
+.full .today{font-size:17px}.full .today header{padding:66px 20px 44px}.full .today .meal div{padding:12px 16px}
+.full{position:absolute;inset:0}
+.macros{display:flex;gap:18px;margin-top:11px;font-size:15px}.macros span::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin:0 6px 2px 0}
+.step{font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--arc)!important;margin-bottom:10px}
+.lines{display:flex;flex-direction:column;gap:22px}.line{display:flex;justify-content:space-between;align-items:center;min-height:22px}.line>:last-child{color:var(--soft)}
+.link{color:var(--arc)}.center{text-align:center}.pick{display:grid;grid-template-columns:repeat(3,1fr);background:#ffffff1c;border-radius:18px;padding:3px;font-size:14px;font-weight:500;text-align:center}.pick span{padding:7px 0;border-radius:15px}.pick .on{background:#ffffff38;font-weight:600}
+.stepper{display:inline-flex;background:#ffffff24;border-radius:16px;margin-left:12px;color:#fff}.stepper b{width:46px;height:32px;line-height:30px;text-align:center;font-weight:400;font-size:22px}
+.target{background:#ffffff14;border-radius:22px;padding:16px;text-align:center}.target b{display:block;font-size:28px;line-height:34px;margin-top:6px}.target span{font-size:15px;color:var(--soft)}
+.nut{display:flex;align-items:center;gap:12px;min-height:44px;font-weight:500}.nut i{width:10px;height:10px;border-radius:50%;background:var(--c)}.nut svg{margin-left:auto}.nut small{display:block;font-size:15px;line-height:18px;color:var(--soft);font-weight:400}
+.sub{font-weight:600;margin-bottom:4px}.sub:not(:first-child){margin-top:20px}
+/* week */
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;align-items:end;height:138px;margin-bottom:16px;font-size:13px;text-align:center;font-variant-numeric:tabular-nums}
+.week i{display:block;border-radius:7px;background:#ffffff33;margin:4px 0 5px}
+.week .big i{background:var(--arc)}.week .big{font-weight:600}
+.week span{color:var(--soft)}.week .big span{color:#fff}
+.field{display:flex;align-items:center;gap:9px;height:42px;border-radius:21px;background:#ffffff1c;padding:0 14px;margin-bottom:6px}
+.row{display:flex;justify-content:space-between;padding:11px 2px;border-bottom:.7px solid #ffffff24}.row:last-child{border:0;padding-bottom:0}
+.row small{font-size:15px;color:var(--soft);margin-left:7px}
+.parts{display:flex;flex-direction:column;gap:16px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);background:#ffffff1c;border-radius:18px;padding:3px;font-size:14px;font-weight:500;text-align:center;margin-bottom:10px}
+.seg span{padding:7px 0;border-radius:15px}.seg .on{background:#ffffff38;font-weight:600}
+.again{position:absolute;z-index:4;bottom:34px;left:50%;transform:translateX(-50%);background:var(--head);color:#fff;border-radius:25px;height:50px;padding:0 26px;font-weight:600;white-space:nowrap}
+.fade{animation:in .28s ease-out}@keyframes in{from{opacity:0;transform:translateX(14px)}}
+@media(prefers-reduced-motion:reduce){.fade{animation:none}#phone{transition:none}}
+@media(max-width:480px){body{padding:10px 0 20px;gap:18px}#tabs button{padding:7px 9px;font-size:13px}}
+</style></head><body>
+<nav id="flows" aria-label="Demo"></nav><nav id="tabs" aria-label="Pages"></nav>
+<div id="fit"><main id="phone"></main></div>
+<script>
+// Colors come from CanopyPalette.swift. Setup is always dark, so it uses each theme's dark header.
+const themes={
+ blue:{head:0x1A2B58,dark:0x1B2747,soft:0xB9C6E6,arc:0x9CC0FF,accent:0x2A5BD0,carbs:0xF6CB80,fat:0xF3A6B4,meals:[[0xE9B04A,0x99510B,.2],[0x19AFD7,0x0A5F78,.26]]},
+ lagoon:{head:0x0B4A57,dark:0x0F3841,soft:0xB3D9DD,arc:0x7FE3E6,accent:0x00707E,carbs:0xF6CB80,fat:0xF3A6B4,meals:[[0xE2B65C,0x745000],[0x5DBE8C,0x1B613E]]},
+ cocoa:{head:0x412E26,dark:0x342822,soft:0xDCCABF,arc:0xF2CFB2,accent:0x8A5030,carbs:0xC3DE98,fat:0xF3A6B4,meals:[[0xDFA540,0x7C4F06],[0x9AAE62,0x4D5B1E]]},
+ pink:{head:0x7D1746,dark:0x571836,soft:0xF2C0D6,arc:0xFFB0D3,accent:0xC2246C,carbs:0xF6CB80,fat:0xC9B8FF,meals:[[0xF3B45F,0x824C00],[0xC479D6,0x7A3190]]},
+ evergreen:{head:0x12452F,dark:0x13352A,soft:0xB5D8C5,arc:0x8CE3B4,accent:0x1A774C,carbs:0xF6CB80,fat:0xF3A6B4,meals:[[0xE0B244,0x6E5000],[0x9CC455,0x465F12]]}}
+const mixN=(c,p,b)=>[16,8,0].reduce((m,s)=>m|Math.round((c>>s&255)*p+(b>>s&255)*(1-p))<<s,0)
+const hex=n=>'#'+n.toString(16).padStart(6,'0'), mix=(c,p,b)=>hex(mixN(c,p,b))
+let theme='blue',page=0
+
+function landscape(canvas,w){
+ const t=themes[theme],h=w*390/360,d=2,c=canvas.getContext('2d')
+ canvas.width=w*d;canvas.height=h*d;canvas.style.width=w+'px';canvas.style.height=h+'px';c.scale(w*d/360,w*d/360)
+ const hill=p=>mix(t.arc,p,t.head),blue=theme==='blue'
+ const [sky,farR,nearR,farF,nearF]=blue?['#5278b3','#828cb3','#526ea1','#3b5785','#243d6b']:[.5,.55,.4,.25,.11].map(hill)
+ const page=hex(t.dark)
+ let g=c.createLinearGradient(0,0,0,248);g.addColorStop(0,page);g.addColorStop(.5,sky);g.addColorStop(1,'#ffcca3');c.fillStyle=g;c.fillRect(0,0,360,390)
+ g=c.createRadialGradient(205,219,30,205,219,119);g.addColorStop(0,'rgba(255,214,10,.48)');g.addColorStop(1,'rgba(255,214,10,0)');c.fillStyle=g;c.fillRect(0,0,360,390)
+ c.fillStyle='#fff0c4';c.beginPath();c.arc(205,219,46,0,7);c.fill()
+ let seed=8;const rnd=()=>(seed=seed*16807%2147483647)/2147483647
+ c.fillStyle='rgba(255,255,255,.65)'
+ for(let i=0;i<52;i++){const r=rnd()*1.8,x=rnd()*360,y=rnd()*175;c.beginPath();c.arc(x+r/2,y+r/2,r/2,0,7);c.fill()}
+ const ridge=(p,f)=>{c.fillStyle=f;c.beginPath();for(let i=0;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.closePath();c.fill()}
+ ridge([0,238,72,189,91,202,139,170,175,205,187,202,228,236,310,178,360,219,360,390,0,390],farR)
+ ridge([139,170,175,205,187,202,228,236,169,214,157,199,153,202],'#ffd6bd')
+ ridge([0,186,44,215,67,211,120,239,147,234,199,259,260,226,300,229,360,193,360,390,0,390],nearR)
+ const forest=(y,ht,slope,f)=>{let x=-6,p=[-8,390];while(x<370){const b=y+Math.sin(x/52)*12+slope*(x-180),k=(rnd()+.25)*ht,q=k*.19;p.push(x,b);ridge([x,b-k,x+q,b+8,x-q,b+8],f);x+=2+rnd()*4}ridge([...p,370,390],f)}
+ forest(264,16,-.19,farF);forest(300,36,.19,nearF);forest(337,62,-.14,page)
+}
+function today(){
+ const t=themes[theme],meals=t.meals.map(m=>[mix(m[0],m[2]||.26,0xffffff),hex(m[1])])
+ const food=(n,s,c)=>`<div><span>${n}<small>${s}</small></span><span>${c}</span></div>`
+ const nutrient=(x,n,v,p,c)=>`<g transform="translate(${x} 174)"><text font-size="13" fill="var(--soft)">${n}</text><rect y="8" width="72" height="4" rx="2" fill="#ffffff29"/><rect y="8" width="${72*p}" height="4" rx="2" fill="${c}"/><text y="29" font-size="12.5">${v}</text></g>`
+ return `<div class="today" style="--fill:${theme==='blue'?'#f3f6fb':mix(t.accent,.05,0xffffff)}"><header><b>Today</b>
+ <svg viewBox="0 0 252 204" fill="#fff" role="img" aria-label="815 calories left"><g fill="none" stroke-width="11" stroke-linecap="round"><path d="M14 132A112 112 0 0 1 238 132" stroke="#ffffff29"/><path d="M14 132A112 112 0 0 1 238 132" stroke="${hex(t.arc)}" pathLength="100" stroke-dasharray="53 200"/></g>
+ <g text-anchor="middle"><text x="126" y="96" font-size="50" font-weight="600" letter-spacing="-1">815</text><text x="126" y="119" font-size="15" fill="var(--soft)">calories left</text></g>
+ ${nutrient(0,'Protein','48 / 150 g',.32,hex(t.arc))}${nutrient(90,'Carbs','132 / 200 g',.66,hex(t.carbs))}${nutrient(180,'Fat','23 / 60 g',.38,hex(t.fat))}</svg></header>
+ <div class="sheet"><div class="meal"><div style="background:${meals[0][0]};color:${meals[0][1]}">Breakfast<b>410</b></div>${food('Latte','12 fl oz',130)+food('Blueberries','100 g',60)+food('Oatmeal','1 bowl',220)}</div>
+ <div class="meal"><div style="background:${meals[1][0]};color:${meals[1][1]}">Lunch<b>525</b></div>${food('Apple','1 apple',95)+food('Turkey Wrap','1 wrap',430)}</div></div></div>`
+}
+const words=(title,detail,body)=>`<div class="words fade"><div>${flow==='Setup'?`<p class="step">Step ${page} of 6</p>`:''}<h1>${title}</h1><p class="soft">${detail}</p></div>${body}</div>`
+const part=(t,d)=>`<div class="part"><h2>${t}</h2><p>${d}</p></div>`
+const week=()=>'<div class="week">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>{const big=d==='Sat',n=big?2050:1700;return `<div class="${big?'big':''}">${n.toLocaleString('en-US')}<i style="height:${n/2050*92}px"></i><span>${d}</span></div>`}).join('')+'</div>'
+const row=(n,s,c)=>`<div class="row"><span>${n}<small>${s}</small></span><span>${c}</span></div>`
+const check=on=>on?'<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="10" fill="var(--arc)"/><path d="m6.5 11.3 3 3 6-6.6" fill="none" stroke="var(--page)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>':'<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9.2" fill="none" stroke="#ffffff4d" stroke-width="1.6"/></svg>'
+const step=(n,t,d,b)=>`<div class="words fade"><div><p class="step">Step ${n} of 6</p><h1>${t}</h1><p class="soft" style="margin-top:10px;line-height:22px">${d}</p></div>${b}</div>`
+const line=(a,b)=>`<div class="line"><span>${a}</span><span>${b}</span></div>`
+const nut=(n,c,on,note)=>`<div class="nut" style="--c:${c}"><i></i><span>${n}${note?`<small>${note}</small>`:''}</span>${check(on)}</div>`
+const target='<div class="target"><span>Daily target</span><b>1,889 cal</b></div>'
+const pages={
+welcomeNew:()=>`<div class="hero fade"><h1>A new look for<br>the same log.</h1><p class="soft">Welcome to version 2.0. Your food, recipes and goals are all still here.</p></div>`,
+color:()=>words('Pick your color','The whole app and its icon follow. You can change it anytime in Settings.',
+ `<div class="peek">${today()}</div><div class="picker">${Object.entries(themes).map(([k,t])=>`<button data-theme="${k}" aria-label="${k[0].toUpperCase()+k.slice(1)}" aria-pressed="${k===theme}"><span style="background:linear-gradient(135deg,${hex(t.head)} 50%,${hex(t.arc)} 50%)"></span></button>`).join('')}</div><p class="name">${theme[0].toUpperCase()+theme.slice(1)}</p>`),
+big:()=>words('Room for big days','Two new ways to plan for them. Both are in Goals.',
+ `<div class="card">${week()}<h2>Save up</h2><p>Birthday on Saturday? Eat a little less on the days around it, and have more that day.</p></div>
+ <div class="card"><h2>Take a break</h2><p>On vacation, eat about what you burn. Your usual goal comes back the day after.</p></div>`),
+food:()=>words('Quicker to add food','About 14,000 foods are now on your iPhone, so they show up as you type.',
+ `<div class="card"><div class="field"><svg width="17" height="17" viewBox="0 0 17 17" fill="none" stroke="var(--soft)" stroke-width="2" stroke-linecap="round"><circle cx="7" cy="7" r="5.5"/><path d="M11.2 11.2 16 16"/></svg>chicken br</div>${row('Chicken Breast, cooked','3 oz',128)+row('Chicken Breast, raw','4 oz',136)}</div>
+ <div class="parts">${part('Log from your Apple Watch','What you usually eat at that time of day is one tap away.')+part('Cook from the steps','Follow a recipe as you cook, with its timers on your Lock Screen.')}</div>`),
+pccNew:()=>words('Do you eat at PCC?','The dining menu is now a tab on the Add page. It’s off until you turn it on.',
+ `<div class="card"><div class="seg"><span>Recent</span><span>Saved</span><span>Recipes</span><span class="on">Menu</span></div>${row('Grilled Chicken','1 serving',180)+row('Mashed Potatoes','1 serving',160)+row('Green Beans','1 serving',40)}</div>
+ <p class="soft" style="font-size:13px;line-height:18px">You can change this anytime in Settings.</p>`),
+sharing:()=>words('Share the foods you add?','Foods you type or scan can be added to the list everyone searches.',
+ `<div class="card"><h2 style="display:flex;justify-content:space-between"><span>Peanut crunch bar</span><span>210 cal</span></h2><p>1 bar (50 g)</p><div class="macros"><span style="--c:var(--arc)">10 g protein</span><span style="--c:${hex(themes[theme].carbs)}">24 g carbs</span><span style="--c:${hex(themes[theme].fat)}">8 g fat</span></div></div>
+ <div class="parts">${part('What’s shared','The food’s name, brand, serving, nutrition and barcode.')+part('What stays private','Who you are, when you ate it, how much you had, and the rest of your log.')}</div>
+ <p class="soft" style="font-size:13px;line-height:18px">Foods are reviewed with AI, and added ones become public. Change this anytime in Settings.<br><span style="color:var(--arc)">Privacy policy</span></p>`),
+today:()=>`<div class="full fade">${today()}</div><button class="again" data-go="0">Start over</button>`,
+welcome:()=>`<div class="hero fade"><h1>Your goals,<br>your pace.</h1><p class="soft">Choose a daily calorie target or let it adjust with your activity.</p></div>`,
+details:()=>step(1,'About you','We use these details to estimate how many calories you burn at rest.',`<div class="lines"><b style="font-weight:600">From Apple Health</b>${line('Age',30)+line('Sex','Male')+line('Height','5 ft 10 in')+line('Weight','170 lb')}<span class="link">Change these</span><span class="soft" style="font-size:15px">1,737 calories burned at rest</span></div>`),
+goal:()=>step(2,'Your daily goal','Choose your weekly pace and usual activity.',`<div class="pick"><span class="on">Lose</span><span>Maintain</span><span>Gain</span></div><div class="line"><span style="color:#fff">How fast</span><span>1 lb a week<span class="stepper"><b>−</b><b>+</b></span></span></div>${line('Activity','<span class="link">Lightly active ⌄</span>')}<p class="soft" style="font-size:13px;line-height:18px">Some walking or exercise 1–3 days per week. This is a starting point; it adjusts as you log food and weigh in.</p>${target}<p class="link center">Set calories myself</p>`),
+nutrients:()=>{const t=themes[theme],o=theme==='evergreen'?'#a9cbf5':'#a8dcc4';return step(3,'What matters to you?','Choose what to track alongside calories. You can change this anytime.',`<div><p class="sub">Macros</p>${nut('Protein',hex(t.arc),1)+nut('Carbs',hex(t.carbs),1)+nut('Net Carbs',theme==='cocoa'?'#9cc873':'#e4e08a',0,'Carbs minus fiber')+nut('Fat',hex(t.fat),1)}<p class="sub">Fiber, sugar and fats</p>${nut('Fiber',o,0)+nut('Sugar',o,0)+nut('Saturated Fat',o,0)}</div>`)},
+pcc:()=>pages.pccNew().replace('The dining menu is now a tab on the Add page. It’s off until you turn it on.','Get the dining menu on the Add page and log your meal straight from it.'),
+review:()=>`<div class="hero fade" style="top:392px"><h1>You’re all set.</h1><div class="target" style="margin:22px 0">${target.slice(20,-6)}</div><p class="soft" style="margin:0 auto">Tracking: Protein, Carbs, and Fat</p><p class="link" style="margin-top:22px">Edit goal</p></div>`}
+const flows={
+ 'What’s new':[['welcomeNew','Welcome'],['color','Color'],['big','Big days'],['food','Food'],['pccNew','PCC menu'],['sharing','Sharing'],['today','Today']],
+ 'Setup':[['welcome','Welcome'],['details','About you'],['goal','Goal'],['nutrients','Nutrients'],['color','Color'],['pcc','PCC menu'],['sharing','Sharing'],['review','All set'],['today','Today']]}
+let flow='What’s new'
+const heart='<svg width="20" height="18" viewBox="0 0 20 18" style="vertical-align:-3px;margin-right:8px"><path fill="#ed1a4d" d="M10 18C-6 7 3-4 10 3C17-4 26 7 10 18"/></svg>'
+
+const clock='<div class="clock"><span>9:41</span><svg viewBox="0 0 70 15" fill="currentColor" aria-hidden="true"><rect y="9" width="3" height="4" rx="1"/><rect x="5" y="7" width="3" height="6" rx="1"/><rect x="10" y="4" width="3" height="9" rx="1"/><rect x="15" y="1" width="3" height="12" rx="1"/><path d="M23 5q8-8 17 0l-2 2q-6-6-13 0zm3 3q5-5 11 0l-2 2q-3-3-7 0zm3 3q2-2 5 0l-2.5 3z"/><rect x="45" y="2" width="22" height="11" rx="3.5"/></svg></div>'
+const phone=document.getElementById('phone')
+function render(){
+ const t=themes[theme],s=phone.style
+ s.setProperty('--page',hex(t.dark));s.setProperty('--head',hex(t.head));s.setProperty('--arc',hex(t.arc));s.setProperty('--soft',theme==='blue'?'#a9b7da':mix(t.soft,.88,t.dark));s.setProperty('--action',theme==='blue'?'#1a2b59':hex(t.head))
+ const list=flows[flow],id=list[page][0],last=list.length-1,hero=page===0||id==='review',main=(label,second)=>`<div class="bar"><button class="main" data-go="${page+1}">${label}</button>${second?`<button class="second" data-go="${page+1}">${second}</button>`:''}</div>`
+ const back=`<button class="glass back" data-go="${page-1}" aria-label="Back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>`
+ // One bar for each page between Welcome and the end.
+ const count=id==='review'?0:flow==='Setup'?6:last-1
+ const nav=page===0?`<b>Calorie Tracker</b><button class="glass" data-go="${last}">Skip</button>`:page<last?back+(count?`<div class="dots">${Array.from({length:count},(_,i)=>`<i class="${i<page?'on':''}"></i>`).join('')}</div>`:''):''
+ const bar=page===last?'':id==='welcome'?main(heart+'Use Apple Health','Enter details manually'):id.startsWith('pcc')?main('Turn on the menu','Not now'):id==='sharing'?main('Share foods','Don’t share'):main(id==='review'?'Start tracking':'Continue')
+ phone.innerHTML=(page<last?'<canvas></canvas>':'')+clock+(nav&&`<div class="nav">${nav}</div>`)+pages[id]()+bar+'<div class="home"></div>'
+ const c=phone.querySelector('canvas')
+ if(c){ if(hero){landscape(c,402);c.style.top=id==='review'?'-4px':'46px';c.style.left=0}
+  else{landscape(c,320);c.style.cssText+=';top:-156px;right:-80px;opacity:.32;-webkit-mask:linear-gradient(100deg,transparent,#000 75%);mask:linear-gradient(100deg,transparent,#000 75%)'}}
+ phone.querySelector('.home').style.color=page===last?'#000':'#fff'
+ document.getElementById('flows').innerHTML=Object.keys(flows).map(f=>`<button data-flow="${f}" aria-current="${f===flow}">${f}</button>`).join('')
+ document.getElementById('tabs').innerHTML=list.map((n,i)=>`<button data-go="${i}" aria-current="${i===page}">${n[1]}</button>`).join('')
+}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
+ if(b.dataset.theme){theme=b.dataset.theme;render();phone.querySelector('.fade').classList.remove('fade');phone.querySelector(`[data-theme=${theme}]`).focus({preventScroll:true})}
+ else if(b.dataset.flow){flow=b.dataset.flow;page=0;render()}
+ else if(b.dataset.go){page=+b.dataset.go;render()}})
+function fit(){const s=Math.min(1,(innerWidth-28)/402,Math.max(.72,(innerHeight-140)/874));phone.style.transform=`scale(${s})`;const f=document.getElementById('fit').style;f.width=402*s+'px';f.height=874*s+'px'}
+addEventListener('resize',fit);fit();render()
+</script></body></html>

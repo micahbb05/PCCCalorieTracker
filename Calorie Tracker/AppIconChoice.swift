@@ -44,12 +44,14 @@ enum AppIconManager {
     /// The page where themes are picked is open. iOS shows an alert after every icon change, so the icon waits until
     /// the page or the app is left.
     @MainActor static var isPickingTheme = false
+    /// Setup or What's new is open. The icon waits for the end of it, even if the app is left partway.
+    @MainActor static var isInSetup = false
     /// Keeps the app running after it is left, until the icon has changed.
     @MainActor private static var leavingTask = UIBackgroundTaskIdentifier.invalid
 
     static func apply(_ choice: AppIconChoice, themeRaw: String) {
         DispatchQueue.main.async {
-            guard !isPickingTheme else { return }
+            guard !isPickingTheme, !isInSetup else { return }
             enqueue(desiredIconName: choice.alternateIconName(for: themeRaw))
         }
     }
@@ -58,6 +60,7 @@ enum AppIconManager {
     /// there, it happens when the app is opened again.
     @MainActor
     static func applyOnLeaving(_ choice: AppIconChoice, themeRaw: String) {
+        guard !isInSetup else { return }
         let desired = choice.alternateIconName(for: themeRaw)
         guard UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != desired else { return }
         ensureActivationObservers()
@@ -98,6 +101,8 @@ enum AppIconManager {
     @MainActor
     private static func applyPendingIfNeeded() {
         applyWorkItem = nil
+        // Asked for just before setup opened. It's asked for again when setup closes.
+        guard !isInSetup else { return }
         guard UIApplication.shared.supportsAlternateIcons else { return }
         guard isForegroundActive() || leavingTask != .invalid else {
             scheduleRetry(after: 0.5)

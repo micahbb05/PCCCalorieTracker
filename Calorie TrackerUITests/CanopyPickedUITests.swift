@@ -27,7 +27,7 @@ final class CanopyPickedUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-nutrientGoalsData", quoted(["g_protein": 150]),
             "-dailyEntryArchiveData", quoted([today: [[
                 "id": UUID().uuidString, "name": "Jasmine Rice", "calories": 195, "nutrientValues": ["g_protein": 4],

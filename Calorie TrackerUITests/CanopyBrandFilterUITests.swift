@@ -24,7 +24,7 @@ final class CanopyBrandFilterUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-sharesFoods", "NO", "-recipesData", "\"[]\"",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-recipesData", "\"[]\"",
             "-quickAddFoodsData", quoted([
                 saved("Dunkin’ Iced Latte", 290, 14, "fl oz"), saved("Dunkin’ Sausage, Egg & Cheese Wake-Up Wrap", 290, 1, "wrap"),
                 saved("Great Value Cottage Cheese", 90, 113, "g"), saved("Great Value Large Eggs", 70, 1, "egg"),

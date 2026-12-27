@@ -372,7 +372,10 @@ private struct CanopyAICategory: View {
 }
 
 /// Each theme as a dot of its two main colors. The small pages under Light or dark show the rest of the picked one.
-private struct CanopyThemePicker: View {
+struct CanopyThemePicker: View {
+    /// Around the picked one.
+    var ring = Canopy.accent
+
     var body: some View {
         HStack(spacing: 0) {
             ForEach(CanopyTheme.allCases) { theme in
@@ -382,7 +385,7 @@ private struct CanopyThemePicker: View {
                         .frame(width: 40, height: 40)
                         .padding(6)
                         .overlay {
-                            if isPicked { Circle().strokeBorder(Canopy.accent, lineWidth: 3) }
+                            if isPicked { Circle().strokeBorder(ring, lineWidth: 3) }
                         }
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .contentShape(.rect)

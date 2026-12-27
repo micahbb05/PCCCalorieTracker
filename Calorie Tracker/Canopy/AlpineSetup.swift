@@ -15,7 +15,9 @@ struct AlpineLandscape: View {
     }
 
     private var scene: some View {
-        Canvas { context, size in
+        // Read here, as a canvas doesn't notice by itself that the theme was changed.
+        let colors = CanopyThemeStore.current
+        return Canvas { context, size in
             var left: CGFloat = 0
             var right: CGFloat = 360
             var top: CGFloat = 0
@@ -33,13 +35,13 @@ struct AlpineLandscape: View {
             let width = right - left
             let sky = Path(CGRect(x: left, y: top, width: width, height: 390 - top))
             context.fill(sky, with: .linearGradient(
-                Gradient(colors: [Canopy.head, Canopy.alpine.sky, Canopy.alpine.horizon]),
+                Gradient(colors: [colors.head, colors.alpine.sky, colors.alpine.horizon]),
                 startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: 248)))
             let sun = CGPoint(x: 205, y: 219)
             context.fill(sky, with: .radialGradient(
                 Gradient(colors: [.yellow.opacity(0.48), .clear]), center: sun, startRadius: 30, endRadius: isWide ? 170 : 119))
             context.fill(Path(ellipseIn: CGRect(x: 159, y: 173, width: 92, height: 92)),
-                         with: .color(Canopy.alpine.sun))
+                         with: .color(colors.alpine.sun))
             var seed = 8
             func random() -> CGFloat {
                 seed = seed * 16807 % 2147483647
@@ -66,17 +68,17 @@ struct AlpineLandscape: View {
             skyline([-640,215,-540,182,-470,222,-395,196,-330,232,-255,180,-200,208,-150,190,-70,232],
                     [0,238,72,189,91,202,139,170,175,205,187,202,228,236,310,178,360,219],
                     [410,232,480,186,530,212,575,196,650,236,730,188,800,222,870,196,980,230],
-                    Canopy.alpine.farRidge)
+                    colors.alpine.farRidge)
             if isWide {
-                ridge([-255,180,-200,208,-222,212,-236,198,-240,203], Canopy.alpine.sunlitRidge)
-                ridge([480,186,410,232,445,222,462,204,468,207], Canopy.alpine.sunlitRidge)
+                ridge([-255,180,-200,208,-222,212,-236,198,-240,203], colors.alpine.sunlitRidge)
+                ridge([480,186,410,232,445,222,462,204,468,207], colors.alpine.sunlitRidge)
             }
             ridge([139,170,175,205,187,202,228,236,169,214,157,199,153,202],
-                  Canopy.alpine.sunlitRidge)
+                  colors.alpine.sunlitRidge)
             skyline([-640,230,-530,200,-440,238,-350,212,-260,250,-165,205,-95,222,-25,174],
                     [0,186,44,215,67,211,120,239,147,234,199,259,260,226,300,229,360,193],
                     [392,178,455,224,520,208,610,246,700,206,790,236,880,198,980,225],
-                    Canopy.alpine.nearRidge)
+                    colors.alpine.nearRidge)
             /// How far along a slope a tree stands. A wide scene's slopes turn back at each end, so they never leave the picture.
             func along(_ x: CGFloat) -> CGFloat {
                 guard isWide else { return x - 180 }
@@ -96,9 +98,9 @@ struct AlpineLandscape: View {
                 }
                 ridge(points + [right + 10,390], color)
             }
-            forest(264, 16, -0.19, Canopy.alpine.farForest)
-            forest(300, 36, 0.19, Canopy.alpine.nearForest)
-            forest(337, 62, -0.14, Canopy.head)
+            forest(264, 16, -0.19, colors.alpine.farForest)
+            forest(300, 36, 0.19, colors.alpine.nearForest)
+            forest(337, 62, -0.14, colors.head)
         }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
@@ -154,14 +156,18 @@ struct AlpineScenePage<Words: View, Phone: View>: View {
 
 /// The first page's picture and words.
 struct AlpineWelcome: View {
+    /// On two lines, or one on an iPad.
+    var title = "Your goals,\nyour pace."
+    var detail = "Choose a daily calorie target or let it adjust with your activity."
+
     var body: some View {
         AlpineScenePage {
-            words("Your goals, your pace.")
+            words(title.replacing("\n", with: " "))
         } phone: {
             VStack(spacing: 12) {
                 AlpineHero()
                     .padding(.top, -60)
-                words("Your goals,\nyour pace.")
+                words(title)
             }
             .frame(maxWidth: .infinity)
         }
@@ -172,7 +178,7 @@ struct AlpineWelcome: View {
             Text(title)
                 .font(.system(.largeTitle, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-            Text("Choose a daily calorie target or let it adjust with your activity.")
+            Text(detail)
                 .foregroundStyle(Canopy.headSecondary)
                 .frame(maxWidth: 330)
                 .padding(.horizontal, 24)
@@ -202,9 +208,17 @@ extension View {
     }
 }
 
+/// Where a page is among the ones that count as steps.
+struct AlpineProgress {
+    let step: Int
+    var count = 6
+    /// Says "Step 1 of 6" above the title, besides the bars.
+    var isNamed = true
+}
+
 struct AlpinePage<Content: View>: View {
     /// Nil for a page that isn't one of the steps, and can be answered either way.
-    let step: Int?
+    let progress: AlpineProgress?
     let title: String
     let detail: String
     /// Above the title of a page that isn't one of the steps.
@@ -215,7 +229,7 @@ struct AlpinePage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
-                    if let note = step.map({ "Step \($0) of 3" }) ?? note {
+                    if let note = progress.flatMap({ $0.isNamed ? "Step \($0.step) of \($0.count)" : nil }) ?? note {
                         Text(note).textCase(.uppercase)
                             .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Canopy.arc)
                     }
@@ -255,11 +269,12 @@ struct AlpinePage<Content: View>: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                if let step {
+                if let progress {
                     HStack(spacing: 5) {
-                        ForEach(1...3, id: \.self) { index in
-                            Capsule().fill(index <= step ? Color.white : Color.white.opacity(0.22))
-                                .frame(width: 30, height: 4)
+                        ForEach(1...progress.count, id: \.self) { index in
+                            Capsule().fill(index <= progress.step ? Color.white : Color.white.opacity(0.22))
+                                // Six still fit beside the back button on the narrowest iPhone.
+                                .frame(width: 26, height: 4)
                         }
                     }.accessibilityHidden(true)
                 }

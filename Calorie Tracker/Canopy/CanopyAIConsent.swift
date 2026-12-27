@@ -96,7 +96,7 @@ private struct CanopyAIConsentPage: View {
 
     var body: some View {
         NavigationStack {
-            AlpinePage(step: nil, title: title, detail: detail, note: nil) {
+            AlpinePage(progress: nil, title: title, detail: detail, note: nil) {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(parts, id: \.title) { part in
                         VStack(alignment: .leading, spacing: 2) {

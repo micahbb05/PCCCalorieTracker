@@ -16,7 +16,7 @@ final class CanopyCookingUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += extra + [
-            "-hasCompletedOnboarding", "YES",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0",
             "-recipesData", quoted([[
                 "id": UUID().uuidString, "name": "Chicken Rice Bowl", "servingAmount": 2, "servingUnit": "serving",
                 "createdAt": 780_000_000, "lastUsedAt": 780_000_000,

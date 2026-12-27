@@ -13,6 +13,7 @@ extension ContentView {
         } else {
             List {
                 LabeledContent("Calories today", value: displayedCalorieGoal?.formatted() ?? "—")
+                LabeledContent("Goal type", value: goalTypeForDay(todayDayIdentifier).title)
                 ForEach(activeNutrients) { nutrient in
                     LabeledContent(nutrient.name, value: "\(goalForNutrient(nutrient.key).formatted()) \(nutrient.unit)")
                 }

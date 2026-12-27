@@ -304,7 +304,7 @@ nonisolated struct AIJobPass: Codable, Equatable, Sendable {
     }
 }
 
-/// What may be sent to Google's AI. Saved where the share extension can read it, and only on this device.
+/// What may be sent to Google's AI. Saved where the share extension can read it. `SharingAnswers` keeps every device's the same.
 nonisolated enum AIConsent: String, Sendable {
     /// Photos, described meals and recipes.
     case food = "allowsFoodAI"

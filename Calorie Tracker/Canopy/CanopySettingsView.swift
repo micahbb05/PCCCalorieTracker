@@ -189,11 +189,8 @@ private struct CanopyFoodSharingSetting: View {
         CanopySettingToggle(
             title: "Share the foods you add",
             detail: "Foods you type or scan can be added to the list everyone searches. Never when or how much you ate.",
-            isOn: $isEnabled
+            isOn: Binding(get: { isEnabled }, set: { FoodSharing.answer($0) })
         )
-        .onChange(of: isEnabled) { _, isEnabled in
-            if !isEnabled { FoodSharing.clear() }
-        }
     }
 }
 

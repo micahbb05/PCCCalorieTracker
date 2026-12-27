@@ -41,8 +41,6 @@ extension ContentView {
             canopyOtherNutrients
             if isCurrentDevicePrimaryHealthSource {
                 canopyActivity
-            } else if !isCanopyDayToday || displayedCalorieGoal != nil {
-                LabeledContent("Estimated burn", value: "\(burnedCaloriesForDay(canopyDay).formatted()) cal")
             }
             canopyDaySplit
             if !isCanopyDayToday {

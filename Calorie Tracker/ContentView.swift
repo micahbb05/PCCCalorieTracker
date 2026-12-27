@@ -594,6 +594,9 @@ struct ContentView: View {
     @AppStorage("syncedHealthSourceDeviceTypeRaw") var storedSyncedHealthSourceDeviceTypeRaw: String = ""
     @AppStorage("syncedHealthSourceDeviceID") var storedSyncedHealthSourceDeviceID: String = ""
     @AppStorage("syncedWeightPlanPreferences") var storedSyncedWeightPlanPreferences = ""
+    /// Which smart adjustment the primary uses, only to show it here.
+    @AppStorage("syncedAdjustmentMode") var storedSyncedAdjustmentMode = ""
+    @AppStorage(SharingAnswers.key) var storedSharingAnswersData = ""
     @AppStorage("cloudProgressUpdatedAt") var cloudProgressUpdatedAt: Double = 0
     @AppStorage("primaryHealthSourceDeviceID") var storedPrimaryHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceTypeRaw") var storedPrimaryHealthSourceDeviceTypeRaw: String = ""

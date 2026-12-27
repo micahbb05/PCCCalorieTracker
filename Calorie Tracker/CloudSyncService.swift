@@ -34,6 +34,21 @@ enum AppDeviceIdentity {
         defaults.set(currentVendorID, forKey: deviceVendorIDKey)
         return generated
     }
+
+    /// Any kind of device can be primary. Until one is recorded, as on the first device set up, this one is.
+    static func isPrimary(_ deviceID: String, primaryID: String, legacyPrimaryID: String) -> Bool {
+        let owner = primaryID.isEmpty ? legacyPrimaryID : primaryID
+        return owner.isEmpty || owner == deviceID
+    }
+
+    /// The same rule from saved settings, for code that runs without the app's screens.
+    static func isPrimary(defaults: UserDefaults = .standard) -> Bool {
+        isPrimary(
+            currentDeviceID(defaults: defaults),
+            primaryID: defaults.string(forKey: "primaryHealthSourceDeviceID") ?? "",
+            legacyPrimaryID: defaults.string(forKey: "syncedHealthSourceDeviceID") ?? ""
+        )
+    }
 }
 
 struct CloudSyncPayload: Codable, Equatable, Sendable {
@@ -97,6 +112,10 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     var proteinPerPound: Int?
     var progressUpdatedAt: Double? = nil
     var weightPlanPreferences: SyncedWeightPlanPreferences? = nil
+    /// An `AdjustmentMode`. Nil from older versions.
+    var adjustmentMode: String? = nil
+    /// See `SharingAnswers`. Nil until a question is answered, and from older versions.
+    var sharingAnswers: [String: SharingAnswer]? = nil
 }
 
 struct SyncedWeightPlanPreferences: Codable, Equatable, Sendable {
@@ -160,6 +179,17 @@ struct CloudSyncEnvelope: Codable, Sendable {
         storageVersion = try container.decodeIfPresent(Int.self, forKey: .storageVersion) ?? 1
         originDeviceType = try container.decodeIfPresent(CloudSyncOriginDeviceType.self, forKey: .originDeviceType) ?? .unknown
         originDeviceID = try container.decodeIfPresent(String.self, forKey: .originDeviceID)
+    }
+
+    /// Data without a primary belongs to the device that saved it, so one just added can't replace its goals.
+    var primaryDevice: (id: String, typeRaw: String?)? {
+        let owners = [
+            (payload.primaryHealthSourceDeviceID, payload.primaryHealthSourceDeviceTypeRaw),
+            (payload.syncedHealthSourceDeviceID, payload.syncedHealthSourceDeviceTypeRaw),
+            (originDeviceID, originDeviceType.rawValue)
+        ]
+        for case let (id?, typeRaw) in owners where !id.isEmpty { return (id, typeRaw) }
+        return nil
     }
 }
 

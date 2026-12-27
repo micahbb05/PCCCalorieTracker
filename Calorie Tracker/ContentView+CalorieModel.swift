@@ -231,7 +231,7 @@ extension ContentView {
     }
     var calorieHeroDisplay: (value: Int?, title: String) {
         if shouldDeferCalorieDisplay {
-            return (nil, "Syncing Health activity...")
+            return (nil, shouldUseSyncedPrimaryHealthSource ? "Waiting for your primary device" : "Syncing Health activity...")
         }
 
         let dayGoalType = goalTypeForDay(todayDayIdentifier)

@@ -76,6 +76,7 @@ enum FoodSharing {
     static func answer(_ shares: Bool, in defaults: UserDefaults = .standard) {
         defaults.set(shares, forKey: enabledKey)
         if !shares { clear(defaults) }
+        SharingAnswers.record(in: defaults)
     }
 
     static func waiting(_ defaults: UserDefaults = .standard) -> [SharedFood] {

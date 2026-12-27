@@ -185,7 +185,7 @@ struct AppSettingsTabView: View {
                 }
             }
 
-            settingsCard(title: "Health Source", subtitle: "Choose which device calculates the calorie totals shown on your other devices.") {
+            settingsCard(title: "Primary Device", subtitle: "Choose which device calculates the calorie totals shown on your other devices.") {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: isCurrentDevicePrimaryHealthSource ? "checkmark.circle.fill" : "iphone.gen3")
@@ -198,7 +198,7 @@ struct AppSettingsTabView: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(titleColor)
 
-                            Text("Use this when switching phones so your new device can update goals and progress.")
+                            Text("Goals and exercise can be changed only on the primary device. The others can still log food.")
                                 .font(.caption)
                                 .foregroundStyle(secondaryTextColor)
                                 .fixedSize(horizontal: false, vertical: true)

@@ -304,6 +304,8 @@ extension ContentView {
         Task {
             // Anything the app was opened for comes first. It's asked another time then.
             try? await Task.sleep(for: .seconds(1))
+            // Another device may have answered already.
+            for _ in 0..<20 where !hasBootstrappedCloudSync { try? await Task.sleep(for: .milliseconds(500)) }
             guard UIApplication.shared.applicationState == .active, hasCompletedOnboarding, !isShowingModal, !FoodSharing.hasAnswered() else { return }
             canopy.sheet = .shareFoods
         }

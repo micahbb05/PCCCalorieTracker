@@ -654,7 +654,9 @@ extension ContentView {
             syncWidgetSnapshot()
             return
         }
-        guard hasLiveCalorieInputsToday || healthKitService.authorizationState != .connected else {
+        // Health also says it isn't connected before it has been asked, so wait for its answer.
+        guard healthKitService.hasFreshDataToday,
+              stepActivityService.hasFreshDataToday || healthKitService.authorizationState != .connected else {
             // Only totals based on real Health data are saved; settings still reach the widget.
             syncWidgetSnapshot()
             return

@@ -200,10 +200,9 @@ extension ContentView {
 
         let localPayload = cloudSyncPayload
         // The stored CloudKit owner wins even if a former primary has newer offline food edits.
-        let ownerID = cloud.payload.primaryHealthSourceDeviceID ?? cloud.payload.syncedHealthSourceDeviceID
-            ?? localPayload.primaryHealthSourceDeviceID
-        let ownerType = cloud.payload.primaryHealthSourceDeviceTypeRaw ?? cloud.payload.syncedHealthSourceDeviceTypeRaw
-            ?? localPayload.primaryHealthSourceDeviceTypeRaw
+        let owner = cloud.primaryDevice
+        let ownerID = owner?.id ?? localPayload.primaryHealthSourceDeviceID
+        let ownerType = owner?.typeRaw ?? (ownerID == localDeviceID ? localDeviceType : .unknown).rawValue
         let isPublishingProgress = ownerID == localDeviceID && isCurrentDevicePrimaryHealthSource
         var mergedPayload: CloudSyncPayload
         if cloud.payload == localPayload || (isUploadingChange && isPublishingProgress && cloud.payload == cloudSyncStatus.lastSyncedPayload) {
@@ -239,7 +238,13 @@ extension ContentView {
 
         let mergedUpdatedAt = max(localUpdatedAt, cloud.updatedAt)
         cloudSyncStatus.lastSyncedPayload = mergedPayload
-        if mergedPayload != localPayload {
+        // A new publish time alone doesn't need everything loaded again.
+        var datedLocalPayload = localPayload
+        datedLocalPayload.progressUpdatedAt = mergedPayload.progressUpdatedAt
+        if mergedPayload == datedLocalPayload {
+            cloudProgressUpdatedAt = mergedPayload.progressUpdatedAt ?? 0
+        }
+        if mergedPayload != datedLocalPayload {
             applyCloudSyncPayload(mergedPayload, updatedAt: mergedUpdatedAt)
         } else if mergedUpdatedAt > localUpdatedAt {
             cloudSyncLocalModifiedAt = mergedUpdatedAt
@@ -321,6 +326,7 @@ extension ContentView {
             primaryMarks: primaryMarks,
             secondaryMarks: secondaryMarks
         )
+        let sharingAnswers = SharingAnswers.merged(primary.sharingAnswers ?? [:], secondary.sharingAnswers ?? [:])
         // Keep old days missing from the current primary, including records written by older versions.
         let goals = backfilledProgressArchive(
             progress.dailyCalorieGoalArchiveData, previousProgress?.dailyCalorieGoalArchiveData, values: Int.self
@@ -391,7 +397,9 @@ extension ContentView {
             healthWorkoutChangesData: nil,
             proteinPerPound: progress.proteinPerPound,
             progressUpdatedAt: progress.progressUpdatedAt,
-            weightPlanPreferences: progress.weightPlanPreferences
+            weightPlanPreferences: progress.weightPlanPreferences,
+            adjustmentMode: progress.adjustmentMode,
+            sharingAnswers: sharingAnswers.isEmpty ? nil : sharingAnswers
         )
     }
 
@@ -423,8 +431,7 @@ extension ContentView {
     }
 
     func ensureExplicitPrimaryHealthSourceForNewCloudAccount() {
-        guard currentCloudOriginDeviceType == .iphone, storedPrimaryHealthSourceDeviceID.isEmpty,
-              storedSyncedHealthSourceDeviceID.isEmpty else {
+        guard storedPrimaryHealthSourceDeviceID.isEmpty, storedSyncedHealthSourceDeviceID.isEmpty else {
             return
         }
 
@@ -557,6 +564,8 @@ extension ContentView {
         }
 
         cloudSyncStatus.isInFlight = true
+        // Answers from before their times were kept.
+        SharingAnswers.record(givenAt: 0)
         setCloudSyncStatus(
             level: .checking,
             title: "Checking iCloud sync",
@@ -633,6 +642,12 @@ extension ContentView {
         }
         caloriePlanningModeRaw = payload.caloriePlanningModeRaw ?? caloriePlanningModeRaw
         storedSyncedWeightPlanPreferences = payload.weightPlanPreferences.flatMap { StableJSON.string($0) } ?? ""
+        storedSyncedAdjustmentMode = payload.adjustmentMode ?? ""
+        if let answers = payload.sharingAnswers {
+            SharingAnswers.apply(answers)
+            // Answered on another device while it was being asked here.
+            if case .shareFoods = canopy.sheet, FoodSharing.hasAnswered() { canopy.sheet = nil }
+        }
         storedRecipesData = payload.recipesData ?? storedRecipesData
         storedSyncMarksData = payload.syncMarksData ?? ""
         // An older version of the app on another device doesn't send this.
@@ -682,7 +697,8 @@ extension ContentView {
     }
 
     var cloudSyncPayload: CloudSyncPayload {
-        CloudSyncPayload(
+        let sharingAnswers = SharingAnswers.decoded(storedSharingAnswersData)
+        return CloudSyncPayload(
             hasCompletedOnboarding: hasCompletedOnboarding || canopy.setup.isReplay,
             deficitCalories: storedDeficitCalories,
             useWeekendDeficit: useWeekendDeficit,
@@ -736,7 +752,11 @@ extension ContentView {
             progressUpdatedAt: cloudProgressUpdatedAt > 0 ? cloudProgressUpdatedAt : nil,
             weightPlanPreferences: isCurrentDevicePrimaryHealthSource
                 ? SyncedWeightPlanPreferences(weightGoalState)
-                : decodedArchive(storedSyncedWeightPlanPreferences, as: SyncedWeightPlanPreferences.self)
+                : decodedArchive(storedSyncedWeightPlanPreferences, as: SyncedWeightPlanPreferences.self),
+            adjustmentMode: isCurrentDevicePrimaryHealthSource
+                ? adjustmentLedger.mode.rawValue
+                : (storedSyncedAdjustmentMode.isEmpty ? nil : storedSyncedAdjustmentMode),
+            sharingAnswers: sharingAnswers.isEmpty ? nil : sharingAnswers
         )
     }
 
@@ -765,10 +785,7 @@ extension ContentView {
         if storedPrimaryHealthSourceDeviceID.isEmpty, !storedSyncedHealthSourceDeviceID.isEmpty {
             return storedSyncedHealthSourceDeviceID
         }
-        if storedPrimaryHealthSourceDeviceID.isEmpty, currentCloudOriginDeviceType == .iphone {
-            return currentHealthSourceDeviceID
-        }
-        return storedPrimaryHealthSourceDeviceID
+        return storedPrimaryHealthSourceDeviceID.isEmpty ? currentHealthSourceDeviceID : storedPrimaryHealthSourceDeviceID
     }
 
     var primaryHealthSourceDeviceTypeForSync: CloudSyncOriginDeviceType {
@@ -781,37 +798,31 @@ extension ContentView {
         {
             return synced
         }
-        if storedPrimaryHealthSourceDeviceID.isEmpty, currentCloudOriginDeviceType == .iphone {
-            return .iphone
-        }
-        return .unknown
+        return isCurrentDevicePrimaryHealthSource ? currentCloudOriginDeviceType : .unknown
     }
 
     var isCurrentDevicePrimaryHealthSource: Bool {
-        let currentID = currentHealthSourceDeviceID
-        if storedPrimaryHealthSourceDeviceID.isEmpty {
-            if !storedSyncedHealthSourceDeviceID.isEmpty {
-                return storedSyncedHealthSourceDeviceID == currentID
-            }
-            return currentCloudOriginDeviceType == .iphone
-        }
-        return storedPrimaryHealthSourceDeviceID == currentID
+        AppDeviceIdentity.isPrimary(
+            currentHealthSourceDeviceID,
+            primaryID: storedPrimaryHealthSourceDeviceID,
+            legacyPrimaryID: storedSyncedHealthSourceDeviceID
+        )
     }
 
     var primaryHealthSourceStatusText: String {
         if isCurrentDevicePrimaryHealthSource {
-            return "This device is the primary Health source."
+            return "This is your primary device."
         }
         let sourceType = primaryHealthSourceDeviceTypeForSync
         switch sourceType {
         case .iphone:
-            return "Another iPhone is the primary Health source."
+            return "An iPhone is your primary device."
         case .ipad:
-            return "An iPad is the primary Health source."
+            return "An iPad is your primary device."
         case .mac:
-            return "A Mac is the primary Health source."
+            return "A Mac is your primary device."
         case .unknown:
-            return "Another device is the primary Health source."
+            return "Another device is your primary device."
         }
     }
 

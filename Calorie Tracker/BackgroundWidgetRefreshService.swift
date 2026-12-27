@@ -352,42 +352,7 @@ final class BackgroundWidgetRefreshService {
 
     private func usesSyncedHealthSource() -> Bool { !isCurrentDevicePrimaryHealthSource() }
 
-    private func currentCloudOriginDeviceType() -> CloudSyncOriginDeviceType {
-        switch UIDevice.current.userInterfaceIdiom {
-        case .phone:
-            return .iphone
-        case .pad:
-            return .ipad
-        case .mac:
-            return .mac
-        default:
-            return .unknown
-        }
-    }
-
-    private func syncedHealthSourceDeviceID() -> String {
-        defaults.string(forKey: "syncedHealthSourceDeviceID") ?? ""
-    }
-
-    private func currentHealthSourceDeviceID() -> String {
-        AppDeviceIdentity.currentDeviceID(defaults: defaults)
-    }
-
-    private func primaryHealthSourceDeviceID() -> String {
-        defaults.string(forKey: "primaryHealthSourceDeviceID") ?? ""
-    }
-
-    private func isCurrentDevicePrimaryHealthSource() -> Bool {
-        let primaryID = primaryHealthSourceDeviceID()
-        if primaryID.isEmpty {
-            let syncedID = syncedHealthSourceDeviceID()
-            if !syncedID.isEmpty {
-                return syncedID == currentHealthSourceDeviceID()
-            }
-            return currentCloudOriginDeviceType() == .iphone
-        }
-        return primaryID == currentHealthSourceDeviceID()
-    }
+    private func isCurrentDevicePrimaryHealthSource() -> Bool { AppDeviceIdentity.isPrimary(defaults: defaults) }
 
     private func loadState() -> StoredState {
         // Fallbacks match the `@AppStorage` defaults in ContentView, which aren't stored until changed.

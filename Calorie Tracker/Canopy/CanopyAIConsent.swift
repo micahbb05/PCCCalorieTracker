@@ -54,6 +54,7 @@ enum AIConsentQuestion {
             if page.presentingViewController == nil { answer.give(false) }
         }
         consent.answer(isAllowed)
+        SharingAnswers.record()
         return isAllowed
     }
 
@@ -194,7 +195,12 @@ struct CanopyAIConsentSettings: View {
 
     private func setting(_ consent: AIConsent, _ isAllowed: Bool) -> Binding<Bool> {
         Binding(get: { isAllowed }, set: { isOn in
-            if isOn { Task { await AIConsentQuestion.allows(consent) } } else { consent.answer(false) }
+            if isOn {
+                Task { await AIConsentQuestion.allows(consent) }
+            } else {
+                consent.answer(false)
+                SharingAnswers.record()
+            }
         })
     }
 }

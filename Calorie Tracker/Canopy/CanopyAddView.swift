@@ -162,11 +162,11 @@ struct CanopyAddView: View {
             if !isEmpty { onStartPicking() }
         }
         .task(id: libraryVersion) { library = sources.library() }
-        .task(id: common.searchID(trimmedQuery)) { await common.search(CanopyCommonSearch.words(in: trimmedQuery)) }
+        .task(id: common.searchID(trimmedQuery)) { await common.search(trimmedQuery) }
         .task(id: submittedQuery) {
             guard let text = submittedQuery, !text.isEmpty, text == trimmedQuery else { return }
             if let restaurant = common.scope {
-                await common.search(CanopyCommonSearch.words(in: text))
+                await common.search(text)
                 guard !Task.isCancelled, common.scope == restaurant, text == trimmedQuery,
                       common.loadedScope == restaurant,
                       common.loadedKey == CanopyCommonSearch.words(in: text).lowercased() else { return }
@@ -182,7 +182,7 @@ struct CanopyAddView: View {
                 query = filter.rest
                 return
             }
-            await common.search(CanopyCommonSearch.words(in: text))
+            await common.search(text)
             guard !Task.isCancelled, common.scope == nil, text == trimmedQuery else { return }
             submittedQuery = nil
             if LocalFoodSearch(query: text, library: library.foods, served: menuFoods, common: common).needsAI {

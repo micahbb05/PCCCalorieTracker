@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import Synchronization
+import Observation
 
 /// Keeps the food list on this iPhone up to date with the server's. Searching never waits for it.
 nonisolated enum CommonFoodsUpdate {
@@ -10,7 +10,32 @@ nonisolated enum CommonFoodsUpdate {
     /// The columns this version of the app reads.
     static let format = 2
     private static let checkedKey = "commonFoodsCheckedAt"
-    private static let isChecking = Atomic(false)
+    @MainActor static let refresh = Refresh()
+
+    /// Keep concurrent foreground checks from downloading the list twice.
+    @MainActor @Observable
+    final class Refresh {
+        private var pending: Task<CommonFoods?, Error>?
+        private(set) var installedVersion = 0
+
+        @discardableResult
+        func run(now: Date = .now) async throws -> Bool {
+            if let pending { return try await pending.value != nil }
+            let job = Task.detached(priority: .utility) {
+                let version = await CommonFoods.shared.value?.version ?? 0
+                return try await CommonFoodsUpdate.check(against: version)
+            }
+            pending = job
+            defer { pending = nil }
+            let newer = try await job.value
+            if let newer {
+                CommonFoods.use(newer)
+                installedVersion = newer.version
+            }
+            UserDefaults.standard.set(now, forKey: CommonFoodsUpdate.checkedKey)
+            return newer != nil
+        }
+    }
 
     /// The last list the server sent.
     static var savedFile: URL {
@@ -22,17 +47,8 @@ nonisolated enum CommonFoodsUpdate {
         let defaults = UserDefaults.standard
         let last = defaults.object(forKey: checkedKey) as? Date ?? .distantPast
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
-              abs(now.timeIntervalSince(last)) > 24 * 60 * 60,
-              isChecking.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged else { return }
-        Task.detached(priority: .utility) {
-            defer { isChecking.store(false, ordering: .releasing) }
-            // Offline or a bad answer: the list here stays, and it's tried again next time.
-            do {
-                let newer = try await check(against: CommonFoods.shared.value?.version ?? 0)
-                defaults.set(now, forKey: checkedKey)
-                if let newer { CommonFoods.use(newer) }
-            } catch {}
-        }
+              abs(now.timeIntervalSince(last)) > 24 * 60 * 60 else { return }
+        Task { _ = try? await refresh.run(now: now) }
     }
 
     /// Downloads and saves the server's list when it's newer. Nil when it isn't.

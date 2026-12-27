@@ -385,14 +385,16 @@ struct CanopySearchResults<RowMenu: View>: View {
 
     // Keep the same list in place when the restaurant becomes a filter. A new
     // keystroke can reuse the last rows until the local lookup finishes.
+    private var displayedQuery: String { common.displayQuery(for: query) }
+
     private var previewingMenu: Bool {
         guard common.scope == nil, let restaurant = common.menuOf, common.browsingRestaurant else { return false }
-        return common.filter(in: query + " ")?.brand == restaurant
+        return common.filter(in: displayedQuery + " ")?.brand == restaurant
     }
 
     var body: some View {
         if common.scope != nil || previewingMenu {
-            let ready = common.scope == common.loadedScope && (previewingMenu ||
+            let ready = common.scope == common.loadedScope && ((previewingMenu && displayedQuery == query) ||
                 common.loadedKey == CanopyCommonSearch.words(in: query).lowercased())
             let sameMenu = common.loadedScope == common.scope || common.menuOf == common.scope
             let typed = ready && !previewingMenu ? CanopyTypedAmount(query) : nil
@@ -408,7 +410,9 @@ struct CanopySearchResults<RowMenu: View>: View {
             }
             if !previewingMenu && !query.isEmpty { aiSection }
         } else {
-            generalResults
+            generalResults(for: displayedQuery)
+                .allowsHitTesting(displayedQuery == query)
+            aiSection
         }
         if common.needsCredit {
             // Its license asks for this wherever its foods are shown.
@@ -421,7 +425,7 @@ struct CanopySearchResults<RowMenu: View>: View {
     }
 
     @ViewBuilder
-    private var generalResults: some View {
+    private func generalResults(for query: String) -> some View {
         let results = LocalFoodSearch(query: query, library: library.foods, served: diningMenu?.foods ?? [], common: common)
         if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
         if let best = results.best {
@@ -431,12 +435,11 @@ struct CanopySearchResults<RowMenu: View>: View {
         }
         sections(results, extra: false)
         if results.disclosureCount > 0 {
-            disclosure(count: results.disclosureCount)
+            disclosure(count: results.disclosureCount, query: query)
             if common.revealedQuery == query {
                 sections(results, extra: true)
             }
         }
-        aiSection
     }
 
     @ViewBuilder
@@ -476,7 +479,7 @@ struct CanopySearchResults<RowMenu: View>: View {
         }
     }
 
-    private func disclosure(count: Int) -> some View {
+    private func disclosure(count: Int, query: String) -> some View {
         let expanded = common.revealedQuery == query
         return Button {
             withAnimation(.snappy) { common.revealedQuery = expanded ? nil : query }
@@ -702,8 +705,19 @@ final class CanopyCommonSearch {
         return scope + " " + text
     }
 
+    private var loadedVersion = 0
+    private var loadedQuery = ""
+
+    /// Render personal and catalog rows from the same completed lookup. The editor
+    /// and AI submission still use the live text. Amount-only edits apply immediately.
+    func displayQuery(for query: String) -> String {
+        guard scope == nil, loadedScope == nil, !loadedQuery.isEmpty,
+              loadedKey != Self.words(in: query).lowercased() else { return query }
+        return loadedQuery
+    }
+
     func searchID(_ text: String) -> String {
-        (scope ?? "") + "\n" + Self.words(in: text)
+        String(CommonFoodsUpdate.refresh.installedVersion) + "\n" + (scope ?? "") + "\n" + Self.words(in: text)
     }
 
     /// What to look up for the text: the food without how much of it, so changing the amount doesn't search again.
@@ -714,11 +728,12 @@ final class CanopyCommonSearch {
     }
 
     func search(_ text: String) async {
-        let key = text.lowercased()
+        let key = Self.words(in: text).lowercased()
         let brand = scope
-        guard key != loadedKey || brand != loadedScope else { return }
+        let version = CommonFoodsUpdate.refresh.installedVersion
+        guard key != loadedKey || brand != loadedScope || loadedVersion != version else { return }
         if let brand {
-            if key.isEmpty, menuOf == brand {
+            if key.isEmpty, menuOf == brand, loadedVersion == version {
                 loadedScope = brand
                 loadedKey = key
                 menuOf = nil
@@ -726,6 +741,7 @@ final class CanopyCommonSearch {
             }
             let matches = await CommonFoods.menu(brand, matching: key)
             guard !Task.isCancelled, scope == brand else { return }
+            loadedVersion = version
             loadedKey = key
             loadedScope = brand
             menu = matches.map { CanopyMenuItem($0, isInMenu: true) }
@@ -733,21 +749,22 @@ final class CanopyCommonSearch {
             needsCredit = !menu.isEmpty
             return
         }
-        guard key.count >= 3 || filter(in: key, submitted: true) != nil else {
-            let catalog = await CommonFoods.shared.value
-            guard !Task.isCancelled else { return }
-            loadedKey = key
-            var results = CommonFoods.Results()
-            if let catalog { results.restaurantNames = catalog.restaurantNames }
-            show(results)
-            state = .idle
-            return
+        let shouldSearch = key.count >= 3 || filter(in: key, submitted: true) != nil
+        let results: CommonFoods.Results
+        if shouldSearch {
+            results = await CommonFoods.results(for: key)
+        } else {
+            var empty = CommonFoods.Results()
+            if let catalog = await CommonFoods.shared.value { empty.restaurantNames = catalog.restaurantNames }
+            results = empty
         }
-        let results = await CommonFoods.results(for: key)
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, scope == nil, version == CommonFoodsUpdate.refresh.installedVersion else { return }
+        // Commit the query and its matches together, without clearing the old rows first.
+        loadedVersion = version
+        loadedQuery = text
         loadedKey = key
         show(results)
-        state = .loaded
+        state = shouldSearch ? .loaded : .idle
     }
 
     func showLessOfYourFoods() {

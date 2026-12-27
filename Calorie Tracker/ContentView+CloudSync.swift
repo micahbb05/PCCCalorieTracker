@@ -832,13 +832,20 @@ extension ContentView {
     func makeThisDevicePrimaryHealthSource() {
         guard !cloudSyncStatus.isInFlight else { return }
         cloudSyncStatus.isInFlight = true
-        setCloudSyncStatus(level: .checking, title: "Switching primary device", detail: "Checking Apple Health and iCloud.")
+        cloudSyncStatus.isSwitchingPrimary = true
+        cloudSyncStatus.primarySwitchFailure = nil
+        if !AppUI.isCanopy {
+            setCloudSyncStatus(level: .checking, title: "Switching primary device", detail: "Checking Apple Health and iCloud.")
+        }
         Task {
-            defer { cloudSyncStatus.isInFlight = false }
+            defer {
+                cloudSyncStatus.isSwitchingPrimary = false
+                cloudSyncStatus.isInFlight = false
+            }
             await healthKitService.requestAccessAndRefresh()
             guard healthKitService.authorizationState == .connected else {
-                setCloudSyncStatus(level: .warning, title: "Apple Health access is needed",
-                                   detail: "Allow Apple Health access on this device and try again.")
+                reportPrimarySwitchFailure(level: .warning, title: "Apple Health access is needed",
+                                           detail: "Allow Apple Health access on this device and try again.")
                 return
             }
             let deviceID = currentHealthSourceDeviceID
@@ -877,8 +884,17 @@ extension ContentView {
                                    detail: "This device now updates your calorie goals and progress.",
                                    markSuccessAt: Date())
             } catch {
-                updateCloudSyncStatusAfterFailure(error)
+                let (level, title, detail) = cloudSyncStatusPresentation(for: error)
+                reportPrimarySwitchFailure(level: level, title: title, detail: detail)
             }
+        }
+    }
+
+    private func reportPrimarySwitchFailure(level: CloudSyncStatusLevel, title: String, detail: String) {
+        if AppUI.isCanopy {
+            cloudSyncStatus.primarySwitchFailure = (title, detail)
+        } else {
+            setCloudSyncStatus(level: level, title: title, detail: detail)
         }
     }
 

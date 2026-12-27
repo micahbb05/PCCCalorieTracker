@@ -103,6 +103,12 @@ struct CanopyTypedAmount: Equatable {
     /// A number on its own, first or last.
     private static func bare(in tokens: [String]) -> Found? {
         if let (amount, end) = number(at: 0, in: tokens) {
+            // Catalog searches accept fat and lean percentages without a percent sign.
+            let food = tokens[end...].joined(separator: " ")
+            if end == 1, tokens[0].allSatisfy(\.isASCIIDigit) {
+                if (amount == 1 || amount == 2), food == "milk" { return nil }
+                if (70.0...99.0).contains(amount), food == "ground beef" || food == "lean ground beef" { return nil }
+            }
             return (amount, nil, 0..<(end < tokens.count && tokens[end] == "x" ? end + 1 : end))
         }
         for start in tokens.indices.dropFirst() {

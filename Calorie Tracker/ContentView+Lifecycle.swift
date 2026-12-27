@@ -302,18 +302,26 @@ extension ContentView {
 
     /// Once, for people who skipped the question in setup or finished setup before it had one.
     private func askToShareFoods() {
-        guard AppUI.isCanopy, hasCompletedOnboarding, !FoodSharing.hasAnswered() else { return }
-        Task {
+        foodSharingPromptTask?.cancel()
+        guard AppUI.isCanopy, canOfferFoodSharing else { return }
+        foodSharingPromptTask = Task {
             // Anything the app was opened for comes first. It's asked another time then.
             try? await Task.sleep(for: .seconds(1))
             // Another device may have answered already.
-            for _ in 0..<20 where !hasBootstrappedCloudSync { try? await Task.sleep(for: .milliseconds(500)) }
-            guard UIApplication.shared.applicationState == .active, hasCompletedOnboarding, !isShowingModal, !FoodSharing.hasAnswered() else { return }
+            for _ in 0..<20 where !Task.isCancelled && !hasBootstrappedCloudSync {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active, canOfferFoodSharing else { return }
             canopy.sheet = .shareFoods
         }
     }
 
+    private var canOfferFoodSharing: Bool {
+        selectedTab == .today && canopy.shownDay == nil && !isShowingModal && !FoodSharing.hasAnswered()
+    }
+
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
+        if newPhase != .active { foodSharingPromptTask?.cancel() }
         AIJobAPI.sharedDefaults?.set(aiPortionMeasurementPreference.rawValue, forKey: AIJobAPI.portionPreferenceKey)
         if newPhase == .background {
             AppIconManager.applyOnLeaving(selectedAppIconChoice, themeRaw: appThemeStyleRaw)

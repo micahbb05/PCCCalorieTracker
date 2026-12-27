@@ -136,6 +136,7 @@ extension ContentView {
         // Leaving a past day ends looking at it, so the tab opens on today.
         .onChange(of: selectedTab) { old, _ in
             if old == .today { canopy.shownDay = nil }
+            foodSharingPromptTask?.cancel()
         }
         .tabViewBottomAccessory(isEnabled: !jobs.isEmpty || !timers.isEmpty) {
             HStack(spacing: 0) {

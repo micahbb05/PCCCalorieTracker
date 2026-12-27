@@ -9,6 +9,8 @@ final class CloudSyncStatus {
     var detail = "The app will keep working locally until iCloud sync is ready."
     var lastSuccessAt: Date?
     var isInFlight = false
+    var isSwitchingPrimary = false
+    var primarySwitchFailure: (title: String, detail: String)?
 
     /// The data last known to match iCloud, so receiving it doesn't count as a change to upload.
     @ObservationIgnored var lastSyncedPayload: CloudSyncPayload?

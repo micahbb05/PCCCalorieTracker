@@ -122,7 +122,10 @@ extension ContentView {
     private var canopySyncSettings: some View {
         CanopySettingsCard(title: "Sync") {
             Observing {
-                CanopySettingRow(title: "iCloud", detail: cloudSyncStatus.isInFlight ? "Syncing…" : cloudSyncStatus.title) {
+                let showsRecovery = cloudSyncStatus.level == .warning || cloudSyncStatus.level == .error
+                let status = showsRecovery ? cloudSyncStatus.title + "\n" + cloudSyncStatus.detail : cloudSyncStatus.title
+                let isSyncing = cloudSyncStatus.isInFlight && !cloudSyncStatus.isSwitchingPrimary
+                CanopySettingRow(title: "iCloud", detail: isSyncing ? "Syncing…" : status) {
                     Button("Sync now") { Task(priority: .utility) { await bootstrapCloudSync(trigger: .manual) } }
                         .canopyTap(.bordered)
                         .buttonBorderShape(.capsule)
@@ -133,13 +136,18 @@ extension ContentView {
             if isCurrentDevicePrimaryHealthSource {
                 CanopySettingValue(title: "Primary device", value: "This \(UIDevice.current.model)")
             } else {
-                CanopySettingRow(title: "Primary device", detail: primaryHealthSourceStatusText) {
-                    Button("Make primary") { makeThisDevicePrimaryHealthSource() }
-                        .canopyTap(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .tint(Canopy.accent)
-                        .disabled(cloudSyncStatus.isInFlight)
-                        .accessibilityLabel("Make this device primary")
+                Observing {
+                    let failure = cloudSyncStatus.primarySwitchFailure
+                    let detail = failure.map { primaryHealthSourceStatusText + "\n" + $0.title + "\n" + $0.detail }
+                    let status = cloudSyncStatus.isSwitchingPrimary ? "Checking Apple Health and iCloud…" : detail ?? primaryHealthSourceStatusText
+                    CanopySettingRow(title: "Primary device", detail: status) {
+                        Button("Make primary") { makeThisDevicePrimaryHealthSource() }
+                            .canopyTap(.bordered)
+                            .buttonBorderShape(.capsule)
+                            .tint(Canopy.accent)
+                            .disabled(cloudSyncStatus.isInFlight)
+                            .accessibilityLabel("Make this device primary")
+                    }
                 }
                 if cloudProgressUpdatedAt > 0 {
                     CanopySettingValue(

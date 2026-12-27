@@ -1,7 +1,8 @@
-:root{--ink:#1b2126;--soft:#5b646b;--line:#dcdfdf;--ground:#eef0ee;--link:#1f57cc}
+:root{color-scheme:light dark;--page:#fff;--ink:#1b2126;--body:#3d464c;--soft:#5b646b;--mark:#9aa2a7;--line:#dcdfdf;--ground:#eef0ee;--link:#1f57cc}
+@media(prefers-color-scheme:dark){:root{--page:#121517;--ink:#f1f3f4;--body:#c5cbcf;--soft:#9da6ac;--mark:#747d83;--line:#2e3438;--ground:#1c2124;--link:#8fb4ff}}
 *{box-sizing:border-box;margin:0}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
-body{font:400 19px/1.55 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff;-webkit-font-smoothing:antialiased}
+body{font:400 19px/1.55 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--page);-webkit-font-smoothing:antialiased}
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
 :focus-visible{outline:3px solid var(--link);outline-offset:3px;border-radius:6px}
 img{display:block;width:100%}
@@ -15,18 +16,18 @@ nav{display:flex;align-items:center;gap:32px;height:76px;font-size:16px}nav a{co
 .get{display:inline-flex;align-items:center;gap:10px;background:#000;color:#fff;border-radius:12px;height:54px;padding:0 23px 0 19px;font-size:17px;font-weight:600;white-space:nowrap}
 .get:hover{background:#2b2f33;text-decoration:none}.get svg{width:20px;height:24px;fill:#fff;margin-top:-3px}
 .top{display:grid;grid-template-columns:1.5fr 1fr;gap:72px;align-items:end;padding-top:56px;padding-bottom:56px}
-.top p{margin-bottom:24px;color:#3d464c}
+.top p{margin-bottom:24px;color:var(--body)}
 .table{height:min(60vw,720px);object-fit:cover;object-position:50% 46%}
 .over{display:grid;grid-template-columns:1fr 1.5fr;gap:72px;padding-top:128px;padding-bottom:128px}
-.over .lead p{margin-top:20px;color:#3d464c;max-width:24em}
+.over .lead p{margin-top:20px;color:var(--body);max-width:24em}
 .over dl{display:grid;gap:30px}.over dl div{padding-top:28px;border-top:1px solid var(--line)}.over dl div:first-child{border:0;padding-top:6px}
 .over dt{font-size:20px;font-weight:600;letter-spacing:-.006em}.over dd{margin:5px 0 0;color:var(--soft);max-width:34em}
 .cook{display:grid;grid-template-columns:1.12fr 1fr;background:var(--ground)}
 .cook img{height:660px;object-fit:cover}
 .cook div{align-self:center;padding:72px max(40px,calc((100vw - 1200px)/2 + 40px)) 72px 80px}
-.cook p{margin-top:20px;color:#3d464c;max-width:27em}
+.cook p{margin-top:20px;color:var(--body);max-width:27em}
 .one{display:grid;grid-template-columns:1.2fr 1fr;gap:72px;padding-top:120px;overflow:hidden}
-.one .t{padding-bottom:120px;align-self:center}.one p{margin-top:20px;color:#3d464c;max-width:28em}
+.one .t{padding-bottom:120px;align-self:center}.one p{margin-top:20px;color:var(--body);max-width:28em}
 .one figure{height:600px;overflow:hidden;align-self:end}.one figure img{width:340px;margin:0 auto}
 .know{border-top:1px solid var(--line);padding-block:104px}.know .w{display:grid;grid-template-columns:repeat(3,1fr);gap:56px}
 .know p{margin-top:8px;color:var(--soft);font-size:17px}
@@ -55,8 +56,8 @@ body{font-size:18px}.w{padding:0 22px}nav{height:66px;gap:20px}nav .opt{display:
 .doc .intro{margin-top:26px;font-size:21px;line-height:1.5}
 .doc h2{font-size:27px;margin-top:60px}
 .doc h3{margin-top:30px}
-.doc p,.doc ul{margin-top:12px;color:#3d464c}
-.doc ul{padding-left:1.15em}.doc li{margin-top:7px}.doc li::marker{color:#9aa2a7}
+.doc p,.doc ul{margin-top:12px;color:var(--body)}
+.doc ul{padding-left:1.15em}.doc li{margin-top:7px}.doc li::marker{color:var(--mark)}
 .doc strong{color:var(--ink);font-weight:600}
 .doc a{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
 .contact{background:var(--ground);border-radius:18px;padding:28px 30px 30px;margin-top:36px}
@@ -70,3 +71,6 @@ body{font-size:18px}.w{padding:0 22px}nav{height:66px;gap:20px}nav .opt{display:
 
 @media(max-width:820px){.doc{padding:32px 22px 84px}.doc .intro{font-size:19px}.doc h2{margin-top:48px;font-size:25px}.contact{padding:24px 22px;margin-inline:-4px}}
 .doc .fine{margin-top:56px;font-size:13px;line-height:1.5;color:var(--soft)}
+
+/* Dark mode: a thin edge keeps the black badge visible, and the photos are a little less bright */
+@media(prefers-color-scheme:dark){.badge{box-shadow:0 0 0 1px #5d666c}.table,.cook img{filter:brightness(.88)}}

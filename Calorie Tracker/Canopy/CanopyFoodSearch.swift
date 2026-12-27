@@ -412,7 +412,7 @@ struct CanopySearchResults<RowMenu: View>: View {
         if common.scope != nil {
             let ready = common.scope == common.loadedScope && common.loadedKey == CanopyCommonSearch.words(in: query).lowercased()
             let sameMenu = common.loadedScope == common.scope || common.menuOf == common.scope
-            let typed = ready ? CanopyTypedAmount(query) : nil
+            let typed = CanopyTypedAmount(query)
             let menu = sameMenu ? common.menu.map { $0.setting(typed) } : []
             let asksAI = !query.isEmpty
             let endsWithAI = asksAI && ai.state == .idle && !menu.isEmpty
@@ -420,7 +420,8 @@ struct CanopySearchResults<RowMenu: View>: View {
                 rows(menu[...], startsCard: true, endsCard: !endsWithAI)
                     .allowsHitTesting(ready)
                 if endsWithAI { cardFooter(more: 0) {} }
-            } else if ready {
+            } else if sameMenu {
+                // Stays while the next letter is looked up, so Ask AI below doesn't jump.
                 Text("No matches on this menu.")
                     .foregroundStyle(Canopy.secondary).canopyCardRow(.alone)
             }

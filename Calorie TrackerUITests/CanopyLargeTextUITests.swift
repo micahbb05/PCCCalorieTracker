@@ -29,7 +29,7 @@ final class CanopyLargeTextUITests: XCTestCase {
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)",
-            "-hasCompletedOnboarding", "YES", "-sharesFoods", "NO",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO",
             "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-nutrientGoalsData", quoted(["g_protein": 150]),
             "-dailyEntryArchiveData", quoted([

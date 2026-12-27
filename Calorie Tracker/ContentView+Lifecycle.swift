@@ -14,6 +14,9 @@ extension ContentView {
         // Everything is read from storage below, including anything Siri added.
         _ = ShortcutLogSignal.consume()
         bootstrapPersistentStateStore()
+        // Before sync, which can finish setup on a device that is new to the app.
+        canopy.isShowingWhatsNew = CanopyWhatsNew.isDue()
+        if AppUI.isCanopy, !canopy.isShowingWhatsNew { CanopyWhatsNew.markSeen() }
         sanitizeStoredGoals()
         loadTrackingPreferences()
         loadCalibrationState()

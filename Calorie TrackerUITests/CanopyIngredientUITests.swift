@@ -12,7 +12,7 @@ final class CanopyIngredientUITests: XCTestCase {
         let quoted = "\"" + recipes.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: "\"", with: "\\\"") + "\""
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
-        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-recipesData", quoted]
+        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-recipesData", quoted]
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         if deny.waitForExistence(timeout: 3) { deny.tap() }

@@ -53,6 +53,8 @@ extension ContentView {
     var rootConditionalContent: some View {
         if isPCCMenuUITestMode {
             uiTestPCCMenuRoot
+        } else if hasCompletedOnboarding, canopy.isShowingWhatsNew {
+            AnyView(canopyWhatsNew)
         } else if hasCompletedOnboarding {
             AnyView(rootShellModalHost)
         } else if AppUI.isCanopy {

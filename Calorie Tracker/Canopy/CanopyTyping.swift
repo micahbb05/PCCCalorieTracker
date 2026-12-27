@@ -187,7 +187,7 @@ struct CanopyAmountRow: View {
 
 extension EnvironmentValues {
     /// The phone's own light or dark, inside parts that are always drawn dark.
-    @Entry fileprivate var phoneColorScheme: ColorScheme?
+    @Entry var phoneColorScheme: ColorScheme?
 }
 
 extension View {

@@ -42,7 +42,7 @@ final class CanopyRecipeShelfUITests: XCTestCase {
         }
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
-        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-recipesData", quoted(recipes), "-dailyEntryArchiveData", quoted(archive)]
+        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-recipesData", quoted(recipes), "-dailyEntryArchiveData", quoted(archive)]
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         if deny.waitForExistence(timeout: 3) { deny.tap() }

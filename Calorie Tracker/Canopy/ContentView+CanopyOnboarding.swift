@@ -1,9 +1,9 @@
 import HealthKit
 import SwiftUI
 
-/// Setup in three steps: body details, goal, nutrients. The header shows the calories they work out to.
+/// Setup in six steps: body details, goal, nutrients, color, PCC menu, sharing. The header shows the calories they work out to.
 struct CanopySetup {
-    enum Step: Hashable { case details, goal, nutrients, sharing, review }
+    enum Step: Hashable { case details, goal, nutrients, color, menu, sharing, review }
 
     /// Where the numbers for calories burned at rest come from. Nil until someone chooses.
     enum Source { case health, details, measured }
@@ -95,12 +95,26 @@ struct CanopyBodyDetails: Equatable {
 }
 
 /// The app's name in the setup bar.
-private struct CanopySetupTitle: View {
+struct CanopySetupTitle: View {
     var body: some View {
         Text("Calorie Tracker").font(.title3.bold())
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             // The bar offers too little room and would cut it short.
             .fixedSize()
+    }
+}
+
+/// iOS shows an alert whenever the app icon changes, so it waits until these pages are gone.
+private struct CanopyIconWaits: ViewModifier {
+    let change: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { AppIconManager.isInSetup = true }
+            .onDisappear {
+                AppIconManager.isInSetup = false
+                change()
+            }
     }
 }
 
@@ -185,7 +199,16 @@ extension ContentView {
                     case .details: AnyView(canopySetupBody)
                     case .goal: AnyView(canopySetupGoal)
                     case .nutrients: AnyView(canopySetupNutrients)
-                    case .sharing: AnyView(CanopySharingQuestion { _ in canopy.setup.path.append(.review) })
+                    case .color:
+                        AnyView(CanopyColorPage(progress: .init(step: 4)) { continueCanopySetup(from: .color, to: .menu) })
+                    case .menu:
+                        AnyView(CanopyMenuQuestion(progress: .init(step: 5), isReturning: false) {
+                            continueCanopySetup(from: .menu, to: .sharing)
+                        })
+                    case .sharing:
+                        AnyView(CanopySharingQuestion(progress: .init(step: 6)) { _ in
+                            continueCanopySetup(from: .sharing, to: .review)
+                        })
                     case .review: AnyView(alpineReview)
                     }
                 }
@@ -193,6 +216,21 @@ extension ContentView {
         .canopyAlwaysDark()
         .tint(Canopy.arc)
         .onAppear(perform: startCanopySetup)
+        .modifier(CanopyIconWaits { AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw) })
+    }
+
+    var canopyWhatsNew: some View {
+        CanopyWhatsNew {
+            CanopyWhatsNew.markSeen()
+            canopy.isShowingWhatsNew = false
+        }
+        .modifier(CanopyIconWaits { AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw) })
+    }
+
+    /// Only from the page in front, so a second quick tap doesn't open the next one twice.
+    private func continueCanopySetup(from step: CanopySetup.Step, to next: CanopySetup.Step) {
+        guard canopy.setup.path.last == step else { return }
+        canopy.setup.path.append(next)
     }
 
     private var alpineWelcome: some View {
@@ -242,7 +280,7 @@ extension ContentView {
     }
 
     private var canopySetupBody: some View {
-        AlpinePage(step: 1, title: "About you", detail: canopy.setup.source == .measured
+        AlpinePage(progress: .init(step: 1), title: "About you", detail: canopy.setup.source == .measured
                           ? "Enter the calories you burn at rest from your own test."
                           : "We use these details to estimate how many calories you burn at rest.") {
             if canopy.setup.source == .measured {
@@ -348,7 +386,7 @@ extension ContentView {
 
     private var canopySetupGoal: some View {
         let weight = caloriePlanningMode == .weightGoal
-        return AlpinePage(step: 2, title: "Your daily goal", detail: weight
+        return AlpinePage(progress: .init(step: 2), title: "Your daily goal", detail: weight
                           ? "Choose your weekly pace and usual activity."
                           : goalType == .fixed ? "Keep the same calorie target every day." : "Your target adjusts with the calories you burn.") {
             if weight {
@@ -479,13 +517,13 @@ extension ContentView {
     // MARK: - Nutrients
 
     private var canopySetupNutrients: some View {
-        AlpinePage(step: 3, title: "What matters to you?", detail: "Choose what to track alongside calories. You can change this anytime.") {
+        AlpinePage(progress: .init(step: 3), title: "What matters to you?", detail: "Choose what to track alongside calories. You can change this anytime.") {
             VStack(alignment: .leading, spacing: 0) {
                 CanopyNutrientChoices(nutrients: availableNutrients, trackedKeys: $trackedNutrientKeys, isSetup: true)
             }
         }
         .alpineBar {
-            AlpineAction(title: "Continue") { canopy.setup.path.append(.sharing) }
+            AlpineAction(title: "Continue") { continueCanopySetup(from: .nutrients, to: .color) }
         }
     }
 

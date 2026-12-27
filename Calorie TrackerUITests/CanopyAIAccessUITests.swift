@@ -76,7 +76,7 @@ final class CanopyAIAccessUITests: XCTestCase {
         app.launchEnvironment["AI_PHONE"] = phone
         app.launchEnvironment.merge(environment) { $1 }
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-sharesFoods", "NO",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO",
             "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-useWeekendDeficit", "NO", "-dailyEntryArchiveData", quoted(archive), "-dailyCalorieGoalArchiveData", quoted(goals),
             "-dailyBurnedCalorieArchiveData", quoted(burned), "-healthWeighInsData", quoted(weighIns), "-dailyExerciseArchiveData", quoted(workouts),

@@ -129,10 +129,15 @@ enum FoodSharing {
 
 /// Asks whether the foods someone types or scans may be shared. Nothing is shared before they say so.
 struct CanopySharingQuestion: View {
+    /// Nil when asked by itself.
+    var progress: AlpineProgress?
     let onAnswer: (Bool) -> Void
 
     var body: some View {
-        AlpinePage(step: nil, title: "Share the foods you add?", detail: "Foods you type or scan can be added to the list everyone searches.") {
+        AlpinePage(
+            progress: progress, title: "Share the foods you add?",
+            detail: "Foods you type or scan can be added to the list everyone searches.", note: progress == nil ? "Optional" : nil
+        ) {
             example
             VStack(alignment: .leading, spacing: 16) {
                 part("What’s shared", "The food’s name, brand, serving, nutrition and barcode.")

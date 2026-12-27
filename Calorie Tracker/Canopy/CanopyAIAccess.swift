@@ -225,7 +225,7 @@ enum CanopyAILock: String, Identifiable {
 
     var detail: String {
         switch self {
-        case .photo, .typed, .settings where isUpgrade: "More accurate calories from food photos and meals you describe."
+        case .photo where isUpgrade, .typed where isUpgrade, .settings where isUpgrade: "More accurate calories from food photos and meals you describe."
         case .photo: "Take a photo of your meal, and check it before it’s logged."
         case .typed: "Type a whole meal, and check it before it’s logged."
         case .settings: "Take a photo or type a whole meal, and check it before it’s logged."

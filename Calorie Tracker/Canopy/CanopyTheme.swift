@@ -71,6 +71,31 @@ enum Canopy {
         }
     }
 
+    /// Tells the groups of search results apart.
+    enum SearchGroup {
+        case best, yours, restaurants, common, ai
+
+        var bar: Color {
+            switch self {
+            case .best: color(0xF8EABC, 0x4A3F1C)
+            case .yours: color(0xD3E1FC, 0x24365F)
+            case .restaurants: color(0xFBDBE3, 0x4B2A37)
+            case .common: color(0xCDEEDE, 0x1D4238)
+            case .ai: color(0xE6DDFB, 0x3A2F5E)
+            }
+        }
+
+        var text: Color {
+            switch self {
+            case .best: color(0x6A4E00, 0xF3D98A)
+            case .yours: color(0x1F489F, 0xB9D2FF)
+            case .restaurants: color(0x8F2745, 0xF8BCCB)
+            case .common: color(0x0F5C41, 0xA5E0C8)
+            case .ai: color(0x5B3A9E, 0xD3C4FF)
+            }
+        }
+    }
+
     static func symbol(for group: MealGroup) -> String {
         switch group {
         case .breakfast: return "sunrise"
@@ -342,6 +367,8 @@ struct CanopyFoodHeading: View {
     let title: String
     let symbol: String
     var meal: MealGroup?
+    /// In search results, which color it has.
+    var group: Canopy.SearchGroup?
     var detail: String?
     /// Shows a plus at the end, read aloud as this.
     var addLabel: String?
@@ -371,10 +398,10 @@ struct CanopyFoodHeading: View {
         }
         // Smaller than the foods under it, which matter more.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .foregroundStyle(Canopy.foodHeading(meal))
+        .foregroundStyle(group?.text ?? Canopy.foodHeading(meal))
         .accessibilityElement(children: addLabel == nil ? .combine : .contain)
         .accessibilityAddTraits(.isHeader)
-        .canopyMealCardRow(.top, bar: Canopy.mealBar(meal))
+        .canopyMealCardRow(.top, bar: group?.bar ?? Canopy.mealBar(meal))
     }
 
     private var name: some View {

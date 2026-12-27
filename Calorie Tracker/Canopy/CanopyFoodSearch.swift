@@ -450,7 +450,7 @@ struct CanopySearchResults<RowMenu: View>: View {
         Group {
             if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
             if let best = results.best {
-                CanopyFoodHeading(title: "Best Match", symbol: "star.fill")
+                CanopyFoodHeading(title: "Best Match", symbol: "star.fill", group: .best)
                 if let item = results.bestMenu { row(item, place: .last) }
                 else { row(best, place: .last, mark: mark(of: best)) }
             }
@@ -489,9 +489,9 @@ struct CanopySearchResults<RowMenu: View>: View {
         let hidden = results.saved.items.count - saved.count + results.recent.items.count - recent.count
         if !saved.isEmpty || !recent.isEmpty {
             if saved.isEmpty {
-                CanopyFoodHeading(title: "Recent", symbol: "clock")
+                CanopyFoodHeading(title: "Recent", symbol: "clock", group: .yours)
             } else {
-                CanopyFoodHeading(title: recent.isEmpty ? "Saved" : "Your foods", symbol: "bookmark")
+                CanopyFoodHeading(title: recent.isEmpty ? "Saved" : "Your foods", symbol: "bookmark", group: .yours)
             }
             rows(saved, endsCard: hidden == 0 && recent.isEmpty, mark: .saved)
             if !saved.isEmpty && !recent.isEmpty { recentLine }
@@ -521,17 +521,17 @@ struct CanopySearchResults<RowMenu: View>: View {
     private func otherSections(_ results: LocalFoodSearch, extra: Bool) -> some View {
         let served = results.served.forDisclosure(extra).items
         if let diningMenu, !served.isEmpty && results.served.limit > 0 {
-            CanopyFoodHeading(title: "PCC menu", symbol: "fork.knife", detail: diningMenu.title)
+            CanopyFoodHeading(title: "PCC menu", symbol: "fork.knife", group: .restaurants, detail: diningMenu.title)
             let hidden = common.showsAllServed ? 0 : served.count - results.served.limit
             rows(served.prefix(served.count - max(0, hidden)), endsCard: hidden <= 0)
             if hidden > 0 { showMore(hidden) { common.showsAllServed = true } }
         }
         let menu = results.menu.forDisclosure(extra).items
         if let restaurant = common.menuOf, !menu.isEmpty {
-            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife", group: .restaurants)
             menuRow(restaurant, place: .last)
         } else if !menu.isEmpty && results.menu.limit > 0 {
-            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
+            CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife", group: .restaurants)
             let hidden = common.showsAllMenu ? 0 : menu.count - results.menu.limit
             rows(menu.prefix(menu.count - max(0, hidden)), endsCard: hidden <= 0)
             if hidden > 0 { showMore(hidden) { common.showsAllMenu = true } }
@@ -540,7 +540,7 @@ struct CanopySearchResults<RowMenu: View>: View {
 
     @ViewBuilder
     private func commonFoods(_ section: LocalFoodSearch.Section<CanopyFood>, hasFooter: Bool) -> some View {
-        CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
+        CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass", group: .common)
         let hidden = common.showsAllFoods ? 0 : section.items.count - section.limit
         rows(section.items.prefix(section.items.count - max(0, hidden)), endsCard: hidden <= 0 && !hasFooter)
         if hidden > 0 && !hasFooter { showMore(hidden) { common.showsAllFoods = true } }
@@ -656,18 +656,18 @@ struct CanopySearchResults<RowMenu: View>: View {
             .canopyTap(.plain)
             .canopyCardRow(.alone, vertical: 0)
         case .loading:
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles", group: .ai)
             waiting(isWaitingForConnection ? "Waiting for a connection…" : "Looking up the nutrition…")
                 .canopyCardRow(.last)
         case let .failed(message):
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles", group: .ai)
             Text(message).font(.subheadline).foregroundStyle(Canopy.secondary).canopyCardRow(.middle)
             Button("Try again", action: onAskAI)
                 .canopyTap(.borderless)
                 .foregroundStyle(Canopy.accent)
                 .canopyCardRow(.last)
         case .loaded:
-            CanopyFoodHeading(title: "From AI", symbol: "sparkles")
+            CanopyFoodHeading(title: "From AI", symbol: "sparkles", group: .ai)
             if ai.foods.contains(where: \.isEstimatedHere) {
                 CanopyPhoneSourceRow(source: .estimate).canopyCardRow(.middle)
             }

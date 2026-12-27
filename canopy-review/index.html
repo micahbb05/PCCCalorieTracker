@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Canopy • Calorie Tracker</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #1a2b58;
+      color: #131a2b;
+      font:
+        16px -apple-system,
+        BlinkMacSystemFont,
+        "Helvetica Neue",
+        sans-serif;
+      letter-spacing: -0.25px;
+      --blue: #2457c7;
+      --muted: #596780;
+      --line: #e6ebf3;
+      --pale: #eaf1ff;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      letter-spacing: inherit;
+      color: inherit;
+      border: none;
+      background: none;
+      padding: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button:active {
+      opacity: 0.65;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    svg {
+      width: 22px;
+      height: 22px;
+      vertical-align: middle;
+      flex: none;
+    }
+    button,
+    .row,
+    .status,
+    nav,
+    .bar,
+    .title,
+    .circle,
+    .tabs,
+    .modes,
+    .primary,
+    .search,
+    .tile {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+    }
+    .row,
+    .status,
+    .title {
+      justify-content: space-between;
+    }
+    .grow {
+      flex: 1;
+      text-align: left;
+      min-width: 0;
+    }
+    .board {
+      background: linear-gradient(125deg, #eff3fa, #dae3f2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      gap: 2.1vw;
+      padding: 35px 0;
+    }
+    .board iframe {
+      width: min(30vw, 393px);
+      height: min(65vw, 852px);
+      border: none;
+      border-radius: 44px;
+      box-shadow:
+        0 20px 45px #1a2b5825,
+        0 2px 4px #1a2b581a;
+    }
+    @media (max-width: 1130px) {
+      .board {
+        justify-content: flex-start;
+        overflow: auto;
+        padding: 20px;
+        scroll-snap-type: x mandatory;
+      }
+      .board iframe {
+        flex: none;
+        width: 390px;
+        height: 844px;
+        scroll-snap-align: center;
+      }
+    }
+    main {
+      height: 100dvh;
+      overflow: auto;
+      scrollbar-width: none;
+      background: white;
+    }
+    header {
+      background:
+        radial-gradient(ellipse at 50% 90%, #243f7a, transparent 75%), #1a2b58;
+      color: white;
+      text-align: center;
+      padding: 0 21px 53px;
+    }
+    .status {
+      padding: 16px 10px 11px;
+      font-weight: 650;
+      font-size: 15px;
+    }
+    .status svg {
+      width: 71px;
+      height: 16px;
+    }
+    .title {
+      font-size: 19px;
+      font-weight: 650;
+      min-height: 44px;
+    }
+    .title small {
+      font-weight: 450;
+      color: #c8d5ee;
+      margin-top: 2px;
+    }
+    .circle,
+    .tile {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: #ffffff18;
+      color: white;
+      position: relative;
+    }
+    .circle:before {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+    .circle svg {
+      width: 20px;
+    }
+    .blank {
+      width: 36px;
+    }
+    small {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 450;
+      line-height: 1.35;
+      letter-spacing: 0;
+    }
+    section {
+      margin-top: -29px;
+      border-radius: 29px 29px 0 0;
+      background: white;
+      position: relative;
+      padding: 20px 20px 115px;
+    }
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h2 {
+      font-size: 22px;
+      letter-spacing: -0.7px;
+    }
+    h3 {
+      font-size: 17px;
+    }
+    b,
+    strong {
+      font-weight: 630;
+    }
+    .gauge {
+      position: relative;
+      margin: 18px auto 19px;
+      width: 246px;
+      height: 129px;
+      display: flex;
+      flex-direction: column;
+      justify-content: end;
+    }
+    .gauge svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    .big {
+      font-size: 48px;
+      line-height: 1.04;
+      font-weight: 650;
+      letter-spacing: -1.9px;
+    }
+    .caption {
+      color: #d2def5;
+      font-size: 15px;
+      margin-top: 3px;
+    }
+    .gauge small {
+      color: #c6d4f0;
+      margin-top: 6px;
+    }
+    .macros {
+      display: flex;
+      gap: 18px;
+      text-align: left;
+    }
+    .macros > div {
+      flex: 1;
+      font-size: 14px;
+    }
+    .track {
+      height: 6px;
+      background: #ffffff2b;
+      border-radius: 5px;
+      margin: 8px 0 6px;
+      overflow: hidden;
+    }
+    .track i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+    }
+    .macros small {
+      color: #cfdbf4;
+    }
+    .macros b {
+      color: white;
+    }
+    .meal {
+      margin-top: 17px;
+    }
+    .mealhead {
+      height: 44px;
+      background: #f1f5fc;
+      border-radius: 13px;
+      padding: 0 8px 0 12px;
+      color: #1a3262;
+    }
+    .mealhead .circle,
+    .plus {
+      background: white;
+      color: var(--blue);
+      width: 30px;
+      height: 30px;
+    }
+    .mealhead .circle:before {
+      inset: -7px;
+    }
+    .mealhead b,
+    .cal {
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+    .food {
+      width: 100%;
+      min-height: 61px;
+      gap: 12px;
+      font-weight: 550;
+      border-bottom: 1px solid var(--line);
+      padding: 8px 4px;
+    }
+    .food:last-child {
+      border: 0;
+    }
+    .food small {
+      margin-top: 3px;
+    }
+    .tile {
+      border-radius: 12px;
+      flex: none;
+    }
+    .tile svg {
+      width: 21px;
+    }
+    .c0 {
+      background: #fff2d9;
+      color: #ac650d;
+    }
+    .c1 {
+      background: #eaf2ff;
+      color: #305ab4;
+    }
+    .c2 {
+      background: #e4f5ec;
+      color: #167454;
+    }
+    .c3 {
+      background: #ffebe6;
+      color: #b74831;
+    }
+    .c4 {
+      background: #f0ebff;
+      color: #7251ab;
+    }
+    .link {
+      color: var(--blue);
+      font-size: 15px;
+      font-weight: 600;
+      min-height: 44px;
+    }
+    footer {
+      position: fixed;
+      bottom: 0;
+      width: 100%;
+      padding: 23px 18px 18px;
+      background: linear-gradient(transparent, #fff 40%);
+      display: flex;
+      gap: 12px;
+      align-items: end;
+    }
+    nav,
+    footer > .circle {
+      height: 60px;
+      border-radius: 33px;
+      box-shadow:
+        0 3px 16px #162d5b18,
+        0 0 0 1px #152e5d0d;
+      background: #fff;
+    }
+    nav {
+      flex: 1;
+      padding: 4px;
+      gap: 0;
+    }
+    nav button {
+      flex: 1;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 550;
+      border-radius: 30px;
+      height: 100%;
+      color: #47536b;
+    }
+    nav .on,
+    .plus {
+      background: var(--pale);
+      color: var(--blue);
+    }
+    footer > .circle {
+      background: #275dd1;
+      width: 60px;
+    }
+    footer > .circle svg {
+      width: 28px;
+      height: 28px;
+    }
+    .tabs {
+      background: #eff2f8;
+      border-radius: 12px;
+      padding: 4px;
+      gap: 1px;
+      margin: 15px 0 9px;
+    }
+    .tabs button {
+      flex: 1;
+      height: 33px;
+      font-size: 14px;
+      font-weight: 550;
+      border-radius: 9px;
+    }
+    .tabs .on {
+      background: white;
+      box-shadow: 0 1px 5px #12295122;
+      color: #1a3262;
+    }
+    header .tabs {
+      background: #ffffff1c;
+      margin: 15px 0 22px;
+    }
+    .search {
+      background: #f0f3f8;
+      height: 47px;
+      border-radius: 14px;
+      padding: 0 13px;
+      color: #68748a;
+    }
+    .search input {
+      flex: 1;
+      min-width: 0;
+      color: #131a2b;
+    }
+    .modes {
+      margin: 17px 0;
+    }
+    .modes button {
+      flex: 1;
+      flex-direction: column;
+      font-size: 13px;
+      gap: 6px;
+      font-weight: 550;
+    }
+    .modes .tile {
+      width: 46px;
+      height: 42px;
+      border-radius: 15px;
+    }
+    .primary {
+      height: 52px;
+      color: white;
+      font-weight: 600;
+      background: #2459ca;
+      border-radius: 17px;
+      width: 100%;
+    }
+    .tray {
+      display: block;
+      background: white;
+      border-top: 1px solid var(--line);
+      padding: 14px 20px 21px;
+    }
+    .tray .row {
+      margin-bottom: 13px;
+    }
+    .checked {
+      color: white;
+      background: #275dd1;
+    }
+    .chosen {
+      background: #f0f5ff;
+      border-radius: 14px;
+      padding-inline: 8px;
+      border-color: transparent;
+    }
+    .chart {
+      display: flex;
+      position: relative;
+      height: 145px;
+      margin-top: 12px;
+      gap: 10px;
+      align-items: end;
+    }
+    .chart button {
+      flex: 1;
+      flex-direction: column;
+      font-size: 12px;
+      color: #c8d5ee;
+      gap: 8px;
+      height: 100%;
+      justify-content: end;
+    }
+    .chart i {
+      background: #83abf1;
+      width: 75%;
+      max-width: 29px;
+      border-radius: 7px 7px 3px 3px;
+    }
+    .chart .on i {
+      background: white;
+    }
+    .chart .on {
+      color: white;
+      font-weight: bold;
+    }
+    .goalLine {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: 1px dashed #fff9;
+      pointer-events: none;
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #d4dff7;
+      font-size: 13px;
+      margin-top: 14px;
+    }
+    .legend:before {
+      content: "";
+      width: 18px;
+      border-top: 1px dashed;
+    }
+    .metric {
+      margin-top: 16px;
+    }
+    .metric .track {
+      background: #edf1f7;
+      height: 8px;
+    }
+    .metric .row {
+      font-size: 15px;
+    }
+    .metric b {
+      font-size: 14px;
+    }
+    .divider {
+      border-top: 1px solid var(--line);
+      padding-top: 17px;
+      margin-top: 19px;
+    }
+    .sheet {
+      position: fixed;
+      inset: 0;
+      background: #09163173;
+      display: flex;
+      align-items: end;
+      z-index: 5;
+    }
+    .sheet article {
+      background: white;
+      border-radius: 28px 28px 0 0;
+      width: 100%;
+      padding: 24px;
+      max-height: 95%;
+      overflow: auto;
+    }
+    .sheet .circle {
+      background: #eef2f9;
+      color: #1a2b58;
+    }
+    .sheet .row {
+      margin-bottom: 18px;
+    }
+    .sheet input,
+    select {
+      background: #eff3f9;
+      padding: 12px;
+      border-radius: 12px;
+      max-width: 55%;
+    }
+    .sheet .primary {
+      margin-top: 18px;
+    }
+    .danger {
+      color: #b73732;
+      margin: auto;
+    }
+    .notice {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .summary {
+      background: #eef4ff;
+      padding: 16px;
+      border-radius: 16px;
+      margin: 16px 0;
+    }
+    .summary .row {
+      margin: 0;
+    }
+    .summary small {
+      margin-top: 6px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 90px;
+      left: 5%;
+      width: 90%;
+      background: #16274a;
+      color: white;
+      padding: 16px;
+      border-radius: 16px;
+      box-shadow: 0 5px 16px #0002;
+    }
+    .toast button {
+      color: #b6d4ff;
+    }
+    @media (max-width: 360px) {
+      section,
+      header {
+        padding-inline: 14px;
+      }
+      .macros {
+        gap: 9px;
+      }
+      .food {
+        font-size: 15px;
+      }
+      .macros small {
+        font-size: 12px;
+      }
+      footer {
+        padding-inline: 12px;
+      }
+    }
+  </style>
+  <body>
+    <main></main>
+    <script>
+      const paths = {
+        plus: "M5 12h14M12 5v14",
+        minus: "M5 12h14",
+        close: "M6 6l12 12M6 18L18 6",
+        check: "M4 12l5 5L20 6",
+        left: "M15 5l-7 7 7 7",
+        right: "M9 5l7 7-7 7",
+        down: "M5 9l7 7 7-7",
+        Progress: "M4 20v-7h3v7zM11 20V8h3v12zM18 20V3h3v17z",
+        Goals:
+          "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
+        Breakfast:
+          "M2 20h20M4 16h16M7 16a5 5 0 0 1 10 0M12 3v4M5 6l2 2M19 6l-2 2M2 11l1 1M22 11l-1 1",
+        Lunch:
+          "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1",
+        Dinner: "M20 15A9 9 0 0 1 9 3a9.4 9.4 0 1 0 11 12Z",
+        search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+        Photo: "M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+        Barcode:
+          "M3 8V4h4M17 4h4v4M3 16v4h4M17 20h4v-4M6 8v8M10 8v8M13 8v8M18 8v8",
+        Manual: "M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4",
+        Exercise: "M2 12h5l3-9 4 18 3-9h5",
+      };
+      const icons = {
+        Milk: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M8 2h8" />\n  <path d="M9 2v2.789a4 4 0 0 1-.672 2.219l-.656.984A4 4 0 0 0 7 10.212V20a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-9.789a4 4 0 0 0-.672-2.219l-.656-.984A4 4 0 0 1 15 4.788V2" />\n  <path d="M7 15a6.472 6.472 0 0 1 5 0 6.47 6.47 0 0 0 5 0" />\n</svg>\n',
+        Wheat:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M2 22 16 8" />\n  <path d="M3.47 12.53 5 11l1.53 1.53a3.5 3.5 0 0 1 0 4.94L5 19l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z" />\n  <path d="M7.47 8.53 9 7l1.53 1.53a3.5 3.5 0 0 1 0 4.94L9 15l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z" />\n  <path d="M11.47 4.53 13 3l1.53 1.53a3.5 3.5 0 0 1 0 4.94L13 11l-1.53-1.53a3.5 3.5 0 0 1 0-4.94Z" />\n  <path d="M20 2h2v2a4 4 0 0 1-4 4h-2V6a4 4 0 0 1 4-4Z" />\n  <path d="M11.47 17.47 13 19l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L5 19l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z" />\n  <path d="M15.47 13.47 17 15l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L9 15l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z" />\n  <path d="M19.47 9.47 21 11l-1.53 1.53a3.5 3.5 0 0 1-4.94 0L13 11l1.53-1.53a3.5 3.5 0 0 1 4.94 0Z" />\n</svg>\n',
+        Wrap: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="m2.37 11.223 8.372-6.777a2 2 0 0 1 2.516 0l8.371 6.777" />\n  <path d="M21 15a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-5.25" />\n  <path d="M3 15a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h9" />\n  <path d="m6.67 15 6.13 4.6a2 2 0 0 0 2.8-.4l3.15-4.2" />\n  <rect width="20" height="4" x="2" y="11" rx="1" />\n</svg>\n',
+        Apple:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M12 6.528V3a1 1 0 0 1 1-1h0" />\n  <path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21" />\n</svg>\n',
+        Coffee:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M10 2v2" />\n  <path d="M14 2v2" />\n  <path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1" />\n  <path d="M6 2v2" />\n</svg>\n',
+        Fish: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z" />\n  <path d="M18 12v.5" />\n  <path d="M16 17.93a9.77 9.77 0 0 1 0-11.86" />\n  <path d="M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33" />\n  <path d="M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4" />\n  <path d="m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98" />\n</svg>\n',
+        RiceBowl:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M7 21h10" />\n  <path d="M12 21a9 9 0 0 0 9-9H3a9 9 0 0 0 9 9Z" />\n  <path d="M11.38 12a2.4 2.4 0 0 1-.4-4.77 2.4 2.4 0 0 1 3.2-2.77 2.4 2.4 0 0 1 3.47-.63 2.4 2.4 0 0 1 3.37 3.37 2.4 2.4 0 0 1-1.1 3.7 2.51 2.51 0 0 1 .03 1.1" />\n  <path d="m13 12 4-4" />\n  <path d="M10.9 7.25A3.99 3.99 0 0 0 4 10c0 .73.2 1.41.54 2" />\n</svg>\n',
+        Vegan:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M16 8q6 0 6-6-6 0-6 6" />\n  <path d="M17.41 3.59a10 10 0 1 0 3 3" />\n  <path d="M2 2a26.6 26.6 0 0 1 10 20c.9-6.82 1.5-9.5 4-14" />\n</svg>\n',
+        Banana:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M4 13c3.5-2 8-2 10 2a5.5 5.5 0 0 1 8 5" />\n  <path d="M5.15 17.89c5.52-1.52 8.65-6.89 7-12C11.55 4 11.5 2 13 2c3.22 0 5 5.5 5 8 0 6.5-4.2 12-10.49 12C5.11 22 2 22 2 20c0-1.5 1.14-1.55 3.15-2.11Z" />\n</svg>\n',
+        Drumstick:
+          '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M15.4 15.63a7.875 6 135 1 1 6.23-6.23 4.5 3.43 135 0 0-6.23 6.23" />\n  <path d="m8.29 12.71-2.6 2.6a2.5 2.5 0 1 0-1.65 4.65A2.5 2.5 0 1 0 8.7 18.3l2.59-2.59" />\n</svg>\n',
+        Soup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M12 21a9 9 0 0 0 9-9H3a9 9 0 0 0 9 9Z" />\n  <path d="M7 21h10" />\n  <path d="M19.5 12 22 6" />\n  <path d="M16.25 3c.27.1.8.53.75 1.36-.06.83-.93 1.2-1 2.02-.05.78.34 1.24.73 1.62" />\n  <path d="M11.25 3c.27.1.8.53.74 1.36-.05.83-.93 1.2-.98 2.02-.06.78.33 1.24.72 1.62" />\n  <path d="M6.25 3c.27.1.8.53.75 1.36-.06.83-.93 1.2-1 2.02-.05.78.34 1.24.74 1.62" />\n</svg>\n',
+        Salad:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M7 21h10" />\n  <path d="M12 21a9 9 0 0 0 9-9H3a9 9 0 0 0 9 9Z" />\n  <path d="M11.38 12a2.4 2.4 0 0 1-.4-4.77 2.4 2.4 0 0 1 3.2-2.77 2.4 2.4 0 0 1 3.47-.63 2.4 2.4 0 0 1 3.37 3.37 2.4 2.4 0 0 1-1.1 3.7 2.51 2.51 0 0 1 .03 1.1" />\n  <path d="m13 12 4-4" />\n  <path d="M10.9 7.25A3.99 3.99 0 0 0 4 10c0 .73.2 1.41.54 2" />\n</svg>\n',
+        Burrito:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <ellipse cx="12" cy="5" rx="9" ry="3" />\n  <path d="M3 5v14a9 3 0 0 0 18 0V5" />\n</svg>\n',
+        Utensils:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />\n  <path d="M7 2v20" />\n  <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />\n</svg>\n',
+        Today:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />\n  <path d="M7 2v20" />\n  <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7" />\n</svg>\n',
+        Snack:
+          '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\n  <path d="M18 8a2 2 0 0 0 0-4 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0-4 0 2 2 0 0 0 0 4" />\n  <path d="M10 22 9 8" />\n  <path d="m14 22 1-14" />\n  <path d="M20 8c.5 0 .9.4.8 1l-2.6 12c-.1.5-.7 1-1.2 1H7c-.6 0-1.1-.4-1.2-1L3.2 9c-.1-.6.3-1 .8-1Z" />\n</svg>\n',
+      };
+      function icon(k) {
+        return (
+          icons[k] ||
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+            paths[k] +
+            '"/></svg>'
+        );
+      }
+      const main = document.querySelector("main"),
+        fmt = (n) => Math.round(n).toLocaleString("en-US"),
+        names = ["Breakfast", "Lunch", "Dinner", "Snack"],
+        nut = ["Protein", "Carbs", "Fat"],
+        colors = ["#9cc0ff", "#f6cb80", "#f3a6b4"];
+      let page = location.hash.slice(1) || "Today",
+        day = 0,
+        meal = 2,
+        shelf = 0,
+        query = "",
+        picked = [],
+        range = 7,
+        focusDay = 0,
+        goals = [2000, 120, 245, 60],
+        undo,
+        timeout;
+      const foods = [
+        ["Greek yogurt", "170 g", 130, 17, 8, 3, "Milk", 1],
+        ["Blueberry granola", "½ cup", 220, 6, 32, 8, "Wheat", 0],
+        ["Chicken avocado wrap", "1 wrap", 510, 38, 49, 18, "Wrap", 2],
+        ["Apple", "1 medium", 95, 0, 25, 0, "Apple", 3],
+        ["Iced latte", "16 fl oz", 165, 9, 21, 5, "Coffee", 4],
+        ["Grilled salmon", "150 g", 310, 33, 0, 20, "Fish", 3],
+        ["Jasmine rice", "1 cup", 205, 4, 45, 0, "RiceBowl", 1],
+        ["Roasted broccoli", "1 cup", 80, 4, 10, 3, "Vegan", 2],
+        ["Banana", "1 medium", 105, 1, 27, 0, "Banana", 0],
+        ["Chicken breast", "100 g", 165, 31, 0, 4, "Drumstick", 0],
+        ["Tomato soup", "1 cup", 180, 4, 24, 7, "Soup", 3],
+        ["Garden salad", "1 bowl", 145, 4, 14, 8, "Salad", 2],
+        ["Breakfast burrito", "1 burrito", 410, 24, 38, 18, "Burrito", 0],
+      ];
+      const logs = Array.from({ length: 30 }, (_, i) => [
+        [0, 0, 1],
+        [1, 0, 1],
+        [2, 1, 1],
+        [3, 1, 1],
+        [4, 3, 1],
+        ...(i
+          ? [
+              [5, 2, 1],
+              [6, 2, 1 + (i % 3) * 0.5],
+              [7, 2, 1],
+              [8, 3, (i % 4) + 1],
+            ]
+          : []),
+      ]);
+      function totals(list) {
+        return goals.map((_, j) =>
+          list.reduce(
+            (s, [id, m, q]) => s + Math.round(foods[id][j + 2] * q),
+            0,
+          ),
+        );
+      }
+      function track(v, max, c) {
+        return (
+          '<div class="track"><i style="width:' +
+          Math.min(100, (v / max) * 100) +
+          "%;background:" +
+          c +
+          '"></i></div>'
+        );
+      }
+      const btn = (k, action, label = k, disabled = false) =>
+        `<button class="circle" aria-label="${label}" onclick="${action}" ${disabled ? "disabled" : ""}>${icon(k)}</button>`;
+      const status = `<div class="status">9:41<svg viewBox="0 0 71 16" fill="white"><path d="M1 14V10h3v4zm5 0V8h3v6zm5 0V5h3v9zm5 0V2h3v12z"/><path d="M24 6q8-8 16 0m-13 3q5-5 10 0m-7 3q2-2 4 0" fill="none" stroke="white" stroke-width="2.5"/><rect x="45" y="2" width="23" height="12" rx="3" stroke="white" fill="none"/><rect x="47" y="4" width="19" height="8" rx="2"/><path d="M70 6v4" stroke="white" stroke-width="2"/></svg></div>`;
+      function head(title, l = "", r = "") {
+        return (
+          "<header>" +
+          status +
+          '<div class="title">' +
+          (l || '<span class="blank"></span>') +
+          "<div>" +
+          title +
+          "</div>" +
+          (r || '<span class="blank"></span>') +
+          "</div>"
+        );
+      }
+      function tabs(labels, sel, fn) {
+        return (
+          '<div class="tabs">' +
+          labels
+            .map(
+              (x, i) =>
+                `<button class="${sel == i ? "on" : ""}" onclick="${fn}(${i})">${x}</button>`,
+            )
+            .join("") +
+          "</div>"
+        );
+      }
+      function nav() {
+        return `<footer><nav>${["Today", "Progress", "Goals"].map((k) => `<button class="${page === k ? "on" : ""}" onclick="go('${k}')">${icon(k)}${k}</button>`).join("")}</nav>${btn("plus", "add(2)", "Add food")}</footer>`;
+      }
+      function food(id, q, action, select = false) {
+        let [name, size, cal, p, , , pic, c] = foods[id],
+          active = picked.includes(id);
+        return `<button class="food row ${select && active ? "chosen" : ""}" onclick="${action}"><span class="tile c${c}">${icon(pic)}</span><span class="grow">${name}<small>${q === 1 ? "" : q + " × "}${size} · ${Math.round(p * q)} g protein</small></span><span class="cal">${fmt(cal * q)}</span>${select ? '<span class="circle plus ' + (active ? "checked" : "") + '">' + icon(active ? "check" : "plus") + "</span>" : ""}</button>`;
+      }
+      function date(
+        d,
+        opts = { weekday: "long", month: "long", day: "numeric" },
+      ) {
+        return new Date(2026, 11, 25 - d).toLocaleDateString("en-US", opts);
+      }
+      function today() {
+        let log = logs[day],
+          t = totals(log),
+          left = goals[0] - t[0],
+          pct = Math.min(100, (t[0] / goals[0]) * 100);
+        return (
+          head(
+            (day === 0
+              ? "Today"
+              : day === 1
+                ? "Yesterday"
+                : date(day, { weekday: "long" })) +
+              "<small>" +
+              date(
+                day,
+                day > 1 ? { month: "long", day: "numeric" } : undefined,
+              ) +
+              "</small>",
+            btn("left", "day++;render()", "Previous day", day === 29),
+            btn("right", "day--;render()", "Next day", !day),
+          ) +
+          `<div class="gauge"><svg viewBox="0 0 246 129"><path id="arc" d="M6 123a117 117 0 0 1 234 0" fill="none" stroke="#ffffff2b" stroke-width="11" stroke-linecap="round" pathLength="100"/><path d="M6 123a117 117 0 0 1 234 0" pathLength="100" stroke-dasharray="${pct} 100" fill="none" stroke="${left < 0 ? "#ffb454" : colors[0]}" stroke-width="11" stroke-linecap="round"/></svg><div class="big">${fmt(Math.abs(left))}</div><div class="caption">${left < 0 ? "calories over" : day ? "under goal" : "calories left"}</div><small>${fmt(t[0])} of ${fmt(goals[0])} eaten</small></div>
+<div class="macros">${nut.map((n, i) => `<div>${n}${track(t[i + 1], goals[i + 1], colors[i])}<small><b>${t[i + 1]}</b> / ${goals[i + 1]} g</small></div>`).join("")}</div></header><section><div class="row"><h2>Meals</h2>${day ? '<button class="link" onclick="go(\'Today\')">Back to today</button>' : "<small>Calories</small>"}</div>` +
+          names
+            .map((n, m) => {
+              let entries = log.filter((x) => x[1] === m);
+              return `<div class="meal"><div class="mealhead row">${icon(n)}<strong class="grow">${n}</strong><b>${entries.length ? fmt(totals(entries)[0]) : ""}</b>${btn("plus", "add(" + m + ")", "Add to " + n)}</div>${entries.map((x) => food(x[0], x[2], "edit(" + log.indexOf(x) + ")")).join("")}</div>`;
+            })
+            .join("") +
+          "</section>" +
+          nav()
+        );
+      }
+      function add(m) {
+        meal = m;
+        query = "";
+        shelf = 0;
+        picked = [];
+        go("Add");
+      }
+      function choose(i) {
+        shelf = i;
+        query = "";
+        render();
+      }
+      function toggle(id) {
+        picked = picked.includes(id)
+          ? picked.filter((x) => x !== id)
+          : [...picked, id];
+        render(true);
+      }
+      function results() {
+        let ids = query
+          ? foods
+              .map((_, i) => i)
+              .filter((i) =>
+                foods[i][0].toLowerCase().includes(query.toLowerCase()),
+              )
+          : [
+              [5, 6, 7, 8, 0, 9, 2, 4, 3, 1, 10, 11, 12],
+              [0, 2, 5, 8],
+              [12, 10, 11],
+            ][shelf];
+        if (!query && !shelf)
+          ids = [
+            ...foods
+              .map((_, i) => i)
+              .slice(13)
+              .reverse(),
+            ...ids,
+          ];
+        return (
+          ids.map((i) => food(i, 1, "toggle(" + i + ")", true)).join("") ||
+          '<p class="notice">No matches in the sample library. Try Manual to add a food.</p>'
+        );
+      }
+      function adding() {
+        let plan = picked.map((id) => [id, meal, 1]),
+          delta = totals(plan),
+          after = totals([...logs[day], ...plan]);
+        return (
+          head("Add food", btn("close", "goBack()", "Cancel")) +
+          `<div style="color:#cfdbf4;font-size:14px;margin:18px 0 6px">${picked.length ? "Remaining after selection" : "Remaining today"}</div><div class="macros">${[
+            0, 1,
+          ]
+            .map((i) => {
+              let v = goals[i] - after[i];
+              return `<div><div style="margin:4px 0 12px"><b style="font-size:25px">${fmt(Math.abs(v))}${i ? " g" : ""}</b> ${i ? "protein" : "cal"} ${v < 0 ? "over" : "left"}</div>${track(after[i], goals[i], i ? "#a8dcc4" : "#9cc0ff")}</div>`;
+            })
+            .join(
+              "",
+            )}</div></header><section style="padding-bottom:154px"><label class="search">${icon("search")}<input type="search" placeholder="Search foods or recipes" oninput="query=this.value;document.getElementById('results').innerHTML=results()"></label><div class="modes">${["Photo", "Barcode", "Manual", "Exercise"].map((x, i) => `<button onclick="method('${x}')"><span class="tile c${[1, 4, 0, 2][i]}">${icon(x)}</span>${x}</button>`).join("")}</div>${tabs(["Recent", "Saved", "Recipes"], shelf, "choose")}<div id="results">${results()}</div></section>
+<footer class="tray"><div class="row"><button onclick="pickMeal()"><b>${names[meal]}</b>${icon("down")}</button><small>${fmt(delta[0])} cal · ${delta[1]} g protein</small></div><button class="primary" onclick="commit()" ${picked.length ? "" : "disabled"}>${picked.length ? "Log " + picked.length + " food" + (picked.length > 1 ? "s" : "") + " to " + names[meal].toLowerCase() : "Select foods to log"}</button></footer>`
+        );
+      }
+      function goBack() {
+        page = "Today";
+        render();
+      }
+      function commit() {
+        save(
+          logs[day].concat(picked.map((id) => [id, meal, 1])),
+          "Added to " + names[meal].toLowerCase(),
+        );
+      }
+      function save(log, message) {
+        undo = logs[day];
+        logs[day] = log;
+        goBack();
+        main.insertAdjacentHTML(
+          "beforeend",
+          `<div class="toast row">${message}<button onclick="logs[day]=undo;render()">Undo</button></div>`,
+        );
+        clearTimeout(timeout);
+        timeout = setTimeout(
+          () => document.querySelector(".toast")?.remove(),
+          4200,
+        );
+      }
+      function sheet(title, body) {
+        main.insertAdjacentHTML(
+          "beforeend",
+          `<div class="sheet" onclick="if(event.target===this)dismiss()"><article role="dialog" aria-label="${title}"><div class="row"><h2>${title}</h2>${btn("close", "dismiss()", "Close")}</div>${body}</article></div>`,
+        );
+      }
+      function dismiss() {
+        document.querySelector(".sheet")?.remove();
+      }
+      function pickMeal() {
+        sheet(
+          "Log to",
+          names
+            .map(
+              (n, i) =>
+                `<button class="food" onclick="meal=${i};render(true)">${icon(n)}<span class="grow">${n}</span>${i === meal ? icon("check") : ""}</button>`,
+            )
+            .join(""),
+        );
+      }
+      function method(x) {
+        if (x !== "Manual")
+          return sheet(
+            x,
+            '<p class="notice">This HTML preview uses sample foods. ' +
+              x +
+              " logging is available in the iOS app.</p>",
+          );
+        sheet(
+          "Manual entry",
+          `<form onsubmit="manual(event)"><label class="row">Food<input name="food" required maxlength="32"></label>${["Calories", ...nut].map((n, i) => `<label class="row">${n}${i ? " (g)" : ""}<input name="v${i}" type="number" min="${i ? 0 : 1}" max="9999" required></label>`).join("")}<button class="primary">Add to selection</button></form>`,
+        );
+      }
+      function manual(e) {
+        e.preventDefault();
+        let f = new FormData(e.target),
+          name = document.createElement("span");
+        name.textContent = f.get("food");
+        foods.push([
+          name.innerHTML,
+          "1 serving",
+          ...[0, 1, 2, 3].map((i) => +f.get("v" + i)),
+          "Utensils",
+          1,
+        ]);
+        query = "";
+        shelf = 0;
+        picked.push(foods.length - 1);
+        render();
+      }
+      let quantity, index;
+      function edit(i) {
+        index = i;
+        let [id, m, q] = logs[day][i];
+        quantity = q;
+        sheet(
+          "Edit serving",
+          `<div class="row"><span class="tile c${foods[id][7]}">${icon(foods[id][6])}</span><div class="grow"><b>${foods[id][0]}</b><small>1 serving = ${foods[id][1]}</small></div></div><label class="row">Meal<select id="dest">${names.map((n, j) => "<option " + (j === m ? "selected" : "") + ">" + n + "</option>").join("")}</select></label><div class="row">Servings<div class="row" style="margin:0;gap:18px">${btn("minus", "adjust(-.25)", "Decrease")}<b id="qty"></b>${btn("plus", "adjust(.25)", "Increase")}</div></div><div class="summary" id="preview"></div><button class="primary" onclick="applyEdit()">Save changes</button><button class="link danger" onclick="save(logs[day].filter((_,j)=>j!==index),'Food removed')">Remove food</button>`,
+        );
+        adjust(0);
+      }
+      function adjust(n) {
+        quantity = Math.max(0.25, quantity + n);
+        let [id, m, q] = logs[day][index],
+          t = totals([[id, m, quantity]]),
+          diff = t[0] - Math.round(q * foods[id][2]),
+          v = goals[0] - totals(logs[day])[0] - diff;
+        document.querySelector("#qty").textContent = quantity;
+        document.querySelector("#preview").innerHTML =
+          `<div class="row"><b>${t[0]} cal</b>${t[1]} g protein</div><small>${diff > 0 ? "+" : ""}${diff} cal · ${fmt(Math.abs(v))} calories ${v < 0 ? "over" : "left"}</small>`;
+      }
+      function applyEdit() {
+        save(
+          logs[day].map(([id, m, q], i) =>
+            i === index
+              ? [id, document.querySelector("#dest").selectedIndex, quantity]
+              : [id, m, q],
+          ),
+          "Serving updated",
+        );
+      }
+      function period(i) {
+        range = [7, 14, 30][i];
+        focusDay = 0;
+        render();
+      }
+      function progress() {
+        let data = logs.slice(0, range).map(totals),
+          avg = goals.map((_, j) =>
+            Math.round(data.reduce((s, x) => s + x[j], 0) / range),
+          ),
+          max = Math.max(goals[0], ...data.map((x) => x[0])) * 1.12,
+          d = data[focusDay],
+          diff = d[0] - goals[0];
+        return (
+          head("Progress") +
+          tabs(
+            ["7 days", "14 days", "30 days"],
+            [7, 14, 30].indexOf(range),
+            "period",
+          ) +
+          `<div class="big">${fmt(avg[0])}</div><div class="caption">average calories per day</div><div class="chart" style="gap:${range == 7 ? 10 : 3}px">${data
+            .map(
+              (x, i) =>
+                `<button class="${focusDay === i ? "on" : ""}" aria-label="${date(i)} ${x[0]} calories" onclick="focusDay=${i};render(true)"><i style="height:${(115 * x[0]) / max}px"></i><span style="height:15px">${range === 7 ? date(i, { weekday: "short" }) : i % Math.ceil(range / 6) === 0 ? date(i, { day: "numeric" }) : ""}</span></button>`,
+            )
+            .reverse()
+            .join(
+              "",
+            )}<div class="goalLine" style="bottom:${23 + (115 * goals[0]) / max}px"></div></div><div class="legend">Daily goal · ${fmt(goals[0])} cal</div></header><section>
+<button class="row" style="width:100%" onclick="day=focusDay;goBack()"><div class="grow"><h3>${date(focusDay)}</h3><small style="margin-top:5px">${focusDay === 0 ? "In progress · " : ""}${fmt(Math.abs(diff))} cal ${diff > 0 ? "over" : "under"} goal</small></div><b>${fmt(d[0])} cal</b>${icon("right")}</button>
+<div class="divider"><h2>Daily averages</h2><small style="margin-top:5px">Last ${range} days, including today</small>${nut.map((n, i) => `<div class="metric"><div class="row">${n}<b>${avg[i + 1]} / ${goals[i + 1]} g</b></div>${track(avg[i + 1], goals[i + 1], colors[i])}</div>`).join("")}</div><div class="divider row"><h3>Days logged</h3><b>${data.filter((x) => x[0]).length} of ${range}</b></div></section>` +
+          nav()
+        );
+      }
+      function goalView() {
+        return (
+          head("Goals") +
+          `<div class="big" style="margin-top:22px">${fmt(goals[0])}</div><div class="caption">daily calorie goal</div></header><section><h2>Daily targets</h2><form onsubmit="event.preventDefault();goals=Array.from(this.querySelectorAll('input'),x=>+x.value);go('Today')">${["Calories", ...nut].map((n, i) => `<label class="row food">${n}${i ? " (g)" : ""}<input style="text-align:right;width:90px;color:var(--blue)" type="number" min="1" max="9999" required value="${goals[i]}"></label>`).join("")}<p class="notice" style="margin:20px 0">These sample targets apply to all days in this preview.</p><button class="primary">Save targets</button></form></section>` +
+          nav()
+        );
+      }
+      function go(p) {
+        day = 0;
+        page = p;
+        render();
+      }
+      function render(keep = false) {
+        let y = main.scrollTop;
+        main.innerHTML = (
+          { Today: today, Add: adding, Progress: progress, Goals: goalView }[
+            page
+          ] || today
+        )();
+        let input = main.querySelector("[type=search]");
+        if (input) {
+          input.value = query;
+          input.setAttribute("aria-label", "Search foods or recipes");
+        }
+        main.scrollTop = keep ? y : 0;
+      }
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") dismiss();
+      });
+      if (!location.hash && innerWidth > 650) {
+        main.remove();
+        document.body.className = "board";
+        document.body.innerHTML = ["Today", "Add", "Progress"]
+          .map(
+            (k) =>
+              '<iframe title="' + k + '" src="?preview#' + k + '"></iframe>',
+          )
+          .join("");
+      } else {
+        if (page === "Add") picked = [5, 6];
+        render();
+      }
+    </script>
+  </body>
+</html>

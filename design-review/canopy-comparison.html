@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Canopy · Split an entry</title>
+<style>body{margin:0;background:light-dark(#edf1f8,#090d15);color-scheme:light dark;font:16px -apple-system,Arial;color:light-dark(#1a2b58,#fff)}#split-entry{display:flex;justify-content:center;flex-wrap:wrap;gap:34px}article{width:min(393px,100%);margin:8px 0 18px}h2{margin:0 0 16px;text-align:center;font-size:19px;font-weight:600}</style><div id="split-entry" class="viz-dotted-background">
+<article><h2>Current</h2><section class="canopy" data-current></section></article><article><h2>Proposed · Split between meals</h2><section class="canopy" aria-label="Split a food between meals"></section></article>
+</div>
+<style>
+#split-entry {padding:16px 0;color-scheme:light dark}
+#split-entry .canopy{--paper:light-dark(#fff,#11141b);--head:light-dark(#1a2b58,#1b2747);--ink:light-dark(#131a2b,#f1f4fa);--sub:light-dark(#5c6578,#a0a9bb);--fill:light-dark(#f1f4f9,#222835);--blue:light-dark(#2a5bd0,#84adff);--line:light-dark(#e6e9f0,#272d39);--action:light-dark(#1a2b58,#3b66d6);font:17px/1.25 -apple-system,BlinkMacSystemFont,Arial,sans-serif;letter-spacing:-.3px;color:var(--ink);background:var(--head);max-width:393px;margin:auto;border-radius:40px;overflow:hidden;box-shadow:0 10px 30px #101e421c,0 0 0 1px #8492ab36;container-type:inline-size}
+.canopy *{box-sizing:border-box}
+.canopy :is(button,select,input){font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;padding:0;margin:0;min-width:0}
+.canopy button,.canopy select,.canopy input[type=range]{cursor:pointer}
+.canopy .lineup{display:flex;align-items:center;justify-content:space-between}
+.canopy .top{color:white;padding:0 20px 24px;text-align:center}
+.canopy .status{height:49px;padding:0 11px;font-size:15px;font-weight:600}
+.canopy .nav{position:relative;font-weight:600;line-height:52px;margin-bottom:6px}
+.canopy .close{position:absolute;left:-4px;top:4px;width:42px;height:42px;border-radius:50%;background:#ffffff18;box-shadow:inset 0 1px 1px #ffffff38;font:300 27px/42px -apple-system,Arial}
+.canopy .box{display:block;background:#ffffff17;border-radius:18px;padding:6px 0 12px;color:#b9c6e6;flex:1}
+.canopy .box input{width:100%;text-align:center;color:white;font-size:56px;line-height:1.12;font-weight:650;letter-spacing:-2px;display:block}
+.canopy .box:focus-within{box-shadow:inset 0 0 0 2px #9cc0ff}
+.canopy .box input:focus{outline:2px solid transparent}
+.canopy .mac{gap:10px;margin-top:14px}
+.canopy .mac .box{padding:10px 0;font-size:15px}
+.canopy .mac input{display:inline;width:3.1ch;text-align:right;font-size:20px;letter-spacing:0;margin-left:-1ch}
+.canopy small{display:block;font-size:13px;margin-top:3px}
+.canopy i{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 5px 1px 0;background:var(--dot)}
+.canopy .sheet{background:var(--paper);border-radius:28px 28px 0 0;padding:0 20px 12px;min-height:527px;display:flex;flex-direction:column}
+.canopy .food{font-size:20px;font-weight:600;height:56px;width:100%;border-bottom:1px solid var(--line)}
+.canopy .portion{height:57px;border-bottom:1px solid var(--line);font-weight:500}
+.canopy .amount{background:var(--fill);color:light-dark(#103a80,#9cc0ff);padding:8px 14px;border-radius:30px;font-weight:600;font-size:16px}
+.canopy .amount input{width:4ch;text-align:right}
+.canopy .labelrow{height:53px;padding-top:6px;font-weight:600}
+.canopy .link{color:var(--blue);font-size:15px;font-weight:500}
+.canopy .segments{display:flex;background:light-dark(#eeeef0,#292c33);border-radius:20px;padding:3px}
+.canopy .segments button{flex:1;height:30px;font-size:clamp(12px,3.5cqw,14px);font-weight:500;border-radius:20px}
+.canopy .segments [aria-pressed=true]{background:light-dark(white,#555861);box-shadow:0 1px 5px #0002;font-weight:600}
+.canopy .row{display:flex;align-items:center;gap:10px;width:100%;height:49px;color:var(--blue);border-bottom:1px solid var(--line)}
+.canopy .danger{color:light-dark(#d92728,#ff625a);border:0}
+.canopy .extras{padding-top:13px}
+.canopy .commit{margin-top:auto;padding-top:12px}
+.canopy .primary{width:100%;height:54px;background:var(--action);color:white;border-radius:30px;font-weight:600;box-shadow:inset 0 2px 3px #ffffff2b,0 4px 9px #11255718}
+.canopy .primary:disabled{opacity:.55}
+.canopy .home{width:126px;height:5px;border-radius:4px;margin:18px auto 0;background:var(--ink)}
+.canopy .share{font-variant-numeric:tabular-nums;font-size:16px;font-weight:600}
+.canopy .share select{color:var(--blue);max-width:44%}
+.canopy .share span{color:var(--sub);font-size:14px;font-weight:400}
+.canopy .range{width:100%;height:34px;display:block;appearance:none;background:linear-gradient(to right,var(--first) var(--pct),var(--second) var(--pct)) center/100% 8px no-repeat;clip-path:inset(0 -6px round 6px)}
+.canopy .range::-webkit-slider-thumb{appearance:none;width:28px;height:28px;background:white;border-radius:50%;box-shadow:0 1px 6px #0004,0 0 0 1px #0001}
+.canopy .hint{font-size:14px;color:var(--sub);text-align:center;margin-top:9px}
+.canopy .receipt{padding:16px 0;line-height:1.5}.canopy .receipt small{color:var(--sub);margin-bottom:14px;font-size:14px}.canopy .notice{padding:14px;background:var(--fill);border-radius:18px;font-size:15px;margin-bottom:10px;gap:6px}
+.canopy .notice button{color:var(--blue);font-weight:600}
+.canopy [hidden]{display:none!important}
+.canopy .splitbox{padding:0 0 12px;border-bottom:1px solid var(--line)}
+.canopy .range:focus-visible{outline:2px solid var(--blue)}
+@media(max-width:370px){.canopy .sheet{padding-inline:14px}.canopy .top{padding-inline:14px}.canopy .share{font-size:14px}}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('split-entry')
+const names=['Breakfast','Lunch','Dinner','Snack'], colors=['#e9b04a','#6c9bf2','#2f4c96','#f68d54']
+const icon=d=>`<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${d}"/></svg>`
+root.querySelectorAll('.canopy').forEach(el=>{
+const current=el.hasAttribute('data-current')
+const $=s=>el.querySelector(s)
+el.innerHTML=`<div class="top">
+<div class="status lineup">9:41<svg width="72" height="15" viewBox="0 0 72 15" fill="white"><path d="M0 13V9h3v4zm5 0V7h3v6zm5 0V4h3v9zm5 0V1h3v12z"/><path d="M23 5Q31 -2 39 5M26 8Q31 3 36 8M29 11Q31 9 33 11" fill="none" stroke="white" stroke-width="2.5"/><rect x="45" y="1" width="24" height="12" rx="3" fill="none" stroke="white" opacity=".6"/><rect x="47" y="3" width="20" height="8" rx="1.5"/><path d="M71 5v4" stroke="white"/></svg></div>
+<div class="nav"><button class="close" aria-label="Reset preview">×</button>Edit entry</div>
+<label class="box"><input inputmode="numeric" maxlength="4" value="640" aria-label="Calories">calories</label>
+<div class="mac lineup">${['Protein','Carbs','Fat'].map((n,i)=>`<label class="box"><input inputmode="numeric" maxlength="3" value="${[48,67,20][i]}" aria-label="${n} in grams"> g<small><i style="--dot:${['#9cc0ff','#f6cb80','#f3a6b4'][i]}"></i>${n}</small></label>`).join('')}</div></div>
+<div class="sheet"><input class="food" value="Chicken burrito bowl" aria-label="Food name">
+<div class="lineup portion">Serving<label class="amount"><input inputmode="numeric" maxlength="4" value="400" aria-label="Serving in grams"> g</label></div>
+<div class="lineup labelrow"><span class="meal"></span><button class="link" ${current?'hidden':''}></button></div>
+<div class="segments">${names.map(n=>`<button>${n}</button>`).join('')}</div>
+<div class="splitbox">
+<div class="share lineup"><select aria-label="First meal"></select><div></div></div>
+<input class="range" type="range" min="5" max="95" step="5" value="60" aria-label="First meal percentage">
+<div class="share lineup"><select aria-label="Second meal"></select><div></div></div>
+<div class="hint" aria-live="polite"></div></div>
+<div class="extras"><button class="row bookmark">${icon('M6 3h12v18l-6-4-6 4z')}<span>Save to my foods</span></button>
+<button class="row danger">${icon('M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7')}Delete</button></div>
+<div class="receipt" hidden></div><div class="commit"><div class="notice lineup" hidden role="status"><span></span><button>Undo</button></div><button class="primary"></button><div class="home"></div></div></div>`
+let split=!current,a=1,b=2,grams=400,base=[640,48,67,20]
+const fields=[...el.querySelectorAll('.box input')],choices=[...el.querySelectorAll('select')],range=$('.range'),buttons=[...el.querySelectorAll('.segments button')]
+function show(msg){$('.notice').hidden=!msg;$('.notice span').textContent=msg}
+function receipt(lines){
+const box=$('.receipt')
+box.hidden=!lines
+box.replaceChildren()
+if(lines)for(const [title,detail] of lines){
+const t=document.createElement('strong'),d=document.createElement('small')
+t.textContent=title
+d.textContent=detail
+box.append(t,d)
+}
+for(const child of $('.sheet').children)if(!child.matches('.receipt,.commit'))child.hidden=!!lines
+fields.forEach(f=>f.readOnly=!!lines)
+$('.primary').hidden=!!lines
+}
+function draw(){
+receipt(null)
+show('')
+$('.meal').textContent=split?'Split between meals':'Meal'
+$('.link').textContent=split?'Use one meal':'Split between meals'
+$('.segments').hidden=split
+$('.splitbox').hidden=!split
+buttons.forEach((v,i)=>v.setAttribute('aria-pressed',i===a))
+const pct=+range.value,cal=+fields[0].value
+range.style.cssText=`--first:${colors[a]};--second:${colors[b]};--pct:${pct}%`
+range.setAttribute('aria-valuetext',pct+'% '+names[a]+', '+(100-pct)+'% '+names[b])
+const part=n=>Math.round(n*pct/100)
+choices.forEach((s,i)=>{
+s.innerHTML=names.map((n,j)=>`<option value="${j}" ${j===(i?b:a)?'selected':''} ${j===(i?a:b)?'disabled':''}>${n}</option>`).join('')
+s.nextElementSibling.innerHTML=`<span>${i?100-pct:pct}% · ${i?grams-part(grams):part(grams)} g</span>　${i?cal-part(cal):part(cal)} cal`
+})
+$('.hint').textContent=cal+' cal total · Daily totals stay the same'
+$('.primary').textContent=split?'Save split':'Save'
+$('.primary').disabled=!(grams>0&&cal>0&&(!split||Math.min(part(cal),cal-part(cal),part(grams),grams-part(grams))>0))
+}
+buttons.forEach((v,i)=>v.onclick=()=>{a=i;if(a===b)b=(a+1)%4;draw()})
+choices.forEach((s,i)=>s.onchange=()=>{if(i)b=+s.value;else a=+s.value;draw()})
+$('.link').onclick=()=>{split=!split;draw()}
+range.oninput=draw
+fields.forEach((f,i)=>f.oninput=()=>{f.value=f.value.replace(/[^0-9]/g,'');if(grams)base[i]=+f.value*400/grams;draw()})
+$('.amount input').oninput=e=>{grams=+(e.target.value=e.target.value.replace(/[^0-9]/g,''));fields.forEach((f,i)=>f.value=Math.round(base[i]*grams/400));draw()}
+$('.food').oninput=()=>show('')
+let undo
+$('.primary').onclick=()=>{
+const wasSplit=split
+undo=()=>{if(wasSplit)split=false;draw()}
+if(split){
+const first=n=>Math.round(n*range.value/100)
+receipt([a,b].map((m,i)=>{
+const portion=n=>i?n-first(n):first(n)
+const [c,p,carb,fat]=fields.map(f=>portion(+f.value))
+return [names[m]+' · '+portion(grams)+' g · '+c+' cal',p+' g protein · '+carb+' g carbs · '+fat+' g fat']
+}))
+}
+show(split?'Split saved to '+names[a].toLowerCase()+' and '+names[b].toLowerCase()+'.':'Entry saved.')
+}
+$('.notice button').onclick=()=>{undo();show('')}
+$('.bookmark').onclick=()=>{const v=$('.bookmark span');v.textContent='Saved to your foods';undo=()=>v.textContent='Save to my foods';show('Food saved.')}
+$('.danger').onclick=()=>{undo=draw;receipt([]);show('Entry deleted in preview.')}
+$('.close').onclick=()=>{el.querySelectorAll('input').forEach(f=>f.value=f.defaultValue);grams=400;base=[640,48,67,20];a=1;b=2;split=!current;$('.bookmark span').textContent='Save to my foods';draw()}
+draw()
+})
+})()
+</script>
+</html>

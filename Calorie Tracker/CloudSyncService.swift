@@ -304,18 +304,20 @@ actor AppCloudSyncService {
         await acquireUpdate()
         defer { releaseUpdate() }
         try Task.checkCancellation()
-        let database = try await prepareDatabase()
         for attempt in 0...3 {
             do {
+                // Inside the loop, so a deleted zone is made again before retrying.
+                let database = try await prepareDatabase()
                 try await updateOnce(database, replacingUnreadable: replacingUnreadable, makeEnvelope)
                 return
             } catch {
-                if let error = error as? CKError, error.code == .zoneNotFound {
+                let isZoneMissing = Self.isZoneMissing(error)
+                if isZoneMissing {
                     zoneReady = false
                     subscriptionReady = false
                     clearCache()
                 }
-                guard attempt < 3, Self.isRetryableConflict(error) else { throw error }
+                guard attempt < 3, isZoneMissing || Self.isRetryableConflict(error) else { throw error }
                 clearCache()
             }
         }
@@ -339,10 +341,8 @@ actor AppCloudSyncService {
             } else {
                 try await loadChunks(manifest, database: database)
                 // Never replace damaged incremental data with local data: other devices may have edited it.
-                let sections = cachedChunks
-                let snapshot = try await MainActor.run {
-                    try CloudSyncChunks.assemble(CloudSyncEnvelope.self, chunks: sections)
-                }
+                // Done here rather than on the main actor: a long history takes long enough to drop frames.
+                let snapshot = try CloudSyncChunks.assemble(CloudSyncEnvelope.self, chunks: cachedChunks)
                 cachedManifest = manifest
                 cachedEnvelope = snapshot
                 persistCache()
@@ -353,10 +353,10 @@ actor AppCloudSyncService {
             clearCache()
             if let legacy = try await recordIfPresent(legacyRecordID, in: database) {
                 do {
-                    let data = try assetData(legacy)
-                    current = try await MainActor.run { try JSONDecoder().decode(CloudSyncEnvelope.self, from: data) }
-                } catch {
-                    guard replacingUnreadable else { throw AppCloudSyncError.invalidPayload }
+                    current = try legacyEnvelope(in: legacy)
+                } catch let error as AppCloudSyncError {
+                    // Only data that can never be read. A failed file read is thrown, and tried again next time.
+                    guard replacingUnreadable else { throw error }
                     current = nil
                 }
             } else {
@@ -367,7 +367,7 @@ actor AppCloudSyncService {
         let proposed = try await makeEnvelope(current)
         // Even an unchanged legacy snapshot must be migrated on first successful sync.
         guard let envelope = proposed ?? (head == nil ? current : nil) else { return }
-        let chunks = try await MainActor.run { try CloudSyncChunks.split(envelope) }
+        let chunks = try CloudSyncChunks.split(envelope)
         let next = CloudSyncChunkManifest(chunks: chunks)
         let changed = next.changedKeys(comparedTo: manifest)
         let removed = next.removedKeys(comparedTo: manifest)
@@ -494,6 +494,15 @@ actor AppCloudSyncService {
         return try Data(contentsOf: fileURL)
     }
 
+    private func legacyEnvelope(in record: CKRecord) throws -> CloudSyncEnvelope {
+        let data = try assetData(record)
+        do {
+            return try JSONDecoder().decode(CloudSyncEnvelope.self, from: data)
+        } catch {
+            throw AppCloudSyncError.invalidPayload
+        }
+    }
+
     private func recordIfPresent(_ id: CKRecord.ID, in database: CKDatabase) async throws -> CKRecord? {
         do { return try await database.record(for: id) }
         catch let error as CKError where error.code == .unknownItem { return nil }
@@ -504,6 +513,12 @@ actor AppCloudSyncService {
         guard let error = error as? CKError else { return false }
         if error.code == .serverRecordChanged || error.code == .unknownItem || error.code == .batchRequestFailed { return true }
         return error.partialErrorsByItemID?.values.contains(where: isRetryableConflict) == true
+    }
+
+    private nonisolated static func isZoneMissing(_ error: Error) -> Bool {
+        guard let error = error as? CKError else { return false }
+        if error.code == .zoneNotFound || error.code == .userDeletedZone { return true }
+        return error.partialErrorsByItemID?.values.contains(where: isZoneMissing) == true
     }
 
     private func prepareDatabase() async throws -> CKDatabase {
@@ -520,7 +535,7 @@ actor AppCloudSyncService {
         let database = container.privateCloudDatabase
         if !zoneReady {
             do { _ = try await database.recordZone(for: zoneID) }
-            catch let error as CKError where error.code == .zoneNotFound || error.code == .unknownItem {
+            catch let error as CKError where Self.isZoneMissing(error) || error.code == .unknownItem {
                 _ = try await database.save(CKRecordZone(zoneID: zoneID))
             }
             zoneReady = true

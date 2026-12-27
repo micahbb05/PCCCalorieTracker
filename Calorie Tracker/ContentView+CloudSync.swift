@@ -157,7 +157,7 @@ extension ContentView {
             // From here on the upload reads the live data, so a later change starts its own.
             cloudSyncUploadTask = nil
             do {
-                try await AppCloudSyncService.shared.update() { cloud in
+                try await AppCloudSyncService.shared.update(replacingUnreadable: true) { cloud in
                     combineWithCloud(cloud, isUploadingChange: true)
                 }
                 setCloudSyncStatus(

@@ -118,10 +118,14 @@ private struct CanopySearchInput: UIViewRepresentable {
         @objc func edited() {
             guard let input, markedTextRange == nil else { return }
             let value = text ?? ""
-            if let filter = input.common.filter(in: value),
+            if let rest = input.common.completeName(with: value) {
+                text = rest
+                input.text = rest
+            } else if let filter = input.common.filter(in: value),
                input.common.scope == nil || input.common.scope == filter.brand {
                 text = filter.rest
                 input.common.scope = filter.brand
+                input.common.typedName = String(value.dropLast(filter.rest.count))
                 input.text = filter.rest
             } else {
                 input.text = value
@@ -147,6 +151,12 @@ private struct CanopySearchInput: UIViewRepresentable {
         }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+            if let input, let rest = input.common.completeName(with: textField.text ?? "", submitted: true) {
+                // The menu opens with the keyboard still up, like any restaurant's.
+                textField.text = rest
+                input.text = rest
+                if rest.isEmpty { return false }
+            }
             input?.submit()
             return false
         }
@@ -394,23 +404,17 @@ struct CanopySearchResults<RowMenu: View>: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    // Keep the same list in place when the restaurant becomes a filter. A new
-    // keystroke can reuse the last rows until the local lookup finishes.
+    // A new keystroke can reuse the last rows until the local lookup finishes.
     private var displayedQuery: String { common.displayQuery(for: query) }
 
-    private var previewingMenu: Bool {
-        guard common.scope == nil, let restaurant = common.menuOf, common.browsingRestaurant else { return false }
-        return common.filter(in: displayedQuery + " ")?.brand == restaurant
-    }
-
     var body: some View {
-        if common.scope != nil || previewingMenu {
-            let ready = common.scope == common.loadedScope && ((previewingMenu && displayedQuery == query) ||
-                common.loadedKey == CanopyCommonSearch.words(in: query).lowercased())
+        // The list becomes the menu together with the filter in the search bar, never before it.
+        if common.scope != nil {
+            let ready = common.scope == common.loadedScope && common.loadedKey == CanopyCommonSearch.words(in: query).lowercased()
             let sameMenu = common.loadedScope == common.scope || common.menuOf == common.scope
-            let typed = ready && !previewingMenu ? CanopyTypedAmount(query) : nil
+            let typed = ready ? CanopyTypedAmount(query) : nil
             let menu = sameMenu ? common.menu.map { $0.setting(typed) } : []
-            let asksAI = !previewingMenu && !query.isEmpty
+            let asksAI = !query.isEmpty
             let endsWithAI = asksAI && ai.state == .idle && !menu.isEmpty
             if !menu.isEmpty {
                 rows(menu[...], startsCard: true, endsCard: !endsWithAI)
@@ -757,7 +761,11 @@ final class CanopyCommonSearch {
     var showsAllFoods = false
     var showsAllMenu = false
     var showsAllServed = false
-    var scope: String?
+    var scope: String? {
+        didSet { typedName = nil }
+    }
+    /// How the restaurant was typed when it became the filter, while the next word can still be part of its name.
+    var typedName: String?
     private(set) var loadedScope: String?
 
     func prepareRestaurants() async {
@@ -766,6 +774,15 @@ final class CanopyCommonSearch {
 
     func filter(in text: String, submitted: Bool = false) -> (brand: String, rest: String)? {
         restaurantNames.filter(in: text, submitted: submitted)
+    }
+
+    /// "Dunkin donuts" is all the restaurant's name, though "dunkin" is already the filter. Nil when the text isn't part of it.
+    func completeName(with text: String, submitted: Bool = false) -> String? {
+        guard scope != nil, let typedName else { return nil }
+        let rest = restaurantNames.rest(of: text, completing: typedName, submitted: submitted)
+        // Any other finished word is a food.
+        if rest != nil || text.contains(where: \.isWhitespace) { self.typedName = nil }
+        return rest
     }
 
     /// Keep the restaurant in the estimate even though the editor only contains the dish.

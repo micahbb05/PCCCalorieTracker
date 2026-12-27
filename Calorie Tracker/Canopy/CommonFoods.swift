@@ -503,7 +503,19 @@ extension CommonFoods {
                 guard !key.isEmpty else { continue }
                 brands[key] = name
                 longest = max(longest, key.count)
+                // Aliases are listed without plural endings, but "Dunkin Donuts" is typed with one.
+                if spelling.contains(" "), !key.hasSuffix("s"), brands[key + "s"] == nil {
+                    brands[key + "s"] = name
+                    longest = max(longest, key.count + 1)
+                }
             }
+        }
+
+        /// What is left after a word that completes a longer name: "donuts" once "dunkin" is already the filter.
+        func rest(of text: String, completing typed: String, submitted: Bool) -> String? {
+            guard let word = text.split(whereSeparator: \.isWhitespace).first, word.endIndex != text.endIndex || submitted,
+                  let brand = brands[Self.key(typed)], brands[Self.key(typed + word)] == brand else { return nil }
+            return String(text[word.endIndex...].drop(while: \.isWhitespace))
         }
 
         fileprivate mutating func record(_ name: String, at brand: String) {

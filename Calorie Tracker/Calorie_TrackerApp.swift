@@ -40,8 +40,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
     ) {
         if AppCloudSyncService.isAppStateChangeNotification(userInfo: userInfo) {
-            NotificationCenter.default.post(name: .cloudKitAppStateDidChange, object: nil)
-            completionHandler(.newData)
+            let delivery = CloudSyncPushDelivery(completion: completionHandler)
+            NotificationCenter.default.post(name: .cloudKitAppStateDidChange, object: delivery)
+            delivery.startTimeout()
         } else {
             completionHandler(.noData)
         }

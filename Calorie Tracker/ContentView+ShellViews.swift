@@ -260,9 +260,11 @@ extension ContentView {
                     persistStateSnapshot()
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .cloudKitAppStateDidChange)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: .cloudKitAppStateDidChange)) { notification in
+                let delivery = notification.object as? CloudSyncPushDelivery
                 Task(priority: .utility) {
-                    await bootstrapCloudSync(trigger: .push)
+                    let result = await bootstrapCloudSync(trigger: .push)
+                    delivery?.finish(result)
                 }
             }
     }

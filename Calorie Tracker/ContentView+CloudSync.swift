@@ -2,6 +2,7 @@
 
 import SwiftUI
 import CloudKit
+import UIKit
 
 extension ContentView {
 
@@ -135,7 +136,6 @@ extension ContentView {
     func scheduleCloudSyncUpload() {
         cloudSyncLocalModifiedAt = Date().timeIntervalSince1970
         cloudSyncUploadTask?.cancel()
-        cloudSyncStatus.isInFlight = true
         setCloudSyncStatus(
             level: .uploading,
             title: "Uploading to iCloud",
@@ -147,14 +147,19 @@ extension ContentView {
             } catch {
                 return
             }
+            // Do not let a local edit race a pull or a primary-device switch.
+            while cloudSyncStatus.isInFlight {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
             guard !Task.isCancelled else { return }
+            cloudSyncStatus.isInFlight = true
+            defer { cloudSyncStatus.isInFlight = false }
             // From here on the upload reads the live data, so a later change starts its own.
             cloudSyncUploadTask = nil
             do {
-                try await AppCloudSyncService.shared.update(replacingUnreadable: true) { cloud in
+                try await AppCloudSyncService.shared.update() { cloud in
                     combineWithCloud(cloud, isUploadingChange: true)
                 }
-                cloudSyncStatus.isInFlight = cloudSyncUploadTask != nil
                 setCloudSyncStatus(
                     level: .synced,
                     title: "iCloud sync is working",
@@ -163,7 +168,6 @@ extension ContentView {
                 )
             } catch {
                 cloudSyncStatus.lastSyncedPayload = nil
-                cloudSyncStatus.isInFlight = cloudSyncUploadTask != nil
                 updateCloudSyncStatusAfterFailure(error)
             }
         }
@@ -557,8 +561,18 @@ extension ContentView {
         return mergedByKey.values.sorted { ($0.createdAt, $0.id.uuidString) > ($1.createdAt, $1.id.uuidString) }
     }
 
-    func bootstrapCloudSync(trigger: CloudSyncTrigger = .foreground) async {
-        guard !cloudSyncStatus.isInFlight else { return }
+    @discardableResult
+    func bootstrapCloudSync(trigger: CloudSyncTrigger = .foreground) async -> UIBackgroundFetchResult {
+        // Pushes are invalidations, not individual changes. A push received while
+        // a save/pull is running must still fetch the newest head afterwards.
+        if trigger == .push {
+            while cloudSyncStatus.isInFlight || cloudSyncUploadTask != nil {
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return .noData }
+            }
+        } else {
+            guard !cloudSyncStatus.isInFlight, cloudSyncUploadTask == nil else { return .noData }
+        }
+        guard !Task.isCancelled else { return .noData }
         defer {
             hasBootstrappedCloudSync = true
             cloudSyncStatus.isInFlight = false
@@ -573,6 +587,7 @@ extension ContentView {
             detail: cloudSyncProgressDetail(for: trigger)
         )
 
+        let before = cloudSyncPayload
         var subscriptionWarning: String?
 
         do {
@@ -591,9 +606,11 @@ extension ContentView {
                 detail: cloudSyncSuccessDetail(for: trigger, fallbackDetail: subscriptionWarning),
                 markSuccessAt: Date()
             )
+            return before == cloudSyncPayload ? .noData : .newData
         } catch {
             cloudSyncStatus.lastSyncedPayload = nil
             updateCloudSyncStatusAfterFailure(error)
+            return .failed
         }
     }
 
@@ -830,7 +847,7 @@ extension ContentView {
     }
 
     func makeThisDevicePrimaryHealthSource() {
-        guard !cloudSyncStatus.isInFlight else { return }
+        guard !cloudSyncStatus.isInFlight, cloudSyncUploadTask == nil else { return }
         cloudSyncStatus.isInFlight = true
         cloudSyncStatus.isSwitchingPrimary = true
         cloudSyncStatus.primarySwitchFailure = nil

@@ -259,9 +259,6 @@ struct CanopyOwnMatches {
     let exactSaved: Int
     let hasExactRecent: Bool
 
-    /// Saved foods come first, unless they are only guesses at a typo and a recent one isn't.
-    var recentComesFirst: Bool { hasExactRecent && exactSaved == 0 }
-
     /// How many to show before "Show more". Guesses at a typo wait there when a recent food is spelled as typed.
     var savedLimit: Int { hasExactRecent && exactSaved > 0 ? min(5, exactSaved) : 5 }
 

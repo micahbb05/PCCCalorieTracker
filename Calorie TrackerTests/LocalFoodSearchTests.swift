@@ -55,7 +55,10 @@ final class LocalFoodSearchTests: XCTestCase {
         let bread = CanopyFood(name: "Banana bread", calories: 250, nutrients: [:], servingAmount: 1, servingUnit: "slice", origin: .packaged)
         let result = await search("banana", library: [bread, banana], served: [banana])
         XCTAssertEqual(result.best?.id, "mine")
-        XCTAssertEqual(result.saved.limit, 0)
+        // Your own foods stay in view beside a better common match.
+        XCTAssertEqual(result.saved.items.map(\.name), ["Banana bread"])
+        XCTAssertEqual(result.saved.limit, 1)
+        XCTAssertEqual(result.saved.disclosureCount, 0)
         XCTAssertTrue(result.served.items.isEmpty)
         XCTAssertFalse(result.plain.items.contains { $0.name == "Banana" })
         let dining = await search("banana", served: [banana])

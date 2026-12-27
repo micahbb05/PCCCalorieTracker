@@ -211,6 +211,10 @@ struct CanopyPickRow: View {
     /// Opens a recipe's page instead of picking it, so its ingredients can be adjusted first.
     var onOpenRecipe: ((Recipe) -> Void)?
     var place = CanopyCardPlace.middle
+    /// Tells saved and recent foods apart where they share a card.
+    var mark: CanopyFoodMark?
+    /// The best match, on a card without a heading.
+    var isBest = false
 
     @State private var isAskingAmount = false
     @Environment(\.canopyAmountDraft) private var amountDraft
@@ -237,12 +241,19 @@ struct CanopyPickRow: View {
                             .multilineTextAlignment(.leading)
                             // Two, to tell similar foods apart.
                             .canopyLineLimit(2)
+                            .fontWeight(isBest ? .semibold : nil)
                         if let brand = subtitle, !brand.isEmpty {
                             Text(brand)
                                 .font(.subheadline)
                                 .foregroundStyle(Canopy.secondary)
                                 .canopyLineLimit(1)
                         }
+                    }
+                    if let mark, !typeSize.isAccessibilitySize {
+                        Image(systemName: mark.symbol)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Canopy.secondary)
+                            .accessibilityHidden(true)
                     }
                     Spacer(minLength: 0)
                     if opensRecipe {
@@ -278,7 +289,7 @@ struct CanopyPickRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(food.name)
-            .accessibilityValue("\(portion.calories.formatted()) calories")
+            .accessibilityValue("\(portion.calories.formatted()) calories\(mark.map { ", \($0.label)" } ?? "")")
             .accessibilityAddTraits(isPicked ? .isSelected : [])
 
             // A recipe's amount is set on its own page.
@@ -367,7 +378,15 @@ struct CanopyPickRow: View {
     }
 }
 
-/// Your saved foods, then other foods you logged, then the dining hall's, then a few common ones, then what AI finds.
+/// Where one of your own foods comes from.
+enum CanopyFoodMark {
+    case saved, recent
+
+    var symbol: String { self == .saved ? "bookmark" : "clock" }
+    var label: String { self == .saved ? "saved" : "recent" }
+}
+
+/// The best match, your foods (saved, then recent), the dining hall's, restaurants', a few common ones, then what AI finds.
 struct CanopySearchResults<RowMenu: View>: View {
     let query: String
     let library: CanopyFoodLibrary
@@ -382,6 +401,8 @@ struct CanopySearchResults<RowMenu: View>: View {
     let onAskAI: () -> Void
     var onOpenRecipe: ((Recipe) -> Void)?
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     // Keep the same list in place when the restaurant becomes a filter. A new
     // keystroke can reuse the last rows until the local lookup finishes.
@@ -399,20 +420,19 @@ struct CanopySearchResults<RowMenu: View>: View {
             let sameMenu = common.loadedScope == common.scope || common.menuOf == common.scope
             let typed = ready && !previewingMenu ? CanopyTypedAmount(query) : nil
             let menu = sameMenu ? common.menu.map { $0.setting(typed) } : []
-            CanopyFoodHeading(title: query.isEmpty || previewingMenu ? "Menu" : "Matches",
-                              symbol: "fork.knife", detail: menu.isEmpty && !ready ? nil : String(menu.count))
+            let asksAI = !previewingMenu && !query.isEmpty
+            let endsWithAI = asksAI && ai.state == .idle && !menu.isEmpty
             if !menu.isEmpty {
-                rows(menu[...])
+                rows(menu[...], startsCard: true, endsCard: !endsWithAI)
                     .allowsHitTesting(ready)
+                if endsWithAI { cardFooter(more: 0) {} }
             } else if ready {
                 Text("No matches on this menu.")
-                    .foregroundStyle(Canopy.secondary).canopyCardRow(.last)
+                    .foregroundStyle(Canopy.secondary).canopyCardRow(.alone)
             }
-            if !previewingMenu && !query.isEmpty { aiSection }
+            if asksAI && !endsWithAI { aiSection }
         } else {
             generalResults(for: displayedQuery)
-                .allowsHitTesting(displayedQuery == query)
-            aiSection
         }
         if common.needsCredit {
             // Its license asks for this wherever its foods are shown.
@@ -427,38 +447,71 @@ struct CanopySearchResults<RowMenu: View>: View {
     @ViewBuilder
     private func generalResults(for query: String) -> some View {
         let results = LocalFoodSearch(query: query, library: library.foods, served: diningMenu?.foods ?? [], common: common)
-        if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
-        if let best = results.best {
-            CanopyFoodHeading(title: "Best Match", symbol: "star.fill")
-            if let item = results.bestMenu { row(item, place: .last) }
-            else { row(best, place: .last) }
+        let isCurrent = query == self.query
+        let plain = results.plain.forDisclosure(false)
+        let showsPlain = !plain.items.isEmpty && plain.limit > 0
+        // The last card ends with Ask AI, unless something comes between them.
+        let endsWithAI = showsPlain && results.disclosureCount == 0 && ai.state == .idle
+        Group {
+            if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
+            if let best = results.best {
+                if let item = results.bestMenu { row(item, place: .alone, isBest: true) }
+                else { row(best, place: .alone, mark: mark(of: best), isBest: true) }
+            }
+            yourFoods(results)
+            otherSections(results, extra: false)
+            if showsPlain { commonFoods(plain, hasFooter: endsWithAI) }
+            if results.disclosureCount > 0 {
+                disclosure(count: results.disclosureCount, query: query)
+                if common.revealedQuery == query {
+                    otherSections(results, extra: true)
+                    let more = results.plain.forDisclosure(true)
+                    if !more.items.isEmpty && more.limit > 0 { commonFoods(more, hasFooter: false) }
+                }
+            }
         }
-        sections(results, extra: false)
-        if results.disclosureCount > 0 {
-            disclosure(count: results.disclosureCount, query: query)
-            if common.revealedQuery == query {
-                sections(results, extra: true)
+        .allowsHitTesting(isCurrent)
+        if endsWithAI {
+            cardFooter(more: common.showsAllFoods ? 0 : plain.items.count - plain.limit) { common.showsAllFoods = true }
+        } else {
+            aiSection
+        }
+    }
+
+    /// Nil for a food that isn't yours.
+    private func mark(of food: CanopyFood) -> CanopyFoodMark? {
+        guard let own = library.foods.first(where: { $0.id == food.id }) else { return nil }
+        if case .logged = own.origin { return .recent }
+        return .saved
+    }
+
+    /// Saved foods are always above recent ones.
+    @ViewBuilder
+    private func yourFoods(_ results: LocalFoodSearch) -> some View {
+        let saved = results.saved.items.prefix(common.showsAllSaved ? .max : results.saved.limit)
+        let recent = results.recent.items.prefix(common.showsAllRecent ? .max : results.recent.limit)
+        let hidden = results.saved.items.count - saved.count + results.recent.items.count - recent.count
+        if !saved.isEmpty || !recent.isEmpty {
+            CanopyFoodHeading(title: "Your foods", symbol: "bookmark")
+            rows(saved, endsCard: hidden == 0 && recent.isEmpty, mark: .saved)
+            rows(recent, endsCard: hidden == 0, mark: .recent)
+            if hidden > 0 {
+                showMore(hidden) {
+                    common.showsAllSaved = true
+                    common.showsAllRecent = true
+                }
             }
         }
     }
 
     @ViewBuilder
-    private func sections(_ results: LocalFoodSearch, extra: Bool) -> some View {
-        let saved = results.saved.forDisclosure(extra)
-        let recent = results.recent.forDisclosure(extra)
-        if results.recentFirst {
-            recentSection(recent)
-            savedSection(saved)
-        } else {
-            savedSection(saved)
-            recentSection(recent)
-        }
+    private func otherSections(_ results: LocalFoodSearch, extra: Bool) -> some View {
         let served = results.served.forDisclosure(extra).items
         if let diningMenu, !served.isEmpty && results.served.limit > 0 {
             CanopyFoodHeading(title: "PCC menu", symbol: "fork.knife", detail: diningMenu.title)
-            let hidesSome = served.count > results.served.limit && !common.showsAllServed
-            rows(served.prefix(hidesSome ? results.served.limit : served.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllServed = true } }
+            let hidden = common.showsAllServed ? 0 : served.count - results.served.limit
+            rows(served.prefix(served.count - max(0, hidden)), endsCard: hidden <= 0)
+            if hidden > 0 { showMore(hidden) { common.showsAllServed = true } }
         }
         let menu = results.menu.forDisclosure(extra).items
         if let restaurant = common.menuOf, !menu.isEmpty {
@@ -466,17 +519,18 @@ struct CanopySearchResults<RowMenu: View>: View {
             menuRow(restaurant, place: .last)
         } else if !menu.isEmpty && results.menu.limit > 0 {
             CanopyFoodHeading(title: "Restaurants", symbol: "fork.knife")
-            let hidesSome = menu.count > results.menu.limit && !common.showsAllMenu
-            rows(menu.prefix(hidesSome ? results.menu.limit : menu.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllMenu = true } }
+            let hidden = common.showsAllMenu ? 0 : menu.count - results.menu.limit
+            rows(menu.prefix(menu.count - max(0, hidden)), endsCard: hidden <= 0)
+            if hidden > 0 { showMore(hidden) { common.showsAllMenu = true } }
         }
-        let plain = results.plain.forDisclosure(extra).items
-        if !plain.isEmpty && results.plain.limit > 0 {
-            CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
-            let hidesSome = plain.count > results.plain.limit && !common.showsAllFoods
-            rows(plain.prefix(hidesSome ? results.plain.limit : plain.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllFoods = true } }
-        }
+    }
+
+    @ViewBuilder
+    private func commonFoods(_ section: LocalFoodSearch.Section<CanopyFood>, hasFooter: Bool) -> some View {
+        CanopyFoodHeading(title: "Common foods", symbol: "magnifyingglass")
+        let hidden = common.showsAllFoods ? 0 : section.items.count - section.limit
+        rows(section.items.prefix(section.items.count - max(0, hidden)), endsCard: hidden <= 0 && !hasFooter)
+        if hidden > 0 && !hasFooter { showMore(hidden) { common.showsAllFoods = true } }
     }
 
     private func disclosure(count: Int, query: String) -> some View {
@@ -507,28 +561,6 @@ struct CanopySearchResults<RowMenu: View>: View {
         .listRowSeparator(.hidden)
     }
 
-    @ViewBuilder
-    private func savedSection(_ section: LocalFoodSearch.Section<CanopyFood>) -> some View {
-        if section.limit > 0 {
-            CanopyFoodHeading(title: "Saved", symbol: "bookmark")
-            let limit = section.limit
-            let hidesSome = section.items.count > limit && !common.showsAllSaved
-            rows(section.items.prefix(hidesSome ? limit : section.items.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllSaved = true } }
-        }
-    }
-
-    @ViewBuilder
-    private func recentSection(_ section: LocalFoodSearch.Section<CanopyFood>) -> some View {
-        if section.limit > 0 {
-            CanopyFoodHeading(title: "Recent", symbol: "clock")
-            let limit = section.limit
-            let hidesSome = section.items.count > limit && !common.showsAllRecent
-            rows(section.items.prefix(hidesSome ? limit : section.items.count), endsCard: !hidesSome)
-            if hidesSome { showMore { common.showsAllRecent = true } }
-        }
-    }
-
     private func menuRow(_ restaurant: String, place: CanopyCardPlace) -> some View {
         HStack {
             Text(restaurant).foregroundStyle(Canopy.ink)
@@ -543,29 +575,58 @@ struct CanopySearchResults<RowMenu: View>: View {
         .canopyCardRow(place)
     }
 
-    private func showMore(_ action: @escaping () -> Void) -> some View {
+    private func showMore(_ count: Int, _ action: @escaping () -> Void) -> some View {
+        showMoreButton(count, action)
+            .canopyCardRow(.last, vertical: 0)
+    }
+
+    private func showMoreButton(_ count: Int, _ action: @escaping () -> Void) -> some View {
         Button { withAnimation(.snappy, action) } label: {
-            Text("Show more")
+            Text("Show \(count) more")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Canopy.accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(.rect)
         }
         .canopyTap(.plain)
+    }
+
+    /// Ends the last card: the rest of its foods, beside asking AI.
+    private func cardFooter(more: Int, onMore: @escaping () -> Void) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
+            if more > 0 {
+                showMoreButton(more, onMore)
+                if !typeSize.isAccessibilitySize { Canopy.line.frame(width: 1, height: 44) }
+            }
+            Button(action: onAskAI) {
+                Label("Ask AI", systemImage: "sparkles")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Canopy.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .canopyTap(.plain)
+        }
+        .overlay(alignment: .top) { Canopy.line.frame(height: 1) }
         .canopyCardRow(.last, vertical: 0)
     }
 
-    private func rows(_ items: ArraySlice<CanopyMenuItem>, endsCard: Bool = true) -> some View {
-        ForEach(items) { row($0, place: endsCard && $0.id == items.last?.id ? .last : .middle) }
+    private func rows(_ items: ArraySlice<CanopyMenuItem>, startsCard: Bool = false, endsCard: Bool = true) -> some View {
+        ForEach(items) { item in
+            let starts = startsCard && item.id == items.first?.id
+            let ends = endsCard && item.id == items.last?.id
+            row(item, place: starts ? (ends ? .alone : .first) : ends ? .last : .middle)
+        }
     }
 
-    private func rows(_ foods: ArraySlice<CanopyFood>, endsCard: Bool = true) -> some View {
-        ForEach(foods) { row($0, place: endsCard && $0.id == foods.last?.id ? .last : .middle) }
+    private func rows(_ foods: ArraySlice<CanopyFood>, endsCard: Bool = true, mark: CanopyFoodMark? = nil) -> some View {
+        ForEach(foods) { row($0, place: endsCard && $0.id == foods.last?.id ? .last : .middle, mark: mark) }
     }
 
-    private func row(_ item: CanopyMenuItem, place: CanopyCardPlace) -> some View {
+    private func row(_ item: CanopyMenuItem, place: CanopyCardPlace, isBest: Bool = false) -> some View {
         let food = item.sizes.first { size in picked.contains { $0.id == size.food.id } }?.food ?? item.usual
-        return CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, menuItem: item, place: place).contextMenu { rowMenu(food) }
+        return CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, menuItem: item, place: place, isBest: isBest).contextMenu { rowMenu(food) }
     }
 
     @ViewBuilder
@@ -611,8 +672,8 @@ struct CanopySearchResults<RowMenu: View>: View {
         }
     }
 
-    private func row(_ food: CanopyFood, place: CanopyCardPlace) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, restaurant: common.restaurant(for: food), onOpenRecipe: onOpenRecipe, place: place).contextMenu { rowMenu(food) }
+    private func row(_ food: CanopyFood, place: CanopyCardPlace, mark: CanopyFoodMark? = nil, isBest: Bool = false) -> some View {
+        CanopyPickRow(food: food, picked: $picked, isIngredient: isIngredient, restaurant: common.restaurant(for: food), onOpenRecipe: onOpenRecipe, place: place, mark: mark, isBest: isBest).contextMenu { rowMenu(food) }
     }
 
     private func waiting(_ text: String) -> some View {

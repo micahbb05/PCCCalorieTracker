@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Search results: marking the best match</title>
+<style>
+*{box-sizing:border-box;min-width:0}:root{color-scheme:dark}
+body{margin:0;background:#05070b;color:#f1f4fa;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+main{max-width:1600px;margin:auto;padding:24px 16px 48px}
+h1{font-size:26px;line-height:1.15;letter-spacing:-.6px;margin:0 0 16px}h2{font-size:18px;margin:0 0 4px}
+.why{margin:0 0 14px;color:#a0a9bb;font-size:15px;flex:1}
+button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
+:focus-visible{outline:2px solid #9cc0ff;outline-offset:2px}
+#pick{display:none;gap:4px;padding:4px;border-radius:26px;background:#1b202a;margin-bottom:18px}
+#pick button{flex:1;min-height:44px;border-radius:22px;text-align:center;font:600 14px/1.1 -apple-system,sans-serif}#pick [aria-pressed=true]{background:#3b66d6}
+#all{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}.opt{display:flex;flex-direction:column}
+@media(max-width:1099px){#pick{display:flex}#all{display:block}#all,#pick,h1,.note{max-width:402px;margin-inline:auto}.opt{display:none}.opt.on{display:block}}
+.note{color:#a0a9bb;font-size:15px;margin-top:24px}
+svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.phone{width:402px;height:874px;position:relative;border-radius:50px;overflow:hidden;background:#1b2747;box-shadow:inset 0 0 0 1px #3a4358;font-size:17px;line-height:22px;letter-spacing:-.05px;font-variant-numeric:tabular-nums}
+.top{position:absolute;inset:0 0 auto;height:172px;background:#1b2747;z-index:2}
+.top>*{position:absolute}.time{left:48px;top:22px;font-weight:600}.bat{right:37px;top:26px;width:26px;height:14px;border-radius:4px;background:#fff;color:#1b2747;font-size:11px;line-height:14px;font-weight:700;text-align:center}
+.ttl{left:0;right:0;top:73px;text-align:center;font-weight:600}
+.gl{background:#344063;box-shadow:inset 0 0 0 1px #56638a;border-radius:23px;height:46px;display:flex;align-items:center;justify-content:center}
+.act{right:16px;top:62px;width:92px;height:44px;gap:20px;color:#9cc0ff}
+.find{left:16px;right:16px;top:116px;display:flex;gap:8px}.find .gl{width:46px}.find .gl:first-child{flex:1;justify-content:flex-start;gap:8px;padding:0 14px;color:#a9b7da}
+.page{height:100%;overflow-y:auto;scrollbar-width:none;padding-top:172px}.page::-webkit-scrollbar{display:none}
+.left{display:flex;gap:20px;padding:6px 20px 24px;color:#a9b7da}.left div{flex:1;white-space:nowrap}.left b{font-size:34px;line-height:41px;font-weight:600;color:#fff;letter-spacing:-.4px}
+.left i{display:block;height:8px;border-radius:4px;background:#ffffff29;margin-top:14px;overflow:hidden}.left i b{display:block;height:100%;background:#9cc0ff;border-radius:4px}
+.list{background:#11141b;border-radius:28px 28px 0 0;padding:21px 0 120px;min-height:640px}
+.seg{display:flex;background:#222835;border-radius:17px;padding:2px;margin:2px 20px 10px}.seg button{flex:1;text-align:center;height:30px;border-radius:15px;font-size:14px;font-weight:500}.seg .on{background:#4a5367;font-weight:600}
+.h{display:flex;align-items:center;gap:7px;font-weight:600;color:var(--c)}.h .p{margin-left:auto}
+.row{display:flex;align-items:center;gap:12px}.nm{flex:1;display:flex;align-items:center;gap:9px;min-height:44px}
+.am{font-size:15px;color:#6190fa;white-space:nowrap;min-height:44px;display:flex;align-items:center}
+.on>.nm{font-weight:600!important;color:#6190fa}.cap{min-height:32px;padding:0 12px;border-radius:16px;background:#2b3b5e;color:#9cc0ff;font-weight:600;box-shadow:inset 0 0 0 1px #ffffff1c}
+.ch{color:#a0a9bb;opacity:.6}
+.more{display:block;width:100%;height:44px;text-align:center;font-size:15px;font-weight:500;color:#6190fa}
+.now .h{margin:17px 14px 5px;padding:8px 11px;border-radius:11px;background:var(--b15)}.now .nm{font-weight:500}
+.now .row{margin:1px 10px;padding:5px 10px;border-radius:14px}.now .row.on{background:#1b2740}
+.new .card{margin:12px 10px 0;border-radius:22px;background:#1a1f29;overflow:hidden;padding-bottom:6px}
+.new .h{padding:11px 16px;margin-bottom:4px;background:var(--b)}
+.new .row{padding:3px 16px}.new .row.on{background:#202d4a}.new .row.on>.nm{color:#9cc0ff}.new .h+.row.on{margin-top:-4px;padding-top:7px}.new .row.on+.row.on{box-shadow:inset 0 1px #ffffff14}
+.new .cap{background:#30456f}
+.mix .row.on,.mix .h+.row.on{margin:1px 6px;padding:2px 10px;border-radius:16px;background:#22304f}.mix .row.on+.row.on{box-shadow:none}
+.foot{position:absolute;left:21px;right:21px;top:791px;display:flex;gap:8px;z-index:3}
+.tabs,.plus,.tray{height:62px;border-radius:31px;background:#2a2f3aeb;backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px #ffffff26}
+.tabs{flex:1;display:flex;padding:4px}.tabs span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;line-height:13px;font-weight:500}
+.plus{width:62px;display:grid;place-items:center;color:#82a8ff}
+.tray{flex:1;margin:0 -5px;display:flex;gap:8px;padding:7px;font-weight:600}.tray>*{height:48px;border-radius:24px;display:flex;align-items:center;gap:6px;padding:0 14px}
+.tray .n{background:#1b2740;color:#6190fa}.tray .m{background:#222835;color:#79dcf5;font-weight:500}.tray .l{flex:1;justify-content:center;background:#3b66d6;color:#fff}
+
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.grp{display:flex;gap:4px;padding:4px;border-radius:26px;background:#1b202a}
+.grp button{min-height:44px;padding:0 16px;border-radius:22px;font-size:14px;font-weight:600;text-align:center}.grp [aria-pressed=true]{background:#3b66d6}
+.cost{margin:-6px 0 14px;font-size:14px;color:#a0a9bb}.cost b{color:#f1f4fa}
+.top{height:168px}.sub{left:0;right:0;top:93px;text-align:center;font-size:13px;line-height:16px;color:#a9b7da}.ttl{top:71px}
+.find .gl:first-child{color:#fff}.find .x{margin-left:auto;color:#a9b7da}.chip{background:#ffffff29;color:#9cc0ff;font-size:15px;font-weight:500;border-radius:16px;padding:5px 10px;margin-left:-8px;white-space:nowrap}
+.page{padding-top:168px}.list{padding:10px 0 130px;min-height:706px}.kb .list{padding-bottom:350px}
+.nm>span{display:flex;flex-direction:column}.nm em{font-style:normal;font-size:15px;line-height:20px;color:#a0a9bb}
+.am i{font-style:normal;color:#a0a9bb;white-space:pre}.am.cap i{color:inherit}button.row{width:100%}
+.nm .tag{color:#8793ab;display:block}.row .ch{display:flex;min-height:44px;align-items:center}
+.h .p{font-size:15px;font-weight:500}
+.dis{display:block;width:100%;min-height:44px;text-align:center;font-size:13px;font-weight:500;color:#6190fa}
+.new .solo{padding:6px 0}.new .solo.big .nm{font-weight:600}
+.ask{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 16px;font-weight:500;color:#6190fa}
+.foot2{display:flex;border-top:1px solid #272d39;margin:4px 16px 0}.foot2 button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;font-size:15px;font-weight:500;color:#6190fa}.foot2 button+button{border-left:1px solid #272d39}
+.first{padding-top:6px}
+.cred{display:block;text-align:center;font-size:13px;line-height:44px;color:#a0a9bb}
+.wait{padding:10px 16px;color:#a0a9bb}
+.seg{margin:10px 20px 2px}.seg button{height:34px}.seg small{font-size:12px;font-weight:500;color:#a0a9bb;margin-left:5px}
+.key{position:absolute;left:0;right:0;bottom:0;height:318px;background:#2b2e36;border-radius:26px 26px 0 0;z-index:4;padding:12px 6px;display:grid;gap:11px;grid-template-rows:repeat(4,43px)}
+.key div{display:flex;gap:6px;justify-content:center}.key span{flex:0 1 33px;height:43px;border-radius:8px;background:#5b5f69;display:grid;place-items:center;font-size:21px}.key .w{flex:1}.key .g{flex:0 0 88px;background:#3b66d6;font-size:16px}
+.band{background:#1c2a42;margin-top:-4px;padding:4px 0 2px;margin-bottom:3px}.new .band .row.on{background:#2b3f6a}
+.rl{display:flex;align-items:center;gap:10px;margin:4px 16px 0;color:#a0a9bb;font-size:13px;font-weight:500;line-height:20px}.rl:after{content:'';flex:1;height:1px;background:#2d3543}
+.rib{position:relative}.rib:before{content:'';position:absolute;left:5px;top:8px;bottom:8px;width:3px;border-radius:2px;background:#6190fa}.new.mix .rib .row.on{margin-left:12px;padding-left:4px}
+.bm{margin-top:4px}.new .line{box-shadow:inset 0 0 0 1.5px #6190fa}
+.hero{display:flex;align-items:center;gap:14px;padding:8px 16px 4px}.hero>div{flex:1}.hn{display:block;font-size:21px;line-height:26px;font-weight:600;letter-spacing:-.3px}.hero .am{min-height:36px}.hero.on .hn{color:#9cc0ff}
+.hp{width:44px;height:44px;border-radius:22px;display:grid;place-items:center;background:#22304f;color:#9cc0ff}.hero.on .hp{background:#3b66d6;color:#fff}
+.kb .foot{top:auto;bottom:326px}
+.shade{position:absolute;inset:0;background:#0007;z-index:5}.sheet{position:absolute;left:6px;right:6px;bottom:6px;z-index:6;background:#1f2531;border-radius:34px 34px 44px 44px;padding:24px 20px;text-align:center}
+.sheet p{margin:0;color:#a0a9bb;font-size:15px}.sheet strong{display:block;font-size:34px;line-height:44px;font-weight:600}.step{display:flex;justify-content:center;gap:14px;margin:16px 0}.step button{width:64px;height:48px;border-radius:24px;background:#2f3849;text-align:center;font-size:24px}
+.done{width:100%;height:50px;border-radius:25px;background:#3b66d6;text-align:center;font-weight:600}.sz{display:flex;justify-content:space-between;width:100%;min-height:48px;align-items:center;border-bottom:1px solid #323a4a}
+</style></head><body><main>
+<h1>Three ways to mark the best match</h1>
+<div id="ctl" class="ctl"></div><div id="pick" role="group" aria-label="Version"></div><div id="all"></div>
+<p class="note">Tap a food to see it picked. Your foods are samples; common foods are from your app’s list. VoiceOver would say “best match” in every version.</p>
+</main><script>
+{
+const svg=(p,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const I={sun:svg('<circle cx="12" cy="12" r="4.5"/><path d="M12 1.500v2.500M12 20v2.500M1.500 12H4M20 12h2.500M4.600 4.600l1.700 1.700M17.700 17.700l1.700 1.700M4.600 19.400l1.700-1.700M17.700 6.300l1.700-1.700"/>',19),
+clock:svg('<circle cx="12" cy="12" r="9.500"/><path d="M12 6.500V12l3.500 2"/>',19),mark:svg('<path d="M6.500 3h11v18L12 16.500 6.500 21z"/>',19),book:svg('<path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM4 18h15"/>',19),
+pen:svg('<path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M9 15l1-4 8.500-8.500 3 3L13 14z"/>'),run:svg('<circle cx="15" cy="4" r="1.800"/><path d="M6 10l4-3 4 1-3 6 4 3v5M11 14l-2 4H4M14 8l2 3h4"/>'),
+find:svg('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>',20),code:svg('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M12 8v8M16 8v8"/>'),
+cam:svg('<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.500"/>'),
+ok:'<svg width="15" height="15" viewBox="0 0 24 24" style="stroke-width:3.400" aria-hidden="true"><path d="M4 13l5.500 5.500L20 6"/></svg>',r:svg('<path d="M9 4l8 8-8 8"/>',14),d:svg('<path d="M5 9l7 7 7-7"/>',12),plus:svg('<path d="M12 3v18M3 12h18"/>',24),add:svg('<path d="M12 4v16M4 12h16"/>',18),
+fork:svg('<path d="M5 2v6a3 3 0 0 0 6 0V2M8 2v20M17 22V2c-3 2-3.500 7-3 11h3"/>',26),bars:svg('<path fill="currentColor" d="M3 13h4v8H3zM10 9h4v12h-4zM17 4h4v17h-4z"/>',26),goal:svg('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',26)};
+const spark=svg('<path d="M11 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4"/>',19),star=svg('<path fill="currentColor" d="M12 3l2.700 5.900 6.300.700-4.700 4.300 1.300 6.300L12 17l-5.600 3.200 1.300-6.300L3 9.600l6.300-.700z"/>',19);
+const small=s=>s.replace(/(width|height)="19"/g,'$1="15"');
+// own foods are samples; common and Starbucks foods are from the app's list
+let n=0;const own=(name,a,u,c,k)=>({id:n++,name,a,u,c,k}),com=(name,a,u,c)=>({id:n++,name,a,u,c,k:'c'});
+const G=own('Grilled Chicken Breast',6,'oz',280,'s'),B=own('Chicken Breast Burrito Bowl',1,'',555,'r'),W=own('Chicken Caesar Wrap',1,'wrap',470,'s'),L=own('Lemon Pepper Chicken Breast',5,'oz',215,'l'),R=own('Costco Rotisserie Chicken',4,'oz',190,'l'),N=own('Chicken Noodle Soup',1,'cup',110,'l');
+const best=com('Chicken breast, boneless skinless, cooked',3,'oz',128),raw=com('Boneless skinless chicken breast, raw',4,'oz',136);
+const C={so:com('Boneless skin-on chicken breast, cooked',4,'oz',223),sr:com('Chicken breast with skin, raw',4,'oz',195),ro:com('Roasted skinless chicken breast',4,'oz',187),rs:com('Rotisserie chicken breast, with skin',5,'oz',248),rn:com('Rotisserie chicken breast, without skin',4,'oz',163),gr:com('Ground chicken breast, raw',4,'oz',125),
+th:com('Chicken thigh, skinless, cooked',4,'oz',203),rc:com('Rotisserie chicken',3,'oz',203),nu:com('Chicken nuggets',113,'g',302),te:com('Chicken tenders',150,'g',565),wi:com('Chicken wings',4,'oz',265),fa:com('Chicken fat',13,'g',117),sk:com('Chicken skin, raw',1,'oz',99),wh:com('Whole chicken, cooked',4,'oz',209),dr:com('Skinless chicken drumsticks, cooked',3,'oz',134),ts:com('Chicken thigh, with skin, cooked',4,'oz',263),ta:com('Chicken tacos',70,'g',132),ds:com('Chicken drumsticks, skin-on, cooked',3,'oz',173),qu:com('Chicken quesadillas',170,'g',500),sa:com('Chicken sandwich',160,'g',325),gc:com('Ground chicken, raw',3,'oz',122),tr:com('Chicken thighs, boneless skinless, raw',3,'oz',122),bu:com('Chicken burritos',240,'g',576),en:com('Chicken enchiladas',238,'g',424)};
+const sb=(name,usual,...z)=>({id:n++,name,k:'m',size:usual,sizes:z.map(([l,a,c])=>({l,a,c})),u:'fl oz'});
+const H=(a,b,c,d)=>[['Short',8,a],['Tall',12,b],['Grande',16,c],['Venti',20,d]],I3=(a,b,c)=>[['Tall',12,a],['Grande',16,b],['Venti',24,c]];
+const menu=[sb('Caffè Latte',2,...H(90,140,190,240)),sb('Pistachio Latte',2,...H(170,240,320,400)),sb('Caramel Brulée Latte',2,...H(220,310,410,500)),sb('Chestnut Praline Latte',2,...H(180,240,330,400)),sb('Iced Caffè Latte',1,...I3(100,150,190)),sb('Iced Matcha Latte',1,...I3(140,240,320)),sb('Pumpkin Spice Latte',2,...H(210,300,390,470)),sb('Chai Tea Latte (Hot)',2,...H(120,190,240,310)),sb('Iced Chai Tea Latte',1,...I3(180,240,320))];
+const Q=[
+ {q:'chicken breast',best,saved:[G,B],recent:[L],common:[raw,C.so,C.sr,C.rs,C.rn,C.gr,C.ro],
+  now:{saved:[[G],[B]],recent:[[],[]],common:[[raw,C.so,C.sr],[C.ro,C.rs,C.rn,C.gr]],hid:{recent:[L]}},ai:own('Grilled chicken breast, seasoned',5,'oz',231,'a')},
+ {q:'chicken',best,saved:[G,B,W],recent:[L,R,N],common:[C.th,C.rc,raw,C.nu,C.te,C.wi,C.fa,C.sk,C.wh,C.dr,C.ts,C.ta,C.ds,C.qu,C.sa,C.gc,C.tr,C.bu,C.en],
+  now:{saved:[[],[]],recent:[[],[]],common:[[C.fa,C.sk,C.wh],[C.th,C.rc,raw,C.nu,C.te,C.wi,C.dr,C.ts,C.ta,C.ds,C.qu,C.sa,C.gc,C.tr,C.bu,C.en]],hid:{saved:[G,B,W],recent:[L,R,N]}},ai:own('Chicken, cooked',4,'oz',215,'a')},
+];
+let cur=1,keys=false,only='';
+const V=[['now','No mark','Your pick, with only bold text on the best match.'],['a','1. A small “Best match” line','The same quiet word and line as Recent.'],['b','2. A blue outline','A thin outline around the card. No words.'],['c','3. A bigger top result','Larger name, amount underneath, and a plus to add it.']].map(v=>({id:v[0],t:v[1],w:v[2],p:new Map(),o:{}}));
+const reset=v=>{v.o={};v.ai=0;v.tab='y';v.sheet=null};
+const fmt=x=>String(Math.round(x*100)/100),cal=(f,a)=>Math.round(f.sizes?f.sizes[a].c:f.c*a/f.a),un=(f,a)=>f.u=='wrap'||f.u=='cup'||f.u=='drink'?f.u+(a==1?'':'s'):f.u;
+const am=(f,a)=>f.sizes?f.sizes[a].l:`${fmt(a)} ${un(f,a)}`,def=f=>f.sizes?f.size:f.a;
+const row=(v,f,marks)=>{const on=v.p.has(f.id),a=on?v.p.get(f.id):def(f),m=marks&&{s:['Saved',I.mark],r:['Saved recipe',I.mark],l:['Recent',I.clock]}[f.k];
+const calo=on||'cma'.includes(f.k)?`<i> · ${cal(f,a)}</i>`:'';
+return `<div class="row${on?' on':''}"><button class="nm" data-i="${f.id}" aria-pressed="${on}">${on?I.ok:''}<span>${f.name}${on&&f.sizes?', '+f.sizes[a].l.toLowerCase():''}</span>${m?`<span class="tag" role="img" aria-label="${m[0]}">${small(m[1])}</span>`:''}</button>${f.k=='r'?(on?`<span class="am">${f.c}</span>`:`<span class="ch">${I.r}</span>`):`<button class="am${on?' cap':''}" data-am="${f.id}" aria-label="Amount of ${f.name}">${am(f,a)}${calo}</button>`}</div>`};
+const rows=(v,l,m)=>l.map(f=>row(v,f,m)).join('');
+const head=(ic,t,d='')=>`<div class="h" style="--c:#c9d2e6;--b:#272d3a">${ic}${t}${d!==''?`<span class="p">${d}</span>`:''}</div>`;
+const card=(h,b,c='')=>`<div class="card ${c}">${h}${b}</div>`,btn=(k,t,c)=>`<button class="${c}" data-o="${k}">${t}</button>`;
+const aiCard=v=>{const q=Q[cur];return !v.ai?'':card(head(spark,'From AI'),v.ai==1?'<div class="wait">Looking up the nutrition…</div>':rows(v,[q.ai]))};
+const askRow=v=>v.ai?aiCard(v):card('',`<button class="ask" data-ai>${spark}Ask AI</button>`,'solo');
+const foot=(v,k,c)=>{const open=v.o[k],m=c>0?btn(k,open?'Show fewer':`Show ${c} more`,''):'',a=v.ai?'':`<button data-ai>${spark}Ask AI</button>`;return m||a?`<div class="foot2">${m}${a}</div>`:''};
+const body=v=>{const q=Q[cur],o=v.o;
+ if(q.menu){const cred='<span class="cred">Food data from OpenNutrition</span>';
+  if(v.id=='now')return card(head(I.fork.replace(/26/g,'19'),'Matches',q.menu.length),rows(v,q.menu))+askRow(v)+cred;
+  return card('',`<div class="first">${rows(v,q.menu)}</div>`+foot(v,'x',0))+aiCard(v)+cred}
+ const cred='<span class="cred">Food data from OpenNutrition</span>';
+ const sv=only=='r'?[]:q.saved,re=only=='s'?[]:q.recent,left=q.common.length-3,com=o.x?q.common:q.common.slice(0,3);
+ const S1=rows(v,sv),R1=rows(v,re);
+ const mine=S1+(sv.length&&re.length?'<div class="rl"><span>Recent</span></div>':'')+R1;
+ const t=!sv.length?[I.clock,'Recent']:!re.length?[I.mark,'Saved']:[I.mark,'Your foods'];
+ const f=q.best,on=v.p.has(f.id),a=on?v.p.get(f.id):f.a;
+ const top=v.id=='a'?card('','<div class="rl bm"><span>Best match</span></div>'+rows(v,[f]),'solo big'):v.id=='b'?card('',rows(v,[f]),'solo big line'):v.id=='c'?card('',`<div class="hero${on?' on':''}"><div><button class="hn" data-i="${f.id}">${f.name}</button><button class="am" data-am="${f.id}">${am(f,a)}<i> · ${cal(f,a)} cal</i></button></div><button class="hp" data-i="${f.id}" aria-pressed="${on}" aria-label="Add ${f.name}">${on?I.ok:I.plus}</button></div>`,'solo'):card('',rows(v,[f]),'solo big');
+ return top+card(head(...t),mine,'y'+v.id)+card(head(I.find.replace(/20/g,'19'),'Common foods'),rows(v,com)+foot(v,'x',left))+aiCard(v)+cred};
+const all=[best,raw,G,B,W,L,R,N,...Object.values(C),...menu,...Q.map(q=>q.ai)],by=i=>all.find(f=>f.id==i);
+const kb=`<div class="key" aria-hidden="true">${['qwertyuiop','asdfghjkl','zxcvbnm'].map(r=>`<div>${[...r].map(c=>`<span>${c}</span>`).join('')}</div>`).join('')}<div><span class="w">space</span><span class="g">search</span></div></div>`;
+const sheet=v=>{if(v.sheet==null)return'';const f=by(v.sheet);
+ if(f.k=='r')return `<div class="shade" data-x></div><div class="sheet"><p>${f.name}</p><p style="margin:14px 0">In the app this opens the recipe’s page, as it does now.</p><button class="done" data-x>Close</button></div>`;
+ if(f.sizes)return `<div class="shade" data-x></div><div class="sheet"><p>${f.name}</p>${f.sizes.map((z,i)=>`<button class="sz" data-z="${i}"><span>${z.l}</span><span>${z.c}</span></button>`).join('')}</div>`;
+ return `<div class="shade" data-x></div><div class="sheet"><p>${f.name}</p><strong>${cal(f,v.d)} cal</strong><p>${am(f,v.d)}</p><div class="step"><button data-st="-1" aria-label="Less">−</button><button data-st="1" aria-label="More">+</button></div><button class="done" data-ok>Done</button></div>`};
+const draw=v=>{const q=Q[cur],sum=[...v.p].reduce((a,[i,x])=>a+cal(by(i),x),0);
+return `<div class="top"><div class="time">12:21</div><div class="bat">47</div><div class="ttl">Add</div><div class="sub">${(1642-sum).toLocaleString('en-US')} left</div><div class="gl act">${I.pen}${I.run}</div><div class="find"><div class="gl">${q.chip?`<span class="chip">${q.chip} ✕</span>`:I.find}${q.q}<span class="x">✕</span></div>${q.chip?'':`<div class="gl">${I.code}</div><div class="gl">${I.cam}</div>`}</div></div>
+<div class="page"><div class="list">${body(v)}</div></div>
+${v.p.size?`<div class="foot"><div class="tray"><span class="n">${I.ok}${v.p.size}</span><span class="m">${I.sun}Lunch${I.d}</span><span class="l">Log ${sum.toLocaleString('en-US')}</span></div></div>`:keys?'':`<div class="foot"><div class="tabs"><span>${I.fork}Today</span><span>${I.bars}Progress</span><span>${I.goal}Goals</span></div><div class="plus">${I.plus}</div></div>`}${keys?kb:''}${sheet(v)}`};
+const box=document.getElementById('all'),pick=document.getElementById('pick'),ctl=document.getElementById('ctl');
+box.innerHTML=V.map(v=>`<section class="opt" id="o${v.id}"><h2>${v.t}</h2><p class="why">${v.w}</p><p class="cost"></p><div class="phone ${v.id=='now'?'new mix':'new mix'}"></div></section>`).join('');
+const paint=(v,top)=>{const o=document.getElementById('o'+v.id),ph=o.querySelector('.phone'),old=ph.querySelector('.page'),y=top||!old?0:old.scrollTop;ph.classList.toggle('kb',keys);ph.innerHTML=draw(v);ph.querySelector('.page').scrollTop=y;if(top)count(o,ph)};
+// foods whose whole row shows without scrolling
+const count=(o,ph)=>{const wide=o.offsetParent!==null;if(!wide)return;const z=parseFloat(ph.style.zoom)||1,r=ph.getBoundingClientRect(),lim=r.top+(keys?556:785)*(r.height/874);const c=[...ph.querySelectorAll('.row')].filter(e=>e.getBoundingClientRect().bottom<=lim).length;o.querySelector('.cost').innerHTML=`<b>${c} foods`;o.querySelector('.cost').hidden=true};
+const allPaint=()=>V.forEach(v=>paint(v,1));
+box.onclick=e=>{const b=e.target.closest('[data-i],[data-am],[data-o],[data-ai],[data-tab],[data-x],[data-z],[data-st],[data-ok]');if(!b)return;const v=V.find(x=>'o'+x.id==b.closest('.opt').id),d=b.dataset;
+ if(d.i!=null){const f=by(d.i);v.p.has(f.id)?v.p.delete(f.id):f.k=='r'?v.sheet=f.id:v.p.set(f.id,def(f))}
+ else if(d.am!=null){const f=by(d.am);v.sheet=f.id;v.d=v.p.get(f.id)??def(f)}
+ else if(d.o)v.o[d.o]=!v.o[d.o];
+ else if(d.ai!=null){v.ai=1;const at=cur;setTimeout(()=>{if(v.ai==1&&cur==at){v.ai=2;paint(v)}},900)}
+ else if(d.tab)v.tab=d.tab;
+ else if(d.z!=null){v.p.set(v.sheet,+d.z);v.sheet=null}
+ else if(d.st){const f=by(v.sheet),s=f.u=='g'?10:f.a==1?.5:1;v.d=Math.max(s,v.d+s*d.st)}
+ else if(d.ok!=null){v.p.set(v.sheet,v.d);v.sheet=null}
+ else v.sheet=null;
+ paint(v)};
+const press=()=>ctl.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.q!=null?b.dataset.q==cur:b.dataset.w==only));
+ctl.innerHTML=`<div class="grp" role="group" aria-label="Search">${Q.map((q,i)=>`<button data-q="${i}">${q.chip?q.chip+' ':''}${q.q}</button>`).join('')}</div><div class="grp" role="group" aria-label="Your foods"><button data-w="">Saved and recent</button><button data-w="s">Only saved</button><button data-w="r">Only recent</button></div>`;
+ctl.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.q!=null){cur=+b.dataset.q;V.forEach(v=>{reset(v);v.p.clear()})}else only=b.dataset.w;press();allPaint()};
+pick.innerHTML=V.map(v=>`<button data-k="${v.id}">${{now:'Now',a:'1',b:'2',c:'3'}[v.id]}</button>`).join('');
+const show=k=>{for(const s of box.children)s.classList.toggle('on',s.id=='o'+k);for(const b of pick.children)b.setAttribute('aria-pressed',b.dataset.k==k);allPaint()};
+pick.onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.k)};
+const fit=()=>{const w=innerWidth<1100?Math.min(402,box.clientWidth):(box.clientWidth-66)/4;document.querySelectorAll('.phone').forEach(p=>p.style.zoom=Math.min(1,w/402))};
+V.forEach(reset);press();fit();show('a');addEventListener('resize',()=>{fit();allPaint()});
+}
+</script></body></html>

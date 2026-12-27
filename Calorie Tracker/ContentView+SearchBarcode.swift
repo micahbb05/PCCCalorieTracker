@@ -223,9 +223,9 @@ extension ContentView {
 
             foodSearchResults = []
             hasCompletedUSDASearch = true
-            if case USDAFoodError.noResults = error {
+            if case FoodListError.noResults = error {
                 usdaSearchError = nil
-            } else if trigger == .automatic, case USDAFoodError.networkFailure = error {
+            } else if trigger == .automatic, error is URLError {
                 // Avoid transient connectivity flashes while typing quickly.
                 usdaSearchError = nil
             } else {
@@ -242,7 +242,7 @@ extension ContentView {
     func searchFoodsAcrossSources(query: String) async throws -> [FoodSearchResult] {
         if AppUI.isCanopy {
             let results = try await PackagedFoodSearch.shared.search(query)
-            guard !results.isEmpty else { throw USDAFoodError.noResults }
+            guard !results.isEmpty else { throw FoodListError.noResults }
             return results
         }
         let merged = mergeAndRankSearchResults(
@@ -250,20 +250,20 @@ extension ContentView {
             query: query
         )
         if merged.isEmpty {
-            throw USDAFoodError.noResults
+            throw FoodListError.noResults
         }
         return merged
     }
 
-    func searchUSDAResults(query: String) async throws -> [USDAFoodSearchResult] {
+    func searchUSDAResults(query: String) async throws -> [FoodListResult] {
         if disableUSDASearchForDebug {
             return []
         }
-        return try await usdaFoodService.searchFoods(query: query)
+        return try await foodListService.searchFoods(query: query)
     }
 
     func mergeAndRankSearchResults(
-        usda: [USDAFoodSearchResult],
+        usda: [FoodListResult],
         query: String
     ) -> [FoodSearchResult] {
         let combined = usda.map(mapUSDAResult)
@@ -293,9 +293,9 @@ extension ContentView {
             .map { $0 }
     }
 
-    func mapUSDAResult(_ result: USDAFoodSearchResult) -> FoodSearchResult {
+    func mapUSDAResult(_ result: FoodListResult) -> FoodSearchResult {
         FoodSearchResult(
-            id: "usda-\(result.fdcId)",
+            id: result.id,
             source: .usda,
             name: formattedFoodTitle(result.name),
             brand: result.brand,

@@ -22,6 +22,8 @@ struct CanopyFood: Identifiable {
     var servingCount: CanopyServingCount?
     /// What `servingAmount` weighs, or its volume, when its unit doesn't say.
     var metricServing: (amount: Double, unit: String)?
+    /// The other ways the food list can measure it.
+    var units: FoodUnits?
     /// What the restaurant calls it, without the restaurant or the size that `name` has.
     var menuName: String?
     /// The amount offered first: what was eaten last time, or the serving itself.

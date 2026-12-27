@@ -345,6 +345,7 @@ private struct CanopyPickedList: View {
                 },
                 servingSize: portion.food.servingAmount,
                 servingCount: portion.food.servingCount,
+                units: portion.food.units,
                 onChangeUnit: !portion.food.isNew ? nil : { change in
                     guard let index = picked.firstIndex(where: { $0.id == portion.id }) else { return }
                     withAnimation(.snappy) { picked[index].changeUnit(change) }

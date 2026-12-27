@@ -182,6 +182,10 @@ def units(food):
     # Nobody means a whole turkey breast or a whole pie by one.
     for name in ("breast", "pie", "lasagna", "roast", "leg", "shank", "cake"):
         if found.get(name, 0) > 700: del found[name]
+    # USDA's "piece" of these is a melon ball, and the packet is ramen's seasoning.
+    if found.get("cantaloupe", 99) < 20: found["cantaloupe"] = 552
+    if found.get("watermelon", 99) < 20: del found["watermelon"]
+    if food["name"] == "Ramen, dry": found["packet"] = 85
     if food["name"] == "Potatoes": found.update(potato=213, small=170, medium=213, large=369)
     if "g" in found: found.move_to_end("g")
     return [(n, v) for n, v in found.items() if n not in ("oz", "ml", "fl oz")]
@@ -228,9 +232,9 @@ def main(folder, output, report=None):
             if r["type"] != "grocery": source[r["id"]] = r
             elif r["id"] in brands: groceries[r["id"]] = r
 
-    # The current file already has the names, order and picks people see, so it is what gets merged into.
+    # `../build.py` makes this one, with the names, order and picks people see, so it is what gets merged into.
     head, foods = [], []
-    with open(os.path.join(HERE, "..", "..", "..", "Calorie Tracker", "Canopy", "CommonFoods.tsv"), encoding="utf-8") as f:
+    with open(os.path.join(HERE, "..", "base.tsv"), encoding="utf-8") as f:
         for line in f:
             if line[0] in "#!@": head.append(line.rstrip("\n")); continue
             p = line.rstrip("\n").split("\t")
@@ -340,6 +344,8 @@ def main(folder, output, report=None):
                  counted, "|".join(f"{u}={number(g)}" for u, g in measures), food["check"]]
         assert not any("\t" in x or "\n" in x for x in sheet), sheet
         lines.append("\t".join(sheet))
+    # The app and the server compare this to know which list is newer. `publish.sh` raises it.
+    with open(os.path.join(HERE, "..", "version.txt"), encoding="utf-8") as f: head.insert(0, "#v " + f.read().strip())
     with open(output, "w", encoding="utf-8") as f: f.write("\n".join(head + lines) + "\n")
     print(len(lines), "foods,", {k: len(v) for k, v in log.items()}, dict(collections.Counter(f["check"] or "unchecked" for f in foods)), f"{os.path.getsize(output) / 1e6:.1f} MB")
     if report:

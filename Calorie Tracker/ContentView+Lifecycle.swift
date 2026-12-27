@@ -307,6 +307,7 @@ extension ContentView {
         }
         guard newPhase == .active else { return }
         CanopyCooking.shared.refresh()
+        CommonFoodsUpdate.checkIfDue()
         adoptBackgroundCalorieArchives()
         adoptShortcutLogs()
         applyCentralTimeTransitions(forceMenuReload: false)

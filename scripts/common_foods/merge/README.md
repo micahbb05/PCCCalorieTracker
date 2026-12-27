@@ -1,6 +1,6 @@
 # Merged food list
 
-Builds one food list from the app's current `CommonFoods.tsv` (OpenNutrition) and USDA's downloads. The app doesn't use the result yet.
+Builds the app's food list from `../base.tsv` (OpenNutrition) and USDA's downloads. `../publish.sh` runs it.
 
     python3 build.py <folder> <output.tsv> [<report.txt>]
 
@@ -20,7 +20,7 @@ Builds one food list from the app's current `CommonFoods.tsv` (OpenNutrition) an
 
 ## Columns
 
-The first 14 are the ones `CommonFoods.swift` reads. New ones:
+The first 14 are the same as in `../base.tsv`. The rest say how else a food can be measured:
 
 15. What a plain number counts: `banana` for "2 bananas"
 16. What each unit weighs, as `name=amount|name=amount`, in g, or ml for drinks. `g=` is how many ml one gram takes up.

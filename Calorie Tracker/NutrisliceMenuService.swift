@@ -46,7 +46,7 @@ nonisolated struct MenuItem: Identifiable, Hashable, Codable {
         var displayTitle: String {
             switch self {
             case .web: return "Source: web"
-            case .usda: return AppUI.isCanopy ? "Source: food database" : "Source: USDA"
+            case .usda: return "Source: food database"
             case .quickAdd: return "Source: Quick Add"
             case .recentLog: return "Source: recent log"
             case .nutritionLabel: return "Source: label scan"

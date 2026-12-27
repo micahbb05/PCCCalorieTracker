@@ -565,7 +565,7 @@ extension ContentView {
         )
     }
 
-    func openFoodReview(for result: USDAFoodSearchResult) {
+    func openFoodReview(for result: FoodListResult) {
         isUSDASearchPresented = false
         dismissKeyboard()
         DispatchQueue.main.async {

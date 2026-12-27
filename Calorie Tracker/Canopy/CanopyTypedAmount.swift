@@ -119,7 +119,8 @@ struct CanopyTypedAmount: Equatable {
             || sizes.contains { $0.hasPrefix(word) }
     }
 
-    fileprivate static func singular(_ word: String) -> String {
+    nonisolated static func singular(_ word: String) -> String {
+        if ["cookies", "brownies", "smoothies", "hoagies", "veggies", "pierogies", "calories"].contains(word) { return String(word.dropLast()) }
         if word.hasSuffix("ies"), word.count > 4 { return word.dropLast(3) + "y" }
         if word.hasSuffix("ss") || !word.hasSuffix("s") || word.count < 4 { return word }
         // "sandwiches", but "slices".
@@ -131,6 +132,7 @@ struct CanopyTypedAmount: Equatable {
 
     /// This food in the amount typed, or nil when its serving can't be measured that way.
     func applied(to food: CanopyFood) -> CanopyFood? {
+        if let known = known(for: food) { return known }
         var food = food
         if let unit, Self.measures[unit] != nil || unit == "fl oz" {
             // A cup of rice or a medium banana, whose weight is known.
@@ -159,6 +161,27 @@ struct CanopyTypedAmount: Equatable {
         }
         food.hasTypedAmount = true
         return food
+    }
+
+    /// In a unit the food list has for this food: 2 bananas, 1 cup of rice or 200 g of a sandwich.
+    private func known(for food: CanopyFood) -> CanopyFood? {
+        guard let units = food.units else { return nil }
+        // "3 large eggs" when only one size is known.
+        var name = unit.flatMap { Self.sizes.contains($0) && units.size(of: $0) == nil ? nil : $0 }
+        if name == nil, let count = units.count {
+            let typed = CanopyFoodLibrary.normalized(self.food).split(separator: " ").map { Self.singular(String($0)) }
+            let words = count.split(separator: " ").map(String.init)
+            // "3 eggs" of large eggs, but not of an egg sandwich.
+            if words.allSatisfy(typed.contains) || CanopyFoodLibrary.normalized(food.menuName ?? food.name).split(separator: " ").map({ Self.singular(String($0)) }) == typed {
+                name = count
+            }
+        }
+        // "8 oz milk" means fluid ounces.
+        if name == "oz", units.base == "ml" { name = "fl oz" }
+        guard let name, var result = food.measured(in: name) else { return nil }
+        result.usualAmount = max(amount, 0.01)
+        result.hasTypedAmount = true
+        return result
     }
 
     private func countsServings(of food: CanopyFood) -> Bool {

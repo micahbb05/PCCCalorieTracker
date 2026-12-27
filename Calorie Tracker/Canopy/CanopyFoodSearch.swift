@@ -186,6 +186,7 @@ struct CanopyPickRow: View {
                     },
                     servingSize: portion.food.servingAmount,
                     servingCount: portion.food.servingCount,
+                    units: portion.food.units,
                     onChangeUnit: !(isIngredient ? portion.food.recipe == nil : portion.food.isNew) ? nil : { change in
                         var changed = portion
                         changed.changeUnit(change)
@@ -305,8 +306,6 @@ struct CanopySearchResults<RowMenu: View>: View {
             let hidesSome = plain.count > 3 && !common.showsAllFoods
             rows(plain.prefix(hidesSome ? 3 : plain.count), endsCard: !hidesSome)
             if hidesSome { showMore { common.showsAllFoods = true } }
-        } else if common.state == .loading, mine.saved.isEmpty, mine.recent.isEmpty, served.isEmpty, ai.state == .idle {
-            waiting("Searching…")
         }
         if !hasFood { aiSection }
         if common.needsCredit {
@@ -479,10 +478,10 @@ struct CanopyMenuItem: Identifiable {
     }
 }
 
-/// Common and restaurant foods for the text being typed. They come with the app; the online database is only asked when they have nothing.
+/// Common and restaurant foods for the text being typed. They are on this iPhone, so this never needs a connection.
 @Observable
 final class CanopyCommonSearch {
-    enum State { case idle, loading, loaded }
+    enum State { case idle, loaded }
 
     private(set) var foods: [CanopyFood] = []
     private(set) var menu: [CanopyMenuItem] = []
@@ -496,7 +495,6 @@ final class CanopyCommonSearch {
     var showsAllMenu = false
     var showsAllServed = false
     var isMenuOpen = false
-    private var cache: [String: [CanopyFood]] = [:]
 
     /// What to look up for the text: the food without how much of it, so changing the amount doesn't search again.
     static func words(in query: String) -> String {
@@ -515,30 +513,7 @@ final class CanopyCommonSearch {
         let results = await CommonFoods.results(for: key)
         guard !Task.isCancelled else { return }
         show(results)
-        guard results.isEmpty else {
-            state = .loaded
-            return
-        }
-        if let known = cache[key] {
-            foods = known
-            state = .loaded
-            return
-        }
-        state = .loading
-        do {
-            // Waits for a pause in typing.
-            try await Task.sleep(for: .milliseconds(450))
-            let matches = try await GenericFoodSearch().search(text)
-            try Task.checkCancellation()
-            foods = matches.map { CanopyFood($0) }
-            cache[key] = foods
-            state = .loaded
-        } catch {
-            guard !Task.isCancelled else { return }
-            // Offline, your own foods and AI's message are enough.
-            foods = []
-            state = .loaded
-        }
+        state = .loaded
     }
 
     func showLessOfYourFoods() {
@@ -548,7 +523,7 @@ final class CanopyCommonSearch {
 
     private func show(_ results: CommonFoods.Results) {
         let prefersCups = UserDefaults.standard.string(forKey: "aiPortionMeasurementPreferenceRaw") == AIPortionMeasurementPreference.preferHousehold.rawValue
-        foods = results.foods.map { prefersCups ? CanopyFood($0) : CanopyFood($0).weighed() }
+        foods = results.foods.map { prefersCups ? CanopyFood($0).inPiecesOrCups() : CanopyFood($0) }
         menu = results.restaurantFoods.map { CanopyMenuItem($0, isInMenu: results.isMenu) }
         menuOf = results.isMenu ? results.restaurant : nil
         needsCredit = !results.isEmpty
@@ -571,41 +546,9 @@ extension CanopyFood {
         )
         calories = entry.calories
         nutrients = entry.nutrients
-        metricServing = (entry.metricAmount, entry.metricUnit)
+        units = entry.units
+        metricServing = units == nil ? nil : (entry.metricAmount, entry.metricUnit)
         menuName = entry.brand.isEmpty ? nil : entry.name
-    }
-}
-
-extension CanopyFood {
-    /// In grams rather than cups or spoons, when its weight is known. The cup is kept, so "2 cups rice" can still be typed.
-    func weighed() -> CanopyFood {
-        guard menuName == nil, let metric = metricServing, metric.unit == "g", metric.amount > 0,
-              servingUnit.lowercased().split(separator: " ").contains(where: { ["cup", "tbsp", "tsp"].contains($0) }) else { return self }
-        // 91 g rather than 90.72 g.
-        let grams = metric.amount >= 10 ? metric.amount.rounded() : metric.amount
-        let ratio = grams / metric.amount
-        var food = self
-        food.calories *= ratio
-        food.nutrients = nutrients.mapValues { $0 * ratio }
-        food.metricServing = (servingAmount * ratio, servingUnit)
-        food.servingAmount = grams
-        food.servingUnit = "g"
-        food.usualAmount = grams
-        return food
-    }
-}
-
-extension CanopyFood {
-    /// The database gives 100 g. Offer 4 oz, or one large egg.
-    init(_ match: GenericFoodSearch.Match) {
-        let isEgg = GenericFoodSearch.words(match.name).first == "egg" && match.name.localizedCaseInsensitiveContains("whole")
-        let grams = isEgg ? 50.0 : 4 * 28.3495
-        self.init(
-            id: "usda-\(match.id)", name: match.name, calories: 0, nutrients: [:],
-            servingAmount: isEgg ? 1 : 4, servingUnit: isEgg ? "egg" : "oz", origin: .packaged
-        )
-        calories = Double(match.calories) * grams / 100
-        nutrients = match.nutrients.mapValues { Double($0) * grams / 100 }
     }
 }
 

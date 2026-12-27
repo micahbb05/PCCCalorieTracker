@@ -1,13 +1,52 @@
 import Foundation
+import Synchronization
 
 /// Everyday, prepared and restaurant foods that come with the app, so search needs no connection.
-/// The file is made by `scripts/common_foods/build.py`.
+/// The file is made by `scripts/common_foods/publish.sh`, which also puts it on the server for `CommonFoodsUpdate`.
 nonisolated final class CommonFoods: Sendable {
     /// Read once, away from the main thread.
-    static let shared = Task.detached(priority: .userInitiated) { () -> CommonFoods? in
-        guard let url = Bundle.main.url(forResource: "CommonFoods", withExtension: "tsv"),
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return CommonFoods(text)
+    static var shared: Task<CommonFoods?, Never> { current.withLock { $0 } }
+
+    private static let current = Mutex(Task.detached(priority: .userInitiated) { newest() })
+
+    /// The list that came with the app, or a newer one from the server.
+    private static func newest() -> CommonFoods? {
+        let builtIn = Bundle.main.url(forResource: "CommonFoods", withExtension: "tsv")
+        let saved = CommonFoodsUpdate.savedFile
+        if version(of: saved) > (builtIn.map(version) ?? 0) {
+            if let foods = (try? Data(contentsOf: saved)).flatMap(checked) { return foods }
+            // Damaged, so it's downloaded again.
+            try? FileManager.default.removeItem(at: saved)
+        }
+        return builtIn.flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map(CommonFoods.init)
+    }
+
+    /// Searches from now on use this list.
+    static func use(_ foods: CommonFoods) {
+        current.withLock { $0 = Task { foods } }
+    }
+
+    /// Without reading the whole file.
+    private static func version(of file: URL) -> Int {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return 0 }
+        defer { try? handle.close() }
+        let start = (try? handle.read(upToCount: 40)).flatMap { $0 } ?? Data()
+        return version(in: String(decoding: start, as: UTF8.self))
+    }
+
+    /// The first line is "#v 2026122601".
+    private static func version(in text: String) -> Int {
+        guard text.hasPrefix("#v "), let line = text.split(separator: "\n", maxSplits: 1).first else { return 0 }
+        return Int(line.dropFirst(3)) ?? 0
+    }
+
+    /// Nil unless every line can be read and nothing seems to be missing.
+    static func checked(_ data: Data) -> CommonFoods? {
+        guard let text = String(data: data, encoding: .utf8) else { return nil }
+        let foods = CommonFoods(text)
+        let lines = text.split(separator: "\n").count { !"#!@".contains($0.first!) }
+        guard foods.version > 0, foods.entries.count == lines, lines >= 10_000, !foods.restaurants.isEmpty, !foods.picks.isEmpty else { return nil }
+        return foods
     }
 
     static let website = URL(string: "https://www.opennutrition.app")!
@@ -39,6 +78,8 @@ nonisolated final class CommonFoods: Sendable {
         fileprivate let nutrientText: Substring
         let words: [String]
         let aliases: [Substring]
+        /// Other ways to measure it. Nil when what it weighs is known to be wrong.
+        let units: FoodUnits?
 
         /// For `amount`. Those the source doesn't list are left out.
         var nutrients: [String: Double] {
@@ -84,6 +125,8 @@ nonisolated final class CommonFoods: Sendable {
         let foods: [Int]
     }
 
+    /// Higher is newer.
+    let version: Int
     private let entries: [Entry]
     private let restaurants: [Restaurant]
     /// The foods chosen by hand for common words.
@@ -98,6 +141,7 @@ nonisolated final class CommonFoods: Sendable {
     private let restaurantWords: Set<String>
 
     init(_ text: String) {
+        version = Self.version(in: String(text.prefix(40)))
         var entries: [Entry] = [], restaurants: [Restaurant] = [], lines: [(key: String, ids: [Substring])] = []
         for line in text.split(separator: "\n") {
             switch line.first {
@@ -110,12 +154,14 @@ nonisolated final class CommonFoods: Sendable {
                 lines.append((String(parts[0]), parts[1].split(separator: " ")))
             default:
                 let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
-                guard parts.count == 14, let kind = Entry.Kind(rawValue: parts[4]), let amount = Double(parts[6]), let metric = Double(parts[8]),
+                // Later lists may add columns.
+                guard parts.count >= 17, let kind = Entry.Kind(rawValue: parts[4]), let amount = Double(parts[6]), let metric = Double(parts[8]),
                       let calories = Double(parts[10]) else { continue }
                 entries.append(Entry(
                     id: String(parts[0]), name: String(parts[1]), brand: String(parts[2]), size: String(parts[3]), kind: kind, sources: Int(parts[5]) ?? 0,
                     amount: amount, unit: String(parts[7]), metricAmount: metric, metricUnit: String(parts[9]), calories: calories,
-                    nutrientText: parts[11], words: parts[12].split(separator: " ").map(String.init), aliases: parts[13].split(separator: "|")
+                    nutrientText: parts[11], words: parts[12].split(separator: " ").map(String.init), aliases: parts[13].split(separator: "|"),
+                    units: parts[16] == "bad weight" ? nil : FoodUnits(base: String(parts[9]), count: parts[14], text: parts[15])
                 ))
             }
         }

@@ -397,7 +397,7 @@ struct ContentView: View {
         var subtitle: String {
             switch self {
             case .pccMenu: return "Browse today's PCC dining menu."
-            case .usdaSearch: return "Search USDA foods."
+            case .usdaSearch: return "Search the food list."
             case .barcode: return "Use your camera to scan packaged foods."
             case .quickAdd: return "Add one of your saved foods."
             case .aiPhoto: return "Use AI to estimate nutrition information."
@@ -773,7 +773,7 @@ struct ContentView: View {
 
     let menuService = NutrisliceMenuService()
     let openFoodFactsService = OpenFoodFactsService()
-    let usdaFoodService = USDAFoodService()
+    let foodListService = FoodListService()
     let weeklyInsightService = GeminiWeeklyInsightService()
     let clockTimer = Timer.publish(every: 120, on: .main, in: .common).autoconnect()
     let disableUSDASearchForDebug = false

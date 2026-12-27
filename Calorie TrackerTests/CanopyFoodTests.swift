@@ -252,24 +252,4 @@ final class CanopyFoodTests: XCTestCase {
         body.weight = 170
         XCTAssertEqual(body.profile, BMRProfile(age: 30, sex: .male, heightFeet: 5, heightInches: 10, weightPounds: 170))
     }
-
-    func testGenericSearchDropsBrandsAndMatchesLooseWording() {
-        func food(_ id: Int, _ name: String, _ calories: Int, brand: String? = nil) -> USDAFoodSearchResult {
-            USDAFoodSearchResult(fdcId: id, name: name, brand: brand, calories: calories, nutrientValues: [:], servingAmount: 100, servingUnit: "g", servingDescription: nil)
-        }
-        let matches = GenericFoodSearch.best([
-            food(1, "Chicken thighs", 200, brand: "Tyson"),
-            food(2, "Chicken, broilers or fryers, thigh, meat only, raw", 121),
-            food(3, "Chicken, broilers or fryers, thigh, meat only, cooked, roasted", 179),
-            food(4, "Turkey, thigh, cooked, skin eaten", 182),
-            food(5, "Chicken thigh, NS as to cooking method, skin not eaten", 193),
-        ], for: .init("Cooked chicken thighs"))
-        XCTAssertEqual(matches.map(\.name), ["Chicken thigh, without skin"])
-        XCTAssertEqual(CanopyFood(matches[0]).servingUnit, "oz")
-        XCTAssertEqual(CanopyPortion(CanopyFood(matches[0])).calories, 219)
-
-        let steaks = [food(6, "Pepper steak", 145), food(7, "Beef, steak, NFS", 229), food(8, "Beef, steak, chuck", 225)]
-        XCTAssertEqual(GenericFoodSearch.best(steaks, for: .init("steak")).map(\.name), ["Beef steak"])
-        XCTAssertEqual(GenericFoodSearch.best([food(9, "Orange chicken", 262)], for: .init("chicken")), [])
-    }
 }

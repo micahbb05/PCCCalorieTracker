@@ -1,9 +1,17 @@
 # Common foods
 
-Builds `Calorie Tracker/Canopy/CommonFoods.tsv`, the everyday, prepared and restaurant foods search shows without a connection.
+The everyday, prepared and restaurant foods the app searches without a connection.
 
-1. Download and unzip the [OpenNutrition dataset](https://www.opennutrition.app/download) (made with 2025.1).
-2. Run `python3 build.py <path to opennutrition_foods.tsv> usda.json "../../Calorie Tracker/Canopy/CommonFoods.tsv"`.
+The list is `Calorie Tracker/Canopy/CommonFoods.tsv`. A copy comes with the app, and the server's `foodList` function sends newer ones. The app asks once a day, checks the download, saves it and searches it from then on.
+
+## Changing it
+
+1. Edit the files here or in `merge/`.
+2. After changing the files here, build the first half: download the [OpenNutrition dataset](https://www.opennutrition.app/download) (made with 2025.1) and run `python3 build.py <path to opennutrition_foods.tsv> usda.json base.tsv`.
+3. Run `./publish.sh <folder of downloads>`. It merges in USDA's foods (see `merge/README.md`), raises the version, checks the list and deploys only `foodList`.
+4. Commit `CommonFoods.tsv` and `version.txt`.
+
+To undo a bad list, restore the old `CommonFoods.tsv` and run `./publish.sh` without a folder. It gets a higher version, so apps take it. If the columns change in a way older apps can't read, raise `FOOD_LIST_FORMAT` in `functions/src/foodList.ts` and `format` in `CommonFoodsUpdate.swift`.
 
 - `picks.txt`: the foods shown first for common words.
 - `usda.tsv`: USDA foods that fill gaps, mostly cooked meat and grains, with their values in `usda.json`.

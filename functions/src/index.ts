@@ -3717,3 +3717,4 @@ export const {
     }
   }
 });
+export { foodList } from "./foodList.js";

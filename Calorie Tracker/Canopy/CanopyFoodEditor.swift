@@ -153,6 +153,7 @@ struct CanopyFoodEditor: View {
                         caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
                         servingSize: portion.food.servingAmount,
                         servingCount: portion.food.servingCount,
+                        units: portion.food.units,
                         onChangeUnit: changesUnit ? { change in withAnimation(.snappy) { portion.changeUnit(change) } } : nil
                     ) { new in
                         withAnimation(.snappy) { portion.amount = new }

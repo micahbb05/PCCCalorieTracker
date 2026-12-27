@@ -147,18 +147,11 @@ struct Calorie_TrackerApp: App {
         CalorieTrackerShortcuts.updateAppShortcutParameters()
     }
 
-    private var accentColor: Color {
-        if AppUI.isCanopy { return Canopy.accent }
-        return appThemeStyleRaw == AppThemeStyle.blueprint.rawValue
-            ? Color(red: 0.20, green: 0.50, blue: 0.98)
-            : Color(red: 0.722, green: 0.573, blue: 0.290)
-    }
-
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .preferredColorScheme(AppUI.isCanopy ? nil : .dark)
-                .tint(accentColor)
+                .modifier(AppTint(style: appThemeStyleRaw))
                 .onAppear {
                     AppTheme.applyControlAppearance(style: AppThemeStyle(rawValue: appThemeStyleRaw) ?? .ember)
                 }
@@ -166,5 +159,19 @@ struct Calorie_TrackerApp: App {
                     AppTheme.applyControlAppearance(style: AppThemeStyle(rawValue: newValue) ?? .ember)
                 }
         }
+    }
+}
+
+/// Reads the theme's color apart from the app's body: a new color there would make `ContentView` again, which reads
+/// the whole saved history.
+private struct AppTint: ViewModifier {
+    let style: String
+
+    func body(content: Content) -> some View {
+        content.tint(
+            AppUI.isCanopy ? Canopy.accent
+                : style == AppThemeStyle.blueprint.rawValue ? Color(red: 0.20, green: 0.50, blue: 0.98)
+                : Color(red: 0.722, green: 0.573, blue: 0.290)
+        )
     }
 }

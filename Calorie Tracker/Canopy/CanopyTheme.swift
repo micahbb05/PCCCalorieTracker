@@ -1,48 +1,38 @@
 import SwiftUI
 
 extension Canopy {
-    static func meal(_ group: MealGroup) -> Color {
+    static func tint(_ group: MealGroup) -> CanopyPalette.Tint {
         switch group {
-        case .breakfast: return Color(rgb: 0xE9B04A)
-        case .lunch: return Color(rgb: 0x19AFD7)
-        case .dinner: return color(0x2F4C96, 0x4469C4)
-        case .snack: return Color(rgb: 0xF68D54)
+        case .breakfast: Canopy.breakfast
+        case .lunch: Canopy.lunch
+        case .dinner: Canopy.dinner
+        case .snack: Canopy.snack
         }
     }
 
+    static func meal(_ group: MealGroup) -> Color { tint(group).solid }
+
     /// The heading across the top of a card. Gray when it isn't a meal's.
-    static func mealBar(_ group: MealGroup?) -> Color {
-        guard let group else { return Canopy.plainBar }
-        return switch group {
-        case .dinner: color(0x2F4C96, 0x5A78E1).opacity(0.2)
-        case .lunch: meal(group).opacity(0.26)
-        default: meal(group).opacity(0.2)
-        }
-    }
+    static func mealBar(_ group: MealGroup?) -> Color { group.map { tint($0).bar } ?? Canopy.plainBar }
+
+    static func foodHeading(_ meal: MealGroup?) -> Color { meal.map { tint($0).text } ?? Canopy.plainHeading }
 
     /// Tells the groups of search results apart.
     enum SearchGroup {
         case best, yours, restaurants, common, ai
 
-        var bar: Color {
+        private var tint: CanopyPalette.Tint {
             switch self {
-            case .best: color(0xF8EABC, 0x4A3F1C)
-            case .yours: color(0xD3E1FC, 0x24365F)
-            case .restaurants: color(0xFBDBE3, 0x4B2A37)
-            case .common: color(0xCDEEDE, 0x1D4238)
-            case .ai: color(0xE6DDFB, 0x3A2F5E)
+            case .best: Canopy.bestMatch
+            case .yours: Canopy.yourFoods
+            case .restaurants: Canopy.restaurants
+            case .common: Canopy.commonFoods
+            case .ai: Canopy.fromAI
             }
         }
 
-        var text: Color {
-            switch self {
-            case .best: color(0x6A4E00, 0xF3D98A)
-            case .yours: color(0x1F489F, 0xB9D2FF)
-            case .restaurants: color(0x8F2745, 0xF8BCCB)
-            case .common: color(0x0F5C41, 0xA5E0C8)
-            case .ai: color(0x5B3A9E, 0xD3C4FF)
-            }
-        }
+        var bar: Color { tint.bar }
+        var text: Color { tint.text }
     }
 
     static func symbol(for group: MealGroup) -> String {
@@ -51,17 +41,6 @@ extension Canopy {
         case .lunch: return "sun.max"
         case .dinner: return "moon"
         case .snack: return "popcorn"
-        }
-    }
-
-    static func foodHeading(_ meal: MealGroup?) -> Color {
-        switch meal {
-        case .breakfast: return color(0x99510B, 0xFFD180)
-        case .lunch: return color(0x0A5F78, 0x79DCF5)
-        case .dinner: return color(0x344B8C, 0xB6C9FF)
-        case .snack: return color(0xA54212, 0xFFB88B)
-        // Headings that aren't a meal's.
-        case nil: return Canopy.plainHeading
         }
     }
 }

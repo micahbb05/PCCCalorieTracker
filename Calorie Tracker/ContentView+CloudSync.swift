@@ -422,7 +422,8 @@ extension ContentView {
             healthWorkoutChangesData: HealthWorkoutChanges.combinedData(
                 primary.healthWorkoutChangesData, secondary.healthWorkoutChangesData
             ),
-            proteinPerPound: primary.proteinPerPound ?? secondary.proteinPerPound
+            proteinPerPound: primary.proteinPerPound ?? secondary.proteinPerPound,
+            look: .latest(primary.look, secondary.look)
         )
     }
 
@@ -772,6 +773,7 @@ extension ContentView {
             payload.healthWorkoutChangesData, storedHealthWorkoutChangesData
         ) ?? ""
         proteinPerPound = payload.proteinPerPound ?? proteinPerPound
+        if let look = payload.look, CanopyThemeStore.shared.adopt(look) { CanopyThemeStore.shared.shareSoon() }
         cloudSyncLocalModifiedAt = updatedAt
         if let ledger = payload.adjustmentLedgerData {
             UserDefaults.standard.set(ledger, forKey: AdjustmentLedger.syncedKey)
@@ -908,7 +910,8 @@ extension ContentView {
             saveUpPlanData: storedSaveUpPlanData,
             breakPlanData: storedBreakPlanData,
             healthWorkoutChangesData: storedHealthWorkoutChangesData.isEmpty ? nil : storedHealthWorkoutChangesData,
-            proteinPerPound: proteinPerPound
+            proteinPerPound: proteinPerPound,
+            look: CanopyThemeStore.shared.synced
         )
     }
 

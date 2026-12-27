@@ -1,6 +1,5 @@
 import Photos
 import SwiftUI
-import WidgetKit
 
 extension ContentView {
 
@@ -182,6 +181,9 @@ extension ContentView {
         CanopySettingsPage(title: "Appearance") {
             CanopySettingsCard(title: "Theme") {
                 CanopyThemePicker()
+            }
+            CanopySettingsCard(title: "Light or dark") {
+                CanopyAppearancePicker()
             }
             CanopySettingsCard(title: "App icon") {
                 HStack(spacing: 8) {
@@ -372,9 +374,20 @@ private struct CanopyThemePicker: View {
 
     private func pick(_ theme: CanopyTheme) {
         guard theme != CanopyThemeStore.shared.theme else { return }
-        withAnimation(.easeInOut(duration: 0.25)) { CanopyThemeStore.shared.pick(theme) }
-        WidgetCenter.shared.reloadAllTimelines()
-        WatchAppSyncService.shared.themeChanged()
+        CanopyThemeStore.shared.pick(theme)
+        CanopyThemeStore.shared.shareSoon()
+    }
+}
+
+private struct CanopyAppearancePicker: View {
+    var body: some View {
+        let store = CanopyThemeStore.shared
+        Picker("Light or dark", selection: Binding { store.appearance } set: { store.pick($0); store.shareSoon() }) {
+            ForEach(CanopyAppearance.allCases) { Text($0.title).tag($0) }
+        }
+        .canopySegmented()
+        .labelsHidden()
+        .padding(14)
     }
 }
 

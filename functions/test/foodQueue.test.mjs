@@ -35,7 +35,7 @@ const send = async (foods, who = "person-0123456789", check = "valid") => {
 };
 
 before(async () => {
-  for (const name of ["foodQueue", "foodAdditions", "foodList", "foodListParts"]) await db.recursiveDelete(db.collection(name));
+  for (const name of ["foodQueue", "foodAdditions", "foodReviews", "foodList", "foodListParts"]) await db.recursiveDelete(db.collection(name));
   const app = express();
   app.use(express.json());
   app.all("/", createSubmitFoods({ verifyIdentity: async (req) => req.get("X-Firebase-AppCheck") === "valid"
@@ -117,4 +117,54 @@ test("the nightly review adds a food to the published list, and can take it out"
   assert.ok(last.version > list.version);
   assert.doesNotMatch(last.text.toString(), /\nuser-|\tuser\n/);
   assert.equal(last.text.toString().split("\n").length, list.text.toString().split("\n").length - 1);
+});
+
+test("listed foods are checked against a source, and foods it adds itself start unverified", async () => {
+  const line = async (id) => (await publishedFoodList()).text.toString().split("\n").find((l) => l.startsWith(`${id}\t`));
+  const batch = () => {
+    run("unverified", "40");
+    return JSON.parse(readFileSync(join(nightly, "../review/unverified.json"), "utf8")).foods;
+  };
+  const foods = batch();
+  assert.equal(foods.length, 40);
+  assert.equal(new Set(foods.filter((f) => f.brand).map((f) => f.brand)).size, 1);
+
+  // The same numbers only mark it. What the source leaves out is kept.
+  const [same, wrong, unknown] = foods.filter((f) => f.grams && f.nutrients.g_fat !== undefined && f.unit === "g");
+  const { g_protein, g_carbs, g_fat } = same.nutrients;
+  const old = await line(same.id), food = { amount: same.amount, unit: same.unit, calories: same.calories, nutrients: { g_protein, g_carbs, g_fat } };
+  const verify = { id: same.id, decision: "verify", reason: "USDA agrees", source: "https://fdc.nal.usda.gov", food };
+  const fixed = { ...verify, id: wrong.id, food: { amount: 50, unit: "g", calories: 210, nutrients: { g_protein: 10, g_carbs: 24, g_fat: 8 } } };
+  const own = { decision: "add", reason: "Sold everywhere, and missing", source: "https://example.com",
+    food: { ...fixed.food, name: "Testco Lone Wafer", kind: "packaged", amount: 1, unit: "wafer", grams: 50 } };
+  const said = run("apply", decide([verify, fixed, own, { id: unknown.id, decision: "unsure", reason: "No source" }]));
+  assert.match(said, /1 added, 0 rejected, 0 held, 2 verified \(1 corrected\), 1 unsure/);
+  assert.equal(await line(same.id), `${old}\tverified`);
+  const changed = (await line(wrong.id)).split("\t");
+  assert.deepEqual([changed[1], ...changed.slice(6, 11), changed[17]], [wrong.name, "50", "g", "50", "g", "210", "verified"]);
+  assert.match(changed[11], /^10 24 8 [- ]+$/);
+
+  const added = (await publishedFoodList()).text.toString().match(/\n(user-\w+)\tTestco Lone Wafer.*/);
+  assert.doesNotMatch(added[0], /verified/);
+  assert.match(run("find", "testco wafer"), /Testco Lone Wafer.*not verified/);
+  const early = spawnSync("python3", [nightly, "apply", decide([{ ...verify, id: added[1], food: own.food }])], { encoding: "utf8" });
+  assert.match(early.stderr, /only be verified another night/);
+  const next = batch().map((f) => f.id);
+  for (const id of [same.id, wrong.id, unknown.id, added[1]]) assert.ok(!next.includes(id));
+
+  await db.doc(`foodAdditions/${added[1]}`).update({ day: "2026-01-01" });
+  assert.ok(batch().some((f) => f.id === added[1]));
+  run("apply", decide([{ ...verify, id: added[1], food: own.food }]));
+  assert.match(await line(added[1]), /\tverified$/);
+
+  run("restore", same.id);
+  assert.equal(await line(same.id), old);
+  // Publishing the whole list again keeps what was reviewed.
+  const file = join(mkdtempSync(join(tmpdir(), "foods-")), "list.tsv");
+  writeFileSync(file, readFileSync(join(nightly, "../../../Calorie Tracker/Canopy/CommonFoods.tsv")));
+  const version = readFileSync(join(nightly, "../version.txt"));
+  try { run("publish", file); } finally { writeFileSync(join(nightly, "../version.txt"), version); }
+  assert.match(await line(wrong.id), /\tverified$/);
+  assert.match(await line(added[1]), /\tverified$/);
+  assert.equal(await line(same.id), old);
 });

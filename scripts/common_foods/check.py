@@ -7,7 +7,8 @@ ids, lines = set(), text.rstrip("\n").split("\n")
 for line in lines:
     if line[0] in "#!@": continue
     p = line.split("\t")
-    assert len(p) == 17, ("columns", line)
+    # The 18th says a reviewer compared it with a source.
+    assert len(p) == 17 or p[17:] == ["verified"], ("columns", line)
     assert p[0] not in ids, ("listed twice", p[0]); ids.add(p[0])
     assert p[4] in "epru" and p[9] in ("g", "ml") and float(p[6]) > 0 and float(p[8]) > 0, line
     # Fat has 9 calories a gram, so nothing has more.

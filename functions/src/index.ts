@@ -1,6 +1,6 @@
-import { describe, enabled, logDescription, withAccess } from "./aiAccess.js";
-import { accountFor, identify, createAccessEndpoint } from "./appleSubscriptions.js";
-export { appStoreNotifications } from "./appleSubscriptions.js";
+import { describe, enabled, sandboxEnabled, logDescription, withAccess } from "./aiAccess.js";
+import { accountFor, identify, createAccessEndpoint, type AppleIdentity } from "./appleSubscriptions.js";
+export { appStoreNotifications, appStoreSandboxNotifications } from "./appleSubscriptions.js";
 import { onRequest, Request } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
@@ -208,6 +208,7 @@ async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
   status?: number;
   error?: string;
   appleId?: string;
+  appleEnvironment?: AppleIdentity["environment"];
   identity?: VerifiedAIRequestIdentity;
 }> {
   const appCheckTokenRaw = req.get(APP_CHECK_HEADER) ?? req.get(APP_CHECK_HEADER.toLowerCase()) ?? "";
@@ -235,10 +236,10 @@ async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
     return { ok: false, status: 400, error: `Missing or invalid ${CLIENT_INSTANCE_ID_HEADER}.` };
   }
 
-  let appleId: string | undefined;
-  if (enabled()) {
-    try { appleId = await identify(req); } catch { /* Unverified proofs cannot grant access. */ }
-    if (!appleId) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
+  let apple: AppleIdentity | undefined;
+  if (enabled() || sandboxEnabled()) {
+    try { apple = await identify(req); } catch { /* Unverified proofs cannot grant access. */ }
+    if (enabled() && !apple) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
   }
   const ipAddress = extractClientIp(req);
   const identityHash = toSha256(`${appId}:${clientInstanceId}`);
@@ -246,9 +247,10 @@ async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
 
   return {
     ok: true,
-    appleId,
+    appleId: apple?.id,
+    appleEnvironment: apple?.environment,
     identity: {
-      account: appleId ? accountFor(appleId) : undefined,
+      account: apple ? accountFor(apple.id, apple.environment) : undefined,
       appId,
       clientInstanceId,
       identityHash,

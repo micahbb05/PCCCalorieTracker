@@ -20,6 +20,10 @@ const sub = (status, changes = {}, r = {}) =>
 const check = (s, time = 50) => access({ subscription: s }, time);
 const success = async () => ({ status: 200, body: { items: ["toast"] } });
 
+test("product identifiers match App Store Connect exactly", () => {
+  assert.deepEqual(products, { monthly: "Micah.CalorieTracker.pro.monthly", yearly: "Micah.CalorieTracker.pro.yearly" });
+});
+
 test("trial, cancellation, conversion, grace, refund, expiry and included access", () => {
   assert.deepEqual(check(sub(1)), { plan: "subscribed", period: "yearly", expiresAt: 100, trial: true, renews: true });
   assert.equal(check(sub(1, {}, { autoRenewStatus: 0 })).renews, false);
@@ -44,6 +48,38 @@ test("reject unrelated purchases, forged JWS and missing identity", async () => 
   process.env.APPLE_STORE_ENVIRONMENT = "sandbox";
 });
 
+test("sandbox-only rollout enforces sandbox users but leaves production access open", async () => {
+  const { Environment } = await import("@apple/app-store-server-library");
+  const { enforceAccount } = await import("../lib/aiAccess.js");
+  const { createAccessEndpoint } = await import("../lib/appleSubscriptions.js");
+  const id = randomUUID();
+  const sandbox = accountFor(id, Environment.SANDBOX);
+  const production = accountFor(id, Environment.PRODUCTION);
+  const response = { set() {}, sendStatus(n) { this.code = n; }, status(n) { this.code = n; return this; }, json(body) { this.body = body; } };
+  process.env.AI_SUBSCRIPTIONS_ENABLED = "false";
+  process.env.AI_SUBSCRIPTIONS_SANDBOX_ENABLED = "true";
+  try {
+    assert.notEqual(sandbox, production);
+    assert.equal(enforceAccount(undefined), false);
+    assert.equal(enforceAccount(production), false);
+    assert.equal(enforceAccount(sandbox), true);
+    const legacy = createAccessEndpoint(async () => ({ ok: true }));
+    await legacy({ method: "POST", body: {} }, response);
+    assert.equal(response.body.plan, "open");
+    const tester = createAccessEndpoint(async () => ({ ok: true, appleId: id, appleEnvironment: Environment.SANDBOX }));
+    await tester({ method: "POST", body: {} }, response);
+    assert.equal(response.body.left, 5);
+    for (let i = 0; i < 5; i++) assert.equal((await withAccess(sandbox, false, success)).status, 200);
+    assert.equal((await withAccess(sandbox, false, success)).status, 402);
+    assert.equal((await withAccess(production, false, success)).status, 200);
+    assert.equal((await withAccess(undefined, false, success)).status, 200);
+    assert.equal((await accountRef(production).get()).exists, false);
+  } finally {
+    process.env.AI_SUBSCRIPTIONS_ENABLED = "true";
+    delete process.env.AI_SUBSCRIPTIONS_SANDBOX_ENABLED;
+  }
+});
+
 test("automatic work, errors, exceptions and empty results do not spend free tries", async () => {
   const id = randomUUID();
   assert.equal((await withAccess(id, true, success)).status, 402);
@@ -51,7 +87,12 @@ test("automatic work, errors, exceptions and empty results do not spend free tri
   await withAccess(id, false, async () => ({ status: 200, body: { items: [] } }));
   await assert.rejects(withAccess(id, false, async () => { throw Error("offline"); }));
   assert.equal(access((await accountRef(id).get()).data()).left, 5);
-  assert.equal(answered({ status: 200, body: { recipe: {}, items: [] } }), true);
+  assert.equal(answered({ status: 200, body: { recipe: { name: "Toast", ingredients: ["bread"] }, items: [] } }), true);
+  assert.equal(answered({ status: 200, body: { recipe: {}, items: [] } }), false);
+  assert.equal(answered({ status: 200, body: {} }), false);
+  assert.equal(answered({ status: 200, body: { items: [], responseText: "   " } }), false);
+  assert.equal(answered({ status: 200, body: { items: [], responseText: "I need a little more context before I can draft foods." } }), false);
+  assert.equal(answered({ status: 200, body: { ozByFoodName: { toast: 0 } } }), false);
   assert.equal(answered({ status: 200, body: { responseText: "answer", items: [] } }), true);
 });
 

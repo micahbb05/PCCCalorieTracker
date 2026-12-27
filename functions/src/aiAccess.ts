@@ -6,6 +6,13 @@ export const freeUses = 5;
 export function enabled() {
   return process.env.AI_SUBSCRIPTIONS_ENABLED === "true";
 }
+// Sandbox entitlement documents are namespaced; enabling sandbox must not lock existing App Store users.
+export function sandboxEnabled() {
+  return process.env.AI_SUBSCRIPTIONS_SANDBOX_ENABLED === "true";
+}
+export function enforceAccount(account: string | undefined | null) {
+  return enabled() || (sandboxEnabled() && typeof account === "string" && account.startsWith("sandbox_"));
+}
 
 export type Subscription = {
   plan: "monthly" | "yearly";
@@ -41,7 +48,7 @@ type Reservation = { ok: true; hold: Hold | null } | { ok: false; status: number
 // A reservation never counts as a successful use. A crashed handler cannot block access forever.
 export async function reserve(tx: admin.firestore.Transaction, account: string | undefined,
   id: string, automatic: boolean): Promise<Reservation> {
-  if (!enabled()) return { ok: true, hold: null };
+  if (!enforceAccount(account)) return { ok: true, hold: null };
   if (!account) return { ok: false, status: 401, error: "Refresh AI access in Calorie Tracker." };
   const ref = accountRef(account);
   const data = (await tx.get(ref)).data() ?? {};
@@ -61,11 +68,17 @@ export async function reserve(tx: admin.firestore.Transaction, account: string |
 export function answered(result: AIJobOutcome) {
   if (result.status < 200 || result.status >= 300 || result.body.error) return false;
   const b = result.body;
-  if (b.recipe) return true;
-  if ("ozByFoodName" in b) return [b.ozByFoodName, b.countByFoodName].some(v => Object.keys(v ?? {}).length > 0);
-  if (Array.isArray(b.items)) return b.items.length > 0 || !!b.responseText;
+  if (b.recipe && typeof b.recipe === "object") {
+    const recipe = b.recipe as Record<string, unknown>;
+    return typeof recipe.name === "string" && !!recipe.name.trim() &&
+      Array.isArray(recipe.ingredients) && recipe.ingredients.length > 0;
+  }
+  if ("ozByFoodName" in b) return [b.ozByFoodName, b.countByFoodName].some(v =>
+    !!v && typeof v === "object" && Object.values(v).some(n => typeof n === "number" && Number.isFinite(n) && n > 0));
+  if (Array.isArray(b.items)) return b.items.length > 0 ||
+    (typeof b.responseText === "string" && !!b.responseText.trim() && b.responseText.trim() !== "I need a little more context before I can draft foods.");
   if (typeof b.insight === "string") return !!b.insight.trim();
-  return true;
+  return false;
 }
 
 export async function settle(tx: admin.firestore.Transaction, hold: Hold | null, success: boolean) {
@@ -84,7 +97,7 @@ export async function settle(tx: admin.firestore.Transaction, hold: Hold | null,
 
 export async function withAccess(account: string | undefined, automatic: boolean,
   run: () => Promise<AIJobOutcome>): Promise<AIJobOutcome> {
-  if (!enabled()) return run();
+  if (!enforceAccount(account)) return run();
   const id = randomUUID();
   const db = admin.firestore();
   const r = await db.runTransaction(tx => reserve(tx, account, id, automatic));
@@ -102,7 +115,7 @@ export async function withAccess(account: string | undefined, automatic: boolean
 // Describe returns a short-lived receipt shared by every food in one answer.
 // The receipt stores no food text and cannot be redeemed by another Apple account.
 export async function describe(account: string | undefined, run: () => Promise<AIJobOutcome>): Promise<AIJobOutcome> {
-  if (!enabled()) return run();
+  if (!enforceAccount(account)) return run();
   if (!account) return { status: 401, body: { error: "Refresh AI access." } };
   const state = access((await accountRef(account).get()).data() ?? {});
   if (state.plan !== "free") return run();

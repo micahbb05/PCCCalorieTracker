@@ -133,7 +133,7 @@ final class AIFoodPhotoService {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        try await BackendRequestAuth.applyHeaders(to: &request)
+        try await BackendRequestAuth.applyHeaders(to: &request, includeAppleProof: true)
 
         var body: [String: Any] = [
             "portionMeasurementPreference": portionMeasurementPreference.rawValue

@@ -1,4 +1,5 @@
 import SwiftUI
+import StoreKit
 
 /// What the better estimates are called, in one place so the name is easy to change.
 enum CanopyPro {
@@ -6,10 +7,8 @@ enum CanopyPro {
     static let estimates = name + " estimates"
 }
 
-/// Who can use AI. Off unless a test asks for it, which leaves AI open to everyone as it is today.
-///
-/// Nothing here is the real check yet: the free uses, the subscription and the list of people who don't pay all have to
-/// be kept by the server, and prices have to come from the App Store.
+/// AI access mirrors the server's authoritative free balance and subscription status.
+/// The open rollout remains available until the backend enables subscriptions.
 @Observable
 final class CanopyAIAccess {
     enum Plan: Equatable {
@@ -123,10 +122,70 @@ final class CanopyAIAccess {
             catch { return } // Keep the receipt for the next launch or log.
             defaults.set((defaults.stringArray(forKey: queueKey) ?? []).filter { $0 != id }, forKey: queueKey)
         }
+        await refreshAccess()
     }
 
-    /// Stands in for the App Store's purchase.
-    func subscribe(to plan: CanopyAIPlan) { self.plan = .subscribed(plan) }
+    private(set) var subscriptionExpiration: Date?
+    private(set) var subscriptionRenews = false
+    private(set) var supportID: String?
+    private var transactionUpdates: Task<Void, Never>?
+
+    func startStoreKit() async {
+        guard !CanopyStoreKit.isPreview else { return }
+        if transactionUpdates == nil {
+            transactionUpdates = Task { [weak self] in
+                for await result in StoreKit.Transaction.updates {
+                    guard let self else { return }
+                    if case .verified(let transaction) = result,
+                       CanopyAIPlan.allCases.contains(where: { CanopyStoreKit.productID($0) == transaction.productID }) {
+                        if await self.refreshAccess(force: true) { await transaction.finish() }
+                    }
+                }
+            }
+        }
+        await refreshAccess(force: await CanopyStoreKit.hasEntitlement())
+    }
+
+    @discardableResult
+    func refreshAccess(force: Bool = false) async -> Bool {
+        guard !CanopyStoreKit.isPreview else { return true }
+        do {
+            let status = try await CanopyStoreKit.status(refresh: force)
+            switch status.plan {
+            case "open": plan = .open
+            case "included": plan = .included
+            case "free":
+                guard let left = status.left else { return false }
+                if case .subscribed = plan, status.ended == true { notice = .ended }
+                plan = .free(left: max(0, min(Self.freeUses, left)))
+            case "subscribed":
+                guard let period = status.period, ["monthly", "yearly"].contains(period) else { return false }
+                plan = .subscribed(period == "monthly" ? .monthly : .yearly)
+            default: return false
+            }
+            subscriptionExpiration = status.expiresAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+            subscriptionRenews = status.renews == true
+            supportID = status.account
+            if let account = status.account, UserDefaults.standard.string(forKey: "canopy.aiRegisteredAccount") != account {
+                if await AIJobManager.shared.refreshSubscriptionIdentity() {
+                    UserDefaults.standard.set(account, forKey: "canopy.aiRegisteredAccount")
+                }
+            }
+            return true
+        } catch { return false }
+    }
+
+    /// Only the explicitly configured debug previews use simulated purchases.
+    func previewSubscribe(to plan: CanopyAIPlan) {
+        if CanopyStoreKit.isPreview { self.plan = .subscribed(plan) }
+    }
+
+    func restorePurchases() async throws -> Bool {
+        try await AppStore.sync()
+        guard await refreshAccess(force: await CanopyStoreKit.hasEntitlement()) else { throw URLError(.badServerResponse) }
+        if case .subscribed = plan { return true }
+        return false
+    }
 
     /// The share sheet is a separate program, so it reads this from the storage they share.
     func tellShareSheet() {
@@ -186,6 +245,11 @@ struct CanopySubscribeSheet: View {
     /// Shows on the sheet's glass, where the usual fill is as dark as what's behind it.
     private static let faint = Canopy.ink.opacity(0.08)
     @State private var plan = CanopyAIPlan.yearly
+    @State private var storeProducts: [Product] = []
+    @State private var isBusy = false
+    @State private var message: String?
+    @State private var trialEligible = false
+    private var selectedProduct: Product? { storeProducts.first { $0.id == CanopyStoreKit.productID(plan) } }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -223,24 +287,31 @@ struct CanopySubscribeSheet: View {
             .sensoryFeedback(.selection, trigger: plan)
 
             Button {
-                CanopyAIAccess.shared.subscribe(to: plan)
-                Haptics.notification(.success)
-                onSubscribe()
-                dismiss()
+                Task { await purchase() }
             } label: {
-                Text("Subscribe").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
+                Text(isBusy ? "Please wait…" : "Subscribe").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
             }
             .canopyTap(.glassProminent)
             .tint(Canopy.button)
             .padding(.top, 16)
+            .disabled(isBusy || (selectedProduct == nil && !CanopyStoreKit.isPreview))
 
+            if trialEligible, let offer = selectedProduct?.subscription?.introductoryOffer,
+               offer.paymentMode == .freeTrial, offer.period.unit == .week, offer.period.value == 1 {
+                Text("One week free for eligible subscribers, then \(selectedProduct?.displayPrice ?? "") per \(plan == .yearly ? "year" : "month").")
+                    .font(.footnote).foregroundStyle(Canopy.secondary)
+            }
+            if let message { Text(message).font(.footnote).foregroundStyle(Canopy.secondary) }
+            if selectedProduct == nil && !isBusy && !CanopyStoreKit.isPreview {
+                Button("Reload plans") { Task { await loadProducts() } }
+            }
             Text("\(plan.renewal) until you cancel in the App Store.")
                 .font(.footnote)
                 .foregroundStyle(Canopy.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.top, 14)
             CanopyStackingRow(spacing: 24, stackedAlignment: .center) {
-                Button("Restore purchases") {}
+                Button("Restore purchases") { Task { await restore() } }.disabled(isBusy)
                 Link("Terms", destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
                 Link("Privacy", destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!)
             }
@@ -252,6 +323,62 @@ struct CanopySubscribeSheet: View {
         .padding(.horizontal, 20)
         .padding(.top, 24)
         .canopySheetFit()
+        .task { await loadProducts() }
+        .task(id: plan) { await updateEligibility() }
+    }
+
+    private func loadProducts() async {
+        guard !CanopyStoreKit.isPreview else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            storeProducts = try await CanopyStoreKit.products()
+            message = storeProducts.isEmpty ? "Plans are not available from the App Store yet." : nil
+            await updateEligibility()
+        } catch { message = "Could not load plans. Try again." }
+    }
+
+    private func updateEligibility() async {
+        trialEligible = await selectedProduct?.subscription?.isEligibleForIntroOffer ?? false
+    }
+
+    private func purchase() async {
+        guard !isBusy else { return }
+        let access = CanopyAIAccess.shared
+        if CanopyStoreKit.isPreview { access.previewSubscribe(to: plan); completed(); return }
+        guard let product = selectedProduct else { return }
+        isBusy = true
+        defer { isBusy = false }
+        message = nil
+        do {
+            switch try await product.purchase() {
+            case .success(let result):
+                let transaction = try result.payloadValue
+                if await access.refreshAccess(force: true), case .subscribed = access.plan {
+                    await transaction.finish()
+                    completed()
+                } else { message = "Apple received the purchase. We're waiting to confirm access. Try Restore purchases." }
+            case .pending: message = "Purchase pending Apple approval."
+            case .userCancelled: break
+            @unknown default: message = "Unable to confirm purchase."
+            }
+        } catch { message = "Could not complete the purchase. Please try again or restore purchases." }
+    }
+
+    private func restore() async {
+        guard !isBusy, !CanopyStoreKit.isPreview else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            if try await CanopyAIAccess.shared.restorePurchases() { completed() }
+            else { message = "No active subscription found." }
+        } catch { message = "Could not restore purchases. Try again." }
+    }
+
+    private func completed() {
+        Haptics.notification(.success)
+        onSubscribe()
+        dismiss()
     }
 
     private func tile(_ option: CanopyAIPlan) -> some View {
@@ -259,8 +386,10 @@ struct CanopySubscribeSheet: View {
         return Button { withAnimation(.snappy(duration: 0.2)) { plan = option } } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(option.rawValue).font(.subheadline)
-                Text(option.price).font(.title2.weight(.semibold)).monospacedDigit()
-                Text(option.detail).font(.subheadline).foregroundStyle(Canopy.secondary)
+                Text(storeProducts.first(where: { $0.id == CanopyStoreKit.productID(option) })?.displayPrice ?? (CanopyStoreKit.isPreview ? option.price : "—"))
+                    .font(.title2.weight(.semibold)).monospacedDigit()
+                Text(CanopyStoreKit.isPreview ? option.detail : (option == .yearly ? "Billed annually" : "Billed monthly"))
+                    .font(.subheadline).foregroundStyle(Canopy.secondary)
             }
             .foregroundStyle(Canopy.ink)
             .frame(maxWidth: .infinity, alignment: .leading)

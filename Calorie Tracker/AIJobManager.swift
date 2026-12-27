@@ -121,7 +121,6 @@ final class AIJobManager: ObservableObject {
                     store.remove(job.id) // Cancelled while it was being written.
                 } else if self.job(job.id)?.serverID == job.serverID {
                     // Does nothing if it was read here. Details added meanwhile have already sent it.
-                    if !staysHere { spendPro(on: job.id) }
                     await send(job.id, here: staysHere)
                     startPolling()
                 }
@@ -212,7 +211,6 @@ final class AIJobManager: ObservableObject {
                 deleteFromServer([previous.serverID])
             }
             let staysHere = await runsHere(self.job(id)?.hasPro == true)
-            if !staysHere { spendPro(on: id) }
             await send(id, here: staysHere)
             startPolling()
         }
@@ -490,18 +488,23 @@ final class AIJobManager: ObservableObject {
             fail(job.serverID, message: outcome.error ?? "AI analysis failed.")
             deleteFromServer([job.serverID])
         case .done:
-            finish(job.serverID, result: outcome.result)
+            finish(job.serverID, result: outcome.result, cloud: true)
             deleteFromServer([job.serverID])
         }
     }
 
-    private func finish(_ serverID: String, result: Data?) {
+    private func finish(_ serverID: String, result: Data?, cloud: Bool = false) {
         guard let job = jobs.first(where: { $0.serverID == serverID }), job.isInFlight else { return }
         do {
             guard let store, let result else { throw AIJobError(message: "The result was empty. Try again.") }
             // Checked before saving, so a bad correction can't replace the result it was correcting.
             let (foodNames, isRecipe) = try Self.contents(of: result, kind: job.kind)
             try store.saveResult(result, for: job.id)
+            // Count only after a usable cloud result has been decoded and saved.
+            if cloud {
+                spendPro(on: job.id)
+                Task { await CanopyAIAccess.shared.refreshAccess() }
+            }
             update(job.id) {
                 $0.state = .ready
                 $0.foodNames = foodNames
@@ -592,6 +595,11 @@ final class AIJobManager: ObservableObject {
         return pass
     }
 
+    func refreshSubscriptionIdentity() async -> Bool {
+        invalidatePass()
+        return (try? await validPass()) != nil
+    }
+
     private func invalidatePass() {
         guard var invalid = currentPass() else { return }
         invalid.validUntil = .distantPast
@@ -621,7 +629,7 @@ final class AIJobManager: ObservableObject {
 
     private func register(_ candidate: AIJobPass) async throws -> AIJobPass {
         var request = AIJobAPI.request("aiJobRegisterDevice", pass: candidate, baseURL: baseURL)
-        try await BackendRequestAuth.applyHeaders(to: &request)
+        try await BackendRequestAuth.applyHeaders(to: &request, includeAppleProof: true)
         request.httpBody = try JSONEncoder().encode(["deviceId": candidate.deviceID, "secret": candidate.secret])
         let (data, response) = try await foregroundSession.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

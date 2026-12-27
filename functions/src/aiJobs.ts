@@ -1,4 +1,4 @@
-import { access, accountRef, answered, enabled, reserve, settle } from "./aiAccess.js";
+import { access, accountRef, answered, enabled, enforceAccount, reserve, settle } from "./aiAccess.js";
 import { onRequest, Request } from "firebase-functions/v2/https";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
@@ -392,7 +392,7 @@ export function createAIJobFunctions(deps: AIJobDependencies) {
           return;
         }
         const automatic = req.get("X-AI-Automatic") === "1";
-        if (enabled() && owner.account) {
+        if (enforceAccount(owner.account) && owner.account) {
           const state = access((await accountRef(owner.account).get()).data() ?? {});
           if (state.plan === "free" && (automatic || state.left === 0)) {
             res.status(402).json({ error: "AI subscription required." });

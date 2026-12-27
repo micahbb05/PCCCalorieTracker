@@ -820,6 +820,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
+				APP_UI = canopy;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
 				APP_ICON_canopy = AppIconCanopy;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";
@@ -866,6 +867,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
+				APP_UI = canopy;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha";
 				APP_ICON_canopy = AppIconCanopy;
 				ASSETCATALOG_COMPILER_APPICON_NAME = "$(APP_ICON_$(APP_UI):default=AppIcon)";

@@ -229,7 +229,7 @@ final class GeminiWeeklyInsightService {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        try await BackendRequestAuth.applyHeaders(to: &request, forcingRefresh: forceRefreshAppCheck)
+        try await BackendRequestAuth.applyHeaders(to: &request, forcingRefresh: forceRefreshAppCheck, includeAppleProof: true)
 
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

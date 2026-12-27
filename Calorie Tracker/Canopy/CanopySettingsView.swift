@@ -173,8 +173,8 @@ struct CanopySettingToggle: View {
 private struct CanopySubscriptionSettings: View {
     @State private var asking: CanopyAILock?
     @Environment(\.openURL) private var openURL
-    /// Only for looking at. The real one is what the server knows someone by.
-    private let supportID = "7F3K-92QD"
+    @State private var restoreMessage: String?
+    @State private var restoring = false
 
     var body: some View {
         let access = CanopyAIAccess.shared
@@ -188,23 +188,34 @@ private struct CanopySubscriptionSettings: View {
                     .tint(Canopy.accent)
             }
             .canopySubscribeSheet($asking)
-            Button {} label: { CanopySettingLink(title: "Restore purchases", symbol: "arrow.counterclockwise") }
-                .canopyTap(.plain)
             Button {
-                UIPasteboard.general.string = supportID
-                Haptics.notification(.success)
-            } label: {
-                HStack {
-                    CanopySettingLabel(title: "Your ID", detail: supportID)
-                    Spacer()
-                    Image(systemName: "doc.on.doc").foregroundStyle(Canopy.accent).accessibilityHidden(true)
+                Task {
+                    restoring = true
+                    defer { restoring = false }
+                    do { restoreMessage = try await access.restorePurchases() ? "Subscription restored." : "No active subscription found." }
+                    catch { restoreMessage = "Could not restore purchases. Try again." }
                 }
-                .contentShape(.rect)
+            } label: { CanopySettingLink(title: restoring ? "Restoring…" : "Restore purchases", symbol: "arrow.counterclockwise") }
+                .canopyTap(.plain)
+                .disabled(restoring)
+            if let restoreMessage { Text(restoreMessage).font(.footnote).foregroundStyle(Canopy.secondary) }
+            if let supportID = access.supportID ?? (CanopyStoreKit.isPreview ? "7F3K-92QD" : nil) {
+                Button {
+                    UIPasteboard.general.string = supportID
+                    Haptics.notification(.success)
+                } label: {
+                    HStack {
+                        CanopySettingLabel(title: "Your ID", detail: String(supportID.prefix(12)))
+                        Spacer()
+                        Image(systemName: "doc.on.doc").foregroundStyle(Canopy.accent).accessibilityHidden(true)
+                    }
+                    .contentShape(.rect)
+                }
+                .canopyTap(.plain)
+                .accessibilityHint("Copies it")
             }
-            .canopyTap(.plain)
-            .accessibilityHint("Copies it")
         case let .subscribed(plan):
-            CanopySettingRow(title: "AI subscription", detail: "\(plan.rawValue), renews \(renewal(of: plan))") {
+            CanopySettingRow(title: "AI subscription", detail: "\(plan.rawValue)\(renewal())") {
                 Button("Manage") { openURL(URL(string: "https://apps.apple.com/account/subscriptions")!) }
                     .canopyTap(.bordered)
                     .buttonBorderShape(.capsule)
@@ -222,9 +233,10 @@ private struct CanopySubscriptionSettings: View {
         return left > 0 ? "\(left) \(CanopyPro.name) \(left == 1 ? "estimate" : "estimates") left" : "Free \(CanopyPro.estimates) used"
     }
 
-    private func renewal(of plan: CanopyAIPlan) -> String {
-        let date = Calendar.current.date(byAdding: plan == .yearly ? .year : .month, value: 1, to: .now) ?? .now
-        return date.formatted(.dateTime.month(.abbreviated).day().year())
+    private func renewal() -> String {
+        guard let date = CanopyAIAccess.shared.subscriptionExpiration else { return "" }
+        let verb = CanopyAIAccess.shared.subscriptionRenews ? "renews" : "ends"
+        return ", \(verb) \(date.formatted(.dateTime.month(.abbreviated).day().year()))"
     }
 }
 

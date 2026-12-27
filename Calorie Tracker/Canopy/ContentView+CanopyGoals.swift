@@ -18,11 +18,7 @@ extension ContentView {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    canopySettings.canopyPadHidesTabs()
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
-                }
+                CanopySettingsButton { canopy.goalSheet = .settings } page: { canopySettings }
             }
         }
         .modifier(CanopyGoalTypingBar(
@@ -355,6 +351,8 @@ extension ContentView {
         switch sheet {
         case .basis:
             canopyGoalSheet("Based on", detents: [.medium, .large]) { canopyBasisChoices }
+        case .settings:
+            CanopySheet(closesWithDone: true) { canopySettings }
         case .nutrientList:
             CanopySheet(closesWithDone: true) { canopyNutrientPicker }
                 .presentationDragIndicator(.visible)

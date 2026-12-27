@@ -566,6 +566,7 @@ extension ContentView {
     func replaySetup() {
         canopy.setup = CanopySetup()
         canopy.setup.isReplay = true
+        canopy.goalSheet = nil
         hasCompletedOnboarding = false
     }
 

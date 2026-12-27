@@ -52,6 +52,8 @@ struct CanopyState {
 
     /// One setting opened from a row on Goals.
     enum GoalSheet: Hashable, Identifiable {
+        /// On an iPad.
+        case settings
         case basis
         case nutrientList
         case nutrient(String)

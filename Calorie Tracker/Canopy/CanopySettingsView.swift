@@ -52,7 +52,7 @@ extension ContentView {
     private var canopyTrackingSettings: some View {
         CanopySettingsPage(title: "Tracking") {
             CanopySettingsCard {
-                NavigationLink { canopyNutrientPicker.canopyPadHidesTabs() } label: {
+                NavigationLink { canopyNutrientPicker } label: {
                     CanopySettingValue(title: "Nutrients", value: activeNutrients.count.formatted(), showsChevron: true)
                 }
                 .canopyTap(.plain)
@@ -60,7 +60,6 @@ extension ContentView {
                 CanopyMenuSetting()
             }
         }
-        .canopyPadHidesTabs()
     }
 
     private var canopyAISettings: some View {
@@ -100,7 +99,6 @@ extension ContentView {
                 CanopyScreenshotSetting()
             }
         }
-        .canopyPadHidesTabs()
     }
 
     private var canopyDataSettings: some View {
@@ -119,7 +117,6 @@ extension ContentView {
             }
         }
         .modifier(restorePrompts)
-        .canopyPadHidesTabs()
     }
 
     private var canopySyncSettings: some View {
@@ -186,7 +183,6 @@ extension ContentView {
                 CanopyAppearancePicker()
             }
         }
-        .canopyPadHidesTabs()
         // iOS shows an alert after every icon change, so trying several themes changes the icon once, at the end.
         .onDisappear { AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw) }
     }
@@ -206,7 +202,6 @@ extension ContentView {
                 .canopyTap(.plain)
             }
         }
-        .canopyPadHidesTabs()
     }
 }
 

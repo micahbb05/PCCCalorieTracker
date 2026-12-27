@@ -94,6 +94,11 @@ nonisolated enum OnDeviceNutritionReader {
     @available(iOS 27.0, macOS 27.0, *)
     static func attempt(_ image: CGImage, text: RecognizedNutritionText, isScreenshot: Bool, prefersWeight: Bool, fromRecipes: Bool = false) async -> Attempt {
         var kind = NutritionImageSorter.sort(text, isScreenshot: isScreenshot)
+        // A label held up to the camera is often small. It is only the food when no meal is in the picture.
+        let isSmallLabel = kind == NutritionImageSorter.smallLabel
+        if isSmallLabel, !MealCheck.showsMeal(image) { kind = .label }
+        // A small label that can't be read counts as unread, so offline estimates still look at the food.
+        func unread(_ note: String) -> Attempt { Attempt(kind: isSmallLabel ? NutritionImageSorter.smallLabel : kind, note: note) }
         var text = text, title = ""
         if fromRecipes, isScreenshot, kind != .label, let serving = StatedText.servingPart(of: text) {
             title = text.names.prefix(8).joined(separator: "\n").filter { !$0.isNumber }
@@ -108,9 +113,9 @@ nonisolated enum OnDeviceNutritionReader {
             }
             return Attempt(kind: kind, json: try reading.json())
         } catch let problem as Disagreement {
-            return Attempt(kind: kind, note: problem.reason)
+            return unread(problem.reason)
         } catch {
-            return Attempt(kind: kind, note: "model error: \(error.localizedDescription)")
+            return unread("model error: \(error.localizedDescription)")
         }
     }
 
@@ -379,6 +384,8 @@ nonisolated enum NutritionImageSorter {
         case server(String)
     }
 
+    static let smallLabel = Kind.server("small label")
+
     static func sort(_ text: RecognizedNutritionText, isScreenshot: Bool) -> Kind {
         guard text.rows.count >= 3 else { return .server("little text") }
         if looksLikeRecipe(text) { return .server("recipe") }
@@ -392,7 +399,7 @@ nonisolated enum NutritionImageSorter {
             let area = boxes.dropFirst().reduce(boxes[0]) { $0.union($1) }
             // A package standing behind a plate of food has a small label.
             let share = area.height * area.width / max(text.size.width * text.size.height, 1)
-            guard isScreenshot || share >= 0.10 else { return .server("small label") }
+            guard isScreenshot || share >= 0.10 else { return smallLabel }
             return .label
         }
 
@@ -407,6 +414,27 @@ nonisolated enum NutritionImageSorter {
         let amounts = text.all.matches(of: #/(?:[\d½¼¾⅓⅔⅛])\s?(?:cups?|tbsps?|tablespoons?|tsps?|teaspoons?|cloves?|lbs?|pounds?|cans?)\b/#).count
         if amounts >= 3 { return true }
         return amounts >= 1 && text.contains(#"(?m)^\W*(ingredients|instructions|directions|method)\s*(?:\(.*\))?\s*:?\s*$|prep time|cook time"#)
+    }
+}
+
+// MARK: - Meals
+
+/// Whether a picture shows a meal, so a package standing behind a plate isn't taken for the food.
+nonisolated enum MealCheck {
+    /// Measured on 306 scenes with a label beside a meal: 4 missed. Raising it misses more meals.
+    /// Mistakes the other way only send the picture to the server.
+    private static let limit: Float = 0.05
+
+    static func showsMeal(_ image: CGImage) -> Bool {
+        let request = VNClassifyImageRequest()
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil,
+              let results = request.results, !results.isEmpty else { return true }
+        return showsMeal(Dictionary(results.map { ($0.identifier, $0.confidence) }, uniquingKeysWith: max))
+    }
+
+    /// Plates and glasses are often recognized when the food on them isn't.
+    static func showsMeal(_ confidences: [String: Float]) -> Bool {
+        ["food", "tableware", "drink"].contains { confidences[$0, default: 0] >= limit }
     }
 }
 

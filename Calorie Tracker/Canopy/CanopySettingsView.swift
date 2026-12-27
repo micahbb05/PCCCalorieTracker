@@ -62,8 +62,13 @@ extension ContentView {
         }
     }
 
+    /// Settings for AI show only to someone who can use it, and the ones that run by themselves only when uses aren't counted.
     private var canopyAISettings: some View {
-        CanopySettingsPage(title: "AI & permissions") {
+        let access = CanopyAIAccess.shared
+        return CanopySettingsPage(title: "AI & permissions") {
+            if access.plan != .open {
+                CanopySettingsCard(title: "Subscription") { CanopySubscriptionSettings() }
+            }
             CanopySettingsCard(title: "Google AI") {
                 CanopyAIConsentSettings()
                 DisclosureGroup {
@@ -79,24 +84,33 @@ extension ContentView {
                 .tint(Canopy.accent)
                 .canopySettingRow()
             }
-            CanopySettingsCard(title: "Estimates") {
-                Menu {
-                    Picker("Portion units", selection: Binding(
-                        get: { aiPortionMeasurementPreference.rawValue },
-                        set: { aiPortionMeasurementPreferenceRaw = $0 }
-                    )) {
-                        ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
+            if !access.isLocked {
+                CanopySettingsCard(title: "Estimates") {
+                    Menu {
+                        Picker("Portion units", selection: Binding(
+                            get: { aiPortionMeasurementPreference.rawValue },
+                            set: { aiPortionMeasurementPreferenceRaw = $0 }
+                        )) {
+                            ForEach(AIPortionMeasurementPreference.allCases) { Text($0.title).tag($0.rawValue) }
+                        }
+                    } label: {
+                        CanopySettingValue(title: "Portion units", value: aiPortionMeasurementPreference.title, showsChevron: true)
                     }
-                } label: {
-                    CanopySettingValue(title: "Portion units", value: aiPortionMeasurementPreference.title, showsChevron: true)
+                    .canopyTap(.plain)
+                    if access.runsByItself {
+                        CanopySettingToggle(title: "Estimate unclear servings", detail: "When a label only says “serving” or “each”", isOn: $useAIBaseServings)
+                    }
                 }
-                .canopyTap(.plain)
-                CanopySettingToggle(title: "Estimate unclear servings", detail: "When a label only says “serving” or “each”", isOn: $useAIBaseServings)
             }
-            CanopySettingsCard(title: "On this \(UIDevice.current.model)") {
-                CanopyOnDeviceSetting()
-                CanopyOfflineSetting()
-                CanopyScreenshotSetting()
+            // Nothing is left for this card once the free estimates are gone.
+            if access.runsByItself || (!access.usesPhone && !access.isLocked) {
+                CanopySettingsCard(title: "On this \(UIDevice.current.model)") {
+                    // With a plan, everyone's labels are read on the iPhone.
+                    if access.plan == .open { CanopyOnDeviceSetting() }
+                    // Without Pro estimates, the iPhone is used with or without a connection.
+                    if !access.usesPhone, !access.isLocked { CanopyOfflineSetting() }
+                    if access.runsByItself { CanopyScreenshotSetting() }
+                }
             }
         }
     }
@@ -585,6 +599,77 @@ struct CanopySettingToggle: View {
     var body: some View {
         Toggle(isOn: $isOn) { CanopySettingLabel(title: title, detail: detail) }
             .canopySettingRow()
+    }
+}
+
+/// The subscription: what someone has, and the way to get it or change it.
+private struct CanopySubscriptionSettings: View {
+    @State private var asking: CanopyAILock?
+    @Environment(\.openURL) private var openURL
+    @State private var restoreMessage: String?
+    @State private var restoring = false
+
+    var body: some View {
+        let access = CanopyAIAccess.shared
+        switch access.plan {
+        case .open: EmptyView()
+        case let .free(left):
+            CanopySettingRow(title: "AI subscription", detail: status(left)) {
+                Button("See plans") { asking = .settings }
+                    .canopyTap(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(Canopy.accent)
+            }
+            .canopySubscribeSheet($asking)
+            Button {
+                Task {
+                    restoring = true
+                    defer { restoring = false }
+                    do { restoreMessage = try await access.restorePurchases() ? "Subscription restored." : "No active subscription found." }
+                    catch { restoreMessage = "Could not restore purchases. Try again." }
+                }
+            } label: { CanopySettingLink(title: restoring ? "Restoring…" : "Restore purchases", symbol: "arrow.counterclockwise") }
+                .canopyTap(.plain)
+                .disabled(restoring)
+            if let restoreMessage { Text(restoreMessage).font(.footnote).foregroundStyle(Canopy.secondary).canopySettingRow() }
+            if let supportID = access.supportID ?? (CanopyStoreKit.isPreview ? "7F3K-92QD" : nil) {
+                Button {
+                    UIPasteboard.general.string = supportID
+                    Haptics.notification(.success)
+                } label: {
+                    HStack {
+                        CanopySettingLabel(title: "Your ID", detail: String(supportID.prefix(12)))
+                        Spacer()
+                        Image(systemName: "doc.on.doc").foregroundStyle(Canopy.accent).accessibilityHidden(true)
+                    }
+                    .canopySettingRow()
+                }
+                .canopyTap(.plain)
+                .accessibilityHint("Copies it")
+            }
+        case let .subscribed(plan):
+            CanopySettingRow(title: "AI subscription", detail: "\(plan.rawValue)\(renewal())") {
+                Button("Manage") { openURL(URL(string: "https://apps.apple.com/account/subscriptions")!) }
+                    .canopyTap(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(Canopy.accent)
+            }
+        case .included:
+            CanopySettingValue(title: "AI subscription", value: "Included for you")
+        }
+    }
+
+    private func status(_ left: Int) -> String {
+        let access = CanopyAIAccess.shared
+        if access.usesPhone { return "Free estimates on this iPhone" }
+        if access.phone == .missing { return left > 0 ? "\(left) free \(left == 1 ? "try" : "tries") left" : "Free tries used" }
+        return left > 0 ? "\(left) \(CanopyPro.name) \(left == 1 ? "estimate" : "estimates") left" : "Free \(CanopyPro.estimates) used"
+    }
+
+    private func renewal() -> String {
+        guard let date = CanopyAIAccess.shared.subscriptionExpiration else { return "" }
+        let verb = CanopyAIAccess.shared.subscriptionRenews ? "renews" : "ends"
+        return ", \(verb) \(date.formatted(.dateTime.month(.abbreviated).day().year()))"
     }
 }
 

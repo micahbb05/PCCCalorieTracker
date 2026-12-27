@@ -47,3 +47,7 @@ USDA proxy test:
 ```bash
 curl "https://us-central1-calorie-tracker-364e3.cloudfunctions.net/searchUSDAFoods?query=banana"
 ```
+
+## AI subscriptions
+
+See [the subscription setup guide](SUBSCRIPTIONS.md) for App Store Connect, the free trial, credentials, Describe usage, and the iOS integration contract. Enforcement defaults to off.

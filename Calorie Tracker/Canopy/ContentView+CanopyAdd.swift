@@ -58,6 +58,10 @@ extension ContentView {
     }
 
     private func openCanopyCamera() {
+        guard !CanopyAIAccess.shared.isLocked else {
+            CanopyAIAccess.shared.asking = .photo
+            return
+        }
         AIConsentQuestion.beforeFood {
             CanopyCamera.shared.warmUp()
             aiFoodPhotoRequestedPickerSource = .camera
@@ -182,6 +186,17 @@ extension ContentView {
                 food.servingCount = CanopyServingCount(label: product.servingDescription)
                 return food
             },
+            previewDescription: { text in
+                let result = try await AITextMealService().analyze(
+                    mealText: text, portionMeasurementPreference: aiPortionMeasurementPreference, describePreview: true
+                )
+                let receipt = result.previewId ?? "local-" + UUID().uuidString
+                return canopyEstimates(result).map { portion in
+                    var tagged = portion
+                    tagged.food.describeIDs = [receipt]
+                    return tagged
+                }
+            },
             estimateText: { text in
                 let result = try await AITextMealService().analyze(
                     mealText: text,
@@ -196,8 +211,9 @@ extension ContentView {
                 return canopyEstimates(try JSONDecoder().decode(AITextMealAnalysisResult.self, from: answer))
             },
             estimatePhotos: { images in
+                let access = CanopyAIAccess.shared
                 let result: AIFoodPhotoAnalysisResult
-                if await CanopyAIAccess.shared.runsHere() {
+                if await access.runsHere() {
                     let answer = try await OnDeviceFoodEstimator.estimate(
                         AIJobRequest(images: images, prefersWeight: aiPortionMeasurementPreference == .preferWeight)
                     )
@@ -207,6 +223,7 @@ extension ContentView {
                         imagesData: images,
                         portionMeasurementPreference: aiPortionMeasurementPreference
                     )
+                    if result.readHere != true { access.countUse() }
                 }
                 return result.items.map {
                     var amount = $0.servingAmount, unit = $0.servingUnit
@@ -317,6 +334,7 @@ extension ContentView {
         let (time, offset) = sentAt.map { ($0, centralCalendar.timeZone.secondsFromGMT(for: $0)) } ?? canopyLogMoment(on: day, meal: meal)
         let added = portions.map { canopyEntry($0, meal: meal, date: time, timeZoneOffset: offset) }
         addCanopyEntries(added, on: day)
+        CanopyAIAccess.shared.loggedDescriptions(portions.flatMap { $0.food.describeIDs })
         markQuickAddFoodsRecentlyUsed(ids: Set(portions.compactMap {
             if case let .saved(id) = $0.food.origin { id } else { nil }
         }))
@@ -334,6 +352,7 @@ extension ContentView {
             )
         }) { centralDayIdentifier(for: $0.createdAt) }
         for (day, entries) in added { addCanopyEntries(entries, on: day) }
+        CanopyAIAccess.shared.loggedDescriptions(portions.flatMap { $0.food.describeIDs })
         confirmCanopyLog(portions.count, on: added.keys.first, saying: added.count > 1 ? "Added \(portions.count) foods" : nil) {
             for entries in added.values { removeCanopyEntries(Set(entries.map(\.id))) }
         }
@@ -345,6 +364,7 @@ extension ContentView {
         let (time, offset) = canopyLogMoment(on: day, meal: meal)
         let entry = canopyRecipeEntry(recipe, meal: meal, date: time, timeZoneOffset: offset)
         addCanopyEntries([entry], on: day)
+        CanopyAIAccess.shared.loggedDescriptions(recipe.ingredients.flatMap { $0.describeIDs ?? [] })
         var before: Recipe?
         if let saved, let index = recipes.firstIndex(where: { $0.id == saved.id }) {
             before = recipes[index]
@@ -370,7 +390,8 @@ extension ContentView {
             servingAmount: portion.amount,
             servingUnit: portion.food.servingUnit,
             createdAt: old?.createdAt ?? Date(),
-            lastUsedAt: old?.lastUsedAt
+            lastUsedAt: old?.lastUsedAt,
+            describeIDs: portion.food.describeIDs.isEmpty ? old?.describeIDs : portion.food.describeIDs
         )
     }
 
@@ -685,7 +706,9 @@ extension ContentView {
                 nutrients: activeNutrients,
                 isUpdating: isUpdatingAIReview,
                 updateError: aiReviewError,
+                isRedoing: !reviewingAIJobIDs.contains { aiJobs.job($0)?.hasAddedDetails == true },
                 phoneSource: aiReviewSource,
+                onGetPro: redoAIReviewOnline,
                 onAddDetails: canAddDetailsToAIReview ? { text, portions in
                     addDetailsToAIReview(text, foods: Dictionary(portions.map { ($0.id, $0.draftItem) }) { $1 })
                 } : nil,

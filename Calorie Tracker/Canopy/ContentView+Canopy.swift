@@ -129,7 +129,18 @@ extension ContentView {
             }
         }
         .sensoryFeedback(.selection, trigger: selectedTab)
+        .task { await CanopyAIAccess.shared.startStoreKit(); await CanopyAIAccess.shared.syncDescriptions() }
+        // Apple Intelligence may have been turned on or off in iOS Settings.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                CanopyAIAccess.shared.tellShareSheet()
+                Task { await CanopyAIAccess.shared.startStoreKit(); await CanopyAIAccess.shared.syncDescriptions() }
+            }
+        }
         .canopyAINotice(Bindable(CanopyAIAccess.shared).notice)
+        .onChange(of: aiJobs.movedJobID) { _, id in
+            if let id { tellAboutPhoneEstimates(id) }
+        }
         .onChange(of: aiJobs.jobs.last { $0.problem != nil }?.serverID) { _, id in
             if let job = aiJobs.jobs.first(where: { $0.serverID == id }) { showPhotoProblem(job, asked: false) }
         }

@@ -13,6 +13,7 @@ struct RecipeIngredient: Identifiable, Codable, Equatable {
     var logMultiplier: Double
     /// Nutrients AI worked out because the food didn't list them.
     var estimatedNutrients: [String]?
+    var describeIDs: [String]?
 
     var loggedCalories: Int {
         Int((Double(baseCalories) * logMultiplier).rounded())

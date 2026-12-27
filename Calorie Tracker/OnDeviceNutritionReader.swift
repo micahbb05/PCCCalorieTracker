@@ -14,9 +14,13 @@ import Vision
 nonisolated enum OnDeviceNutritionReader {
     static let enabledKey = "readNutritionOnDevice"
 
+    /// Set while AI needs a subscription, when reading here saves everyone's Pro estimates.
+    static let planReadsKey = "aiPlanReadsLabels"
+
     /// In the shared group, so the share extension sees it too.
     static var isEnabled: Bool {
-        UserDefaults(suiteName: "group.Micah.Calorie-Tracker")?.bool(forKey: enabledKey) == true
+        guard let defaults = UserDefaults(suiteName: "group.Micah.Calorie-Tracker") else { return false }
+        return defaults.bool(forKey: enabledKey) || defaults.bool(forKey: planReadsKey)
     }
 
     /// Why this device can't do it, or nil when it can.
@@ -54,6 +58,15 @@ nonisolated enum OnDeviceNutritionReader {
     static func foodName(in result: Data) -> String? {
         let body = try? JSONSerialization.jsonObject(with: result) as? [String: Any]
         return (body?["items"] as? [[String: Any]])?.first?["name"] as? String
+    }
+
+    /// Whether the picture is a label big enough to read here. Doesn't ask the model.
+    static func isLabel(_ imageData: Data) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            guard let source = CGImageSourceCreateWithData(imageData as CFData, nil),
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil), let text = try? RecognizedNutritionText(image) else { return false }
+            return NutritionImageSorter.sort(text, isScreenshot: ScreenshotMark.isScreenshot(source)) == .label
+        }.value
     }
 
     struct Attempt {
@@ -835,6 +848,7 @@ nonisolated struct NutritionReading {
         return try JSONSerialization.data(withJSONObject: [
             "mode": isLabel ? "nutrition_label" : "food_photo",
             "macrosStated": !isLabel,
+            "readHere": true,
             "items": [[
                 "name": name,
                 "servingAmount": amount,

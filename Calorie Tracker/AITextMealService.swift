@@ -1,4 +1,5 @@
 import Foundation
+import StoreKit
 
 struct AITextMealAnalysisResult: Decodable {
     struct Item: Decodable, Identifiable {
@@ -32,6 +33,7 @@ struct AITextMealAnalysisResult: Decodable {
 
     let items: [Item]
     let rawJson: String?
+    var previewId: String? = nil
     /// Set on estimates made on this iPhone.
     var estimatedHere: Bool? = nil
 }
@@ -58,9 +60,22 @@ final class AITextMealService {
         self.session = session
     }
 
+    func confirmDescription(_ id: String) async throws {
+        var request = URLRequest(url: backendBaseURL.appendingPathComponent("aiDescribeLogged"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        try await BackendRequestAuth.applyHeaders(to: &request, includeAppleProof: true)
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["previewId": id])
+        let (_, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw AITextMealError.apiError("Could not update remaining AI tries.")
+        }
+    }
+
     func analyze(
         mealText: String,
-        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight
+        portionMeasurementPreference: AIPortionMeasurementPreference = .preferWeight,
+        describePreview: Bool = false
     ) async throws -> AITextMealAnalysisResult {
         let trimmedText = mealText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else {
@@ -74,8 +89,9 @@ final class AITextMealService {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        try await BackendRequestAuth.applyHeaders(to: &request)
+        try await BackendRequestAuth.applyHeaders(to: &request, includeAppleProof: true)
         request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "describePreview": describePreview,
             "mealText": trimmedText,
             "portionMeasurementPreference": portionMeasurementPreference.rawValue
         ])

@@ -4,6 +4,25 @@ import XCTest
 /// Canopy writes the same records as the original interface, so amounts and formats must match.
 @MainActor
 final class CanopyFoodTests: XCTestCase {
+    func testDescribeWaitsForSparseResultsAndFreeAccess() {
+        XCTAssertTrue(CanopyAISearch.shouldPreview("rice bowl", matches: 2, exact: false, left: 1))
+        XCTAssertFalse(CanopyAISearch.shouldPreview("rice bowl", matches: 3, exact: false, left: 5))
+        XCTAssertFalse(CanopyAISearch.shouldPreview("rice bowl", matches: 1, exact: true, left: 5))
+        XCTAssertFalse(CanopyAISearch.shouldPreview("rice bowl", matches: 0, exact: false, left: 0))
+        XCTAssertFalse(CanopyAISearch.shouldPreview("ri", matches: 0, exact: false, left: 5))
+        XCTAssertFalse(CanopyAISearch.shouldPreview("rice bowl", matches: 0, exact: false, left: nil))
+    }
+
+    func testDescribeReceiptSurvivesSavingAndPortionChanges() throws {
+        let saved = QuickAddFood(id: UUID(), name: "Toast", calories: 90, nutrientValues: [:],
+            servingAmount: 1, servingUnit: "slice", createdAt: Date(), describeIDs: ["receipt"])
+        let restored = try JSONDecoder().decode(QuickAddFood.self, from: JSONEncoder().encode(saved))
+        let portion = CanopyPortion(CanopyFood(restored), amount: 2)
+        let recipe = Recipe(name: "Breakfast", portions: [portion])
+        XCTAssertEqual(CanopyFood(recipe).describeIDs, ["receipt"])
+        XCTAssertTrue(CanopyFood(saved.withLastUsedAt(Date())).describeIDs.isEmpty)
+    }
+
     private func ingredient(_ name: String, _ calories: Int, _ amount: Double) -> RecipeIngredient {
         RecipeIngredient(name: name, baseCalories: calories, baseNutrients: ["g_protein": 26], baseServingAmount: amount, servingUnit: "oz")
     }

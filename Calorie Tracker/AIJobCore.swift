@@ -42,6 +42,8 @@ nonisolated struct AIJob: Codable, Identifiable, Equatable, Sendable {
     var state = State.uploading
     var errorMessage: String?
     var problem: Problem?
+    /// One of the free Pro estimates went to this, so it still gets it after the last one is gone.
+    var hasPro: Bool?
     /// What was found, for the status card.
     var foodNames: [String]?
     /// The result is a recipe to save, even if it came from a photo. `foodNames` has its name.
@@ -326,6 +328,10 @@ nonisolated enum AIJobAPI {
 
     /// The share extension can't read the app's own defaults.
     static let portionPreferenceKey = "aiPortionMeasurementPreference"
+    /// Set when using AI needs a subscription.
+    static let isLockedKey = "aiNeedsSubscription"
+    /// No Pro estimates are left, so food is estimated on this iPhone.
+    static let usesPhoneKey = "aiEstimatesOnDevice"
     /// The setting for estimating here without a connection. When off, requests wait until there is one.
     static let offlineKey = "estimateOnDeviceWhenOffline"
 

@@ -821,6 +821,7 @@
 		7587F5282F5209DF00A8457B /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				APP_UI = canopy;
 				APP_ICON_canopy = AppIconCanopy;
 				APP_SHORTCUTS_ENABLE_FLEXIBLE_MATCHING = YES;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIconPink AppIconSlate AppIconMocha AppIconThemeLagoon AppIconThemeCocoa AppIconThemePink AppIconThemeEvergreen";

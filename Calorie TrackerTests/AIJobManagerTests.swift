@@ -56,7 +56,7 @@ final class AIJobManagerTests: XCTestCase {
     }
 
     func testFoodEstimatedHereIsNeverUploaded() async throws {
-        let manager = makeManager(runsHere: { true }, estimateHere: { request in
+        let manager = makeManager(runsHere: { _ in true }, estimateHere: { request, _ in
             XCTAssertTrue(request.text == "toast" || request.images == [Data([1])])
             return Data(self.foods.utf8)
         })
@@ -94,7 +94,7 @@ final class AIJobManagerTests: XCTestCase {
     func testFoodStillWaitingWhenTheConnectionGoesIsEstimatedHere() async throws {
         JobServerStub.isOffline = true
         var isOn = false
-        let manager = makeManager(runsHere: { isOn }, estimateHere: { _ in Data(self.foods.utf8) })
+        let manager = makeManager(runsHere: { _ in isOn }, estimateHere: { _, _ in Data(self.foods.utf8) })
         let id = manager.submit(.text, fields: ["mealText": "toast"])
         try await wait { JobServerStub.failed > 0 }
         XCTAssertEqual(manager.job(id)?.state, .uploading)
@@ -108,14 +108,42 @@ final class AIJobManagerTests: XCTestCase {
         var job = AIJob(kind: .text, origin: .share, imageCount: 0)
         job.state = .onDevice
         try store.create(job, fields: ["mealText": "toast"], images: [])
-        let relaunched = makeManager(runsHere: { true }, estimateHere: { _ in Data(self.foods.utf8) })
+        let relaunched = makeManager(runsHere: { _ in true }, estimateHere: { _, _ in Data(self.foods.utf8) })
         await relaunched.pollOnce()
         try await wait { relaunched.job(job.id)?.state == .ready }
         XCTAssertEqual(JobServerStub.submitted, [])
     }
 
+    func testProEstimateReplacesTheFreeOneAndAFailureKeepsIt() async throws {
+        let manager = makeManager(runsHere: { _ in true }, estimateHere: { _, _ in Data(self.foods.utf8) })
+        let id = manager.submit(.text, fields: ["mealText": "toast"])
+        try await wait { manager.job(id)?.state == .ready }
+
+        JobServerStub.submitReply = { _ in (500, #"{"error":"Busy"}"#) }
+        manager.redoOnline([id])
+        try await wait { manager.job(id)?.state == .ready && manager.job(id)?.errorMessage == "Busy" }
+        XCTAssertEqual(manager.job(id)?.foodNames, ["Bagel"])
+
+        let better = foods.replacingOccurrences(of: "Bagel", with: "Toast")
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(better)}"#) }
+        manager.redoOnline([id])
+        try await wait { manager.job(id)?.foodNames == ["Toast"] }
+        XCTAssertNil(manager.job(id)?.errorMessage)
+    }
+
+    func testFoodWithAProEstimateKeepsItWhenSentAgain() async throws {
+        var job = AIJob(kind: .text, origin: .app, imageCount: 0)
+        job.hasPro = true
+        try store.create(job, fields: ["mealText": "toast"], images: [])
+        JobServerStub.submitReply = { id in (200, #"{"jobId":"\#(id)","status":"done","result":\#(self.foods)}"#) }
+        let relaunched = makeManager(runsHere: { hasPro in !hasPro }) { _, _ in nil }
+        await relaunched.pollOnce()
+        try await wait { relaunched.job(job.id)?.state == .ready }
+        XCTAssertEqual(JobServerStub.submitted, [job.serverID])
+    }
+
     func testUnreadableLabelSaysSo() async throws {
-        let manager = makeManager(runsHere: { true }, estimateHere: { _ in throw OnDeviceEstimateError.label })
+        let manager = makeManager(runsHere: { _ in true }, estimateHere: { _, _ in throw OnDeviceEstimateError.label })
         let id = manager.submit(.photo, fields: [:], images: [AIJobImage(data: Data([1]), mimeType: "image/jpeg")], needsPreparation: false)
         try await wait { manager.job(id)?.state == .failed }
         XCTAssertEqual(manager.job(id)?.problem, .label)
@@ -364,8 +392,8 @@ final class AIJobManagerTests: XCTestCase {
     // MARK: - Helpers
 
     private func makeManager(
-        runsHere: @escaping () async -> Bool = { false },
-        estimateHere: @escaping (AIJobRequest) async throws -> Data = { _ in throw OnDeviceEstimateError.failed },
+        runsHere: @escaping (Bool) async -> Bool = { _ in false },
+        estimateHere: @escaping (AIJobRequest, @escaping @Sendable () -> Void) async throws -> Data = { _, _ in throw OnDeviceEstimateError.failed },
         readOnDevice: @escaping (Data, Bool) async -> Data? = { _, _ in nil }
     ) -> AIJobManager {
         let configuration = URLSessionConfiguration.ephemeral

@@ -16,6 +16,8 @@ struct CanopyPhotoScreen: View {
         /// Already shrunk for upload.
         let data: Data
         let image: UIImage
+        /// Read on this iPhone, which never uses a Pro estimate.
+        let isLabel: Bool
     }
 
     private static let limit = AIFoodPhotoService.maxImagesPerRequest
@@ -39,6 +41,12 @@ struct CanopyPhotoScreen: View {
     private var isFull: Bool { photos.count >= Self.limit }
     private var shown: Photo? { photos.first { $0.id == shownID } }
 
+    /// A note or a second photo needs an estimate, even with a label.
+    private var status: String? {
+        guard let left = CanopyAIAccess.shared.leftText else { return nil }
+        return photos.count == 1 && photos[0].isLabel && note.isEmpty ? "Clear labels are free" : left
+    }
+
     var body: some View {
         NavigationStack {
             ZStack(alignment: .bottom) {
@@ -51,6 +59,14 @@ struct CanopyPhotoScreen: View {
                             .padding(.vertical, 10)
                             .glassEffect(.regular, in: .capsule)
                             .transition(.opacity)
+                    }
+                    if let status, !isWriting {
+                        Text(status)
+                            .font(.subheadline.weight(.medium))
+                            .monospacedDigit()
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .glassEffect(.regular, in: .capsule)
                     }
                     if shown == nil { cameraControls } else { photoControls }
                 }
@@ -145,7 +161,10 @@ struct CanopyPhotoScreen: View {
         let prepared = await Task.detached(priority: .userInitiated) { AIJobImagePreparer.prepared(data)?.data }.value
         guard let prepared, let image = UIImage(data: prepared) else { return false }
         guard !isFull else { return true }
-        let photo = Photo(data: prepared, image: image)
+        let access = CanopyAIAccess.shared
+        let isLabel = access.leftText != nil && access.phone == .ready ? await OnDeviceNutritionReader.isLabel(prepared) : false
+        guard !isFull else { return true }
+        let photo = Photo(data: prepared, image: image, isLabel: isLabel)
         photos.append(photo)
         if shows { shownID = photo.id }
         return true

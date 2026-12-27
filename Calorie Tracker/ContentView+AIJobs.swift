@@ -273,6 +273,16 @@ extension ContentView {
 
     // MARK: - Estimates on this iPhone
 
+    /// Explains the change the first time, over the free estimate that is already running.
+    func tellAboutPhoneEstimates(_ id: String) {
+        Task {
+            // The camera is still sliding away.
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !isShowingModal, CanopyAIAccess.shared.tellsNow() else { return }
+            CanopyAIAccess.shared.notice = .moved { aiJobs.redoOnline([id]) }
+        }
+    }
+
     /// Offers another way when this iPhone couldn't make out a photo. By itself only for one just sent.
     func showPhotoProblem(_ job: AIJob, asked: Bool) {
         guard let problem = job.problem, AppUI.isCanopy else { return }
@@ -288,15 +298,31 @@ extension ContentView {
         }
     }
 
-    /// Set when this iPhone estimated any of the foods open for review.
+    /// Where the foods open for review came from, when it was this iPhone. Only labels read under a plan say so.
     var aiReviewSource: CanopyPhoneSource? {
-        reviewingAIJobIDs.contains { id in
+        let sources = reviewingAIJobIDs.compactMap { id -> CanopyPhoneSource? in
             switch aiJobs.job(id)?.kind {
-            case .photo: aiJobs.result(AIFoodPhotoAnalysisResult.self, for: id)?.estimatedHere == true
-            case .text: aiJobs.result(AITextMealAnalysisResult.self, for: id)?.estimatedHere == true
-            default: false
+            case .photo:
+                guard let result = aiJobs.result(AIFoodPhotoAnalysisResult.self, for: id) else { return nil }
+                if result.estimatedHere == true { return .estimate }
+                guard result.readHere == true, CanopyAIAccess.shared.plan != .open else { return nil }
+                return result.mode == .nutritionLabel ? .label : .screenshot
+            case .text:
+                return aiJobs.result(AITextMealAnalysisResult.self, for: id)?.estimatedHere == true ? .estimate : nil
+            default: return nil
             }
-        } ? .estimate : nil
+        }
+        if sources.contains(.estimate) { return .estimate }
+        return sources.count == reviewingAIJobIDs.count ? sources.first : nil
+    }
+
+    /// Asks for Pro estimates of the foods open for review that this iPhone estimated.
+    func redoAIReviewOnline() {
+        aiJobs.redoOnline(reviewingAIJobIDs.filter { id in
+            aiJobs.job(id)?.kind == .text
+                ? aiJobs.result(AITextMealAnalysisResult.self, for: id)?.estimatedHere == true
+                : aiJobs.result(AIFoodPhotoAnalysisResult.self, for: id)?.estimatedHere == true
+        })
     }
 
     var isShowingModal: Bool {
@@ -341,7 +367,7 @@ extension ContentView {
                 // 2) The menu unit is ambiguous ("1 each", "1 serving", etc).
                 // For explicit weights/volumes like cups/oz/g, or when the toggle is off,
                 // keep the Nutrislice base serving instead of Gemini's.
-                if useAIBaseServings, ambiguousUnit, let base = response.baseOzByFoodName?[item.name] {
+                if useAIBaseServings, CanopyAIAccess.shared.runsByItself, ambiguousUnit, let base = response.baseOzByFoodName?[item.name] {
                     baseOzById[item.id] = base
                 }
             }

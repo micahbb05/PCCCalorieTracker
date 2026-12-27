@@ -63,6 +63,8 @@ struct AIFoodPhotoAnalysisResult: Decodable {
     let macrosStated: Bool?
     /// The picture was of a recipe, so there are no foods to log.
     var recipe: ImportedRecipe?
+    /// This iPhone copied the numbers from a label or a screenshot.
+    var readHere: Bool?
     /// This iPhone estimated the food.
     var estimatedHere: Bool?
 
@@ -135,7 +137,7 @@ final class AIFoodPhotoService {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        try await BackendRequestAuth.applyHeaders(to: &request)
+        try await BackendRequestAuth.applyHeaders(to: &request, includeAppleProof: true)
 
         var body: [String: Any] = [
             "portionMeasurementPreference": portionMeasurementPreference.rawValue

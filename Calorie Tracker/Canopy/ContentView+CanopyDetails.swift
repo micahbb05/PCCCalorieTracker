@@ -201,6 +201,8 @@ extension ContentView {
             }
         }
         // Not tied to the page, so leaving early still keeps the answer for next time.
-        .onAppear { Task { await generateWeeklyInsight() } }
+        .onAppear {
+            Task { await generateWeeklyInsight() }
+        }
     }
 }

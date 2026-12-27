@@ -22,9 +22,10 @@ enum BackendRequestAuth {
     private static let clientInstanceIdHeaderName = "X-Client-Instance-Id"
     private static let appCheckHeaderName = "X-Firebase-AppCheck"
 
-    static func applyHeaders(to request: inout URLRequest, forcingRefresh: Bool = false) async throws {
+    static func applyHeaders(to request: inout URLRequest, forcingRefresh: Bool = false, includeAppleProof: Bool = false) async throws {
         request.setValue(clientInstanceId(), forHTTPHeaderField: clientInstanceIdHeaderName)
         request.setValue(try await appCheckToken(forcingRefresh: forcingRefresh), forHTTPHeaderField: appCheckHeaderName)
+        if includeAppleProof { try? await CanopyStoreKit.applyProof(to: &request) }
     }
 
     private static func clientInstanceId() -> String {

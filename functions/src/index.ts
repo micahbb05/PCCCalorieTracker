@@ -1,3 +1,6 @@
+import { describe, enabled, sandboxEnabled, logDescription, withAccess } from "./aiAccess.js";
+import { accountFor, identify, createAccessEndpoint, type AppleIdentity } from "./appleSubscriptions.js";
+export { appStoreNotifications, appStoreSandboxNotifications } from "./appleSubscriptions.js";
 import { onRequest, Request } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { logger } from "firebase-functions";
@@ -17,6 +20,7 @@ import { createSubmitFoods } from "./foodQueue.js";
 import { eatenPortion, isPlausibleLookup, withServingFields } from "./eatenAmount.js";
 
 admin.initializeApp();
+export const aiAccessStatus = createAccessEndpoint(verifyAIRequestIdentity);
 
 const usdaApiKeySecret = defineSecret("USDA_API_KEY");
 const geminiApiKeySecret = defineSecret("GEMINI_API_KEY");
@@ -93,6 +97,7 @@ type HttpRequest = Request;
 type HttpResponse = Response;
 
 type VerifiedAIRequestIdentity = {
+  account?: string;
   appId: string;
   clientInstanceId: string;
   identityHash: string;
@@ -203,6 +208,8 @@ async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
   ok: boolean;
   status?: number;
   error?: string;
+  appleId?: string;
+  appleEnvironment?: AppleIdentity["environment"];
   identity?: VerifiedAIRequestIdentity;
 }> {
   const appCheckTokenRaw = req.get(APP_CHECK_HEADER) ?? req.get(APP_CHECK_HEADER.toLowerCase()) ?? "";
@@ -230,13 +237,21 @@ async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
     return { ok: false, status: 400, error: `Missing or invalid ${CLIENT_INSTANCE_ID_HEADER}.` };
   }
 
+  let apple: AppleIdentity | undefined;
+  if (enabled() || sandboxEnabled()) {
+    try { apple = await identify(req); } catch { /* Unverified proofs cannot grant access. */ }
+    if (enabled() && !apple) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
+  }
   const ipAddress = extractClientIp(req);
   const identityHash = toSha256(`${appId}:${clientInstanceId}`);
   const ipHash = toSha256(ipAddress);
 
   return {
     ok: true,
+    appleId: apple?.id,
+    appleEnvironment: apple?.environment,
     identity: {
+      account: apple ? accountFor(apple.id, apple.environment) : undefined,
       appId,
       clientInstanceId,
       identityHash,
@@ -338,7 +353,7 @@ async function authorizeAIRequest(
   req: HttpRequest,
   res: HttpResponse,
   geminiUnits: number
-): Promise<boolean> {
+): Promise<VerifiedAIRequestIdentity | false> {
   const identityResult = await verifyAIRequestIdentity(req);
   if (!identityResult.ok || !identityResult.identity) {
     res.status(identityResult.status ?? 401).json({ error: identityResult.error ?? "Unauthorized request." });
@@ -353,7 +368,7 @@ async function authorizeAIRequest(
 
   res.set("X-RateLimit-Limit-Daily-Gemini", String(DAILY_GEMINI_CALL_LIMIT));
   res.set("X-RateLimit-Remaining-Daily-Gemini", String(quotaResult.remainingDaily));
-  return true;
+  return identityResult.identity;
 }
 
 function slug(input: string): string {
@@ -3353,7 +3368,7 @@ function parsePlateFoodItems(value: unknown): FoodItemContext[] {
 export const estimatePlatePortions = onRequest(
   { region: "us-central1", secrets: [geminiApiKeySecret] },
   async (req, res) => {
-    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER]);
+    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER, "X-Apple-App-Transaction", "X-AI-Automatic"]);
     if (!cors.ok) {
       return;
     }
@@ -3388,7 +3403,8 @@ export const estimatePlatePortions = onRequest(
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performPlatePortionEstimate(apiKey, imageBase64, mimeType, foodItems);
+      const result = await withAccess(authorized.account, req.get("X-AI-Automatic") === "1",
+        () => performPlatePortionEstimate(apiKey, imageBase64, mimeType, foodItems));
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("Plate portion estimate failed", error);
@@ -3402,7 +3418,7 @@ export const estimatePlatePortions = onRequest(
 export const analyzeFoodPhoto = onRequest(
   { region: "us-central1", secrets: [geminiApiKeySecret] },
   async (req, res) => {
-    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER]);
+    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER, "X-Apple-App-Transaction", "X-AI-Automatic"]);
     if (!cors.ok) {
       return;
     }
@@ -3452,9 +3468,10 @@ export const analyzeFoodPhoto = onRequest(
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performAIVisionAnalysis(
-        apiKey, images, portionMeasurementPreference, "", false, body.acceptsRecipes === true
-      );
+      const result = await withAccess(authorized.account, req.get("X-AI-Automatic") === "1",
+        () => performAIVisionAnalysis(
+          apiKey, images, portionMeasurementPreference, "", false, body.acceptsRecipes === true
+        ));
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food photo analysis failed", error);
@@ -3465,10 +3482,21 @@ export const analyzeFoodPhoto = onRequest(
   }
 );
 
+export const aiDescribeLogged = onRequest({ region: "us-central1" }, async (req, res) => {
+  if (req.method !== "POST") { res.sendStatus(405); return; }
+  const auth = await verifyAIRequestIdentity(req);
+  if (!auth.identity?.account) { res.sendStatus(auth.status ?? 403); return; }
+  const id = req.body?.previewId;
+  if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id)) { res.sendStatus(400); return; }
+  const state = await logDescription(auth.identity.account, id);
+  if (!state) { res.sendStatus(429); return; }
+  res.json(state);
+});
+
 export const analyzeFoodText = onRequest(
   { region: "us-central1", secrets: [geminiApiKeySecret] },
   async (req, res) => {
-    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER]);
+    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER, "X-Apple-App-Transaction", "X-AI-Automatic"]);
     if (!cors.ok) {
       return;
     }
@@ -3482,7 +3510,7 @@ export const analyzeFoodText = onRequest(
       const authorized = await authorizeAIRequest(req, res, 1);
       if (!authorized) return;
 
-      const body = req.body as { mealText?: string; portionMeasurementPreference?: unknown };
+      const body = req.body as { mealText?: string; portionMeasurementPreference?: unknown; describePreview?: boolean };
       const mealText = typeof body.mealText === "string" ? body.mealText : "";
       const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
       if (!mealText.trim()) {
@@ -3491,7 +3519,10 @@ export const analyzeFoodText = onRequest(
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performAITextAnalysis(apiKey, mealText, portionMeasurementPreference);
+      const run = () => performAITextAnalysis(apiKey, mealText, portionMeasurementPreference);
+      const result = body.describePreview === true
+        ? await describe(authorized.account, run)
+        : await withAccess(authorized.account, req.get("X-AI-Automatic") === "1", run);
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food text analysis failed", error);
@@ -3505,7 +3536,7 @@ export const analyzeFoodText = onRequest(
 export const analyzeFoodChat = onRequest(
   { region: "us-central1", secrets: [geminiApiKeySecret] },
   async (req, res) => {
-    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER]);
+    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER, "X-Apple-App-Transaction", "X-AI-Automatic"]);
     if (!cors.ok) {
       return;
     }
@@ -3547,7 +3578,8 @@ export const analyzeFoodChat = onRequest(
 
       const apiKey = geminiApiKeySecret.value();
       const portionMeasurementPreference = parsePortionMeasurementPreference(body.portionMeasurementPreference);
-      const result = await performAIChatAnalysis(apiKey, messages, attachments, portionMeasurementPreference);
+      const result = await withAccess(authorized.account, req.get("X-AI-Automatic") === "1",
+        () => performAIChatAnalysis(apiKey, messages, attachments, portionMeasurementPreference));
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("AI food chat analysis failed", error);
@@ -3561,7 +3593,7 @@ export const analyzeFoodChat = onRequest(
 export const generateWeeklyInsight = onRequest(
   { region: "us-central1", secrets: [geminiApiKeySecret] },
   async (req, res) => {
-    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER]);
+    const cors = applyCors(req, res, ["POST", "OPTIONS"], [APP_CHECK_HEADER, CLIENT_INSTANCE_ID_HEADER, "X-Apple-App-Transaction", "X-AI-Automatic"]);
     if (!cors.ok) {
       return;
     }
@@ -3582,7 +3614,8 @@ export const generateWeeklyInsight = onRequest(
       }
 
       const apiKey = geminiApiKeySecret.value();
-      const result = await performWeeklyInsightAnalysis(apiKey, body);
+      const result = await withAccess(authorized.account, req.get("X-AI-Automatic") === "1",
+        () => performWeeklyInsightAnalysis(apiKey, body));
       res.status(result.status).json(result.body);
     } catch (error) {
       logger.error("Weekly insight generation failed", error);

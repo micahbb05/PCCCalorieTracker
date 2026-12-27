@@ -39,8 +39,58 @@ final class ShareViewController: UIViewController {
             statusLabel.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -24),
         ])
 
+        if AIJobAPI.sharedDefaults?.bool(forKey: AIJobAPI.isLockedKey) == true {
+            showLocked(in: card)
+            return
+        }
+
         // Start now rather than in viewDidAppear, so the work overlaps the share sheet's animation.
         Task { await handleSharedItems() }
+    }
+
+    // MARK: - Subscription
+
+    /// Nothing is read or sent. It stays up until closed, unlike the other messages, as there is more to read.
+    private func showLocked(in card: UIVisualEffectView) {
+        statusLabel.removeFromSuperview()
+        let lock = UIImageView(image: UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .semibold)))
+        lock.tintColor = .secondaryLabel
+        lock.contentMode = .center
+        let title = UILabel()
+        title.text = "AI needs a subscription"
+        title.font = .preferredFont(forTextStyle: .headline)
+        let detail = UILabel()
+        detail.text = "Open Calorie Tracker to see plans. Nothing was sent."
+        detail.font = .preferredFont(forTextStyle: .subheadline)
+        detail.textColor = .secondaryLabel
+        for label in [title, detail] {
+            label.adjustsFontForContentSizeCategory = true
+            label.textAlignment = .center
+            label.numberOfLines = 0
+        }
+        var style = UIButton.Configuration.borderedProminent()
+        style.title = "OK"
+        style.cornerStyle = .capsule
+        style.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 20, bottom: 12, trailing: 20)
+        style.baseBackgroundColor = UIColor(red: 0x3B / 255, green: 0x66 / 255, blue: 0xD6 / 255, alpha: 1)
+        let done = UIButton(configuration: style, primaryAction: UIAction { [weak self] _ in
+            self?.extensionContext?.completeRequest(returningItems: nil)
+        })
+        let stack = UIStackView(arrangedSubviews: [lock, title, detail, done])
+        stack.axis = .vertical
+        stack.spacing = 6
+        stack.setCustomSpacing(12, after: lock)
+        stack.setCustomSpacing(18, after: detail)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        card.layer.cornerRadius = 28
+        card.contentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            card.widthAnchor.constraint(equalToConstant: 300).withPriority(.defaultHigh),
+            stack.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -20),
+            stack.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -22),
+        ])
     }
 
     // MARK: - Flow
@@ -139,7 +189,9 @@ final class ShareViewController: UIViewController {
     }
 
     private func isLeftForThisIPhone() async -> Bool {
-        guard AIJobAPI.sharedDefaults?.bool(forKey: AIJobAPI.offlineKey) == true, OnDeviceNutritionReader.unavailableReason == nil else { return false }
+        let defaults = AIJobAPI.sharedDefaults
+        if defaults?.bool(forKey: AIJobAPI.usesPhoneKey) == true { return true }
+        guard defaults?.bool(forKey: AIJobAPI.offlineKey) == true, OnDeviceNutritionReader.unavailableReason == nil else { return false }
         return await AIJobAPI.isOffline()
     }
 
@@ -278,6 +330,13 @@ final class ShareViewController: UIViewController {
     }
 }
 
+private extension NSLayoutConstraint {
+    func withPriority(_ priority: UILayoutPriority) -> NSLayoutConstraint {
+        self.priority = priority
+        return self
+    }
+}
+
 /// Reads a shared screenshot in the short time iOS allows after the share sheet closes. When that isn't
 /// enough, or the screenshot isn't clear, it is uploaded like any other share.
 private nonisolated final class ScreenshotReading: @unchecked Sendable {
@@ -319,6 +378,13 @@ private nonisolated final class ScreenshotReading: @unchecked Sendable {
     }
 
     private func upload() {
+        // Estimated by the app instead when no Pro estimates are left.
+        if AIJobAPI.sharedDefaults?.bool(forKey: AIJobAPI.usesPhoneKey) == true {
+            guard settle(), var job = store.load().first(where: { $0.id == job.id }), job.state == .uploading, job.attempt == 0 else { return }
+            job.state = .onDevice
+            try? store.save(job)
+            return
+        }
         // Without a valid pass, or a yes to Google's AI, the app sends it the next time it opens.
         guard settle(), AIConsent.food.isAllowed, store.hasRequest(job.id), let pass = AIJobPass.load(), pass.isValid else { return }
         let session = URLSession(configuration: AIJobAPI.backgroundConfiguration(identifier: AIJobAPI.shareSessionPrefix + job.id))

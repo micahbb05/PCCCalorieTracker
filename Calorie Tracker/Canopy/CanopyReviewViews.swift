@@ -29,8 +29,12 @@ struct CanopyEstimateView: View {
     let estimate: [CanopyPortion]
     let isUpdating: Bool
     let updateError: String?
+    /// The update is a Pro estimate instead of a correction.
+    let isRedoing: Bool
     /// Set when this iPhone made the numbers.
     let phoneSource: CanopyPhoneSource?
+    /// Asks for Pro estimates of these foods.
+    let onGetPro: () -> Void
     /// Sends a correction to AI. Nil when there is nothing left to ask again about.
     let onAddDetails: ((String, [CanopyPortion]) -> Void)?
     /// Where each food goes, by food id. Empty when they came from one request.
@@ -52,7 +56,9 @@ struct CanopyEstimateView: View {
         nutrients: [NutrientDefinition],
         isUpdating: Bool = false,
         updateError: String? = nil,
+        isRedoing: Bool = false,
         phoneSource: CanopyPhoneSource? = nil,
+        onGetPro: @escaping () -> Void = {},
         onAddDetails: ((String, [CanopyPortion]) -> Void)? = nil,
         onSaveFood: @escaping (CanopyPortion) -> Void,
         onLog: @escaping ([CanopyPortion], MealGroup?) -> Void
@@ -63,7 +69,9 @@ struct CanopyEstimateView: View {
         estimate = portions
         self.isUpdating = isUpdating
         self.updateError = updateError
+        self.isRedoing = isRedoing
         self.phoneSource = phoneSource
+        self.onGetPro = onGetPro
         self.onAddDetails = onAddDetails
         self.onLog = onLog
         self.onSaveFood = onSaveFood
@@ -123,11 +131,11 @@ struct CanopyEstimateView: View {
             }
             // The update replaces these foods, so changes made now would be lost.
             .disabled(isUpdating)
-            if let phoneSource, !isUpdating { CanopyPhoneSourceRow(source: phoneSource) }
+            if let phoneSource, !isUpdating { CanopyPhoneSourceRow(source: phoneSource, onSubscribe: onGetPro) }
             if isUpdating {
                 HStack(spacing: 12) {
                     ProgressView().frame(width: 38, height: 38)
-                    Text("Updating with your details…").foregroundStyle(Canopy.secondary)
+                    Text(isRedoing ? "Getting \(CanopyPro.estimates)…" : "Updating with your details…").foregroundStyle(Canopy.secondary)
                 }
                 .accessibilityElement(children: .combine)
             } else if onAddDetails != nil {

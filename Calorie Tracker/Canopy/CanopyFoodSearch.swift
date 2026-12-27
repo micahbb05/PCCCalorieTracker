@@ -9,6 +9,7 @@ struct CanopySearchBar: View {
     let onBarcode: () -> Void
     let onPhoto: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    private var isLocked: Bool { CanopyAIAccess.shared.isLocked }
     @Environment(\.canopyPad) private var pad
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -61,7 +62,7 @@ struct CanopySearchBar: View {
                 }
                 CanopySearchInput(
                     text: $text, focused: $isTyping, common: common,
-                    prompt: common.scope.map { common.isRestaurant($0) ? "Search menu" : "Search foods" } ?? (typeSize.isAccessibilitySize ? "Search" : "Search or describe"),
+                    prompt: common.scope.map { common.isRestaurant($0) ? "Search menu" : "Search foods" } ?? (typeSize.isAccessibilitySize ? "Search" : isLocked ? "Search foods" : "Search or describe"),
                     submit: onSubmit
                 )
                 .canopyKeyboardMatchesPhone()
@@ -92,7 +93,20 @@ struct CanopySearchBar: View {
                             .accessibilityLabel("Scan a barcode")
                         Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
                             .labelStyle(CanopyRoundGlass())
-                            .accessibilityLabel("Use a photo")
+                            .accessibilityLabel(isLocked ? "Use a photo, needs a subscription" : "Use a photo")
+                    }
+                }
+                // Outside the glass group, which would melt it into the button.
+                .overlay(alignment: .bottomTrailing) {
+                    if isLocked {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Canopy.arc)
+                            .frame(width: 20, height: 20)
+                            .background(Canopy.head, in: .circle)
+                            .offset(x: 3, y: 3)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
                 .transition(.opacity)
@@ -402,6 +416,8 @@ struct CanopySearchResults<RowMenu: View>: View {
     var diningMenu: (title: String, foods: [CanopyFood])?
     let onRestaurant: (String) -> Void
     let onAskAI: () -> Void
+    /// Asks for a Pro estimate of the same words.
+    var onGetPro: () -> Void = {}
     var onOpenRecipe: ((Recipe) -> Void)?
     @ViewBuilder let rowMenu: (CanopyFood) -> RowMenu
 
@@ -662,11 +678,15 @@ struct CanopySearchResults<RowMenu: View>: View {
         switch ai.state {
         case .idle:
             Button(action: onAskAI) {
-                Label("Ask AI", systemImage: "sparkles")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Canopy.accent)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(.rect)
+                HStack {
+                    Label("Ask AI", systemImage: "sparkles")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(Canopy.accent)
+                    Spacer(minLength: 8)
+                    CanopyAIStatus()
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
             }
             .canopyTap(.plain)
             .canopyCardRow(.alone, vertical: 0)
@@ -684,7 +704,10 @@ struct CanopySearchResults<RowMenu: View>: View {
         case .loaded:
             CanopyFoodHeading(title: "From AI", symbol: "sparkles", group: .ai)
             if ai.foods.contains(where: \.isEstimatedHere) {
-                CanopyPhoneSourceRow(source: .estimate).canopyCardRow(.middle)
+                CanopyPhoneSourceRow(source: .estimate, onSubscribe: onGetPro).canopyCardRow(.middle)
+            } else if CanopyAIAccess.shared.freeLeft != nil, ai.foods.contains(where: { !$0.describeIDs.isEmpty }) {
+                Text("Uses one \(CanopyAIAccess.shared.phone == .missing ? "free try" : "\(CanopyPro.name) estimate") only when you log a result.")
+                    .font(.footnote).foregroundStyle(Canopy.secondary).canopyCardRow(.middle)
             }
             let left = ai.foods.filter { food in !picked.contains { $0.id == food.id } }
             let offersAll = ai.foods.count > 1 && !left.isEmpty
@@ -1027,7 +1050,27 @@ final class CanopyAISearch {
     private var query = ""
     private var task: Task<Void, Never>?
 
-    func ask(_ text: String, with estimate: @escaping (String) async throws -> [CanopyPortion]) {
+    static func shouldPreview(_ text: String, matches: Int, exact: Bool, left: Int?) -> Bool {
+        guard let left, left > 0, matches <= 2, !exact, CanopyTypedCalories(text) == nil else { return false }
+        return CanopyCommonSearch.words(in: text).filter { $0.isLetter }.count >= 3
+    }
+
+    @MainActor
+    func preview(_ text: String, library: CanopyFoodLibrary, common: CanopyCommonSearch,
+                 with estimate: @escaping (String) async throws -> [CanopyPortion]) async {
+        guard common.state == .loaded, common.menuOf == nil, state == .idle,
+              let left = CanopyAIAccess.shared.freeLeft, left > 0 else { return }
+        let words = CanopyTypedCalories.words(in: text)
+        let mine = CanopyFoodLibrary.ownMatches(library.foods, query: words, typed: CanopyTypedAmount(words))
+        let foods = mine.saved + mine.recent + common.foods + common.menu.map { $0.usual }
+        guard Self.shouldPreview(text, matches: foods.count, exact: CanopyFoodLibrary.hasFood(named: text, in: foods), left: left) else { return }
+        try? await Task.sleep(for: .milliseconds(700))
+        guard !Task.isCancelled, state == .idle, (CanopyAIAccess.shared.freeLeft ?? 0) > 0 else { return }
+        ask(text, byItself: true, with: estimate)
+    }
+
+    /// - Parameter byItself: Nobody pressed anything, so a failure goes back to the button instead of saying so.
+    func ask(_ text: String, byItself: Bool = false, with estimate: @escaping (String) async throws -> [CanopyPortion]) {
         if text == query, state == .loading || state == .loaded { return }
         task?.cancel()
         query = text
@@ -1042,7 +1085,7 @@ final class CanopyAISearch {
                     food.usualAmount = portion.amount
                     return food
                 }
-                state = foods.isEmpty ? .failed("AI couldn't find a food in that. Try adding the brand or the amount.") : .loaded
+                state = foods.isEmpty ? byItself ? .idle : .failed("AI couldn't find a food in that. Try adding the brand or the amount.") : .loaded
                 if !foods.isEmpty { Haptics.notification(.success) }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -1051,9 +1094,17 @@ final class CanopyAISearch {
                     reset()
                     return
                 }
-                state = .failed((error as? AITextMealError)?.errorDescription ?? (error as? AIJobError)?.message ?? (error as? OnDeviceEstimateError)?.message ?? "AI couldn't be reached. Check your connection and try again.")
+                state = byItself ? .idle : .failed((error as? AITextMealError)?.errorDescription ?? (error as? AIJobError)?.message ?? (error as? OnDeviceEstimateError)?.message ?? "AI couldn't be reached. Check your connection and try again.")
             }
         }
+    }
+
+    /// Replaces the answer with a better one for the same words.
+    func askAgain(with estimate: @escaping (String) async throws -> [CanopyPortion]) {
+        let text = query
+        guard !text.isEmpty else { return }
+        query = ""
+        ask(text, with: estimate)
     }
 
     /// An answer belongs to the words it was asked about.

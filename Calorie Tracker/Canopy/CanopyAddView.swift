@@ -110,7 +110,7 @@ struct CanopyAddView: View {
             if trimmedQuery.isEmpty && common.scope == nil {
                 shelves
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onRestaurant: openRestaurant, onAskAI: { askAI() }, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onRestaurant: openRestaurant, onAskAI: { askAI() }, onGetPro: askAgain, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -121,6 +121,7 @@ struct CanopyAddView: View {
             finish()
         }
         .environment(\.canopyAmountDraft, amountDraft)
+        .canopySubscribeSheet(Bindable(CanopyAIAccess.shared).asking)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
@@ -163,6 +164,14 @@ struct CanopyAddView: View {
         }
         .onChange(of: picked.isEmpty) { _, isEmpty in
             if !isEmpty { onStartPicking() }
+        }
+        // Someone with a few free tries gets an estimate while typing, which counts only once it's logged.
+        .task(id: trimmedQuery) {
+            let text = trimmedQuery
+            guard CanopyAIAccess.shared.freeLeft != nil, AIConsent.food.isAllowed, common.scope == nil else { return }
+            await common.search(text)
+            guard !Task.isCancelled, common.scope == nil else { return }
+            await ai.preview(text, library: library, common: common, with: sources.previewDescription)
         }
         .task(id: libraryVersion) {
             library = sources.library()
@@ -261,10 +270,14 @@ struct CanopyAddView: View {
     /// the Ask AI button does.
     private func askAI(byItself: Bool = false) {
         guard !trimmedQuery.isEmpty else { return }
+        let access = CanopyAIAccess.shared
+        // Search doesn't spend someone's few free tries.
+        if byItself, !access.runsByItself { return }
+        guard !access.isLocked else { return access.asking = .typed }
         guard !AIConsent.food.isAllowed else { return startAI() }
         let text = trimmedQuery
         Task {
-            let isAllowed = byItself ? await CanopyAIAccess.shared.runsHere() : await AIConsentQuestion.allowsFood()
+            let isAllowed = byItself ? await access.runsHere() : await AIConsentQuestion.allowsFood()
             if isAllowed, text == trimmedQuery { startAI() }
         }
     }
@@ -272,14 +285,24 @@ struct CanopyAddView: View {
     private func startAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
+        guard !CanopyAIAccess.shared.isLocked else {
+            CanopyAIAccess.shared.asking = .typed
+            return
+        }
         common.showLessOfYourFoods()
+        let access = CanopyAIAccess.shared
         withAnimation(.snappy) {
             ai.ask(common.estimateQuery(trimmedQuery)) { text in
-                if await CanopyAIAccess.shared.runsHere() { return try await sources.estimateHere(text) }
+                if await access.runsHere() { return try await sources.estimateHere(text) }
+                // Without a connection it waits like a photo does, which a preview can't.
+                if access.freeLeft != nil, await !AIJobAPI.isOffline() { return try await sources.previewDescription(text) }
                 return try await lookUpLater(text)
             }
         }
+        if access.tellsNow() { access.notice = .moved(redo: askAgain) }
     }
+
+    private func askAgain() { ai.askAgain(with: lookUpLater) }
 
     // MARK: Shelves
 
@@ -566,6 +589,7 @@ extension CanopyFood {
             servingUnit: saved.servingUnit,
             origin: .saved(saved.id)
         )
+        describeIDs = saved.describeIDs ?? []
     }
 }
 

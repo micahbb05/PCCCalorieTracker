@@ -293,6 +293,7 @@ struct QuickAddFood: Identifiable, Codable, Equatable {
     let createdAt: Date
     /// Updated whenever this quick add is logged; drives “most recently used” ordering.
     let lastUsedAt: Date
+    var describeIDs: [String]?
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -302,7 +303,7 @@ struct QuickAddFood: Identifiable, Codable, Equatable {
         case servingAmount
         case servingUnit
         case createdAt
-        case lastUsedAt
+        case lastUsedAt, describeIDs
     }
 
     init(
@@ -313,7 +314,8 @@ struct QuickAddFood: Identifiable, Codable, Equatable {
         servingAmount: Double,
         servingUnit: String,
         createdAt: Date,
-        lastUsedAt: Date? = nil
+        lastUsedAt: Date? = nil,
+        describeIDs: [String]? = nil
     ) {
         self.id = id
         self.name = MealEntry.normalizedName(name)
@@ -323,6 +325,7 @@ struct QuickAddFood: Identifiable, Codable, Equatable {
         let normalizedUnit = servingUnit.trimmingCharacters(in: .whitespacesAndNewlines)
         self.servingUnit = normalizedUnit.isEmpty ? "serving" : normalizedUnit.lowercased()
         self.createdAt = createdAt
+        self.describeIDs = describeIDs
         self.lastUsedAt = lastUsedAt ?? createdAt
     }
 
@@ -352,6 +355,7 @@ struct QuickAddFood: Identifiable, Codable, Equatable {
             .lowercased()
         servingUnit = decodedUnit.isEmpty ? "serving" : decodedUnit
         createdAt = try container.decode(Date.self, forKey: .createdAt)
+        describeIDs = try container.decodeIfPresent([String].self, forKey: .describeIDs)
         lastUsedAt = try container.decodeIfPresent(Date.self, forKey: .lastUsedAt) ?? createdAt
     }
 
@@ -364,6 +368,7 @@ struct QuickAddFood: Identifiable, Codable, Equatable {
         try container.encode(servingAmount, forKey: .servingAmount)
         try container.encode(servingUnit, forKey: .servingUnit)
         try container.encode(createdAt, forKey: .createdAt)
+        try container.encodeIfPresent(describeIDs, forKey: .describeIDs)
         try container.encode(lastUsedAt, forKey: .lastUsedAt)
     }
 }

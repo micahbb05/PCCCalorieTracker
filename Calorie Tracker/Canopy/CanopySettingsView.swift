@@ -1,5 +1,6 @@
 import Photos
 import SwiftUI
+import WidgetKit
 
 extension ContentView {
 
@@ -22,8 +23,9 @@ extension ContentView {
                 }
                 NavigationLink { canopyAppearanceSettings } label: {
                     CanopySettingsCategory(
-                        title: "Appearance", symbol: "app", picture: selectedAppIconChoice.canopyPicture,
-                        spokenValue: "\(selectedAppIconChoice.title) app icon"
+                        title: "Appearance", symbol: "paintpalette", value: CanopyThemeStore.shared.theme.title,
+                        picture: selectedAppIconChoice.canopyPicture,
+                        spokenValue: "\(CanopyThemeStore.shared.theme.title) theme, \(selectedAppIconChoice.title) app icon"
                     )
                 }
                 NavigationLink { canopyAboutSettings } label: {
@@ -178,6 +180,9 @@ extension ContentView {
 
     private var canopyAppearanceSettings: some View {
         CanopySettingsPage(title: "Appearance") {
+            CanopySettingsCard(title: "Theme") {
+                CanopyThemePicker()
+            }
             CanopySettingsCard(title: "App icon") {
                 HStack(spacing: 8) {
                     ForEach(AppIconChoice.allCases) { choice in
@@ -291,7 +296,7 @@ private struct CanopySettingsCategory: View {
     let symbol: String
     var value: String?
     var valueColor = Canopy.secondary
-    /// Shown in place of the value.
+    /// Shown after the value.
     var picture: String?
     var spokenValue: String?
 
@@ -331,6 +336,63 @@ private struct CanopyAICategory: View {
             title: "AI & permissions", symbol: "sparkles",
             value: allowsFood && allowsWeek ? "On" : allowsFood || allowsWeek ? "Partly on" : "Off"
         )
+    }
+}
+
+/// Each theme as a small copy of the arc on Today.
+private struct CanopyThemePicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: typeSize.isAccessibilitySize ? 2 : typeSize > .xLarge ? 3 : 5)
+        LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(CanopyTheme.allCases) { theme in
+                let isPicked = theme == CanopyThemeStore.shared.theme
+                Button { pick(theme) } label: {
+                    VStack(spacing: 7) {
+                        CanopyThemeSwatch(palette: CanopyThemeStore.palette(theme))
+                        Text(theme.title)
+                            .font(.caption.weight(isPicked ? .semibold : .regular))
+                            .foregroundStyle(isPicked ? Canopy.ink : Canopy.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(isPicked ? Canopy.pickedOnCard : .clear, in: .rect(cornerRadius: 16, style: .continuous))
+                    .contentShape(.rect)
+                }
+                .canopyTap(.plain)
+                .accessibilityAddTraits(isPicked ? .isSelected : [])
+            }
+        }
+        .padding(8)
+        .sensoryFeedback(.selection, trigger: CanopyThemeStore.shared.theme)
+    }
+
+    private func pick(_ theme: CanopyTheme) {
+        guard theme != CanopyThemeStore.shared.theme else { return }
+        withAnimation(.easeInOut(duration: 0.25)) { CanopyThemeStore.shared.pick(theme) }
+        WidgetCenter.shared.reloadAllTimelines()
+        WatchAppSyncService.shared.themeChanged()
+    }
+}
+
+private struct CanopyThemeSwatch: View {
+    let palette: CanopyPalette
+
+    var body: some View {
+        let style = StrokeStyle(lineWidth: 5, lineCap: .round)
+        ZStack {
+            Circle().trim(from: 0.5, to: 1).stroke(palette.headTrack, style: style)
+            Circle().trim(from: 0.5, to: 0.78).stroke(palette.arc, style: style)
+        }
+        .frame(width: 28, height: 28)
+        // Only the top half of the circle is drawn.
+        .offset(y: 7)
+        .frame(width: 52, height: 52)
+        .background(palette.head, in: .rect(cornerRadius: 14, style: .continuous))
+        .accessibilityHidden(true)
     }
 }
 

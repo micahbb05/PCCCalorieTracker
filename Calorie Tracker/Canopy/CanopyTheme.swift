@@ -12,7 +12,7 @@ extension Canopy {
 
     /// The heading across the top of a card. Gray when it isn't a meal's.
     static func mealBar(_ group: MealGroup?) -> Color {
-        guard let group else { return color(0xE3E8F1, 0x272D3A) }
+        guard let group else { return Canopy.plainBar }
         return switch group {
         case .dinner: color(0x2F4C96, 0x5A78E1).opacity(0.2)
         case .lunch: meal(group).opacity(0.26)
@@ -61,7 +61,7 @@ extension Canopy {
         case .dinner: return color(0x344B8C, 0xB6C9FF)
         case .snack: return color(0xA54212, 0xFFB88B)
         // Headings that aren't a meal's.
-        case nil: return color(0x46516A, 0xC9D2E6)
+        case nil: return Canopy.plainHeading
         }
     }
 }

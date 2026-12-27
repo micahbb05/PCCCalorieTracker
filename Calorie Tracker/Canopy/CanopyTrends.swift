@@ -169,8 +169,8 @@ struct CanopyTrendsPage: View {
 }
 
 private struct CanopyTrendChart: View {
-    static let belowColor = Canopy.accent.opacity(0.2)
-    static let aboveColor = Canopy.arcOverGoal.opacity(0.55)
+    static var belowColor: Color { Canopy.accent.opacity(0.2) }
+    static var aboveColor: Color { Canopy.arcOverGoal.opacity(0.55) }
 
     let trend: CanopyTrend
     @Binding var selected: Int?

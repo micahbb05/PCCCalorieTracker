@@ -159,6 +159,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     /// of rows below the screen and corrects itself as they appear, which makes the first scroll stick and jump.
     /// Its rows bring their own space and lines with `canopyStillRow`.
     var isStill = false
+    /// Puts the page title in the navy header and moves it into the navigation bar on scroll.
+    var showsProminentTitle = false
     /// Goes over the rows when the header is beside them. The page puts it at the top itself otherwise.
     var wideBar: AnyView?
     @ViewBuilder let header: Header
@@ -187,7 +189,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .background(Canopy.background)
         // Leave a dead band so small inset changes cannot repeatedly flip the subtitle.
         .onScrollGeometryChange(for: Int.self) { geometry in
-            guard showsHeader, collapsedSubtitle != nil || headline != nil else { return -1 }
+            guard showsHeader, collapsedSubtitle != nil || headline != nil || showsProminentTitle else { return -1 }
             let end = headline == nil ? headerHeight - 66 : headlineHeight
             let distance = geometry.contentOffset.y + geometry.contentInsets.top - end
             return distance > 6 ? 1 : (distance < -6 ? -1 : 0)
@@ -206,6 +208,13 @@ struct CanopyScreen<Header: View, Rows: View>: View {
             if fadesBehindButton, !isHeaderAtBottom { CanopyBottomFade() }
         }
         .navigationTitle((isCollapsed ? headline : nil) ?? title)
+        .toolbar {
+            if showsProminentTitle && !isCollapsed {
+                ToolbarItem(placement: .principal) {
+                    Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
+                }
+            }
+        }
         // A subtitle that changes loses its size limit at accessibility sizes and no longer fits the bar.
         .modifier(CanopySubtitle(
             text: (isCollapsed && !typeSize.isAccessibilitySize ? collapsedSubtitle : nil) ?? subtitle,
@@ -288,7 +297,17 @@ struct CanopyScreen<Header: View, Rows: View>: View {
 
     @ViewBuilder
     private var headerContent: some View {
-        if let headline {
+        if showsProminentTitle {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title)
+                    .font(.largeTitle.bold())
+                    .foregroundStyle(.white)
+                    .accessibilityAddTraits(.isHeader)
+                header
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 8)
+        } else if let headline {
             VStack(spacing: 4) {
                 Text(headline)
                     .font(.title2.weight(.semibold))

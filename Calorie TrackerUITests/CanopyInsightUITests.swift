@@ -510,6 +510,8 @@ final class CanopyInsightUITests: XCTestCase {
         let app = launch()
         tap(app.buttons["Goals"].firstMatch, in: app)
         tap(app.buttons["Settings"].firstMatch, in: app)
+        picture("settings-categories")
+        tap(app.buttons["Devices & data"].firstMatch, in: app)
         tap(app.buttons["Export data"].firstMatch, in: app, scrolls: true)
         let choice = app.buttons.matching(starting("Spreadsheet")).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5))

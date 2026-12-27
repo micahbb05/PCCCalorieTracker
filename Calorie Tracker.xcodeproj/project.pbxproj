@@ -137,6 +137,7 @@
 		C4A10F012F90000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Watch" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Canopy/CanopyPalette.swift,
 				WatchFoodLog.swift,
 			);
 			target = 248280C7D44C147F11F395BA /* Calorie Tracker Watch */;
@@ -144,6 +145,7 @@
 		C4A10F022F90000100A8457B /* Exceptions for "Calorie Tracker" folder in "Calorie Tracker Widgets" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Canopy/CanopyPalette.swift,
 				CookTimerActivity.swift,
 			);
 			target = 7599AA4E2F62000100A8457B /* Calorie Tracker Widgets */;

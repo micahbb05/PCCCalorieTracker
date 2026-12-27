@@ -8,44 +8,12 @@ struct CalorieTrackerGaugeWidget: Widget {
         StaticConfiguration(kind: "CalorieTrackerGaugeWidget", provider: CalorieWidgetProvider()) { entry in
             GaugeWidgetView(snapshot: entry.snapshot)
                 .redacted(reason: entry.hasData ? [] : .placeholder)
-                .containerBackground(GaugePalette.head, for: .widget)
+                .containerBackground(Canopy.head, for: .widget)
         }
         .configurationDisplayName("Gauge")
         .description("The Today gauge, with your nutrients in the medium size.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
-    }
-}
-
-/// Matches `Canopy` in the app, which this target can't see.
-private enum GaugePalette {
-    static let head = Color(uiColor: UIColor {
-        $0.userInterfaceStyle == .dark ? UIColor(hex: 0x1B2747) : UIColor(hex: 0x1A2B58)
-    })
-    static let secondary = Color(uiColor: UIColor {
-        $0.userInterfaceStyle == .dark ? UIColor(hex: 0xA9B7DA) : UIColor(hex: 0xB9C6E6)
-    })
-    static let track = Color.white.opacity(0.16)
-
-    static func nutrient(_ key: String) -> Color {
-        switch key {
-        case "g_protein": return GaugeReading.Tone.goal.color
-        case "g_carbs": return Color(uiColor: UIColor(hex: 0xF6CB80))
-        case "g_net_carbs": return Color(uiColor: UIColor(hex: 0xE4E08A))
-        case "g_fat": return Color(uiColor: UIColor(hex: 0xF3A6B4))
-        default: return Color(uiColor: UIColor(hex: 0xA8DCC4))
-        }
-    }
-}
-
-private extension UIColor {
-    nonisolated convenience init(hex: UInt32) {
-        self.init(
-            red: CGFloat((hex >> 16) & 0xFF) / 255,
-            green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255,
-            alpha: 1
-        )
     }
 }
 
@@ -100,7 +68,7 @@ private struct WidgetGauge: View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottom) {
                 ZStack {
-                    GaugeArc().stroke(GaugePalette.track, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    GaugeArc().stroke(Canopy.headTrack, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     ForEach(reading.segments(gap: gap), id: \.tone) { segment in
                         GaugeArc()
                             .trim(from: segment.start, to: segment.end)
@@ -120,12 +88,12 @@ private struct WidgetGauge: View {
             }
             Text(reading.caption)
                 .font(.system(size: 14 * scale))
-                .foregroundStyle(GaugePalette.secondary)
+                .foregroundStyle(Canopy.headSecondary)
                 .padding(.top, -2 * scale)
             Text("\(snapshot.consumedCalories.formatted()) of \(snapshot.goalCalories.formatted())")
                 .font(.system(size: 12 * scale))
                 .monospacedDigit()
-                .foregroundStyle(GaugePalette.secondary)
+                .foregroundStyle(Canopy.headSecondary)
                 .padding(.top, 3 * scale)
         }
         .lineLimit(1)
@@ -149,15 +117,15 @@ private struct WidgetNutrientBar: View {
                 row(" \(nutrient.unit)")
             }
             .font(.system(size: 13 * scale))
-            .foregroundStyle(GaugePalette.secondary)
+            .foregroundStyle(Canopy.headSecondary)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
 
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(GaugePalette.track)
+                    Capsule().fill(Canopy.headTrack)
                     Capsule()
-                        .fill(GaugePalette.nutrient(nutrient.key))
+                        .fill(Canopy.nutrient(nutrient.key))
                         .frame(width: proxy.size.width * min(max(nutrient.progress, 0), 1))
                         .widgetAccentable()
                 }

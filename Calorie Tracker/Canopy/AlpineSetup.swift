@@ -8,13 +8,13 @@ struct AlpineLandscape: View {
             context.scaleBy(x: size.width / 360, y: size.height / 390)
             let sky = Path(CGRect(x: 0, y: 0, width: 360, height: 390))
             context.fill(sky, with: .linearGradient(
-                Gradient(colors: [Canopy.head, Color(red: 0.32, green: 0.47, blue: 0.70), Color(red: 1, green: 0.8, blue: 0.64)]),
+                Gradient(colors: [Canopy.head, Canopy.Alpine.sky, Canopy.Alpine.horizon]),
                 startPoint: .zero, endPoint: CGPoint(x: 0, y: 248)))
             let sun = CGPoint(x: 205, y: 219)
             context.fill(sky, with: .radialGradient(
                 Gradient(colors: [.yellow.opacity(0.48), .clear]), center: sun, startRadius: 30, endRadius: 119))
             context.fill(Path(ellipseIn: CGRect(x: 159, y: 173, width: 92, height: 92)),
-                         with: .color(Color(red: 1, green: 0.94, blue: 0.77)))
+                         with: .color(Canopy.Alpine.sun))
             var seed = 8
             func random() -> CGFloat {
                 seed = seed * 16807 % 2147483647
@@ -35,11 +35,11 @@ struct AlpineLandscape: View {
                 context.fill(path, with: .color(color))
             }
             ridge([0,238,72,189,91,202,139,170,175,205,187,202,228,236,310,178,360,219,360,390,0,390],
-                  Color(red: 0.51, green: 0.55, blue: 0.70))
+                  Canopy.Alpine.farRidge)
             ridge([139,170,175,205,187,202,228,236,169,214,157,199,153,202],
-                  Color(red: 1, green: 0.84, blue: 0.74))
+                  Canopy.Alpine.sunlitRidge)
             ridge([0,186,44,215,67,211,120,239,147,234,199,259,260,226,300,229,360,193,360,390,0,390],
-                  Color(red: 0.32, green: 0.43, blue: 0.63))
+                  Canopy.Alpine.nearRidge)
             func forest(_ y: CGFloat, _ height: CGFloat, _ slope: CGFloat, _ color: Color) {
                 var x: CGFloat = -6
                 var points: [CGFloat] = [-8,390]
@@ -53,8 +53,8 @@ struct AlpineLandscape: View {
                 }
                 ridge(points + [370,390], color)
             }
-            forest(264, 16, -0.19, Color(red: 0.23, green: 0.34, blue: 0.52))
-            forest(300, 36, 0.19, Color(red: 0.14, green: 0.24, blue: 0.42))
+            forest(264, 16, -0.19, Canopy.Alpine.farForest)
+            forest(300, 36, 0.19, Canopy.Alpine.nearForest)
             forest(337, 62, -0.14, Canopy.head)
         }
         .aspectRatio(360.0 / 390, contentMode: .fit)
@@ -178,11 +178,11 @@ struct AlpineAction: View {
             action()
         } label: {
             HStack {
-                if let symbol { Image(systemName: symbol).foregroundStyle(Color(red: 0.93, green: 0.10, blue: 0.30)) }
+                if let symbol { Image(systemName: symbol).foregroundStyle(Canopy.Alpine.healthSymbol) }
                 Text(title)
             }
             .font(.headline)
-            .foregroundStyle(Color(red: 0.10, green: 0.17, blue: 0.35))
+            .foregroundStyle(Canopy.Alpine.action)
             .frame(maxWidth: .infinity, minHeight: 36)
         }
         .buttonStyle(.glassProminent)

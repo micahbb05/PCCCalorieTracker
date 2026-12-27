@@ -5,38 +5,64 @@ import Foundation
 ///
 /// Names that are the food itself (Oreo, Snickers, Gatorade) or an ordinary word (Giant, Simply, Kind) are left out.
 nonisolated enum BrandNames {
-    static func split(_ name: String) -> (dish: String, brand: String)? {
-        fromStart(name) ?? fromEnd(name)
+    ///
+    /// `loosely` also takes names that are shown whole, like "Quest Bar", to find everything from a brand.
+    static func split(_ name: String, loosely: Bool = false) -> (dish: String, brand: String)? {
+        fromStart(name, loosely) ?? fromEnd(name, loosely)
     }
 
-    private static func fromStart(_ name: String) -> (dish: String, brand: String)? {
+    /// The brand typed first, once a space or Search ends its name, and the food after it.
+    static func filter(in text: String, submitted: Bool, from owned: Set<String>) -> (brand: String, rest: String)? {
+        guard !owned.isEmpty else { return nil }
+        var prefix = ""
+        var result: (String, String)?
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            prefix += key(word)
+            if prefix.count > longest { break }
+            guard let brand = brands[prefix], owned.contains(brand), word.endIndex != text.endIndex || submitted else { continue }
+            let rest = text[word.endIndex...].drop(while: \.isWhitespace)
+            if words.contains(prefix), !(submitted && rest.isEmpty) { continue }
+            result = (brand, String(rest))
+        }
+        return result
+    }
+
+    /// What is left after a word that completes a longer name: "signature" once "kirkland" is already the filter.
+    static func rest(of text: String, completing typed: String, submitted: Bool) -> String? {
+        guard let word = text.split(whereSeparator: \.isWhitespace).first, word.endIndex != text.endIndex || submitted,
+              let brand = brands[key(typed)], brands[key(typed + word)] == brand else { return nil }
+        return String(text[word.endIndex...].drop(while: \.isWhitespace))
+    }
+
+    private static func fromStart(_ name: String, _ loosely: Bool) -> (dish: String, brand: String)? {
         var prefix = ""
         var result: (String, String)?
         for word in name.split(whereSeparator: { $0.isWhitespace || ":–—|".contains($0) }) {
             prefix += key(word)
             if prefix.count > longest { break }
-            guard let brand = brands[prefix], let dish = dish(name[word.endIndex...], of: prefix) else { continue }
+            guard let brand = brands[prefix], let dish = dish(name[word.endIndex...], of: prefix, loosely) else { continue }
             result = (dish, brand)
         }
         return result
     }
 
     /// "Cottage Cheese (Great Value)", "Cottage Cheese, Great Value" and "Cottage Cheese by Great Value".
-    private static func fromEnd(_ name: String) -> (dish: String, brand: String)? {
+    private static func fromEnd(_ name: String, _ loosely: Bool) -> (dish: String, brand: String)? {
         for separator in [" (", " - ", " – ", " — ", ", ", " by ", " from "] {
             guard let range = name.range(of: separator, options: [.backwards, .caseInsensitive]) else { continue }
             let tail = key(name[range.upperBound...])
-            if let brand = brands[tail], let dish = dish(name[..<range.lowerBound], of: tail) { return (dish, brand) }
+            if let brand = brands[tail], let dish = dish(name[..<range.lowerBound], of: tail, loosely) { return (dish, brand) }
         }
         return nil
     }
 
     /// Nil when what is left doesn't say which food it is, or the brand's name is part of the food's.
-    private static func dish(_ text: Substring, of brand: String) -> String? {
+    private static func dish(_ text: Substring, of brand: String, _ loosely: Bool) -> String? {
         let dish = text.trimmingCharacters(in: separators)
         let words = dish.split(whereSeparator: { $0.isWhitespace || $0 == "-" }).map(key).filter { !$0.isEmpty }
-        guard dish.contains(where: \.isLetter), !words.allSatisfy(vague.contains) else { return nil }
-        if let foods = ordinary[brand], words.contains(where: foods.contains) { return nil }
+        guard dish.contains(where: \.isLetter), loosely || !words.allSatisfy(vague.contains) else { return nil }
+        // A Kiss is shown by its whole name, but it is still Hershey's.
+        if !(loosely && brand == "hersheys"), let foods = ordinary[brand], words.contains(where: foods.contains) { return nil }
         return dish.prefix(1).uppercased() + dish.dropFirst()
     }
 
@@ -55,6 +81,12 @@ nonisolated enum BrandNames {
         "arnold": ["palmer"],
         "goya": ["champuru", "chanpuru"],
         "hersheys": ["kiss", "kisses"],
+    ]
+
+    /// Brands that start the name of a food, or are ordinary words. Only Search turns these into a filter.
+    private static let words: Set<String> = [
+        "target", "silk", "daisy", "mission", "arnold", "dole", "goya", "pace", "sprouts", "philadelphia", "hersheys", "quest", "banquet", "hostess",
+        "legion", "planters", "alexia", "thomas", "martins", "justins", "capecod", "peterpan", "neareast", "naturesown", "favoriteday",
     ]
 
     /// On their own these don't name a food: "Quest Bar" stays whole.

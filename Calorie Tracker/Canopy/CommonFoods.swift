@@ -539,7 +539,10 @@ extension CommonFoods {
             return result
         }
 
-        func split(_ name: String) -> (dish: String, brand: String)? {
+        func contains(_ brand: String) -> Bool { brands[Self.key(brand)] == brand }
+
+        /// `loosely` also takes "Chipotle Chicken Bowl", which isn't on the menu by that name.
+        func split(_ name: String, loosely: Bool = false) -> (dish: String, brand: String)? {
             var prefix = ""
             var result: (String, String)?
             let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":–—-,|"))
@@ -550,7 +553,7 @@ extension CommonFoods {
                 let dish = String(name[word.endIndex...]).trimmingCharacters(in: separators)
                 guard dish.contains(where: { $0.isLetter }) else { return nil }
                 // Ingredient names and short aliases can also be ordinary words.
-                if prefix.count <= 2 || ["chipotle", "cava", "chilis", "chickfil"].contains(prefix) {
+                if prefix.count <= 2 || !loosely && ["chipotle", "cava", "chilis", "chickfil"].contains(prefix) {
                     guard dishes[brand]?.contains(Self.key(dish)) == true else { continue }
                 }
                 result = (dish, brand)

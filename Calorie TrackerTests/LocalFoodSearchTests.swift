@@ -112,4 +112,61 @@ final class LocalFoodSearchTests: XCTestCase {
         }
         XCTAssertGreaterThan(count, 300)
     }
+
+    // MARK: Brand filters
+
+    private func own(_ name: String, isSaved: Bool = true) -> CanopyFood {
+        CanopyFood(name: name, calories: 100, nutrients: [:], servingAmount: 100, servingUnit: "g", origin: isSaved ? .saved(UUID()) : .logged(nil))
+    }
+
+    private func learned(_ foods: [CanopyFood]) async -> CanopyCommonSearch {
+        let common = CanopyCommonSearch()
+        common.learnBrands(of: foods)
+        for _ in 0..<500 where common.ownBrands.isEmpty { try? await Task.sleep(for: .milliseconds(20)) }
+        return common
+    }
+
+    func testOnlyBrandsYouHaveFoodsFromBecomeFilters() async {
+        let common = await learned([own("Great Value Cottage Cheese"), own("Kirkland Signature Chicken Breast"), own("Quest Bar"), own("Silk Almond Milk")])
+        XCTAssertEqual(common.filter(in: "great value ")?.brand, "Great Value")
+        XCTAssertEqual(common.filter(in: "Great Value cottage")?.rest, "cottage")
+        XCTAssertNil(common.filter(in: "great value"))
+        XCTAssertEqual(common.filter(in: "great value", submitted: true)?.brand, "Great Value")
+        XCTAssertNil(common.filter(in: "chobani "))
+        XCTAssertNil(common.filter(in: "chobani", submitted: true))
+        // Also ordinary words, so only Search makes them a filter.
+        XCTAssertNil(common.filter(in: "silk "))
+        XCTAssertEqual(common.filter(in: "silk", submitted: true)?.brand, "Silk")
+        XCTAssertEqual(common.filter(in: "quest", submitted: true)?.brand, "Quest")
+        // Restaurants always do.
+        XCTAssertEqual(common.filter(in: "dunkin ")?.brand, "Dunkin'")
+        common.scope = "Kirkland Signature"
+        common.typedName = "kirkland "
+        XCTAssertEqual(common.completeName(with: "signature "), "")
+    }
+
+    func testFilterShowsYourFoods() async {
+        let foods = [own("Dunkin' Iced Latte"), own("Dunkin' Glazed Donut", isSaved: false), own("Iced Latte"), own("Great Value Cottage Cheese"), own("Chipotle Chicken Bowl")]
+        let common = await learned(foods)
+        common.scope = "Dunkin'"
+        await common.search("")
+        var found = common.ownFoods(in: foods, matching: "")
+        XCTAssertEqual(found.saved.items.map(\.name), ["Dunkin' Iced Latte"])
+        XCTAssertEqual(found.recent.items.map(\.name), ["Dunkin' Glazed Donut"])
+        XCTAssertGreaterThan(common.menu.count, 50)
+        // The restaurant's own name doesn't count as a match.
+        XCTAssertTrue(common.ownFoods(in: foods, matching: "du").saved.items.isEmpty)
+        XCTAssertEqual(common.ownFoods(in: foods, matching: "latte").saved.items.count, 1)
+
+        common.scope = "Great Value"
+        await common.search("cottage cheese")
+        found = common.ownFoods(in: foods, matching: "cottage cheese")
+        XCTAssertEqual(found.saved.items.count, 1)
+        XCTAssertTrue(common.menu.isEmpty)
+        XCTAssertTrue(common.plainFoods(beside: found, matching: "cottage cheese").items.contains { $0.name == "Cottage cheese" })
+        XCTAssertFalse(common.needsAI("cottage cheese", library: foods))
+        XCTAssertTrue(common.needsAI("salsa", library: foods))
+        common.scope = "Chipotle"
+        XCTAssertEqual(common.ownFoods(in: foods, matching: "").saved.items.count, 1)
+    }
 }

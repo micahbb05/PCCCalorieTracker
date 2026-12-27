@@ -821,6 +821,7 @@ struct CanopyFoodPicker: View {
         .task {
             let foods = sources.library()
             library = foods
+            common.learnBrands(of: foods.foods)
             if let findSwaps { swaps = findSwaps(foods) }
         }
         .task(id: common.searchID(trimmedQuery)) { await common.search(trimmedQuery) }
@@ -832,7 +833,7 @@ struct CanopyFoodPicker: View {
                       common.loadedScope == restaurant,
                       common.loadedKey == CanopyCommonSearch.words(in: text).lowercased() else { return }
                 submittedQuery = nil
-                if common.menu.isEmpty { askAI(byItself: true) }
+                if common.needsAI(text, library: library.foods) { askAI(byItself: true) }
                 return
             }
             await common.prepareRestaurants()
@@ -915,6 +916,7 @@ struct CanopyFoodPicker: View {
         Haptics.notification(.success)
         withAnimation(.snappy) {
             library = sources.library()
+            common.learnBrands(of: library.foods)
             picked = [CanopyPortion(CanopyFood(recipe))]
             common.scope = nil
             query = ""

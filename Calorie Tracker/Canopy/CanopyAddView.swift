@@ -164,7 +164,10 @@ struct CanopyAddView: View {
         .onChange(of: picked.isEmpty) { _, isEmpty in
             if !isEmpty { onStartPicking() }
         }
-        .task(id: libraryVersion) { library = sources.library() }
+        .task(id: libraryVersion) {
+            library = sources.library()
+            common.learnBrands(of: library.foods)
+        }
         .task(id: common.searchID(trimmedQuery)) { await common.search(trimmedQuery) }
         .task(id: submittedQuery) {
             guard let text = submittedQuery, !text.isEmpty, text == trimmedQuery else { return }
@@ -174,7 +177,7 @@ struct CanopyAddView: View {
                       common.loadedScope == restaurant,
                       common.loadedKey == CanopyCommonSearch.words(in: text).lowercased() else { return }
                 submittedQuery = nil
-                if common.menu.isEmpty { askAI(byItself: true) }
+                if common.needsAI(text, library: library.foods) { askAI(byItself: true) }
                 return
             }
             await common.prepareRestaurants()
@@ -448,6 +451,7 @@ struct CanopyAddView: View {
         less.save()
         Haptics.selection()
         withAnimation(.snappy) { library = sources.library() }
+        common.learnBrands(of: library.foods)
     }
 
     @ViewBuilder

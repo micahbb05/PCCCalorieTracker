@@ -95,7 +95,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .contentMargins(.bottom, bottomGap, for: .scrollContent)
-        .background(Canopy.background)
+        // Behind the keyboard too, or black shows around its rounded corners when the rows end above it.
+        .background { Canopy.background.ignoresSafeArea() }
         // Leave a dead band so small inset changes cannot repeatedly flip the subtitle.
         .onScrollGeometryChange(for: Int.self) { geometry in
             guard showsHeader, collapsedSubtitle != nil || headline != nil else { return -1 }

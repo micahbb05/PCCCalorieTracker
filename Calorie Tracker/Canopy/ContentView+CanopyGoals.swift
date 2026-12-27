@@ -149,9 +149,25 @@ extension ContentView {
             AnyView(canopyNutrientGoals)
         }
         .modifier(CanopyGoalTypingBar(
-            title: canopyPreviewGoal.map { "Set goal to \($0.formatted()) cal" } ?? "Set goal",
+            title: canopySetGoalTitle,
             isEnabled: canopy.goalSheet == nil
         ))
+    }
+
+    /// Names the number being typed, not the day's total, which also moves with calories burned and balancing.
+    private var canopySetGoalTitle: String {
+        let typed = canopy.goalPreview
+        switch canopyBasis {
+        case .weighIns:
+            let pounds = typed ?? abs(canopyWeeklyChange.wrappedValue)
+            return "Set \(pounds.formatted(.number.precision(.fractionLength(0...2)))) lb a week"
+        case .burned:
+            let isSurplus = goalType == .surplus
+            let calories = typed.map { Int($0) } ?? (isSurplus ? storedSurplusCalories : storedDeficitCalories)
+            return "Set \(calories.formatted()) cal \(isSurplus ? "surplus" : "deficit")"
+        case .fixed:
+            return "Set goal to \((typed.map { Int($0) } ?? storedFixedGoalCalories).formatted()) cal"
+        }
     }
 
     // MARK: - Header
@@ -1203,7 +1219,7 @@ struct CanopyGoalAmount: View {
     }
 }
 
-/// Sets a goal while the number is typed, resting on the keyboard and saying what the day's goal becomes.
+/// Sets a goal while the number is typed, resting on the keyboard and saying what is being set.
 private struct CanopyGoalTypingBar: ViewModifier {
     let title: String
     /// Off while a sheet is up, whose keyboard isn't this page's.

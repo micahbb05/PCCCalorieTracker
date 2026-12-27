@@ -17,6 +17,8 @@ struct LocalFoodSearch {
     var bestMenu: CanopyMenuItem?
     var saved = Section<CanopyFood>()
     var recent = Section<CanopyFood>()
+    /// Recent foods logged only as a serving. They come after everything else.
+    var unmeasured = Section<CanopyFood>()
     var served = Section<CanopyFood>()
     var plain = Section<CanopyFood>()
     var menu = Section<CanopyMenuItem>()
@@ -33,6 +35,8 @@ struct LocalFoodSearch {
         let match = CanopyFoodQuery(name)
         let tokens = Set(CommonFoods.words(name))
         let mine = CanopyFoodLibrary.ownMatches(library, query: words, typed: typed)
+        let recentFoods = mine.recent.filter { !$0.isUnmeasuredRecent }
+        let unmeasuredFoods = mine.recent.filter(\.isUnmeasuredRecent)
         let pcc = CanopyFoodLibrary.matches(dining, query: words, typed: typed)
         let current = common.loadedScope == nil && common.loadedKey == CanopyCommonSearch.words(in: query).lowercased()
         let foods = current ? CanopyFoodLibrary.setting(typed, on: common.foods) : []
@@ -59,14 +63,16 @@ struct LocalFoodSearch {
             guard typed == nil || food.hasTypedAmount else { return 0 }
             return scores[food.id] ?? 0
         }
-        let all = mine.saved + mine.recent + pcc + foods + items.map(\.usual)
+        let all = mine.saved + recentFoods + pcc + foods + items.map(\.usual)
         let direct = all.filter { score($0) > 0 }
         // Personal history breaks ties only after matching the dish and requested amount.
         let savedIDs = Set(mine.saved.map(\.id))
         func rank(_ food: CanopyFood) -> (Int, Int, Int, Int) {
             (score(food), savedIDs.contains(food.id) ? 1 : 0, food.logCount, food.wasEaten ? 1 : 0)
         }
+        // A food with no real measurement is the best match only when nothing else is one.
         let winner = direct.max { rank($0) < rank($1) }
+            ?? unmeasuredFoods.filter { score($0) > 0 }.max { rank($0) < rank($1) }
         let counted = CanopyTypedCalories(query) != nil
         needsAI = !counted && winner == nil && !(current && common.browsingRestaurant)
         var seen = Set<String>()
@@ -102,9 +108,14 @@ struct LocalFoodSearch {
             return Section(items: shown + more, limit: min(limit, direct.isEmpty ? more.count : shown.count))
         }
         saved = section(mine.saved, limit: mine.savedLimit, isMine: true) { $0 }
-        recent = section(mine.recent, limit: mine.recentLimit, isMine: true) { $0 }
+        recent = section(recentFoods, limit: mine.recentLimit, isMine: true) { $0 }
         served = section(pcc, limit: 3) { $0 }
         plain = section(foods, limit: 3) { $0 }
+        // Kept beside a common food of the same name, because its calories are your own.
+        let ownKeys = Set((mine.saved + recentFoods).map(key))
+        let others = unmeasuredFoods.filter { $0.id != best?.id && !ownKeys.contains(key($0)) }
+        let ordered = others.filter { score($0) > 0 } + others.filter { score($0) == 0 }
+        unmeasured = Section(items: ordered, limit: min(mine.recentLimit, ordered.count))
         menu = common.menuOf == nil ? section(items, limit: 3) { $0.usual } : Section(items: restaurants, limit: restaurants.count)
     }
 }

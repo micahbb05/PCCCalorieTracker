@@ -127,6 +127,12 @@ struct CanopyFood: Identifiable {
         }
     }
 
+    /// Logged but never saved, and only as a serving, which doesn't say how much food that was.
+    var isUnmeasuredRecent: Bool {
+        guard case .logged = origin, servingCount == nil, metricServing == nil else { return false }
+        return ["serving", "portion", "order", "meal"].contains(FoodUnits.plain(servingUnit))
+    }
+
     /// Nil unless this is a recipe, saved or logged before.
     var recipe: Recipe? {
         switch origin {

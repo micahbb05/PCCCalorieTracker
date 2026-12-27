@@ -446,7 +446,7 @@ struct CanopySearchResults<RowMenu: View>: View {
         let plain = results.plain.forDisclosure(false)
         let showsPlain = !plain.items.isEmpty && plain.limit > 0
         // The last card ends with Ask AI, unless something comes between them.
-        let endsWithAI = showsPlain && results.disclosureCount == 0 && ai.state == .idle
+        let endsWithAI = showsPlain && results.unmeasured.items.isEmpty && results.disclosureCount == 0 && ai.state == .idle
         Group {
             if let calories = CanopyTypedCalories(query) { row(calories.asFood, place: .alone) }
             if let best = results.best {
@@ -457,6 +457,7 @@ struct CanopySearchResults<RowMenu: View>: View {
             yourFoods(results)
             otherSections(results, extra: false)
             if showsPlain { commonFoods(plain, hasFooter: endsWithAI) }
+            unmeasuredFoods(results.unmeasured)
             if results.disclosureCount > 0 {
                 disclosure(count: results.disclosureCount, query: query)
                 if common.revealedQuery == query {
@@ -502,6 +503,18 @@ struct CanopySearchResults<RowMenu: View>: View {
                     common.showsAllRecent = true
                 }
             }
+        }
+    }
+
+    /// Recent foods logged only as "1 serving", under everything measured.
+    @ViewBuilder
+    private func unmeasuredFoods(_ section: LocalFoodSearch.Section<CanopyFood>) -> some View {
+        if !section.items.isEmpty {
+            let shown = section.items.prefix(common.showsAllUnmeasured ? .max : section.limit)
+            let hidden = section.items.count - shown.count
+            CanopyFoodHeading(title: "Recent, by serving", symbol: "clock")
+            rows(shown, endsCard: hidden == 0, mark: .recent)
+            if hidden > 0 { showMore(hidden) { common.showsAllUnmeasured = true } }
         }
     }
 
@@ -767,6 +780,7 @@ final class CanopyCommonSearch {
     var revealedQuery: String?
     var showsAllSaved = false
     var showsAllRecent = false
+    var showsAllUnmeasured = false
     var showsAllFoods = false
     var showsAllMenu = false
     var showsAllServed = false
@@ -865,6 +879,7 @@ final class CanopyCommonSearch {
     func showLessOfYourFoods() {
         showsAllSaved = false
         showsAllRecent = false
+        showsAllUnmeasured = false
     }
 
     private func show(_ results: CommonFoods.Results) {

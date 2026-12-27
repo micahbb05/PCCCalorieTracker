@@ -65,6 +65,37 @@ final class LocalFoodSearchTests: XCTestCase {
         XCTAssertEqual(dining.best?.id, "mine")
     }
 
+    func testUnmeasuredRecentFoodsComeLast() async {
+        func logged(_ name: String, _ amount: Double, _ unit: String) -> CanopyFood {
+            var food = CanopyFood(id: "\(name) \(unit)", name: name, calories: 400, nutrients: [:], servingAmount: amount, servingUnit: unit, origin: .logged(nil))
+            food.wasEaten = true
+            food.logCount = 50
+            return food
+        }
+        let serving = logged("Fried rice", 1, "Servings"), measured = logged("Fried rice with egg", 200, "g")
+        let result = await search("fried rice", library: [serving, measured])
+        XCTAssertNotNil(result.best)
+        XCTAssertNotEqual(result.best?.id, serving.id)
+        XCTAssertEqual(result.recent.items.map(\.id), [measured.id])
+        // Its calories are your own, so a common food of the same name doesn't replace it.
+        XCTAssertEqual(result.unmeasured.items.map(\.id), [serving.id])
+        XCTAssertEqual(result.unmeasured.limit, 1)
+
+        // Still the answer when nothing else is.
+        let only = logged("Xyzzy casserole", 1, "serving")
+        let alone = await search("xyzzy casserole", library: [only])
+        XCTAssertEqual(alone.best?.id, only.id)
+        XCTAssertTrue(alone.unmeasured.items.isEmpty)
+        XCTAssertFalse(alone.needsAI)
+
+        // Saved foods keep their place whatever they are measured in.
+        let saved = CanopyFood(id: "saved", name: "Fried rice", calories: 400, nutrients: [:], servingAmount: 1, servingUnit: "serving", origin: .saved(UUID()))
+        let kept = await search("fried rice", library: [saved])
+        XCTAssertEqual(kept.best?.id, "saved")
+        XCTAssertFalse(logged("Taco", 2, "taco").isUnmeasuredRecent)
+        XCTAssertFalse(logged("Soup", 1, "cup").isUnmeasuredRecent)
+    }
+
     func testCatalogQueries() async throws {
         let url = try XCTUnwrap(Bundle.main.url(forResource: "CommonFoods", withExtension: "tsv"))
         let rows = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")

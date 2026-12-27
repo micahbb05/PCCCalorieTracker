@@ -26,6 +26,8 @@ struct CanopyState {
         case fixRecipes(CanopyRecipeFix)
         /// The steps of a recipe with a timer going.
         case cooking(CanopyCooking.Running)
+        /// Asking people who missed the question in setup.
+        case shareFoods
 
         var id: String {
             switch self {
@@ -43,6 +45,7 @@ struct CanopyState {
             case let .burned(day): "burned-\(day)"
             case let .fixRecipes(fix): "fix-\(fix.id)"
             case let .cooking(running): "cooking-\(running.recipe.id)"
+            case .shareFoods: "share-foods"
             }
         }
     }

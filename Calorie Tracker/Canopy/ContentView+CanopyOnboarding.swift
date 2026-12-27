@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Setup in three steps: body details, goal, nutrients. The header shows the calories they work out to.
 struct CanopySetup {
-    enum Step: Hashable { case details, goal, nutrients, review }
+    enum Step: Hashable { case details, goal, nutrients, sharing, review }
 
     /// Where the numbers for calories burned at rest come from. Nil until someone chooses.
     enum Source { case health, details, measured }
@@ -185,6 +185,7 @@ extension ContentView {
                     case .details: AnyView(canopySetupBody)
                     case .goal: AnyView(canopySetupGoal)
                     case .nutrients: AnyView(canopySetupNutrients)
+                    case .sharing: AnyView(CanopySharingQuestion { _ in canopy.setup.path.append(.review) })
                     case .review: AnyView(alpineReview)
                     }
                 }
@@ -497,7 +498,7 @@ extension ContentView {
             }
         }
         .alpineBar {
-            AlpineAction(title: "Review plan") { canopy.setup.path.append(.review) }
+            AlpineAction(title: "Continue") { canopy.setup.path.append(.sharing) }
         }
     }
 

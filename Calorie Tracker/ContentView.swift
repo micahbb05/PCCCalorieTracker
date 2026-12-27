@@ -64,6 +64,8 @@ struct ContentView: View {
         let quickAddID: UUID?
         /// The serving as the package words it, such as "1 slice (21 g)".
         let servingDescription: String?
+        /// The scanned number, to look the food up when it's considered for the food list.
+        var barcode: String?
 
         var isCountBased: Bool {
             let u = servingUnit.trimmingCharacters(in: .whitespaces).lowercased()

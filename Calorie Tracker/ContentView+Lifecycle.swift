@@ -299,15 +299,29 @@ extension ContentView {
         scheduleAdaptiveWeightGoalEvaluation(force: true)
     }
 
+    /// Once, for people who skipped the question in setup or finished setup before it had one.
+    private func askToShareFoods() {
+        guard AppUI.isCanopy, hasCompletedOnboarding, !FoodSharing.hasAnswered() else { return }
+        Task {
+            // Anything the app was opened for comes first. It's asked another time then.
+            try? await Task.sleep(for: .seconds(1))
+            guard UIApplication.shared.applicationState == .active, hasCompletedOnboarding, !isShowingModal, !FoodSharing.hasAnswered() else { return }
+            canopy.sheet = .shareFoods
+        }
+    }
+
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
         AIJobAPI.sharedDefaults?.set(aiPortionMeasurementPreference.rawValue, forKey: AIJobAPI.portionPreferenceKey)
         if newPhase == .background {
             aiJobs.stopPolling()
+            FoodSharing.sendIfNeeded()
             if WatchAppSyncService.shared.hasWatchApp { updateWatchFoods() }
         }
         guard newPhase == .active else { return }
         CanopyCooking.shared.refresh()
         CommonFoodsUpdate.checkIfDue()
+        FoodSharing.sendIfNeeded()
+        askToShareFoods()
         adoptBackgroundCalorieArchives()
         adoptShortcutLogs()
         applyCentralTimeTransitions(forceMenuReload: false)

@@ -408,6 +408,14 @@ extension ContentView {
                 )
             }
             .presentationDragIndicator(.visible)
+        } else if case .shareFoods = sheet {
+            NavigationStack {
+                CanopySharingQuestion { _ in canopy.sheet = nil }
+            }
+            .canopyAlwaysDark()
+            .tint(Canopy.arc)
+            // Closed without an answer, it stays off and isn't asked again.
+            .onDisappear { if !FoodSharing.hasAnswered() { FoodSharing.answer(false) } }
         } else {
             canopyPageSheet(sheet)
         }
@@ -418,7 +426,7 @@ extension ContentView {
         let meal = genericMealGroup(for: Date())
         CanopySheet {
             switch sheet {
-            case .healthWorkout, .burned, .cooking: EmptyView()
+            case .healthWorkout, .burned, .cooking, .shareFoods: EmptyView()
             case .manual:
                 CanopyFoodEditor(
                     title: "Enter manually",
@@ -431,6 +439,7 @@ extension ContentView {
                 ) { portion, meal in
                     var portion = portion
                     if portion.food.name.trimmingCharacters(in: .whitespaces).isEmpty { portion.food.name = "Manual Entry" }
+                    FoodSharing.add(SharedFood(portion.food, proof: .typed))
                     logCanopyFoods([portion], to: meal ?? .snack)
                 }
             case let .review(food):
@@ -455,6 +464,9 @@ extension ContentView {
                     onDelete: saved.map { saved in { deleteCanopySavedFood(saved) } }
                 ) { portion, _ in
                     let food = canopySavedFood(portion, replacing: saved)
+                    if saved.map({ $0.calories != food.calories || $0.nutrientValues != food.nutrientValues }) ?? true {
+                        FoodSharing.add(SharedFood(portion.food, proof: .typed))
+                    }
                     if let index = quickAddFoods.firstIndex(where: { $0.id == food.id }) {
                         canopy.recipeFix = CanopyRecipeFix(from: quickAddFoods[index], to: food, in: recipes)
                         quickAddFoods[index] = food
@@ -635,6 +647,13 @@ extension ContentView {
                 } : nil,
                 phoneSource: aiReviewSource
             ) { portion, meal in
+                switch item.entrySource {
+                case .barcode:
+                    FoodSharing.add(SharedFood(scanned: food, reviewed: portion.food, proof: .barcode, brand: item.subtitle, barcode: item.barcode))
+                case .aiNutritionLabel:
+                    FoodSharing.add(SharedFood(scanned: food, reviewed: portion.food, proof: .label))
+                default: break
+                }
                 finishAIJobReview()
                 logCanopyFoods([portion], to: meal ?? .snack, sentAt: sentAt)
                 foodReviewItem = nil

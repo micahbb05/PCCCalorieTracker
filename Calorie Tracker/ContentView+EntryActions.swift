@@ -549,9 +549,8 @@ extension ContentView {
         return Double(normalized)
     }
 
-    func openFoodReview(for product: OpenFoodFactsProduct) {
-        presentFoodReview(
-            FoodReviewItem(
+    func openFoodReview(for product: OpenFoodFactsProduct, barcode: String) {
+        var item = FoodReviewItem(
             name: product.name,
             subtitle: product.brand,
             calories: product.calories,
@@ -562,7 +561,8 @@ extension ContentView {
             displayedNutrientKeys: nil,
             servingDescription: product.servingDescription
         )
-        )
+        item.barcode = barcode
+        presentFoodReview(item)
     }
 
     func openFoodReview(for result: FoodListResult) {

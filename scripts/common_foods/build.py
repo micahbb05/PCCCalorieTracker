@@ -226,4 +226,4 @@ def main(source, usda_path, output):
     print(len(out), "foods,", dict(dropped), f"{os.path.getsize(output) / 1e6:.1f} MB")
 
 
-main(*sys.argv[1:])
+if __name__ == "__main__": main(*sys.argv[1:])

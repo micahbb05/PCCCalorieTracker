@@ -102,7 +102,8 @@ extension View {
 }
 
 struct AlpinePage<Content: View>: View {
-    let step: Int
+    /// Nil for a page that isn't one of the steps, and can be answered either way.
+    let step: Int?
     let title: String
     let detail: String
     @ViewBuilder let content: Content
@@ -111,7 +112,7 @@ struct AlpinePage<Content: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Step \(step) of 3").textCase(.uppercase)
+                    Text(step.map { "Step \($0) of 3" } ?? "Optional").textCase(.uppercase)
                         .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Canopy.arc)
                     Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                     Text(detail).foregroundStyle(Canopy.headSecondary).fixedSize(horizontal: false, vertical: true)
@@ -149,12 +150,14 @@ struct AlpinePage<Content: View>: View {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HStack(spacing: 5) {
-                    ForEach(1...3, id: \.self) { index in
-                        Capsule().fill(index <= step ? Color.white : Color.white.opacity(0.22))
-                            .frame(width: 30, height: 4)
-                    }
-                }.accessibilityHidden(true)
+                if let step {
+                    HStack(spacing: 5) {
+                        ForEach(1...3, id: \.self) { index in
+                            Capsule().fill(index <= step ? Color.white : Color.white.opacity(0.22))
+                                .frame(width: 30, height: 4)
+                        }
+                    }.accessibilityHidden(true)
+                }
             }
         }
     }

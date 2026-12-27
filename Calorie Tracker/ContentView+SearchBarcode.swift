@@ -153,7 +153,7 @@ extension ContentView {
             isBarcodeLookupInFlight = false
             selectedFoodReviewMultiplier = 1.0
             DispatchQueue.main.async {
-                openFoodReview(for: product)
+                openFoodReview(for: product, barcode: barcode)
             }
             Haptics.notification(.success)
         } catch {

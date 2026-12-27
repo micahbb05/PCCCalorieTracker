@@ -300,7 +300,7 @@
   <div class="page-wrap">
     <span class="page-label">Legal</span>
     <h1 class="page-title">Privacy Policy</h1>
-    <p class="page-meta">Last updated: December 22, 2026</p>
+    <p class="page-meta">Last updated: December 26, 2026</p>
 
     <p class="page-intro">Calorie Tracker is designed with privacy in mind. This policy explains what data is processed by the app, where it is stored, and which third-party services are used for specific features.</p>
 
@@ -367,7 +367,8 @@
       <h2>6. Data Sent to External Services</h2>
       <p>The app makes limited network requests for specific features:</p>
       <ul>
-        <li><strong>USDA FoodData Central (via backend proxy)</strong> — your search query is sent to our Firebase backend and then to USDA</li>
+        <li><strong>Food list</strong> — searches use a food list kept on your device. About once a day the app asks our Firebase backend for a newer list and sends only the version it has</li>
+        <li><strong>Foods you type or scan</strong> — only if you choose to share them, foods you enter by hand and foods from a scanned barcode or nutrition label are sent to our Firebase backend to be considered for the food list everyone uses. This includes the food's name, brand, serving, nutrition and barcode, the day it was first sent, and a scrambled code used only to count how many people sent the same food. It does not include when you ate it, how much, or the rest of your log. Foods are reviewed with the help of AI services, and those added become part of a public list under the Open Database License. You can change your choice anytime in Settings with “Share the foods you add”</li>
         <li><strong>Open Food Facts</strong> — scanned barcode numbers are sent to retrieve nutrition data</li>
         <li><strong>PCC Dining Nutrislice API</strong> — menu data is fetched from Nutrislice endpoints</li>
         <li><strong>Google Gemini (via backend)</strong> — for AI plate estimates and food/label analysis, the app sends image data and selected food-item context to backend endpoints that call Gemini</li>

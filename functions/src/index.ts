@@ -13,6 +13,7 @@ import {
 } from "./recipes.js";
 import { checkVisionGroups } from "./visionGroups.js";
 import { statedPortion } from "./statedPortion.js";
+import { createSubmitFoods } from "./foodQueue.js";
 import { eatenPortion, isPlausibleLookup, withServingFields } from "./eatenAmount.js";
 
 admin.initializeApp();
@@ -3718,3 +3719,4 @@ export const {
   }
 });
 export { foodList } from "./foodList.js";
+export const submitFoods = createSubmitFoods({ verifyIdentity: verifyAIRequestIdentity });

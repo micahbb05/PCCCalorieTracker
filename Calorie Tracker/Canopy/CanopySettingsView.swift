@@ -103,6 +103,7 @@ extension ContentView {
         }
         .canopyTap(.plain)
         .modifier(restorePrompts)
+        CanopyFoodSharingSetting()
         Link(destination: URL(string: "https://calorie-tracker-364e3.web.app/privacy")!) {
             CanopySettingLink(title: "Privacy policy", symbol: "arrow.up.forward")
         }
@@ -169,6 +170,21 @@ private struct CanopySettingLink: View {
                 .accessibilityHidden(true)
         }
         .contentShape(.rect)
+    }
+}
+
+private struct CanopyFoodSharingSetting: View {
+    @AppStorage(FoodSharing.enabledKey) private var isEnabled = false
+
+    var body: some View {
+        CanopySettingToggle(
+            title: "Share the foods you add",
+            detail: "Foods you type or scan can be added to the list everyone searches. Never when or how much you ate.",
+            isOn: $isEnabled
+        )
+        .onChange(of: isEnabled) { _, isEnabled in
+            if !isEnabled { FoodSharing.clear() }
+        }
     }
 }
 

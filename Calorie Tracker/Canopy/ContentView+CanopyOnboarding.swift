@@ -196,22 +196,7 @@ extension ContentView {
     }
 
     private var alpineWelcome: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                AlpineHero()
-                    .padding(.top, -60)
-                Text("Your goals,\nyour pace.")
-                    .font(.system(.largeTitle, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
-                Text("Choose a daily calorie target or let it adjust with your activity.")
-                    .foregroundStyle(Canopy.headSecondary)
-                    .frame(maxWidth: 330)
-                    .padding(.horizontal, 24)
-            }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 20)
-        }
+        AlpineWelcome()
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -249,6 +234,8 @@ extension ContentView {
                 .foregroundStyle(.white)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
+            // The button is 360 wide on an iPad.
+            .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 404 : .infinity)
             .padding(.bottom, 10)
         }
         .disabled(canopy.setup.isConnecting)
@@ -502,22 +489,28 @@ extension ContentView {
         }
     }
 
-    private var alpineReview: some View {
-        ScrollView {
-            AlpineHero().padding(.top, -110).padding(.bottom, -30)
-            VStack(spacing: 22) {
-                Text("You’re all set.").font(.largeTitle.bold())
-                alpineTarget
-                if !trackedNutrientKeys.isEmpty {
-                    Text("Tracking: \(availableNutrients.filter { trackedNutrientKeys.contains($0.key) }.map(\.name).formatted(.list(type: .and)))")
-                        .foregroundStyle(Canopy.headSecondary)
-                }
-                Button("Edit goal") { canopy.setup.path = [.details, .goal] }
+    private var alpineReviewWords: some View {
+        VStack(spacing: 22) {
+            Text("You’re all set.").font(.largeTitle.bold())
+            alpineTarget
+            if !trackedNutrientKeys.isEmpty {
+                Text("Tracking: \(availableNutrients.filter { trackedNutrientKeys.contains($0.key) }.map(\.name).formatted(.list(type: .and)))")
+                    .foregroundStyle(Canopy.headSecondary)
             }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 500)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
+            Button("Edit goal") { canopy.setup.path = [.details, .goal] }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 500)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var alpineReview: some View {
+        AlpineScenePage {
+            alpineReviewWords.padding(.bottom, 20)
+        } phone: {
+            AlpineHero().padding(.top, -110).padding(.bottom, -30)
+            alpineReviewWords
         }
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
@@ -530,6 +523,8 @@ extension ContentView {
                 }
                 completeOnboarding()
             }
+            // The button is 360 wide on an iPad.
+            .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 404 : .infinity)
         }
     }
 

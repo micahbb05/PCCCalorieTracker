@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canopy Settings · Design review</title>
+<style>
+:root{color-scheme:light;--ink:#131a2b;--navy:#1a2b58;--body:#53617a;--blue:#2858c6;--line:#e4e9f2;--paper:#f4f6fa;--white:#fff;--green:#176447;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#e9eef6}
+button,a,input{font:inherit}
+button{color:inherit}
+button,a{-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #5281e9;outline-offset:3px}
+button{border:0;padding:0;background:none;cursor:pointer}
+a{color:var(--blue)}
+h1,h2,h3,p,figure{margin:0}
+.review{max-width:976px;margin:auto;padding:37px 28px 36px}
+.review-head{display:flex;justify-content:space-between;align-items:end;gap:24px;padding-bottom:22px;border-bottom:1px solid #cbd5e5}
+.review-head h1{font-size:clamp(30px,5vw,47px);line-height:1.04;letter-spacing:-.058em;color:var(--navy)}
+.review-head p{margin-top:10px;color:var(--body);font-size:14px}
+.review-nav{display:flex;gap:4px;border:1px solid #cbd5e5;border-radius:12px;padding:4px;background:#e0e7f1;flex-shrink:0}
+.review-nav a{text-decoration:none;border-radius:8px;padding:7px 11px;font-size:13px;font-weight:650;color:var(--body)}
+.review-nav a[aria-current]{background:white;color:var(--navy);box-shadow:0 1px 3px #1a2b5818}
+.gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px;margin-top:22px}
+.concept{display:flex;flex-direction:column;align-items:center;min-width:0}
+.concept figcaption{width:min(100%,394px);margin-bottom:13px}
+.concept h2{font-size:20px;line-height:1.25;letter-spacing:-.45px;color:var(--navy)}
+.concept figcaption p{font-size:13px;margin-top:5px;color:var(--body)}
+.device{width:min(100%,394px);height:790px;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);border:6px solid #17223a;border-radius:38px;box-shadow:0 17px 30px -21px #18284a96,0 0 0 1px #30405c;position:relative}
+.top{background:var(--navy);color:white;flex:none}
+.status{height:43px;display:flex;justify-content:space-between;align-items:center;padding:0 24px;position:relative;font-size:13px;font-weight:700}
+.island{position:absolute;left:50%;top:9px;transform:translateX(-50%);width:91px;height:24px;border-radius:18px;background:#0c1427}
+.signals{display:flex;gap:5px;align-items:center}
+.bars{display:flex;align-items:end;gap:2px;height:10px}
+.bars i{width:2.5px;background:white;border-radius:1px}
+.bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:6px}.bars i:nth-child(3){height:8px}.bars i:nth-child(4){height:10px}
+.wifi{border-top:2px solid white;border-radius:50%;width:12px;height:9px;position:relative}
+.wifi:after{content:"";position:absolute;top:2px;left:3px;width:6px;height:4px;border-radius:50%;border-top:2px solid white}
+.battery{width:18px;height:9px;border:1px solid #b9c6e6;border-radius:3px;position:relative}
+.battery:before{content:"";position:absolute;inset:1px;background:white;border-radius:1px}
+.battery:after{content:"";position:absolute;right:-3px;top:2px;height:3px;width:1px;background:#b9c6e6}
+.navbar{padding:0 19px;height:42px;display:flex;align-items:center}
+.back{color:white;min-height:42px;display:flex;gap:9px;align-items:center;font-size:14px;font-weight:600}
+.arrow{width:8px;height:8px;border-top:1.8px solid;border-right:1.8px solid;transform:rotate(45deg);flex:none}
+.back .arrow{transform:rotate(225deg);margin-left:2px}
+.screen-title{padding:3px 19px 17px;font-size:32px;letter-spacing:-1.5px;line-height:1.1;font-weight:750}
+.screen{overflow:auto;flex:1;padding:17px 15px 22px;scrollbar-width:none;overscroll-behavior:contain}
+.screen::-webkit-scrollbar{display:none}
+.home-indicator{height:20px;display:grid;place-items:center;flex:none}
+.home-indicator:after{content:"";height:4px;width:112px;background:#182039;border-radius:4px}
+.group+ .group{margin-top:16px}
+.group-title{font-size:13px;line-height:1.2;font-weight:700;color:var(--body);margin:0 0 7px 3px}
+.group-body{background:white;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row{width:100%;text-align:left;min-height:52px;padding:10px 13px;display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--ink);position:relative}
+.row+ .row,.group-body> *+*{border-top:1px solid var(--line)}
+button.row:hover,a.row:hover{background:#f7f9fe}
+button.row:focus-visible,a.row:focus-visible{outline-offset:-3px}
+.directory .row{min-height:74px}
+.glyph{width:32px;height:32px;border-radius:10px;background:#eaf1fe;color:var(--blue);display:grid;place-items:center;flex:none;font-size:19px;font-weight:650;line-height:1}
+.glyph i{font-style:normal}
+.label{flex:1;min-width:0}
+.label strong{display:block;font-size:15px;line-height:1.24;font-weight:680;letter-spacing:-.13px}
+.detail{display:block;color:var(--body);font-size:12.5px;line-height:1.31;margin-top:4px}
+.value{font-size:12px;color:var(--body);font-weight:600;text-align:right}
+.value.good{color:var(--green);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.value.good:before{content:"";height:6px;width:6px;background:#22865e;border-radius:50%}
+.row .arrow{color:#63728a;margin-left:2px;margin-right:2px;width:7px;height:7px}
+.switch{width:38px;height:23px;border-radius:20px;background:#dce3ee;border:1px solid #bdc9da;position:relative;flex:none}
+.switch:after{content:"";position:absolute;width:17px;height:17px;top:2px;left:2px;border-radius:50%;background:white;box-shadow:0 1px 2px #17223a38;transition:transform .14s ease}
+[aria-checked=true] .switch{background:var(--blue);border-color:var(--blue)}
+[aria-checked=true] .switch:after{transform:translateX(15px)}
+.row[aria-disabled=true]{cursor:default}
+.row[aria-disabled=true] .switch{opacity:.46}
+.action{padding:6px 9px;border-radius:8px;background:#eaf1fe;color:var(--blue);font-size:12.5px;font-weight:700;white-space:nowrap;min-height:34px}
+.action:hover{background:#dce8fc}
+.check{font-size:17px;color:var(--blue);font-weight:750}
+.note{font-size:12.5px;line-height:1.39;color:var(--body);margin:8px 4px 0}
+.disclosure{padding:10px 13px;font-size:12.5px;color:var(--body)}
+.disclosure summary{cursor:pointer;color:var(--blue);font-weight:650}
+.disclosure p{margin-top:6px}
+dialog{border:1px solid var(--line);border-radius:19px;padding:22px;width:min(370px,calc(100% - 32px));color:var(--ink);box-shadow:0 16px 50px #14254a37}
+dialog::backdrop{background:#15254366}
+dialog h2{font-size:20px;line-height:1.2}
+dialog p{color:var(--body);font-size:14px;margin-top:10px}
+.dialog-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:17px}
+.dialog-actions button{min-height:42px;padding:8px 12px;border-radius:9px;font-weight:650;font-size:14px;background:#edf1f8}
+.dialog-actions .primary{color:white;background:var(--blue)}
+@media(max-width:730px){.review{padding-inline:18px}.gallery{gap:18px}.device{border-width:4px}.directory .row{min-height:76px}}
+@media(max-width:650px){.review-head{align-items:start;flex-direction:column;gap:14px}.gallery{grid-template-columns:1fr;gap:25px}.concept figcaption{padding-inline:3px}}
+@media(prefers-reduced-motion:reduce){.switch:after{transition:none}}
+</style>
+</head>
+<body>
+<main class="review">
+  <header class="review-head">
+    <div><h1>Canopy Settings</h1><p id="review-description">Two ways to make the first screen easier to scan.</p></div>
+    <nav class="review-nav" aria-label="Design review"><a href="./index.html" id="layouts-link">Layouts</a><a href="?view=details" id="details-link">Detail screens</a></nav>
+  </header>
+  <div class="gallery" id="gallery"></div>
+</main>
+<dialog id="prompt" aria-labelledby="prompt-title">
+  <h2 id="prompt-title"></h2>
+  <p id="prompt-copy"></p>
+  <div class="dialog-actions"></div>
+</dialog>
+<script>
+const icons = {tracking:'≡', ai:'✧', data:'⇅', appearance:'◐', about:'ⓘ'};
+const names = {tracking:'Tracking',ai:'AI & permissions',data:'Devices & data',appearance:'Appearance',about:'About & setup',nutrients:'Nutrients',units:'Portion units',icon:'App icon',goals:'Goals'};
+const defaults = {reminders:true, menu:false, food:true, week:false, servings:true, labels:false, screenshots:false, sharing:false, units:'Weight', icon:'Standard', sync:'Up to date', healthPrimary:false, nutrients:['Protein','Carbs','Fat']};
+const state = structuredClone(defaults);
+const isDetails = new URLSearchParams(location.search).get('view') === 'details';
+const panels = isDetails ? [
+  {title:'AI & permissions', description:'See what goes to Google and what your iPhone can do.', layout:'directory', page:'ai'},
+  {title:'Devices & data', description:'Check sync and find export and restore in one place.', layout:'directory', page:'data'}
+] : [
+  {title:'A · Category list', description:'Five destinations with short summaries and a sync status.', layout:'directory', page:'home'},
+  {title:'B · Quick controls', description:'Change common tracking settings directly from the first screen.', layout:'quick', page:'home'}
+];
+panels.forEach(panel => Object.assign(panel, {history: panel.page === 'home' ? [] : ['home'], positions:{}}));
+const arrow = '<span class="arrow" aria-hidden="true"></span>';
+const glyph = key => key ? '<span class="glyph" aria-hidden="true"><i>' + icons[key] + '</i></span>' : '';
+const label = (title, detail) => '<span class="label"><strong>'+title+'</strong>'+(detail?'<span class="detail">'+detail+'</span>':'')+'</span>';
+const value = (text, good=false) => text ? '<span class="value'+(good?' good':'')+'">'+text+'</span>' : '';
+const group = (title, rows, extra='') => '<section class="group '+extra+'">'+(title?'<h3 class="group-title">'+title+'</h3>':'')+'<div class="group-body">'+rows.join('')+'</div></section>';
+const route = (page, {title=names[page], detail, icon, status, good}={}) => '<button class="row" data-page="'+page+'">'+glyph(icon)+label(title,detail)+value(status,good)+arrow+'</button>';
+const toggle = (key, title, detail, disabled=false) => '<button class="row" type="button" role="switch" aria-label="'+title+'" aria-checked="'+Boolean(state[key])+'" '+(disabled?'aria-disabled="true"':'data-toggle="'+key+'"')+'>'+label(title,detail)+'<span class="switch" aria-hidden="true"></span></button>';
+const action = (key, title, detail) => '<button class="row" data-action="'+key+'">'+label(title,detail)+arrow+'</button>';
+const external = (url, title) => '<a class="row" href="'+url+'" target="_blank" rel="noopener">'+label(title)+'<span class="value" aria-hidden="true">↗</span></a>';
+const statusRow = (title, detail, status) => '<div class="row">'+label(title,detail)+value(status)+'</div>';
+const note = text => '<p class="note">'+text+'</p>';
+const disclosure = (title, text) => '<details class="disclosure"><summary>'+title+'</summary><p>'+text+'</p></details>';
+const tracking = () => [
+  route('nutrients',{status:String(state.nutrients.length)}),
+  toggle('reminders','Meal reminders','When you miss a meal you usually log'),
+  toggle('menu','PCC menu','Dining hall food on the Add page')
+];
+const destinations = () => [
+  route('ai',{detail:'Google access, estimates, screenshots',icon:'ai'}),
+  route('data',{detail:'iCloud, Apple Health, export and restore',icon:'data',status:state.sync === 'Up to date' ? 'Synced' : state.sync,good:state.sync === 'Up to date'}),
+  route('appearance',{detail:'App icon',icon:'appearance'}),
+  route('about',{detail:'Privacy policy, food sources, setup',icon:'about'})
+];
+const choice = (key, title) => {
+  const checked = key === 'nutrients' ? state.nutrients.includes(title) : state[key] === title;
+  return '<button class="row" aria-pressed="'+checked+'" data-choice="'+key+'" data-option="'+title+'">'+label(title)+(checked?'<span class="check" aria-hidden="true">✓</span>':'')+'</button>';
+};
+const pages = {
+  home: panel => panel.layout === 'directory'
+    ? group('', [route('tracking',{detail:'Nutrients, meal reminders, PCC menu',icon:'tracking'}), ...destinations()], 'directory')
+    : group('Tracking',tracking()) + group('More settings',destinations(),'directory'),
+  tracking: () => group('',tracking()),
+  ai: () =>
+    group('Google AI', [
+      toggle('food','Photos and meals','Shares the photo, recipe or text you give it'),
+      toggle('week','Weekly write-up','Shares recent food, exercise and weight'),
+      disclosure('See what’s sent', 'Photos and meals use what you submit. The weekly write-up uses recent foods, calories, protein, exercise, your goal and weight, including some Apple Health data.')
+    ]) +
+    group('Estimates', [
+      route('units',{status:state.units}),
+      toggle('servings','Estimate unclear servings','When a label only says “serving” or “each”')
+    ]) +
+    group('On this iPhone', [
+      toggle('labels','Read nutrition labels on this iPhone','Unclear labels and food photos can still use Google AI'),
+      toggle('offline','Estimate when offline','Requires Apple Intelligence on this iPhone',true),
+      toggle('screenshots','Find food screenshots','Requires full photo library access')
+    ]),
+  data: () =>
+    group('Sync', [
+      '<div class="row">'+label('iCloud',state.sync)+'<button class="action" data-action="sync" '+(state.sync==='Syncing…'?'disabled':'')+'>Sync now</button></div>',
+      state.healthPrimary
+        ? statusRow('Apple Health','Supplies workouts, steps and body details','This iPhone')
+        : '<div class="row">'+label('Apple Health','Another iPhone supplies Health data')+'<button class="action" data-action="health">Use this iPhone</button></div>'
+    ]) +
+    group('Backups',[
+      action('export','Export data','Spreadsheet or full copy'),
+      action('restore','Restore from export','Use a full copy you saved earlier')
+    ]) +
+    group('Food sharing',[
+      toggle('sharing','Share foods you add','Adds food details to the public search. Meal times and amounts stay private.')
+    ]),
+  appearance: () => group('',[route('icon',{status:state.icon})]),
+  about: () => group('',[
+    external('https://calorie-tracker-364e3.web.app/privacy','Privacy policy'),
+    external('https://www.opennutrition.app','Food data from OpenNutrition'),
+    action('setup','Go through setup again')
+  ]),
+  nutrients: () => group('', ['Protein','Carbs','Fat','Fiber','Sodium','Sugar'].map(nutrient=>choice('nutrients',nutrient))) +
+    note('Choose which nutrients appear throughout the app.'),
+  units: () => group('', ['Weight','Cups & pieces'].map(unit=>choice('units',unit))) +
+    note('Used when AI has more than one reasonable way to describe a serving.'),
+  icon: () => group('', ['Standard','Pink'].map(icon=>choice('icon',icon))),
+  goals: () => group('',[route('home',{title:'Settings'})])
+};
+const statusBar = '<div class="status" aria-hidden="true"><span>9:41</span><i class="island"></i><span class="signals"><span class="bars"><i></i><i></i><i></i><i></i></span><i class="wifi"></i><i class="battery"></i></span></div>';
+const gallery = document.querySelector('#gallery');
+const prompt = document.querySelector('#prompt');
+document.querySelector(isDetails?'#details-link':'#layouts-link').setAttribute('aria-current','page');
+if(isDetails) document.querySelector('#review-description').textContent='A closer look at the two busiest settings categories.';
+gallery.innerHTML = panels.map((panel, index) => '<figure class="concept"><figcaption><h2 id="concept-'+index+'">'+panel.title+'</h2><p>'+panel.description+'</p></figcaption><div class="device" data-panel="'+index+'" role="region" aria-labelledby="concept-'+index+'"><header class="top">'+statusBar+'<div class="navbar"></div><div class="screen-title" role="heading" aria-level="3" tabindex="-1"></div></header><div class="screen"></div><div class="home-indicator" aria-hidden="true"></div></div></figure>').join('');
+
+function render(index, navigation = false){
+  const panel = panels[index], device = gallery.querySelector('[data-panel="'+index+'"]');
+  const title = device.querySelector('.screen-title'), nav = device.querySelector('.navbar'), screen = device.querySelector('.screen');
+  const offset = navigation ? (panel.positions[panel.page] || 0) : screen.scrollTop;
+  const previous = panel.history.at(-1);
+  const back = previous === 'home' ? 'Settings' : names[previous] || (panel.page === 'home' ? 'Goals' : '');
+  nav.innerHTML = back ? '<button class="back" data-back>'+arrow+back+'</button>' : '';
+  title.textContent = panel.page === 'home' ? 'Settings' : names[panel.page];
+  screen.innerHTML = pages[panel.page](panel);
+  screen.scrollTop = offset;
+  if(navigation) title.focus({preventScroll:true});
+}
+
+function refresh(control){
+  const index = control.closest('[data-panel]').dataset.panel;
+  const match = Object.entries(control.dataset)[0];
+  panels.forEach((_, panelIndex)=>render(panelIndex));
+  if(match){
+    const controls = gallery.querySelector('[data-panel="'+index+'"]').querySelectorAll('button');
+    [...controls].find(button=>button.dataset[match[0]]===match[1] && button.dataset.option===control.dataset.option)?.focus({preventScroll:true});
+  }
+}
+
+function ask(title, copy, options){
+  prompt.querySelector('h2').textContent = title;
+  prompt.querySelector('p').textContent = copy;
+  const actions = prompt.querySelector('.dialog-actions');
+  actions.replaceChildren();
+  for(const [name, callback] of options){
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.classList.toggle('primary', Boolean(callback));
+    button.addEventListener('click', () => { prompt.close(); callback?.(); });
+    actions.append(button);
+  }
+  prompt.showModal();
+}
+const consent = {
+  food:['Use Google AI for photos and meals?', 'The photo, words or recipe you submit go to Google Gemini to estimate the food and calories.'],
+  week:['Allow AI weekly write-ups?', 'Your recent foods, calories, protein, exercise, goal and weight go to Google Gemini when you open the write-up.'],
+  screenshots:['Allow full photo access?', 'Canopy checks recent screenshots for nutrition facts or recipes when you open the app. Matching screenshots can go to Google AI.'],
+  sharing:['Share foods you add?', 'Food names, brands, servings, nutrition and barcodes can become public. Your identity, meal times and amounts stay private.']
+};
+gallery.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if(!button) return;
+  const index = Number(button.closest('[data-panel]').dataset.panel), panel = panels[index];
+  const {page, back, toggle: key, choice: setting, option, action: operation} = button.dataset;
+  if(page || back !== undefined){
+    panel.positions[panel.page] = button.closest('.device').querySelector('.screen').scrollTop;
+    if(page){
+      panel.history.push(panel.page);
+      panel.page = page;
+    }else{
+      panel.page = panel.history.pop() || 'goals';
+    }
+    render(index,true);
+  }
+  if(key){
+    const change = () => {state[key] = !state[key]; refresh(button);};
+    if(!state[key] && consent[key]){
+      const showPermission = () => ask(...consent[key],[['Cancel'],['Allow',change]]);
+      if(key === 'screenshots' && !state.food){
+        ask(...consent.food,[['Cancel'],['Allow',()=>{state.food=true;showPermission();}]]);
+      }else showPermission();
+    }else change();
+  }
+  if(setting){
+    state[setting] = setting === 'nutrients'
+      ? (state.nutrients.includes(option) ? state.nutrients.filter(item=>item!==option) : [...state.nutrients,option])
+      : option;
+    refresh(button);
+  }
+  if(operation === 'sync'){
+    state.sync = 'Syncing…';
+    refresh(button);
+    setTimeout(()=>{state.sync='Up to date';panels.forEach((_, panelIndex)=>render(panelIndex));},800);
+  }
+  if(operation === 'health'){
+    ask('Use this iPhone for Apple Health?', 'This iPhone will supply workouts, steps and body details for your synced calorie estimates.', [
+      ['Cancel'],['Use this iPhone',()=>{state.healthPrimary=true;refresh(button);}]
+    ]);
+  }
+  if(operation === 'export'){
+    ask('Export data','Choose a spreadsheet for Numbers or Excel, or a full copy you can use to restore your data.',[
+      ['Cancel'],['Spreadsheet',()=>preview('Spreadsheet')],['Full copy',()=>preview('Full copy')]
+    ]);
+  }
+  if(operation === 'restore') ask('Restore from export','Choose a full copy that you previously exported from Canopy.',[['Cancel'],['Choose file',()=>preview('Choose file')]]);
+  if(operation === 'setup') ask('Go through setup again?', 'This opens the setup flow from the beginning.', [['Cancel'],['Open setup',()=>preview('Setup')]]);
+});
+function preview(title){
+  ask(title,'This action is simulated in the HTML mockup.',[['Done']]);
+}
+panels.forEach((_, index)=>render(index));
+</script>
+</body>
+</html>

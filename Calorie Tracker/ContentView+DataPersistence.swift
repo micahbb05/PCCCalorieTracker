@@ -124,6 +124,7 @@ extension ContentView {
 
     /// Food added to or removed from a finished day changes what it left to balance.
     func recountCalorieBalance(afterChanging identifier: String) {
+        guard isCurrentDevicePrimaryHealthSource else { return }
         // Any of a break's days can change what it adds.
         defer {
             if settleBreak() {
@@ -165,6 +166,7 @@ extension ContentView {
 
     /// Re-reads the last finished day from Health and fixes its burn, goal, and calorie balance.
     func correctCompletedDayIfNeeded() {
+        guard isCurrentDevicePrimaryHealthSource else { return }
         guard !isCorrectingCompletedDay, let correction = CompletedDayCorrection.load() else { return }
         isCorrectingCompletedDay = true
         startLiveInputTimeout()
@@ -426,6 +428,7 @@ extension ContentView {
     /// Background refresh saves newer totals while the app is suspended. Pick them up before
     /// using the in-memory copies, which would otherwise show and re-save older numbers.
     func adoptBackgroundCalorieArchives() {
+        guard isCurrentDevicePrimaryHealthSource else { return }
         if let goals = decodedArchive(storedDailyCalorieGoalArchiveData, as: [String: Int].self) {
             dailyCalorieGoalArchive = goals
         }
@@ -647,7 +650,13 @@ extension ContentView {
 
     func syncCurrentDayGoalArchive() {
         guard !isDayRolloverPending else { return }
-        guard hasLiveCalorieInputsToday else {
+        guard isCurrentDevicePrimaryHealthSource else {
+            syncWidgetSnapshot()
+            return
+        }
+        // Health also says it isn't connected before it has been asked, so wait for its answer.
+        guard healthKitService.hasFreshDataToday,
+              stepActivityService.hasFreshDataToday || healthKitService.authorizationState != .connected else {
             // Only totals based on real Health data are saved; settings still reach the widget.
             syncWidgetSnapshot()
             return

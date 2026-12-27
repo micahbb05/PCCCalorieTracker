@@ -87,6 +87,115 @@ final class SyncMergeTests: XCTestCase {
         }
     }
 
+    func testDerivedProgressMergeKeepsPhoneTotalsAndDropsLegacyHealthFields() throws {
+        let view = ContentView()
+        let today = view.todayDayIdentifier
+        let earlier = "2026-12-22"
+        func payload(goals: [String: Int], burned: [String: Int], foods: [QuickAddFood]) throws -> CloudSyncPayload {
+            let seed = view.cloudSyncPayload
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(seed)) as? [String: Any])
+            json["dailyCalorieGoalArchiveData"] = try XCTUnwrap(StableJSON.string(goals))
+            json["dailyBurnedCalorieArchiveData"] = try XCTUnwrap(StableJSON.string(burned))
+            json["quickAddFoodsData"] = try XCTUnwrap(StableJSON.string(foods))
+            json["healthWeighInsData"] = "legacy weigh-ins"
+            json["syncedHealthProfileData"] = "legacy profile"
+            json["syncedTodayWorkoutsData"] = "legacy workouts"
+            json["dailyExerciseArchiveData"] = "legacy exercise archive"
+            json["healthWorkoutChangesData"] = "legacy workout corrections"
+            json["manualProfileWeightPounds"] = 180
+            json["weightGoalStateData"] = "legacy weight plan"
+            return try JSONDecoder().decode(CloudSyncPayload.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+
+        let phone = try payload(goals: [today: 2300], burned: [today: 2600], foods: [food("Toast")])
+        let ipad = try payload(goals: [today: 1800, earlier: 2100], burned: [today: 1900, earlier: 2400], foods: [food("Soup")])
+        let merged = view.mergedCloudSyncPayload(primary: ipad, secondary: phone, progress: phone, previousProgress: ipad)
+        XCTAssertEqual(view.decodedArchive(merged.dailyCalorieGoalArchiveData, as: [String: Int].self), [today: 2300, earlier: 2100])
+        XCTAssertEqual(view.decodedArchive(merged.dailyBurnedCalorieArchiveData, as: [String: Int].self), [today: 2600, earlier: 2400])
+        let foods = try XCTUnwrap(view.decodedArchive(merged.quickAddFoodsData, as: [QuickAddFood].self))
+        XCTAssertEqual(Set(foods.map(\.name)), ["Toast", "Soup"])
+        XCTAssertNil(merged.healthWeighInsData)
+        XCTAssertNil(merged.syncedHealthProfileData)
+        XCTAssertNil(merged.syncedTodayWorkoutsData)
+        XCTAssertTrue(merged.dailyExerciseArchiveData.isEmpty)
+        XCTAssertNil(merged.healthWorkoutChangesData)
+        XCTAssertNil(merged.manualProfileWeightPounds)
+        XCTAssertNil(merged.weightGoalStateData)
+    }
+
+    func testTheNewestSharingAnswerCoversEveryDevice() {
+        let yes = SharingAnswer(isOn: true, givenAt: 10), laterNo = SharingAnswer(isOn: false, givenAt: 20)
+        XCTAssertEqual(SharingAnswers.merged(["a": yes], ["a": laterNo]), ["a": laterNo])
+        XCTAssertEqual(SharingAnswers.merged(["a": laterNo], ["a": yes]), ["a": laterNo])
+        // A device that hasn't been asked changes nothing.
+        XCTAssertEqual(SharingAnswers.merged([:], ["a": yes]), ["a": yes])
+        // Neither is known to be newer, so nothing is sent without a clear yes.
+        let oldYes = SharingAnswer(isOn: true, givenAt: 0), oldNo = SharingAnswer(isOn: false, givenAt: 0)
+        XCTAssertEqual(SharingAnswers.merged(["a": oldYes], ["a": oldNo]), ["a": oldNo])
+        XCTAssertEqual(SharingAnswers.merged(["a": oldNo], ["a": oldYes]), ["a": oldNo])
+    }
+
+    @MainActor
+    func testSharingAnswersReachWhereTheAppReadsThem() throws {
+        let names = (0..<4).map { _ in "answers-\(UUID().uuidString)" }
+        let stores = try names.map { try XCTUnwrap(UserDefaults(suiteName: $0)) }
+        defer { zip(names, stores).forEach { $1.removePersistentDomain(forName: $0) } }
+        let (phone, phoneShared, pad, padShared) = (stores[0], stores[1], stores[2], stores[3])
+
+        SharingAnswers.record(in: pad, shared: padShared)
+        XCTAssertTrue(SharingAnswers.saved(pad).isEmpty)
+
+        // Answered before their times were kept.
+        phone.set(true, forKey: FoodSharing.enabledKey)
+        phoneShared.set(true, forKey: AIConsent.food.rawValue)
+        SharingAnswers.record(givenAt: 0, in: phone, shared: phoneShared)
+        SharingAnswers.apply(SharingAnswers.saved(phone), to: pad, shared: padShared)
+        XCTAssertTrue(FoodSharing.isEnabled(pad))
+        XCTAssertTrue(padShared.bool(forKey: AIConsent.food.rawValue))
+        XCTAssertNil(padShared.object(forKey: AIConsent.week.rawValue))
+
+        // Turned off on the iPad, which the iPhone follows.
+        padShared.set(false, forKey: AIConsent.food.rawValue)
+        SharingAnswers.record(in: pad, shared: padShared)
+        let merged = SharingAnswers.merged(SharingAnswers.saved(phone), SharingAnswers.saved(pad))
+        SharingAnswers.apply(merged, to: phone, shared: phoneShared)
+        XCTAssertEqual(phoneShared.object(forKey: AIConsent.food.rawValue) as? Bool, false)
+        XCTAssertTrue(FoodSharing.isEnabled(phone))
+        XCTAssertEqual(SharingAnswers.saved(phone), merged)
+    }
+
+    func testFirstDeviceIsPrimaryAndEveryOtherIsSecondary() {
+        XCTAssertTrue(AppDeviceIdentity.isPrimary("pad", primaryID: "", legacyPrimaryID: ""))
+        XCTAssertTrue(AppDeviceIdentity.isPrimary("pad", primaryID: "pad", legacyPrimaryID: "phone"))
+        XCTAssertFalse(AppDeviceIdentity.isPrimary("phone", primaryID: "pad", legacyPrimaryID: "phone"))
+        XCTAssertTrue(AppDeviceIdentity.isPrimary("phone", primaryID: "", legacyPrimaryID: "phone"))
+        XCTAssertFalse(AppDeviceIdentity.isPrimary("pad", primaryID: "", legacyPrimaryID: "phone"))
+    }
+
+    func testSavedSettingsFollowTheSamePrimaryRule() throws {
+        let name = "primary-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertTrue(AppDeviceIdentity.isPrimary(defaults: defaults))
+        defaults.set("another device", forKey: "primaryHealthSourceDeviceID")
+        XCTAssertFalse(AppDeviceIdentity.isPrimary(defaults: defaults))
+        defaults.set(AppDeviceIdentity.currentDeviceID(defaults: defaults), forKey: "primaryHealthSourceDeviceID")
+        XCTAssertTrue(AppDeviceIdentity.isPrimary(defaults: defaults))
+    }
+
+    func testCloudDataWithoutAPrimaryBelongsToTheDeviceThatSavedIt() {
+        func envelope(primary: String?, savedBy origin: String?) -> CloudSyncEnvelope {
+            var payload = ContentView().cloudSyncPayload
+            payload.primaryHealthSourceDeviceID = primary
+            payload.primaryHealthSourceDeviceTypeRaw = primary == nil ? nil : CloudSyncOriginDeviceType.iphone.rawValue
+            return CloudSyncEnvelope(updatedAt: 1, payload: payload, storageVersion: 3, originDeviceType: .ipad, originDeviceID: origin)
+        }
+        XCTAssertEqual(envelope(primary: "phone", savedBy: "pad").primaryDevice?.id, "phone")
+        XCTAssertEqual(envelope(primary: nil, savedBy: "pad").primaryDevice?.id, "pad")
+        XCTAssertEqual(envelope(primary: nil, savedBy: "pad").primaryDevice?.typeRaw, CloudSyncOriginDeviceType.ipad.rawValue)
+        XCTAssertNil(envelope(primary: nil, savedBy: nil).primaryDevice)
+    }
+
     func testSameWorkoutUnderTwoIDsKeepsThePreferredCopy() throws {
         let view = ContentView()
         let date = Date(timeIntervalSince1970: 1_000)

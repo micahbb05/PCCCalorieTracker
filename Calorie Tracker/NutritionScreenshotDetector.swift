@@ -47,6 +47,8 @@ final class NutritionScreenshotDetector: ObservableObject {
     func scanIfNeeded(portionMeasurementPreference: AIPortionMeasurementPreference) {
         guard Self.isEnabled, Self.hasFullPhotoAccess, CanopyAIAccess.shared.runsByItself else { return }
         guard scanTask == nil, !isActive else { return }
+        // Said no before, so it isn't asked again just for opening the app.
+        guard !AIConsent.food.isDeclined else { return }
 
         scanTask = Task { [weak self] in
             await self?.scan(portionMeasurementPreference: portionMeasurementPreference)
@@ -83,6 +85,7 @@ final class NutritionScreenshotDetector: ObservableObject {
             return
         }
 
+        guard await AIConsentQuestion.allows(.food) else { return }
         pendingAssetIdentifiers = matchedIDs
         pendingFingerprints = matches.compactMap(\.fingerprint)
         let thumbnail = Self.thumbnail(from: matchedImages[0])

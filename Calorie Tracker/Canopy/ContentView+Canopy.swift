@@ -26,6 +26,8 @@ struct CanopyState {
         case fixRecipes(CanopyRecipeFix)
         /// The steps of a recipe with a timer going.
         case cooking(CanopyCooking.Running)
+        /// Asking people who missed the question in setup.
+        case shareFoods
 
         var id: String {
             switch self {
@@ -43,12 +45,15 @@ struct CanopyState {
             case let .burned(day): "burned-\(day)"
             case let .fixRecipes(fix): "fix-\(fix.id)"
             case let .cooking(running): "cooking-\(running.recipe.id)"
+            case .shareFoods: "share-foods"
             }
         }
     }
 
     /// One setting opened from a row on Goals.
     enum GoalSheet: Hashable, Identifiable {
+        /// On an iPad.
+        case settings
         case basis
         case nutrientList
         case nutrient(String)
@@ -142,6 +147,7 @@ extension ContentView {
         // Leaving a past day ends looking at it, so the tab opens on today.
         .onChange(of: selectedTab) { old, _ in
             if old == .today { canopy.shownDay = nil }
+            foodSharingPromptTask?.cancel()
         }
         .tabViewBottomAccessory(isEnabled: !jobs.isEmpty || !timers.isEmpty) {
             HStack(spacing: 0) {

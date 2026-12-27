@@ -1,0 +1,66 @@
+# OpenNutrition foods whose calories were clearly wrong for the food named. They keep their name and id, and take USDA's numbers.
+# OpenNutrition id	FDC id	name
+fd_eSo2WAVOWafC	167959	Air-popped popcorn
+fd_9JuHl8rd6bnd	2706241	Roasted cod
+fd_Mvo8qCWGiu2Y	2709247	Canned papaya
+fd_E56UA3icrDal	2710646	Old Fashioned
+fd_4iifAhXWf5Vm	2710653	Tom Collins
+fd_ZLKtlBOVbonP	2710643	Mint Julep
+fd_bfa7CpT6qOP2	2710638	Margarita
+fd_jJTarLWQe11b	2710683	Frozen margarita
+fd_gB4PcXr1KYg3	2710702	Gin
+fd_WsFVURzrDhyK	2710114	Minestrone soup
+fd_S7JcG2vrvTfW	2708952	Fried rice
+fd_2Rg6i8dUkp2T	2708408	Steamed white rice
+fd_mvK0OmmzYylZ	2707134	Chicken soup
+fd_7yjHjqXpncnV	2708312	Waffles
+fd_58IHxX4lrE70	172751	Croutons
+fd_nunV760x1h5h	174967	Shortbread cookie
+fd_ClRskc5eRNJA	2707909	Chocolate chip cookie
+fd_DW4E7WQKswrt	2705809	Alfredo sauce
+fd_SI3EPw9HQHDL	2706794	General Tso's chicken
+fd_7fispF2pqPuv	2708071	Beignets
+fd_svYWwfgaAY5P	2708589	Chicken chimichanga
+fd_xkWlm2dN3WkU	2705456	Frozen yogurt sandwich
+fd_m0CddsfbNc88	2706174	Bratwurst
+fd_AVdwqLItkM6H	2707804	Biscuits
+fd_c3lMryrO3FHi	2707808	Scone
+fd_x5TQHxczdxGW	2707806	Cheese biscuit
+fd_gt1NcuM5acPW	2707773	Oatmeal roll
+fd_SxXM4LZxuSut	2707849	Pumpkin bread
+fd_ts6WwboBCOKr	2707836	Whole grain muffin
+fd_rt2p9xll8INl	2707829	Muffin
+fd_SGovz0WAw86H	2707841	Plain muffin
+fd_ekLnys6A2or9	2708327	Chocolate waffle
+fd_ZdstW06IYgIV	2708308	Chocolate pancakes
+fd_U3Hz2rd9kjZF	2710178	Curry sauce
+fd_c2xFScgUw4fe	2708043	Peach strudel
+fd_FtjR5ffU1QdL	2708022	Peach cobbler
+fd_rGkCi5aNS1Jy	2708023	Apple crisp
+fd_lcA8n7O3lwLD	2708027	Cherry crisp
+fd_4SGXiqRZfKeH	2709086	Spanish rice
+fd_TDA9A6EhAg6Z	2708565	Enchiladas
+fd_wEEzHf7S9cIT	2708568	Chicken enchiladas
+fd_4AnWizfb4ZzA	2706857	Kung Pao shrimp
+fd_zTXZeavBxhuy	2706458	Shrimp scampi
+fd_k8AlYdO46TfU	2706455	Shrimp with lobster sauce
+fd_m3AT666dVk3J	2706341	Fried clams
+fd_pFHUt3oHj2Cl	2708723	Knish
+fd_NWgQbqaBBxxR	2710330	Chocolate candy with nuts
+fd_f5U6Mi2DngNV	2705637	Chocolate gelato
+fd_SCPomgT3f5eh	2709077	Rice pilaf
+fd_dfimghm1qDw8	2709151	Matzo ball soup
+fd_Z2iP7XX2i0cB	2705782	Artichoke dip
+fd_C8bNABhdPrVd	2705793	Welsh Rarebit
+fd_p3cx4jfhm8EB	2709725	Fried green tomatoes
+fd_JbPmSq6dHeC0	2709510	Potato patty
+fd_GiyPZefK0Y1Q	2707980	Japanese tea cookie
+fd_5GNQBklJLtCc	2710086	Honey mustard dip
+fd_sl4dHXlbbwdt	2710220	Light mayonnaise
+fd_Ppe61RW50Y9B	170903	Low-fat Greek yogurt
+fd_JPJfxmbadvKw	2707165	Baked egg
+fd_SN8iQOvnEr3e	2705906	Lamb chops
+fd_2ny0HQgPVu6T	2706173	Blood sausage
+fd_MFC7X2U9HrXS	173418	Plain cream cheese
+fd_U0lPGLlF5ZTM	2706364	Fried shrimp
+fd_Hf0HLTEEEYUh	172937	Turkey salami

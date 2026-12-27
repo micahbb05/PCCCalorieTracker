@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import Calorie_Tracker
 
@@ -96,6 +97,117 @@ final class CommonFoodsTests: XCTestCase {
 
         XCTAssertNil(CanopyTypedAmount("80/20 ground beef"))
         XCTAssertEqual(CanopyTypedAmount("1/2 cup rice")?.amount, 0.5)
+    }
+
+    func testFoodsAreWeighedAndMeatIsInOunces() async throws {
+        for (text, amount, unit) in [("broccoli", 91, "g"), ("banana", 118, "g"), ("chicken breast", 3, "oz"), ("salmon", 3, "oz")] as [(String, Double, String)] {
+            let food = CanopyFood(try await unwrapped(text))
+            XCTAssertEqual(food.servingUnit, unit, text)
+            XCTAssertEqual(food.usualAmount, amount, text)
+        }
+        let milk = CanopyFood(try await unwrapped("whole milk"))
+        XCTAssertEqual(milk.servingUnit, "fl oz")
+    }
+
+    func testTheSameFoodCanBeCountedMeasuredOrWeighed() async throws {
+        let banana = CanopyFood(try await unwrapped("banana"))
+        let two = try XCTUnwrap(CanopyTypedAmount("2 bananas")?.applied(to: banana))
+        XCTAssertEqual(two.servingUnit, "banana")
+        XCTAssertEqual(two.usualAmount, 2)
+        XCTAssertEqual(Double(CanopyPortion(two).calories), Double(CanopyPortion(banana).calories) * 2, accuracy: 1)
+        let large = try XCTUnwrap(CanopyTypedAmount("1 large banana")?.applied(to: banana))
+        XCTAssertGreaterThan(CanopyPortion(large).calories, CanopyPortion(banana).calories)
+
+        let egg = CanopyFood(try await unwrapped("eggs"))
+        let eggs = try XCTUnwrap(CanopyTypedAmount("3 eggs")?.applied(to: egg))
+        XCTAssertEqual(CanopyPortion(eggs).calories, 215)
+        let toast = CanopyFood(try await unwrapped("egg sandwich"))
+        XCTAssertNil(CanopyTypedAmount("3 eggs")?.applied(to: toast))
+        let whole = CanopyFood(try await unwrapped("whole milk"))
+        let milk = try XCTUnwrap(CanopyTypedAmount("8 oz milk")?.applied(to: whole))
+        XCTAssertEqual(milk.servingUnit, "fl oz")
+
+        let found = await results("chick fil a sandwich").restaurantFoods
+        let sandwich = CanopyFood(try XCTUnwrap(found.first { $0.entries[0].name == "Chicken Sandwich" }).entries[0])
+        XCTAssertEqual(sandwich.servingUnit, "sandwich")
+        XCTAssertEqual(CanopyTypedAmount("3 chick fil a sandwiches")?.applied(to: sandwich)?.usualAmount, 3)
+        let weighed = try XCTUnwrap(CanopyTypedAmount("183 g chick fil a sandwich")?.applied(to: sandwich))
+        XCTAssertEqual(CanopyPortion(weighed).calories, CanopyPortion(sandwich).calories)
+    }
+
+    func testPluralsOfWordsEndingInIe() {
+        XCTAssertEqual(["cookies", "brownies", "berries", "sandwiches", "slices", "potatoes"].map(CanopyTypedAmount.singular), ["cookie", "brownie", "berry", "sandwich", "slice", "potato"])
+    }
+
+    func testChangingTheUnitUsesWhatTheFoodWeighs() async throws {
+        let banana = CanopyFood(try await unwrapped("banana"))
+        let options = CanopyUnitOptions(amount: 236, unit: "g", servingSize: 118, known: banana.units)
+        XCTAssertEqual(options.choices.prefix(3), ["banana", "oz", "cup"])
+        XCTAssertEqual(options.amount(in: "banana"), 2)
+        XCTAssertEqual(options.converted(to: "bananas"), 2)
+        let back = CanopyUnitOptions(amount: 2, unit: "banana", servingSize: 1, known: banana.units)
+        XCTAssertEqual(back.amount(in: "g"), 236)
+        XCTAssertFalse(back.choices.contains("banana"))
+    }
+
+    func testImpossibleWeightsCannotBeUsed() async throws {
+        let found = await results("wendys sugar cookie").restaurantFoods
+        let cookie = CanopyFood(try XCTUnwrap(found.first).entries[0])
+        XCTAssertNil(cookie.units)
+        XCTAssertNil(CanopyTypedAmount("50 g sugar cookie")?.applied(to: cookie))
+        XCTAssertEqual(CanopyTypedAmount("2 sugar cookies")?.applied(to: cookie)?.usualAmount, 2)
+    }
+
+    // MARK: Updates
+
+    private func list(_ change: (String) -> String = { $0 }) throws -> Data {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "CommonFoods", withExtension: "tsv"))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        return Data(change(text.replacing(#/^#v \d+/#, with: "#v 2099010101")).utf8)
+    }
+
+    private func update(_ data: Data, status: Int = 200, hash: String? = nil, to file: URL) async throws -> CommonFoods? {
+        let hash = hash ?? SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return try await CommonFoodsUpdate.check(against: 2026122601, saveTo: file) { request in
+            XCTAssertEqual(request.url?.query(), "version=2026122601&format=2")
+            return (data, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["X-Food-List-SHA256": hash])!)
+        }
+    }
+
+    func testANewerListIsSavedAndSearched() async throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID()).tsv")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let data = try list { $0.replacingOccurrences(of: "\tBroccoli\t\t\te\t", with: "\tBroccoli from the server\t\t\te\t") }
+        let updated = try await update(data, to: file)
+        let foods = try XCTUnwrap(updated)
+        XCTAssertEqual(foods.version, 2_099_010_101)
+        XCTAssertTrue(foods.search("broccoli").foods.contains { $0.name == "Broccoli from the server" })
+        XCTAssertEqual(try Data(contentsOf: file), data)
+    }
+
+    func testABadListIsNeverSaved() async throws {
+        let file = URL.temporaryDirectory.appending(path: "\(UUID()).tsv")
+        let whole = try list(), cut = Data(whole.prefix(whole.count / 2))
+        for (data, status, hash) in [(whole, 200, "wrong"), (cut, 200, nil), (whole, 500, nil), (Data("<html>".utf8), 200, nil)] as [(Data, Int, String?)] {
+            do {
+                _ = try await update(data, status: status, hash: hash, to: file)
+                XCTFail("Took a bad list")
+            } catch {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path()))
+        }
+        let current = try await update(Data(), status: 204, to: file)
+        XCTAssertNil(current)
+    }
+
+    func testSearchFollowsThePortionSetting() async {
+        let key = "aiPortionMeasurementPreferenceRaw", before = UserDefaults.standard.string(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        for (setting, unit) in [("preferWeight", "g"), ("preferHousehold", "cup")] {
+            UserDefaults.standard.set(setting, forKey: key)
+            let search = CanopyCommonSearch()
+            await search.search("broccoli")
+            XCTAssertEqual(search.foods.first?.servingUnit, unit, setting)
+        }
     }
 
     func testRawAndCookedMeatUseSeparateUSDAProfiles() async throws {

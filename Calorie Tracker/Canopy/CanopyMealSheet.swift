@@ -140,6 +140,8 @@ extension View {
 
 /// Where a row sits in a card of foods to pick from.
 enum CanopyCardPlace {
+    /// The top of a card without a heading.
+    case first
     /// Under the card's heading or another row.
     case middle
     case last
@@ -151,12 +153,14 @@ extension View {
     /// Draws this row's piece of a card that a `CanopyFoodHeading` starts.
     /// `highlight` fills a rounded box behind a picked food.
     func canopyCardRow(_ place: CanopyCardPlace, vertical: CGFloat = 6, highlight: Color = .clear) -> some View {
-        let gap: CGFloat = place == .alone ? 12 : 0
+        let starts = place == .alone || place == .first
+        let ends = place == .alone || place == .last
+        let gap: CGFloat = starts ? 12 : 0
         // Clear of the card's rounded corners.
-        let top: CGFloat = place == .alone ? 6 : 0
-        let bottom: CGFloat = place == .middle ? 0 : 6
-        let topRadius: CGFloat = place == .alone ? 22 : 0
-        let bottomRadius: CGFloat = place == .middle ? 0 : 22
+        let top: CGFloat = starts ? 6 : 0
+        let bottom: CGFloat = ends ? 6 : 0
+        let topRadius: CGFloat = starts ? 22 : 0
+        let bottomRadius: CGFloat = ends ? 22 : 0
         return listRowInsets(EdgeInsets(top: gap + top + vertical, leading: 26, bottom: vertical + bottom, trailing: 26))
             .listRowSeparator(.hidden)
             .listRowBackground(
@@ -169,7 +173,7 @@ extension View {
                 )
                 .fill(Canopy.mealCard)
                 // Reaches a little under the next row, so no line shows between them.
-                .padding(.bottom, place == .middle ? -1 : 0)
+                .padding(.bottom, ends ? 0 : -1)
                 .overlay {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(highlight)

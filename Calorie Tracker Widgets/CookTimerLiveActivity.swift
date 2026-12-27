@@ -6,15 +6,12 @@ import WidgetKit
 
 struct CookTimerLiveActivityWidget: Widget {
     private static let link = URL(string: "calorietracker://open?dest=cooking")!
-    private static let navy = Color(red: 0.10, green: 0.14, blue: 0.25)
-    fileprivate static let blue = Color(red: 0.61, green: 0.75, blue: 1)
-    fileprivate static let quiet = Color(red: 0.73, green: 0.78, blue: 0.90)
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CookTimerAttributes.self) { context in
             CookTimerCard(state: context.state, isStale: context.isStale)
                 .padding(16)
-                .activityBackgroundTint(Self.navy)
+                .activityBackgroundTint(Canopy.timerBackground)
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(Self.link)
         } dynamicIsland: { context in
@@ -24,18 +21,18 @@ struct CookTimerLiveActivityWidget: Widget {
                     CookTimerCard(state: context.state, isStale: context.isStale).padding(.horizontal, 6)
                 }
             } compactLeading: {
-                Image(systemName: "frying.pan").foregroundStyle(Self.blue)
+                Image(systemName: "frying.pan").foregroundStyle(Canopy.timerHighlight)
             } compactTrailing: {
                 if let next {
                     CookTimerClock(row: next)
                         .multilineTextAlignment(.trailing)
                         .frame(width: next.end.timeIntervalSinceNow >= 3600 ? 60 : 46, alignment: .trailing)
-                        .foregroundStyle(Self.blue)
+                        .foregroundStyle(Canopy.timerHighlight)
                 } else {
-                    Text("Done").foregroundStyle(Self.blue)
+                    Text("Done").foregroundStyle(Canopy.timerHighlight)
                 }
             } minimal: {
-                Image(systemName: next == nil ? "checkmark" : "frying.pan").foregroundStyle(Self.blue)
+                Image(systemName: next == nil ? "checkmark" : "frying.pan").foregroundStyle(Canopy.timerHighlight)
             }
             .widgetURL(Self.link)
         }
@@ -63,7 +60,7 @@ private struct CookTimerCard: View {
                 if state.others > 0 { Text("\(state.others) more") }
             }
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(CookTimerLiveActivityWidget.quiet)
+            .foregroundStyle(Canopy.timerSecondary)
             ForEach(state.rows) { row in
                 if row.id != state.rows.first?.id { Divider().overlay(.white.opacity(0.15)) }
                 line(row)
@@ -84,7 +81,7 @@ private struct CookTimerCard: View {
                 .foregroundStyle(.white)
                 Text(row.step)
                     .font(.caption)
-                    .foregroundStyle(CookTimerLiveActivityWidget.quiet)
+                    .foregroundStyle(Canopy.timerSecondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

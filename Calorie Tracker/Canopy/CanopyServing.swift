@@ -145,6 +145,8 @@ struct CanopyServingButton: View {
     var servingSize: Double?
     /// What the package calls that serving.
     var servingCount: CanopyServingCount?
+    /// What the food weighs in other units, when the food list says.
+    var units: FoodUnits?
     /// Takes the place of `onChange` when the unit was changed too. Nil when it can't be.
     var onChangeUnit: ((CanopyUnitChange) -> Void)?
     let onChange: (Double) -> Void
@@ -294,7 +296,7 @@ struct CanopyServingButton: View {
             CanopyUnitControl(
                 name: name,
                 calories: draftCalories,
-                options: CanopyUnitOptions(amount: draft, unit: draftUnit, servingSize: opened.servingSize * ratio, count: servingCount),
+                options: CanopyUnitOptions(amount: draft, unit: draftUnit, servingSize: opened.servingSize * ratio, count: servingCount, known: units),
                 original: draftUnit == unit ? nil : (unit, (draft / ratio * 100).rounded() / 100),
                 onBack: { isChangingUnit = false },
                 onUse: useUnit

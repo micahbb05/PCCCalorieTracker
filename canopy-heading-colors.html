@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Search results: heading colors</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#05070b;color:#f1f4fa;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+main{max-width:1720px;margin:auto;padding:24px 16px 48px}
+h1{font-size:26px;line-height:1.15;letter-spacing:-.6px;margin:0 0 16px}h2{font-size:18px;margin:0 0 4px}
+.why{margin:0 0 14px;color:#a0a9bb;font-size:15px;flex:1}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid #6190fa;outline-offset:2px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px}.grp{display:flex;gap:4px;padding:4px;border-radius:26px;background:#1b202a}
+.grp button{min-height:44px;padding:0 16px;border-radius:22px;font-size:14px;font-weight:600;flex:1 0 auto}.grp [aria-pressed=true]{background:#3b66d6}
+#pick{display:none}
+#all{display:grid;grid-template-columns:repeat(4,402px);justify-content:space-between;gap:22px}.opt{display:flex;flex-direction:column}
+@media(max-width:1710px){#pick{display:flex}main{max-width:434px}#all{display:block}.opt{display:none}.opt.on{display:block}}
+svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.phone{--bg:#11141b;--card:#1a1f29;--ink:#f1f4fa;--sec:#a0a9bb;--line:#272d39;--acc:#6190fa;--cap:#2b3b5e;--capt:#9cc0ff;--gray:#272d3a;--head:#1b2747;
+width:402px;max-width:100%;height:874px;border-radius:50px;overflow:hidden;background:var(--head);color:var(--ink);font-size:17px;line-height:22px;display:flex;flex-direction:column;box-shadow:0 0 0 1px #3a4358}
+.light .phone{--bg:#fff;--card:#f3f6fb;--ink:#131a2b;--sec:#5c6578;--line:#dfe4ee;--acc:#2a5bd0;--cap:#dae6fd;--capt:#2a5bd0;--gray:#e3e8f1;--head:#1a2b58}
+.top{flex:none;padding:22px 16px 10px;color:#fff}.st{display:flex;justify-content:space-between;padding:0 30px;font-weight:600}.ttl{text-align:center;font-weight:600;margin:20px 0 14px}
+.find{height:46px;border-radius:23px;background:#344063;box-shadow:inset 0 0 0 1px #56638a;display:flex;align-items:center;gap:8px;padding:0 14px}.find svg{color:#b9c6e6}
+.page{flex:1;overflow-y:auto;background:var(--bg);padding:2px 10px 40px;scrollbar-width:none}
+.card{margin-top:12px;border-radius:22px;background:var(--card);overflow:hidden;padding-bottom:6px}
+.h{display:flex;align-items:center;gap:7px;font-weight:600;padding:11px 16px;margin-bottom:4px;background:var(--gray)}
+.row{display:flex;align-items:center;gap:12px;padding:3px 16px;min-height:50px;width:100%;text-align:left}.nm{flex:1;font-weight:500}.nm em{display:block;font-style:normal;font-weight:400;font-size:15px;line-height:20px;color:var(--sec)}
+.am{font-size:15px;color:var(--acc);white-space:nowrap}.am i{font-style:normal;color:var(--sec)}
+.rl{display:flex;align-items:center;gap:10px;margin:4px 16px 0;color:var(--sec);font-size:13px;font-weight:500}.rl:after{content:'';flex:1;height:1px;background:var(--line)}
+.foot{display:flex;border-top:1px solid var(--line);margin:4px 16px 0}.foot span{flex:1;text-align:center;line-height:44px;font-size:15px;font-weight:500;color:var(--acc)}.foot span+span{border-left:1px solid var(--line)}
+/* A: yours in blue */
+.a .best,.a .mine{background:#24365f;color:#b9d2ff}.light .a .best,.light .a .mine{background:#d3e1fc;color:#1f489f}
+/* B: a color each */
+.b .best{background:#4a3f1c;color:#f3d98a}.b .mine{background:#24365f;color:#b9d2ff}.b .rest{background:#4b2a37;color:#f8bccb}.b .com{background:#1d4238;color:#a5e0c8}
+.light .b .best{background:#f8eabc;color:#6a4e00}.light .b .mine{background:#d3e1fc;color:#1f489f}.light .b .rest{background:#fbdbe3;color:#8f2745}.light .b .com{background:#cdeede;color:#0f5c41}
+/* C: colored words */
+.c .best{color:#f0cf74}.c .mine{color:#9cc0ff}.c .rest{color:#f6a9bb}.c .com{color:#8ed8b9}
+.light .c .best{color:#775700}.light .c .mine{color:#2450b8}.light .c .rest{color:#9b2b4b}.light .c .com{color:#0f6446}
+</style></head><body><main>
+<h1>Heading colors in search</h1>
+<div class="ctl"><div class="grp" id="look"><button data-v="dark" aria-pressed="true">Dark</button><button data-v="light" aria-pressed="false">Light</button></div>
+<div class="grp" id="pick"><button data-v="n" aria-pressed="true">Now</button><button data-v="a" aria-pressed="false">A</button><button data-v="b" aria-pressed="false">B</button><button data-v="c" aria-pressed="false">C</button></div></div>
+<div id="all"></div></main>
+<script>
+const I={star:'<path d="M12 3l2.7 5.7 6.3.8-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.8z" fill="currentColor"/>',mark:'<path d="M7 4h10v16l-5-4-5 4z"/>',fork:'<path d="M7 3v6a2 2 0 004 0V3M9 11v10M17 3c-2 1-3 4-3 7h3zm0 7v11"/>',find:'<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>'}
+const ic=(n,s=18)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`
+const row=(n,b,a,c)=>`<div class="row"><div class="nm">${n}${b?`<em>${b}</em>`:''}</div><div class="am">${c?`<i>${c} cal · </i>`:''}${a}</div></div>`
+const card=(k,i,t,body)=>`<section class="card"><div class="h ${k}">${ic(i)}${t}</div>${body}</section>`
+const page=card('best','star','Best Match',row('Fried rice','','198 g',345))
++card('mine','mark','Your foods',row('Fried Rice','Panda Express','264 g')+row('Egg fried rice','Trader Joe\u2019s','1 cup')+'<div class="rl">Recent</div>'+row('Pork fried rice','','200 g')+row('Fried rice with chicken','','1 serving'))
++card('rest','fork','Restaurants',row('Fried Rice','Panda Express','264 g',520))
++card('com','find','Common foods',row('Shrimp fried rice','','198 g',329)+row('Kimchi fried rice','','500 g',735)+row('Pineapple fried rice','','250 g',410)+'<div class="foot"><span>Show more</span><span>Ask AI</span></div>')
+const O=[['n','Now','Every heading is the same gray.'],['a','A. Your food in blue','Blue marks the best match and your own foods. Everything else stays gray.'],['b','B. A color for each','Gold, blue, pink and green. Easiest to tell apart, and the busiest.'],['c','C. Colored words','The bars stay gray. Only the icon and the words have a color.']]
+all.innerHTML=O.map(([k,t,w],i)=>`<div class="opt ${i?'':'on'}" id="o${k}"><h2>${t}</h2><p class="why">${w}</p><div class="phone ${k}"><div class="top"><div class="st"><span>9:41</span><span>82</span></div><div class="ttl">Add</div><div class="find">${ic('find')}fried rice</div></div><div class="page" tabindex="0" aria-label="Results">${page}</div></div></div>`).join('')
+const on=(g,f)=>g.onclick=e=>{const b=e.target.closest('button');if(!b)return;for(const x of g.children)x.setAttribute('aria-pressed',x===b);f(b.dataset.v)}
+on(look,v=>document.body.className=v);on(pick,v=>document.querySelectorAll('.opt').forEach(o=>o.classList.toggle('on',o.id==='o'+v)))
+</script></body></html>

@@ -406,7 +406,9 @@ final class AIJobManagerTests: XCTestCase {
             obtainPass: { AIJobPass(deviceID: "device", secret: "secret", validUntil: .distantFuture) },
             readOnDevice: readOnDevice,
             runsHere: runsHere,
-            estimateHere: estimateHere
+            estimateHere: estimateHere,
+            isAllowed: { true },
+            askToUpload: { true }
         )
     }
 

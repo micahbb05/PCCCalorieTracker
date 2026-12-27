@@ -383,6 +383,9 @@ struct LogExerciseIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard AppDeviceIdentity.isPrimary() else {
+            return .result(dialog: "That wasn't logged. Add exercise on your primary device.")
+        }
         let entry = ExerciseEntry(
             id: UUID(),
             exerciseType: exercise.exerciseType,

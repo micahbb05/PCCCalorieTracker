@@ -415,8 +415,8 @@ private struct SmartLogRecentFoodSearchTool: Tool {
 @available(iOS 26.0, *)
 private struct SmartLogUSDANutritionSearchTool: Tool {
     let name = "searchUSDANutrition"
-    let description = "Searches USDA FoodData Central through the app backend for web-sourced nutrition facts. Use this before inventing nutrition for generic foods."
-    let service = USDAFoodService()
+    let description = "Searches the app's own list of everyday and restaurant foods for nutrition facts. Use this before inventing nutrition for generic foods."
+    let service = FoodListService()
 
     @Generable
     struct Arguments {
@@ -445,7 +445,7 @@ private struct SmartLogUSDANutritionSearchTool: Tool {
                 }
                 .joined(separator: "\n")
         } catch {
-            return "USDA nutrition search failed for \(arguments.query): \(error.localizedDescription)"
+            return "The food list has nothing for \(arguments.query): \(error.localizedDescription)"
         }
     }
 }

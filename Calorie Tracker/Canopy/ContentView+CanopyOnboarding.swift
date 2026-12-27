@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Setup in three steps: body details, goal, nutrients. The header shows the calories they work out to.
 struct CanopySetup {
-    enum Step: Hashable { case details, goal, nutrients, review }
+    enum Step: Hashable { case details, goal, nutrients, sharing, review }
 
     /// Where the numbers for calories burned at rest come from. Nil until someone chooses.
     enum Source { case health, details, measured }
@@ -185,6 +185,7 @@ extension ContentView {
                     case .details: AnyView(canopySetupBody)
                     case .goal: AnyView(canopySetupGoal)
                     case .nutrients: AnyView(canopySetupNutrients)
+                    case .sharing: AnyView(CanopySharingQuestion { _ in canopy.setup.path.append(.review) })
                     case .review: AnyView(alpineReview)
                     }
                 }
@@ -195,22 +196,7 @@ extension ContentView {
     }
 
     private var alpineWelcome: some View {
-        ScrollView {
-            VStack(spacing: 12) {
-                AlpineHero()
-                    .padding(.top, -60)
-                Text("Your goals,\nyour pace.")
-                    .font(.system(.largeTitle, weight: .bold))
-                    .accessibilityAddTraits(.isHeader)
-                Text("Choose a daily calorie target or let it adjust with your activity.")
-                    .foregroundStyle(Canopy.headSecondary)
-                    .frame(maxWidth: 330)
-                    .padding(.horizontal, 24)
-            }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.bottom, 20)
-        }
+        AlpineWelcome()
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -248,6 +234,8 @@ extension ContentView {
                 .foregroundStyle(.white)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
+            // The button is 360 wide on an iPad.
+            .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 404 : .infinity)
             .padding(.bottom, 10)
         }
         .disabled(canopy.setup.isConnecting)
@@ -497,26 +485,32 @@ extension ContentView {
             }
         }
         .alpineBar {
-            AlpineAction(title: "Review plan") { canopy.setup.path.append(.review) }
+            AlpineAction(title: "Continue") { canopy.setup.path.append(.sharing) }
         }
     }
 
-    private var alpineReview: some View {
-        ScrollView {
-            AlpineHero().padding(.top, -110).padding(.bottom, -30)
-            VStack(spacing: 22) {
-                Text("You’re all set.").font(.largeTitle.bold())
-                alpineTarget
-                if !trackedNutrientKeys.isEmpty {
-                    Text("Tracking: \(availableNutrients.filter { trackedNutrientKeys.contains($0.key) }.map(\.name).formatted(.list(type: .and)))")
-                        .foregroundStyle(Canopy.headSecondary)
-                }
-                Button("Edit goal") { canopy.setup.path = [.details, .goal] }
+    private var alpineReviewWords: some View {
+        VStack(spacing: 22) {
+            Text("You’re all set.").font(.largeTitle.bold())
+            alpineTarget
+            if !trackedNutrientKeys.isEmpty {
+                Text("Tracking: \(availableNutrients.filter { trackedNutrientKeys.contains($0.key) }.map(\.name).formatted(.list(type: .and)))")
+                    .foregroundStyle(Canopy.headSecondary)
             }
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: 500)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
+            Button("Edit goal") { canopy.setup.path = [.details, .goal] }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 500)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var alpineReview: some View {
+        AlpineScenePage {
+            alpineReviewWords.padding(.bottom, 20)
+        } phone: {
+            AlpineHero().padding(.top, -110).padding(.bottom, -30)
+            alpineReviewWords
         }
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
@@ -529,6 +523,8 @@ extension ContentView {
                 }
                 completeOnboarding()
             }
+            // The button is 360 wide on an iPad.
+            .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 404 : .infinity)
         }
     }
 
@@ -565,6 +561,7 @@ extension ContentView {
     func replaySetup() {
         canopy.setup = CanopySetup()
         canopy.setup.isReplay = true
+        canopy.goalSheet = nil
         hasCompletedOnboarding = false
     }
 
@@ -588,7 +585,7 @@ extension ContentView {
             storedManualBMRCalories = canopy.setup.restingCalories
             bmrSourceRaw = BMRSource.manual.rawValue
         } else if canopy.setup.source == .health, canopy.setup.fromHealth.count == CanopyBodyDetails.Field.allCases.count,
-                  healthKitService.profile != nil || cloudSyncedHealthProfile != nil {
+                  healthKitService.profile != nil {
             bmrSourceRaw = BMRSource.automatic.rawValue
         } else if let profile = canopy.setup.body.profile {
             storedManualProfileAge = profile.age

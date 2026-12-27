@@ -20,7 +20,7 @@ extension ContentView {
                     AnyView(progressSection)
                 }
                 AnyView(foodLogSections)
-                AnyView(exerciseLogSection)
+                if isCurrentDevicePrimaryHealthSource { AnyView(exerciseLogSection) }
                 AnyView(mealDistributionSection)
                 AnyView(todayResetSection)
             }
@@ -67,10 +67,9 @@ extension ContentView {
             AnyView(historyCalendarCard),
             AnyView(historyGraphCard),
             AnyView(netCalorieHistoryCard),
-            AnyView(historyMealDistributionCard),
-            AnyView(weightChangeComparisonButton),
-            AnyView(weeklyInsightButton)
-        ]
+            AnyView(historyMealDistributionCard)
+        ] + (isCurrentDevicePrimaryHealthSource
+            ? [AnyView(weightChangeComparisonButton), AnyView(weeklyInsightButton)] : [])
     }
 
     @ViewBuilder

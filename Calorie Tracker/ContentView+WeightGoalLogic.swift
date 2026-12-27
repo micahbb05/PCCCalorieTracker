@@ -42,6 +42,7 @@ extension ContentView {
     }
 
     func scheduleAdaptiveWeightGoalEvaluation(force: Bool = false) {
+        guard isCurrentDevicePrimaryHealthSource else { return }
         if !force,
            let last = weightGoalState.lastEvaluationDate,
            Date().timeIntervalSince(last) < 60 * 60 * 6 {
@@ -56,7 +57,7 @@ extension ContentView {
             } else {
                 weights = healthWeighIns
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, isCurrentDevicePrimaryHealthSource else { return }
             await MainActor.run {
                 keepRecentWeighIns(weights)
                 evaluateAdaptiveWeightGoal(referenceDate: Date())

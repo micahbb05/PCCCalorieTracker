@@ -43,6 +43,12 @@ extension ContentView {
 
         do {
             let runsHere = await CanopyAIAccess.shared.runsHere()
+            if !runsHere, !(await AIConsentQuestion.allows(.week)) {
+                weeklyInsightText = cachedInsight.isEmpty ? nil : cachedInsight
+                weeklyInsightErrorMessage = cachedInsight.isEmpty ? GeminiWeeklyInsightService.needsConsent : nil
+                showWeeklyInsight()
+                return
+            }
             let insight = runsHere
                 ? try await LocalWeeklyInsightService().generateWeeklyInsight(summary: summary)
                 : try await weeklyInsightService.generateWeeklyInsight(summary: summary)

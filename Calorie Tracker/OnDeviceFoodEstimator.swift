@@ -207,6 +207,12 @@ nonisolated enum OnDeviceFoodEstimator {
         let name = words.joined(separator: " ")
         guard !name.isEmpty, !name.contains(where: \.isNumber), let entry = await listed(name) else { return nil }
         let eaten = Guess(name: name, amount: amount ?? 1, unit: unit)
+        if unit.isEmpty, let amount, let count = entry.units?.count {
+            let counted = Guess(name: name, amount: amount, unit: count)
+            if let scale = portion(of: entry, eaten: counted) {
+                return item(name, amount, count, entry.calories * scale, entry.nutrients.mapValues { $0 * scale })
+            }
+        }
         guard !unit.isEmpty else {
             let isCounted = size(entry.unit) == nil
             // "2 eggs" is two of what the list has one of. "2 lattes" is two servings.
@@ -350,6 +356,12 @@ nonisolated enum OnDeviceFoodEstimator {
             return guess.amount / max(entry.amount, 0.01)
         }
         guard entry.metricAmount > 0 else { return nil }
+        if let units = entry.units {
+            // 2 large eggs, or a cup of rice, by what the list says one weighs.
+            let size = units.size(of: guess.unit) ?? guess.unit.split(separator: " ").lazy.compactMap { units.size(of: String($0)) }.first
+            if let size { return guess.amount * size / entry.metricAmount }
+            if ["", "serving", "piece"].contains(guess.unit) { return guess.amount * (units.count.flatMap(units.size) ?? entry.metricAmount) / entry.metricAmount }
+        }
         if let exact = ratio(guess.amount, guess.unit, to: entry.metricAmount, entry.metricUnit) { return exact }
         return guess.grams > 0 && entry.metricUnit == "g" ? guess.grams / entry.metricAmount : nil
     }

@@ -15,3 +15,9 @@ output/
 # Logs
 *.log
 firebase-debug.log
+
+# Made by scripts/common_foods/publish.sh from CommonFoods.tsv
+functions/food-list/
+
+# What the nightly food review is working on
+scripts/common_foods/review/

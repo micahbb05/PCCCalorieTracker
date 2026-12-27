@@ -13,6 +13,7 @@ extension ContentView {
     }
 
     var effectiveHealthProfile: HealthKitService.SyncedProfile? {
+        guard isCurrentDevicePrimaryHealthSource else { return nil }
         if bmrSource == .bodyDetails, manualBodyProfile.problem == nil {
             return HealthKitService.SyncedProfile(
                 age: manualBodyProfile.age,
@@ -22,22 +23,7 @@ extension ContentView {
                 weightPounds: manualBodyProfile.weightPounds
             )
         }
-        if isCurrentDevicePrimaryHealthSource {
-            if let profile = healthKitService.profile {
-                return profile
-            }
-            if let cloudSyncedHealthProfile {
-                return cloudSyncedHealthProfile
-            }
-        } else {
-            if let cloudSyncedHealthProfile {
-                return cloudSyncedHealthProfile
-            }
-            if storedPrimaryHealthSourceDeviceID.isEmpty, let profile = healthKitService.profile {
-                return profile
-            }
-        }
-        return nil
+        return healthKitService.profile
     }
 
     var manualBodyProfile: BMRProfile {
@@ -54,16 +40,9 @@ extension ContentView {
         bmrSource == .bodyDetails && manualBodyProfile.problem == nil
     }
 
-    var isUsingSyncedHealthFallback: Bool {
-        healthKitService.profile == nil && cloudSyncedHealthProfile != nil
-    }
+    var isUsingSyncedHealthFallback: Bool { false }
 
-    var shouldUseSyncedPrimaryHealthSource: Bool {
-        if storedPrimaryHealthSourceDeviceID.isEmpty {
-            return currentCloudOriginDeviceType != .iphone && syncedHealthSourceDeviceType == .iphone
-        }
-        return !isCurrentDevicePrimaryHealthSource
-    }
+    var shouldUseSyncedPrimaryHealthSource: Bool { !isCurrentDevicePrimaryHealthSource }
 
     var healthWorkoutChanges: HealthWorkoutChanges {
         HealthWorkoutChanges(data: storedHealthWorkoutChangesData) ?? HealthWorkoutChanges()
@@ -76,14 +55,8 @@ extension ContentView {
 
     /// Today's workouts from Health before any corrections, including those left out.
     var originalTodayHealthWorkouts: [ExerciseEntry] {
-        let local = workoutsForToday(healthKitService.todayWorkouts)
-        let synced = workoutsForToday(cloudSyncedTodayWorkouts)
-        return Self.effectiveWorkouts(
-            local: local,
-            synced: synced,
-            usesSyncedSource: !isCurrentDevicePrimaryHealthSource && shouldUseSyncedPrimaryHealthSource,
-            hasFreshLocalData: healthKitService.authorizationState == .connected && healthKitService.hasFreshDataToday
-        )
+        guard isCurrentDevicePrimaryHealthSource else { return [] }
+        return workoutsForToday(healthKitService.todayWorkouts)
     }
 
     /// The synced copy only stands in for Health until this device has read it. Combining the two
@@ -164,6 +137,10 @@ extension ContentView {
     /// corrects itself a moment later.
     var shouldDeferCalorieDisplay: Bool {
         if isDayRolloverPending { return true }
+        if shouldUseSyncedPrimaryHealthSource {
+            return dailyCalorieGoalArchive[todayDayIdentifier] == nil
+                || dailyBurnedCalorieArchive[todayDayIdentifier] == nil
+        }
         if liveInputTimeoutDayIdentifier == todayDayIdentifier { return false }
         // Yesterday's final burn can change the balance, and with it today's goal.
         if isCorrectingCompletedDay { return true }
@@ -204,8 +181,16 @@ extension ContentView {
     }
 
     var currentDailyCalorieModel: DailyCalorieModel {
-        let settings = calorieGoalSettings
         let today = todayDayIdentifier
+        if shouldUseSyncedPrimaryHealthSource {
+            let goal = dailyCalorieGoalArchive[today] ?? fixedGoalCalories
+            let burned = dailyBurnedCalorieArchive[today] ?? goal
+            return DailyCalorieModel(
+                bmr: nil, burned: burned, burnedBaseline: burned, goal: goal,
+                deficit: max(burned - goal, 0), usesBMR: false
+            )
+        }
+        let settings = calorieGoalSettings
         let burned: Int
         let burnedBaseline: Int
         if caloriePlanningMode == .weightGoal {
@@ -246,7 +231,7 @@ extension ContentView {
     }
     var calorieHeroDisplay: (value: Int?, title: String) {
         if shouldDeferCalorieDisplay {
-            return (nil, "Syncing Health activity...")
+            return (nil, shouldUseSyncedPrimaryHealthSource ? "Waiting for your primary device" : "Syncing Health activity...")
         }
 
         let dayGoalType = goalTypeForDay(todayDayIdentifier)

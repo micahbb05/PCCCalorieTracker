@@ -673,6 +673,7 @@ struct CanopyFoodPicker: View {
     @State private var found: [CanopyFood] = []
     @State private var common = CanopyCommonSearch()
     @State private var ai = CanopyAISearch()
+    @State private var submittedQuery: String?
     @State private var isTakingPhoto = false
     @State private var asking: CanopyAILock?
     /// Set when the photo camera should give way to the barcode one.
@@ -684,7 +685,7 @@ struct CanopyFoodPicker: View {
     @State private var isWorking = false
     @State private var errorText: String?
     @State private var notice: CanopyAINotice?
-    @FocusState private var isTyping: Bool
+    @State private var isTyping = false
     @Environment(\.dismiss) private var dismiss
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -732,32 +733,34 @@ struct CanopyFoodPicker: View {
             if let errorText {
                 Text(errorText).font(.subheadline).foregroundStyle(.red).listRowSeparator(.hidden)
             }
-            if !found.isEmpty {
+            if common.scope == nil, !found.isEmpty {
                 CanopyFoodHeading(title: "Just found", symbol: "sparkles")
                 if found.contains(where: \.isEstimatedHere) {
                     CanopyPhoneSourceRow(source: .estimate).canopyCardRow(.middle)
                 }
                 ForEach(found) { pickRow($0, isLast: $0.id == found.last?.id) }
             }
-            if trimmedQuery.isEmpty {
+            if trimmedQuery.isEmpty && common.scope == nil {
                 section("Used here before", symbol: "clock", swaps.used)
                 section("Suggested swaps", symbol: "arrow.left.arrow.right", swaps.suggested)
                 let shown = Set((swaps.used + swaps.suggested).map { CanopySwaps.key($0.name) })
                 section("Your foods", symbol: "bookmark", Array(library.foods.lazy.filter { !shown.contains(CanopySwaps.key($0.name)) }.prefix(40)))
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, isIngredient: pickingIngredient, onAskAI: askAI, onGetPro: askAgain, onOpenRecipe: recipeOpener) { unchangedButton($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, isIngredient: pickingIngredient, onRestaurant: openRestaurant, onAskAI: { askAI() }, onGetPro: askAgain, onOpenRecipe: recipeOpener) { unchangedButton($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             CanopySearchBar(
-                text: $query,
+                text: $query, common: common,
                 isTyping: $isTyping,
                 onSubmit: submitSearch,
                 onBarcode: { isScanning = true },
                 onPhoto: {
                     guard !CanopyAIAccess.shared.isLocked else { return asking = .photo }
-                    CanopyCamera.shared.warmUp()
-                    isTakingPhoto = true
+                    AIConsentQuestion.beforeFood {
+                        CanopyCamera.shared.warmUp()
+                        isTakingPhoto = true
+                    }
                 }
             )
         }
@@ -823,15 +826,48 @@ struct CanopyFoodPicker: View {
         .task {
             let foods = sources.library()
             library = foods
+            common.learnBrands(of: foods.foods)
             if let findSwaps { swaps = findSwaps(foods) }
         }
+        // Someone with a few free tries gets an estimate while typing, which counts only once it's logged.
         .task(id: trimmedQuery) {
             let text = trimmedQuery
-            await common.search(CanopyCommonSearch.words(in: text))
-            guard !Task.isCancelled else { return }
+            guard CanopyAIAccess.shared.freeLeft != nil, AIConsent.food.isAllowed, common.scope == nil else { return }
+            await common.search(text)
+            guard !Task.isCancelled, common.scope == nil else { return }
             await ai.preview(text, library: library, common: common, with: sources.previewDescription)
         }
-        .onChange(of: trimmedQuery) { _, text in ai.textChanged(to: text) }
+        .task(id: common.searchID(trimmedQuery)) { await common.search(trimmedQuery) }
+        .task(id: submittedQuery) {
+            guard let text = submittedQuery, !text.isEmpty, text == trimmedQuery else { return }
+            if let restaurant = common.scope {
+                await common.search(text)
+                guard !Task.isCancelled, common.scope == restaurant, text == trimmedQuery,
+                      common.loadedScope == restaurant,
+                      common.loadedKey == CanopyCommonSearch.words(in: text).lowercased() else { return }
+                submittedQuery = nil
+                if common.needsAI(text, library: library.foods) { askAI(byItself: true) }
+                return
+            }
+            await common.prepareRestaurants()
+            guard !Task.isCancelled, common.scope == nil, text == trimmedQuery else { return }
+            if let filter = common.filter(in: text, submitted: true) {
+                submittedQuery = nil
+                openRestaurant(filter.brand)
+                query = filter.rest
+                return
+            }
+            await common.search(text)
+            guard !Task.isCancelled, common.scope == nil, text == trimmedQuery else { return }
+            submittedQuery = nil
+            if LocalFoodSearch(query: text, library: library.foods, served: [], common: common).needsAI {
+                askAI(byItself: true)
+            }
+        }
+        .onChange(of: common.estimateQuery(trimmedQuery)) { _, text in
+            submittedQuery = nil
+            ai.textChanged(to: text)
+        }
         .fullScreenCover(isPresented: $isTakingPhoto, onDismiss: {
             if scansNext { isScanning = true }
             scansNext = false
@@ -870,7 +906,7 @@ struct CanopyFoodPicker: View {
     }
 
     private func pickRow(_ food: CanopyFood, isLast: Bool) -> some View {
-        CanopyPickRow(food: food, picked: $picked, isIngredient: pickingIngredient, onOpenRecipe: recipeOpener, place: isLast ? .last : .middle)
+        CanopyPickRow(food: food, picked: $picked, isIngredient: pickingIngredient, restaurant: common.brand(for: food), onOpenRecipe: recipeOpener, place: isLast ? .last : .middle)
             .contextMenu { unchangedButton(food) }
     }
 
@@ -893,29 +929,55 @@ struct CanopyFoodPicker: View {
         Haptics.notification(.success)
         withAnimation(.snappy) {
             library = sources.library()
+            common.learnBrands(of: library.foods)
             picked = [CanopyPortion(CanopyFood(recipe))]
+            common.scope = nil
             query = ""
         }
     }
 
-    /// The search key. Food you already have is on screen, so AI waits for its button, as it does for someone
-    /// with only a few free tries.
+    private func openRestaurant(_ restaurant: String) {
+        submittedQuery = nil
+        common.scope = restaurant
+        query = ""
+        isTyping = true
+    }
+
     private func submitSearch() {
-        if !CanopyAIAccess.shared.runsByItself || CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods) {
-            isTyping = false
-        } else {
-            askAI()
+        // Keep the keyboard open when Search turns a restaurant into a filter.
+        if common.scope == nil, let filter = common.filter(in: trimmedQuery, submitted: true) {
+            openRestaurant(filter.brand)
+            query = filter.rest
+            return
+        }
+        isTyping = false
+        submittedQuery = trimmedQuery.isEmpty ? nil : trimmedQuery
+    }
+
+    /// `byItself` when Search asks without being told to. It never brings up the question about Google's AI;
+    /// the Ask AI button does.
+    private func askAI(byItself: Bool = false) {
+        guard !trimmedQuery.isEmpty else { return }
+        let access = CanopyAIAccess.shared
+        // Search doesn't spend someone's few free tries.
+        if byItself, !access.runsByItself { return }
+        guard !access.isLocked else { return asking = .typed }
+        guard !AIConsent.food.isAllowed else { return startAI() }
+        let text = trimmedQuery
+        Task {
+            let isAllowed = byItself ? await access.runsHere() : await AIConsentQuestion.allowsFood()
+            if isAllowed, text == trimmedQuery { startAI() }
         }
     }
 
-    private func askAI() {
+    private func startAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
         guard !CanopyAIAccess.shared.isLocked else { return asking = .typed }
         common.showLessOfYourFoods()
         let access = CanopyAIAccess.shared
         withAnimation(.snappy) {
-            ai.ask(trimmedQuery) { text in
+            ai.ask(common.estimateQuery(trimmedQuery)) { text in
                 if await access.runsHere() { return try await sources.estimateHere(text) }
                 return try await (access.freeLeft == nil ? sources.estimateText : sources.previewDescription)(text)
             }

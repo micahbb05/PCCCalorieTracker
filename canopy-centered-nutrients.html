@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Centered nutrient goals</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#07080b;color:#f3f4f8;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;padding:32px 16px 56px;-webkit-font-smoothing:antialiased}
+h1{font-size:26px;text-align:center;letter-spacing:-.3px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,361px),402px));justify-content:center;gap:36px 28px;margin-top:32px}
+h2{font-size:18px}
+.about{color:#a0a5b5;font-size:15px;line-height:1.4;margin:4px 0 14px;min-height:42px}
+.phone{background:#121419;border:1px solid #2a2d38;border-radius:32px;padding:10px 20px 20px;overflow:hidden}
+.row{display:flex;align-items:center;height:50px;border-bottom:1px solid #2a2d38;font-size:17px;font-weight:500}
+.row span{margin-left:auto;font-weight:400}.row i{width:8px;height:8px;border:solid #5a5e6c;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 5px 0 14px}
+.blue{color:#6b8ff2;font-weight:600!important}
+.head{display:flex;justify-content:space-between;font-size:17px;font-weight:600;margin:21px 0 10px}.head a{color:#6b8ff2;font-weight:400}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.t{background:#242835;border-radius:18px;padding:12px 13px;min-width:0}
+.l{font-size:15px;color:#a0a5b5;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.l:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+.n{font-size:21px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}.n small{font-size:15px;font-weight:400;color:#a0a5b5}
+.note{font-size:13px;color:#a0a5b5;white-space:nowrap}
+.c .t{text-align:center;padding:14px 6px}.c .l{justify-content:center}.c .n{font-size:24px;margin-top:2px}
+.one{gap:0;background:#242835;border-radius:18px}.one .t{background:none;border-radius:0;position:relative}
+.one .t+.t:before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:1px;background:#3a3f4f}
+.under{text-align:center;margin-top:9px}
+.bar{display:flex;gap:8px;margin-top:34px}.tabs{flex:1;display:flex;height:62px;border-radius:31px;background:#2d3039;border:1px solid #4a4d57;align-items:center;padding:4px;font-size:12px;font-weight:500;text-align:center}
+.tabs b{flex:1;font-weight:500}.tabs b:last-child{background:#151a28;color:#7b9bf5;border-radius:27px;height:100%;display:grid;place-items:center}
+.plus{width:62px;height:62px;border-radius:50%;background:#2d3039;border:1px solid #4a4d57;display:grid;place-items:center;font-size:32px;font-weight:300}
+</style></head><body>
+<h1>Centered nutrient goals</h1>
+<div class="grid" id="g"></div>
+<script>
+const N=[["Protein",141,"#8fb0ff"],["Carbs",250,"#f2c572"],["Fiber",30,"#a5dcc0"]];
+const tiles=(cls,note)=>`<div class="tiles ${cls}">${N.map(([l,n,c],i)=>`<div class="t"><div class="l" style="--c:${c}">${l}</div><div class="n">${n} <small>g</small></div>${note&&!i?'<div class="note">1 g per pound</div>':''}</div>`).join("")}</div>`;
+const V=[
+["Now","Left aligned, with an empty gap under Carbs and Fiber.",tiles("",1)],
+["A. Centered boxes (my pick)","Bigger numbers, all the same height. “1 g per pound” shows when you tap Protein.",tiles("c")],
+["B. One centered box","Thin lines between the three. “1 g per pound” stays, below the box.",tiles("c one")+'<div class="note under">Protein is 1 g per pound</div>']];
+g.innerHTML=V.map(([t,d,x])=>`<section><h2>${t}</h2><p class="about">${d}</p><div class="phone"><div class="row">Smart adjustment<span class="blue">On</span><i></i></div><div class="row">Calories you burn<span>2,217</span><i></i></div><div class="head">Nutrients<a>Choose</a></div>${x}<div class="bar"><div class="tabs"><b>Today</b><b>Progress</b><b>Goals</b></div><div class="plus">+</div></div></div></section>`).join("");
+</script></body></html>

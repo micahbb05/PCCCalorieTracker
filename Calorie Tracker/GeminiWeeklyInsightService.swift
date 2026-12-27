@@ -200,6 +200,8 @@ struct WeeklyInsightSummaryPayload: Codable {
 
 final class GeminiWeeklyInsightService {
 
+    static let needsConsent = "Google's AI writes this page, and it isn't allowed yet."
+
     private let backendBaseURL: URL
     private let session: URLSession
 
@@ -225,6 +227,8 @@ final class GeminiWeeklyInsightService {
         summary: WeeklyInsightSummaryPayload,
         forceRefreshAppCheck: Bool
     ) async throws -> String {
+        // Asked by the page. This makes sure nothing is sent without it.
+        guard AIConsent.week.isAllowed else { throw GeminiWeeklyInsightError.apiError(Self.needsConsent) }
         let url = backendBaseURL.appendingPathComponent("generateWeeklyInsight")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

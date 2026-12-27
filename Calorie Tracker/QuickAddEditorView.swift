@@ -70,7 +70,7 @@ struct QuickAddEditorView: View {
     @State private var barcodeLookupError: String?
     @State private var isUSDASearchPresented = false
     @State private var usdaSearchText = ""
-    @State private var usdaSearchResults: [USDAFoodSearchResult] = []
+    @State private var usdaSearchResults: [FoodListResult] = []
     @State private var isUSDASearchLoading = false
     @State private var usdaSearchError: String?
     @State private var hasCompletedUSDASearch = false
@@ -88,7 +88,7 @@ struct QuickAddEditorView: View {
 
     private let menuService = NutrisliceMenuService()
     private let openFoodFactsService = OpenFoodFactsService()
-    private let usdaFoodService = USDAFoodService()
+    private let foodListService = FoodListService()
     private let aiFoodPhotoService = AIFoodPhotoService()
     private let aiTextMealService = AITextMealService()
     @AppStorage("aiPortionMeasurementPreferenceRaw") private var aiPortionMeasurementPreferenceRaw: String = AIPortionMeasurementPreference.preferWeight.rawValue
@@ -761,7 +761,7 @@ struct QuickAddEditorView: View {
         usdaSearchError = nil
 
         do {
-            let results = AppUI.isCanopy ? try await packagedFoods(query: query) : try await usdaFoodService.searchFoods(query: query)
+            let results = AppUI.isCanopy ? try await packagedFoods(query: query) : try await foodListService.searchFoods(query: query)
             guard requestID == latestFoodSearchRequestID else { return }
             usdaSearchResults = results
             hasCompletedUSDASearch = true
@@ -775,9 +775,9 @@ struct QuickAddEditorView: View {
 
             usdaSearchResults = []
             hasCompletedUSDASearch = true
-            if case USDAFoodError.noResults = error {
+            if case FoodListError.noResults = error {
                 usdaSearchError = nil
-            } else if trigger == .automatic, case USDAFoodError.networkFailure = error {
+            } else if trigger == .automatic, error is URLError {
                 usdaSearchError = nil
             } else {
                 usdaSearchError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -790,10 +790,10 @@ struct QuickAddEditorView: View {
         }
     }
 
-    private func packagedFoods(query: String) async throws -> [USDAFoodSearchResult] {
+    private func packagedFoods(query: String) async throws -> [FoodListResult] {
         try await PackagedFoodSearch.shared.search(query).enumerated().map { index, food in
-            USDAFoodSearchResult(
-                fdcId: index,
+            FoodListResult(
+                id: "\(index)",
                 name: food.name,
                 brand: food.brand,
                 calories: food.calories,
@@ -1274,7 +1274,7 @@ struct QuickAddEditorView: View {
                             Text("Search Food")
                                 .font(.system(size: 32, weight: .bold, design: .default))
                                 .foregroundStyle(textPrimary)
-                            Text(AppUI.isCanopy ? "Search packaged foods" : "Search USDA FoodData Central")
+                            Text(AppUI.isCanopy ? "Search packaged foods" : "Search everyday and restaurant foods")
                                 .font(.subheadline)
                                 .foregroundStyle(textSecondary)
                         }
@@ -1330,7 +1330,7 @@ struct QuickAddEditorView: View {
                                 ProgressView()
                                     .progressViewStyle(.circular)
                                     .tint(accent)
-                                Text(AppUI.isCanopy ? "Searching foods…" : "Searching USDA foods...")
+                                Text(AppUI.isCanopy ? "Searching foods…" : "Searching foods...")
                                     .font(.subheadline)
                                     .foregroundStyle(textSecondary)
                             }
@@ -1378,6 +1378,11 @@ struct QuickAddEditorView: View {
                             Text(hasCompletedUSDASearch ? "No results found. Try a broader search term." : "Type to see matching foods.")
                                 .font(.subheadline)
                                 .foregroundStyle(textSecondary)
+                        }
+                        if !AppUI.isCanopy {
+                            // Its license asks for this wherever its foods are shown.
+                            Link("Food data from OpenNutrition", destination: CommonFoods.website)
+                                .font(.footnote)
                         }
                     }
                     .padding(.horizontal, 16)

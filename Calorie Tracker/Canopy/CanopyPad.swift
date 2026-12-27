@@ -35,9 +35,6 @@ extension View {
 
     /// Keeps something floating at the bottom, such as the bar that logs foods, over the rows and no wider than it needs.
     func canopyPadFloating() -> some View { modifier(CanopyPadFloating()) }
-
-    /// A page opened from another. The tabs would take its title's place.
-    func canopyPadHidesTabs() -> some View { modifier(CanopyPadHidesTabs()) }
 }
 
 extension View {
@@ -79,12 +76,22 @@ private struct CanopyPadFloating: ViewModifier {
     }
 }
 
-private struct CanopyPadHidesTabs: ViewModifier {
+/// Opens Settings, over the page on an iPad. There the tabs would take a pushed page's title's place, and hiding them
+/// happens after the page has slid in, which makes it jump.
+struct CanopySettingsButton<Page: View>: View {
+    let open: () -> Void
+    @ViewBuilder let page: () -> Page
     @Environment(\.canopyPad) private var pad
 
-    func body(content: Content) -> some View {
-        content.toolbarVisibility(pad == nil ? .automatic : .hidden, for: .tabBar)
+    var body: some View {
+        if pad == nil {
+            NavigationLink(destination: page) { label }
+        } else {
+            Button(action: open) { label }
+        }
     }
+
+    private var label: some View { Label("Settings", systemImage: "gearshape") }
 }
 
 /// Makes an iPad's tabs light on dark, as they sit on navy in light mode too. `toolbarColorScheme` only reaches the bar

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Setup: asking to share foods</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#e9edf4;color:#fff;font:17px/1.32 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;letter-spacing:-.3px;min-height:100vh;display:grid;place-items:center;padding:24px 0}
+button{font:inherit;letter-spacing:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #9cc0ff;outline-offset:2px}
+.phone{width:393px;height:852px;border-radius:55px;background:#1a2b58;position:relative;overflow:hidden;box-shadow:0 0 0 9px #0c1222,0 24px 50px -14px #17284d80}
+.phone:after{content:"";position:absolute;bottom:8px;left:50%;width:139px;height:5px;margin-left:-70px;border-radius:3px;background:#fff}
+.status{position:absolute;z-index:5;inset:0 0 auto;height:54px;padding:19px 34px 0 50px;display:flex;justify-content:space-between;font-size:16px;font-weight:600}
+.status:before{content:"";position:absolute;top:11px;left:50%;width:122px;height:36px;margin-left:-61px;border-radius:20px;background:#000}
+.screen{position:absolute;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex;animation:in .3s ease-out}
+@keyframes in{from{opacity:0;transform:translateX(26px)}}
+@media(prefers-reduced-motion:reduce){.screen.on{animation:none}}
+.back{position:absolute;z-index:4;top:58px;left:16px;width:44px;height:44px;border-radius:50%;background:#ffffff1c;box-shadow:inset 0 0 0 1px #ffffff26;display:grid;place-items:center}
+.dots{position:absolute;z-index:3;top:78px;left:0;right:0;display:flex;justify-content:center;gap:5px}
+.dots i{width:30px;height:4px;border-radius:2px;background:#fff}
+.corner{position:absolute;top:-97px;right:-80px;width:320px;opacity:.32;-webkit-mask:linear-gradient(90deg,transparent 4%,#000 80%);mask:linear-gradient(90deg,transparent 4%,#000 80%)}
+.hero{position:absolute;top:-50px;left:0;width:100%;height:424px;overflow:hidden}
+.body{position:relative;flex:1;padding:122px 24px 0}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#9cc0ff;margin-bottom:10px}
+h1{font-size:34px;line-height:1.12;letter-spacing:-.6px;font-weight:700;text-wrap:balance}
+.lead{color:#b9c6e6;margin-top:10px;text-wrap:pretty}
+.food{margin-top:26px;background:#ffffff14;border-radius:22px;padding:17px 18px 18px}
+.food .top{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.food .sub{color:#b9c6e6;font-size:15px;margin-top:2px}
+.macros{display:flex;gap:18px;margin-top:13px;font-size:15px}
+.macros span{display:flex;align-items:center;gap:6px}
+.macros i{width:7px;height:7px;border-radius:50%}
+dl{margin-top:24px;display:grid;gap:16px}
+dt{font-weight:600}
+dd{color:#b9c6e6;font-size:15px;line-height:1.36;margin:2px 0 0;text-wrap:pretty}
+.fine{color:#b9c6e6;font-size:13px;line-height:1.38;letter-spacing:-.1px;margin-top:22px}
+.fine a{color:#9cc0ff;text-decoration:none}
+.bar{position:relative;padding:12px 22px 32px;text-align:center}
+.main{width:100%;height:50px;border-radius:25px;background:#fff;color:#1a2b58;font-weight:600}
+.main:active{background:#dfe7f7}
+.plain{height:44px;width:100%;margin-top:6px}
+.row{display:flex;justify-content:space-between;align-items:center;height:52px;border-bottom:1px solid #ffffff1f}
+.row b{width:24px;height:24px;border-radius:50%;background:#9cc0ff;color:#1a2b58;font-size:14px;display:grid;place-items:center}
+.done{text-align:center;padding-top:378px;display:flex;flex-direction:column;gap:22px}
+.target{background:#ffffff14;border-radius:22px;padding:16px;color:#b9c6e6;font-size:15px}
+.target strong{display:block;color:#fff;font-size:28px;margin:4px 0}
+.done .soft{color:#b9c6e6}
+.link{color:#9cc0ff}
+@media(max-width:430px){body{padding:0;background:#1a2b58}.phone{width:100vw;height:100vh;height:100dvh;min-height:760px;border-radius:0;box-shadow:none}.status,.phone:after{display:none}}
+</style>
+<div class="phone">
+  <div class="status" aria-hidden="true"><span>9:41</span><svg width="27" height="13" viewBox="0 0 27 13" style="margin-top:4px"><rect x=".5" y=".5" width="22" height="12" rx="3.5" fill="none" stroke="#fff" opacity=".5"/><rect x="2" y="2" width="19" height="9" rx="2.2" fill="#fff"/><path d="M24 4.5v4a2 2 0 0 0 0-4" fill="#fff" opacity=".6"/></svg></div>
+
+  <section class="screen" id="nutrients">
+    <div class="corner"></div><div class="dots"><i></i><i></i><i></i></div>
+    <div class="body"><p class="eyebrow">Step 3 of 3</p><h1>What matters to you?</h1><p class="lead">Choose what to track alongside calories. You can change this anytime.</p>
+      <div style="margin-top:18px"><div class="row">Protein<b>✓</b></div><div class="row">Carbs<b>✓</b></div><div class="row">Fat<b>✓</b></div></div></div>
+    <div class="bar"><button class="main" data-go="ask">Continue</button></div>
+  </section>
+
+  <section class="screen on" id="ask">
+    <div class="corner"></div>
+    <button class="back" data-go="nutrients" aria-label="Back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+    <div class="body">
+      <p class="eyebrow">Optional</p>
+      <h1>Share the foods you add?</h1>
+      <p class="lead">Foods you type or scan can be added to the list everyone searches.</p>
+      <div class="food" role="img" aria-label="Example of a shared food: Peanut crunch bar, 1 bar, 210 calories, 10 grams protein, 24 carbs, 8 fat">
+        <div class="top"><span>Peanut crunch bar</span><span>210 cal</span></div>
+        <div class="sub">1 bar (50 g)</div>
+        <div class="macros"><span><i style="background:#9cc0ff"></i>10 g protein</span><span><i style="background:#f6cb80"></i>24 g carbs</span><span><i style="background:#f3a6b4"></i>8 g fat</span></div>
+      </div>
+      <dl>
+        <div><dt>What’s shared</dt><dd>The food’s name, brand, serving, nutrition and barcode.</dd></div>
+        <div><dt>What stays private</dt><dd>Who you are, when you ate it, how much you had, and the rest of your log.</dd></div>
+      </dl>
+      <p class="fine">Foods are reviewed with AI, and added ones become public. Change this anytime in Settings. <a href="https://calorie-tracker-364e3.web.app/privacy" target="_blank" rel="noopener">Privacy policy</a></p>
+    </div>
+    <div class="bar"><button class="main" data-go="done">Share foods</button><button class="plain" data-go="done">Don’t share</button></div>
+  </section>
+
+  <section class="screen" id="done">
+    <div class="hero"></div>
+    <button class="back" data-go="ask" aria-label="Back"><svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></button>
+    <div class="body done"><h1>You’re all set.</h1><div class="target">Today’s target<strong>2,150 cal</strong>2,650 calories burned</div><p class="soft">Tracking: Protein, Carbs, and Fat</p><span class="link">Edit goal</span></div>
+    <div class="bar"><button class="main" data-go="ask">Start tracking</button></div>
+  </section>
+</div>
+<script>
+// The app's own setup landscape.
+let seed=8;const rnd=()=>(seed=seed*16807%2147483647)/2147483647
+const stars=Array.from({length:52},()=>`<circle cx="${rnd()*360}" cy="${rnd()*175}" r="${rnd()*.9}" fill="#fff" opacity=".65"/>`).join('')
+const forest=(y,h,s,c)=>{let t='',l='';for(let x=-6;x<370;x+=2+rnd()*4){const b=y+Math.sin(x/52)*12+s*(x-180),k=(rnd()+.25)*h,w=k*.19;l+=`L${x} ${b}`;t+=`M${x} ${b-k}L${x+w} ${b+8}H${x-w}Z`}return `<path fill="${c}" d="M-8 390${l}L370 390Z${t}"/>`}
+const art=id=>`<svg viewBox="0 0 360 390" width="100%" style="display:block" aria-hidden="true"><defs><linearGradient id="s${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="248"><stop stop-color="#1a2b58"/><stop offset=".5" stop-color="#5278b3"/><stop offset="1" stop-color="#ffcca3"/></linearGradient><radialGradient id="g${id}" gradientUnits="userSpaceOnUse" cx="205" cy="219" r="119"><stop offset=".25" stop-color="#ffd60a" stop-opacity=".48"/><stop offset="1" stop-color="#ffd60a" stop-opacity="0"/></radialGradient></defs><rect width="360" height="390" fill="url(#s${id})"/><rect width="360" height="390" fill="url(#g${id})"/><circle cx="205" cy="219" r="46" fill="#fff0c4"/>${stars}<path fill="#828cb3" d="M0 238 72 189 91 202 139 170 175 205 187 202 228 236 310 178 360 219V390H0Z"/><path fill="#ffd6bd" d="M139 170 175 205 187 202 228 236 169 214 157 199 153 202Z"/><path fill="#526ea1" d="M0 186 44 215 67 211 120 239 147 234 199 259 260 226 300 229 360 193V390H0Z"/>${forest(264,16,-.19,'#3b5785')}${forest(300,36,.19,'#243d6b')}${forest(337,62,-.14,'#1a2b58')}</svg>`
+document.querySelectorAll('.corner,.hero').forEach((el,i)=>el.innerHTML=art(i))
+document.addEventListener('click',e=>{const to=e.target.closest('[data-go]')?.dataset.go;if(!to)return;document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===to))})
+</script>
+</html>

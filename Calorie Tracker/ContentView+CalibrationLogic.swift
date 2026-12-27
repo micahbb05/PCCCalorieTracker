@@ -305,7 +305,7 @@ extension ContentView {
     }
 
     func scheduleCalibrationEvaluation(force: Bool = false) {
-        guard healthKitService.authorizationState == .connected else { return }
+        guard isCurrentDevicePrimaryHealthSource, healthKitService.authorizationState == .connected else { return }
         if !force, let last = lastCalibrationEvaluationAt, Date().timeIntervalSince(last) < 60 * 60 * 6 {
             return
         }
@@ -314,7 +314,7 @@ extension ContentView {
         calibrationEvaluationTask = Task(priority: .utility) {
             let reducedWeights = await healthKitService.fetchReducedBodyMassHistory(days: 56)
             let history = await adjustmentHistory()
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, isCurrentDevicePrimaryHealthSource else { return }
             await MainActor.run {
                 lastCalibrationEvaluationAt = Date()
                 keepRecentWeighIns(reducedWeights)

@@ -119,6 +119,10 @@ final class AIFoodPhotoService {
             return result
         }
 
+        guard await AIConsentQuestion.allows(.food) else {
+            throw AIFoodPhotoError.apiError("This needs Google's AI, which isn't allowed yet.")
+        }
+
         // Multiple images share one request body, so shrink each one to stay well under the upload limit.
         let prepared: [Data]
         if limited.count > 1 {

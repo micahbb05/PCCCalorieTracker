@@ -102,6 +102,9 @@ extension ContentView {
 
     func goalTypeForDay(_ identifier: String) -> GoalType {
         if identifier == todayDayIdentifier {
+            if shouldUseSyncedPrimaryHealthSource {
+                return dailyGoalTypeArchive[identifier].flatMap(GoalType.init(rawValue:)) ?? goalType
+            }
             if breakPlan != nil { return .surplus }
             if caloriePlanningMode == .weightGoal {
                 let weeklyChange = resolvedWeeklyWeightGoalPounds(

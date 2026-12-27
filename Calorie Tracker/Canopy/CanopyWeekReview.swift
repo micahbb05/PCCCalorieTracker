@@ -93,7 +93,7 @@ struct CanopyWeekReview: View {
     let canSetWeekendGoal: Bool
     let foods: () -> [CanopyFood]
     let weekendGoal: () -> AnyView
-    let writeUp: () -> AnyView
+    let writeUp: (() -> AnyView)?
 
     private enum Sheet: Identifiable {
         case weekendGoal, proteinFoods
@@ -141,7 +141,7 @@ struct CanopyWeekReview: View {
         } rows: {
             CanopyStackingRow(alignment: .top, stackedSpacing: 14) {
                 figure((week.net ?? 0) > 0 ? "Surplus a day" : "Deficit a day", week.net.map { abs($0).formatted() })
-                figure("Weight", weightChange.map { "\(CanopyWeightTrend.signed($0)) lb" })
+                if let weightChange { figure("Weight", "\(CanopyWeightTrend.signed(weightChange)) lb") }
                 if let protein = week.protein { figure("Protein a day", "\(protein) g") }
             }
             .canopyFirstRow()
@@ -149,26 +149,28 @@ struct CanopyWeekReview: View {
                 CanopySectionTitle(title: "Worth noticing")
                 ForEach(week.notes, content: note)
             }
-            Group {
-                if CanopyAIAccess.shared.isLocked {
-                    Button { asking = .writeUp } label: {
-                        HStack {
-                            CanopyRow("Full write-up", symbol: "sparkles")
-                            CanopyAIStatus()
+            if let writeUp {
+                Group {
+                    if CanopyAIAccess.shared.isLocked {
+                        Button { asking = .writeUp } label: {
+                            HStack {
+                                CanopyRow("Full write-up", symbol: "sparkles")
+                                CanopyAIStatus()
+                            }
+                            .contentShape(.rect)
                         }
-                        .contentShape(.rect)
-                    }
-                    .canopyTap(.plain)
-                } else {
-                    NavigationLink { writeUp() } label: {
-                        HStack {
-                            CanopyRow("Full write-up", symbol: "sparkles")
-                            CanopyAIStatus()
+                        .canopyTap(.plain)
+                    } else {
+                        NavigationLink { writeUp() } label: {
+                            HStack {
+                                CanopyRow("Full write-up", symbol: "sparkles")
+                                CanopyAIStatus()
+                            }
                         }
                     }
                 }
+                .padding(.top, 8)
             }
-            .padding(.top, 8)
         }
         .canopySubscribeSheet($asking)
         .canopySheet(item: $sheet) { sheet in

@@ -154,11 +154,11 @@ extension ContentView {
                 calendar: centralCalendar
             ),
             bars: CanopyProgressBar.bars(days, by: .day, calendar: centralCalendar, goalType: goalTypeForDay),
-            weightChange: canopyWeightTrend(.sevenDays).change,
-            canSetWeekendGoal: canopyCanSetWeekendGoal,
+            weightChange: isCurrentDevicePrimaryHealthSource ? canopyWeightTrend(.sevenDays).change : nil,
+            canSetWeekendGoal: isCurrentDevicePrimaryHealthSource && canopyCanSetWeekendGoal,
             foods: { canopySources.library().foods },
             weekendGoal: { AnyView(canopyGoalSheet(.weekends)) },
-            writeUp: { AnyView(canopyWriteUp) }
+            writeUp: isCurrentDevicePrimaryHealthSource ? { AnyView(canopyWriteUp) } : nil
         )
     }
 
@@ -182,6 +182,17 @@ extension ContentView {
                     CanopySectionTitle(title: section.title)
                     weeklyInsightSectionBodyView(section.body).listRowSeparator(.hidden)
                 }
+            } else if weeklyInsightErrorMessage == GeminiWeeklyInsightService.needsConsent {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(GeminiWeeklyInsightService.needsConsent).foregroundStyle(Canopy.secondary)
+                    Button("See what’s sent") { Task { await generateWeeklyInsight() } }
+                        .canopyTap(.plain)
+                        .fontWeight(.medium)
+                        .foregroundStyle(Canopy.accent)
+                        .frame(minHeight: 44)
+                }
+                .padding(.top, 12)
+                .listRowSeparator(.hidden)
             } else {
                 Text(weeklyInsightErrorMessage ?? "Log food, exercise and weigh-ins to see insights here.")
                     .foregroundStyle(weeklyInsightErrorMessage == nil ? Canopy.secondary : .red)

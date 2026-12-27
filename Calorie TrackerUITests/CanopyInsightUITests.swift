@@ -74,7 +74,7 @@ final class CanopyInsightUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
+            "-hasCompletedOnboarding", "YES", "-sharesFoods", "NO", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-useWeekendDeficit", "NO", "-dailyEntryArchiveData", quoted(archive), "-dailyCalorieGoalArchiveData", quoted(goals),
             "-dailyBurnedCalorieArchiveData", quoted(burned), "-healthWeighInsData", quoted(weighIns), "-dailyExerciseArchiveData", quoted(workouts),
             "-recipesData", quoted([recipe("Ground Beef")]), "-nutrientGoalsData", quoted(["g_protein": 150]),
@@ -444,6 +444,44 @@ final class CanopyInsightUITests: XCTestCase {
         picture("past-day")
     }
 
+    /// Saved foods are above recent ones, on one card between the best match and common foods.
+    @MainActor
+    func testSearchCards() {
+        continueAfterFailure = false
+        let app = launch(extra: ["-quickAddFoodsData", quoted([[
+            "id": UUID().uuidString, "name": "Chicken Caesar Wrap", "calories": 470, "nutrientValues": ["g_protein": 30],
+            "servingAmount": 1, "servingUnit": "wrap", "createdAt": 780_000_000,
+        ] as Object])])
+        tap(app.buttons["Add"].firstMatch, in: app)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("chicken")
+        let best = app.buttons["Chicken breast, boneless skinless, cooked"].firstMatch
+        XCTAssertTrue(best.waitForExistence(timeout: 20))
+        picture("search-typing")
+        field.typeText("\n")
+        let saved = app.buttons["Chicken Caesar Wrap"].firstMatch, recent = app.buttons["Grilled Chicken Breast"].firstMatch
+        let more = app.buttons.matching(starting("Show ")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertLessThan(best.frame.minY, saved.frame.minY)
+        XCTAssertLessThan(saved.frame.minY, recent.frame.minY)
+        XCTAssertLessThan(recent.frame.minY, app.staticTexts["Common foods"].firstMatch.frame.minY)
+        XCTAssertTrue(app.buttons["Ask AI"].exists)
+        picture("search-cards")
+        tap(more, in: app)
+        XCTAssertFalse(more.exists)
+        picture("search-more")
+        tap(saved, in: app)
+        XCTAssertTrue(app.buttons.matching(starting("Log 470")).firstMatch.waitForExistence(timeout: 5))
+        picture("search-picked")
+        app.buttons["Clear"].firstMatch.tap()
+        field.tap()
+        field.typeText("starbucks latte")
+        XCTAssertTrue(app.buttons["Size of Caffè Latte"].firstMatch.waitForExistence(timeout: 10))
+        picture("search-restaurant")
+    }
+
     @MainActor
     func testTypedCaloriesCanBeLogged() {
         continueAfterFailure = false
@@ -472,6 +510,8 @@ final class CanopyInsightUITests: XCTestCase {
         let app = launch()
         tap(app.buttons["Goals"].firstMatch, in: app)
         tap(app.buttons["Settings"].firstMatch, in: app)
+        picture("settings-categories")
+        tap(app.buttons["Devices & data"].firstMatch, in: app)
         tap(app.buttons["Export data"].firstMatch, in: app, scrolls: true)
         let choice = app.buttons.matching(starting("Spreadsheet")).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5))

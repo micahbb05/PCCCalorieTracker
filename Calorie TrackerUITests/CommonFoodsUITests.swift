@@ -7,7 +7,7 @@ final class CommonFoodsUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
-        app.launchArguments += ["-hasCompletedOnboarding", "YES"]
+        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-sharesFoods", "NO"]
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         let add = app.buttons["Add"].firstMatch
@@ -18,7 +18,7 @@ final class CommonFoodsUITests: XCTestCase {
         search("chicken", in: app, shows: "Chicken breast, boneless skinless, cooked")
         XCTAssertFalse(app.staticTexts["Restaurants"].exists)
         picture("1 chicken")
-        app.buttons["Show more"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show '")).firstMatch.tap()
         picture("2 chicken, show more")
 
         search("boneless skinless chicken thighs", in: app, shows: "Chicken thigh, skinless, cooked")

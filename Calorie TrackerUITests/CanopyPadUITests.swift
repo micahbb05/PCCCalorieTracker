@@ -88,7 +88,7 @@ final class CanopyPadUITests: XCTestCase {
         tap(app.buttons["Goals"].firstMatch, in: app)
         tap(app.buttons["Settings"].firstMatch, in: app)
         picture("\(way)-more-settings")
-        tap(app.navigationBars.buttons.firstMatch, in: app)
+        tap(app.buttons["Done"].firstMatch, in: app)
         XCTAssertTrue(app.buttons["Add"].firstMatch.waitForExistence(timeout: 5))
         tap(app.buttons["Add"].firstMatch, in: app)
         let field = app.textFields.firstMatch

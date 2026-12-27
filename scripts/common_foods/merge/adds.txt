@@ -1,0 +1,580 @@
+# USDA foods OpenNutrition has nothing for, chosen by hand from about 7,400 candidates.
+# FDC id	name	other names
+168477	Succotash	
+168566	Tomatillos	
+168871	Millet, cooked	
+168918	Teff, cooked	
+168927	Pasta, dry	
+169086	Lychee	litchi
+169129	Surinam cherry	pitanga
+169746	Spelt, cooked	
+169908	Loquat	
+169401	Yautia, raw	malanga
+170068	Watercress	
+170073	Jicama, raw	
+168151	Jujube	
+170400	Celeriac, raw	celery root
+170431	Poi	
+171715	Star fruit	carambola|starfruit
+171686	Acerola cherry	
+171959	Mahi mahi, raw	mahimahi
+171992	Mahi mahi, cooked	mahimahi
+171996	Monkfish, cooked	
+173676	Monkfish, raw	
+173704	Swordfish, cooked	
+172452	Okara	
+173043	Ground cherries	
+174196	Flounder or sole, raw	sole
+174197	Flounder or sole, cooked	sole
+174198	Haddock, cooked	
+174229	Bluefish, cooked	
+174235	Lingcod, cooked	
+174240	Sablefish, cooked	black cod
+175152	Tilefish, cooked	
+167763	Tamarind	
+167754	Pomelo	
+167972	Butterscotch candy	
+167996	Halva	
+2705442	Drinkable yogurt	yogurt drink
+2705443	Yogurt tube	
+2705512	Licuado	
+2705586	Whey powder, sweet	
+2705706	Brick cheese	
+2705726	Muenster cheese	
+2705744	Queso asadero	
+2705792	Cheese souffle	
+2705845	Beef short ribs, cooked	
+2705864	Pork carnitas	carnitas
+2705879	Prosciutto	
+2705882	Pork roast, cooked	
+2705884	Canadian bacon, cooked	
+2705894	Pork spareribs, cooked	
+2705912	Rabbit, cooked	
+2705927	Wild boar, cooked	wild pig
+2706086	Canned chicken	chicken canned
+2706090	Grilled chicken fillet	
+2706125	Turkey thigh, cooked	
+2706129	Turkey wing, cooked	
+2706132	Canned turkey	
+2706137	Duck with skin, cooked	
+2706138	Duck without skin, cooked	
+2706141	Peking duck	
+2706150	Pheasant, cooked	
+2706154	Chicken liver, cooked	
+2706156	Beef heart, cooked	
+2706158	Sweetbreads, cooked	
+2706162	Tripe, cooked	
+2706163	Chitterlings	chitlins
+2706165	Chicken gizzards, cooked	
+2706189	Italian sausage, cooked	
+2706190	Sausage, cooked	
+2706198	Scrapple	
+2706204	Pickled sausage	
+2706211	Spam	
+2706234	Fried catfish	
+2706244	Fried cod	
+2706274	Fried perch	
+2706283	Snapper, cooked	
+2706289	Fried salmon	
+2706296	Bass, grilled	
+2706306	Fried trout	
+2706310	Tuna steak, cooked	
+2706314	Whiting, grilled	
+2706316	Fried whiting	
+2706322	Fried tilapia	
+2706343	Canned clams	
+2706348	Crayfish, cooked	crawfish
+2706353	Oysters, steamed	
+2706354	Fried oysters	
+2706337	Abalone, cooked	
+2706366	Dried shrimp	
+2706387	Steak teriyaki	beef teriyaki
+2706388	Beef curry	
+2706415	Veal scallopini	
+2706416	Veal Marsala	
+2706417	Veal parmigiana	veal parmesan
+2706426	Chicken chili	
+2706427	White chili	white chicken chili
+2706444	Sesame chicken	
+2706462	Shrimp teriyaki	
+2706466	Fish stew	
+2706483	Chili mac	
+2706519	Pork stew	
+2706550	Fish cake	
+2706564	Clams casino	
+2706567	Shrimp toast	
+2706660	Lamb stew	
+2706678	Chicken stew	
+2706717	Bouillabaisse	
+2706726	Gumbo with rice	
+2706879	Gumbo	
+2707142	Shrimp gumbo	
+2706740	Szechuan beef	
+2706741	Hunan beef	
+2706743	Kung Pao beef	
+2706763	Kung Pao pork	
+2706797	Almond chicken	
+2706850	Lomi salmon	
+2706873	Lau lau	
+2706882	Barbecue sandwich	
+2706894	Cheeseburger slider	slider
+2707031	Grilled fish sandwich	
+2707045	Pigs in a blanket	
+2707055	Spam sandwich	
+2707129	Pozole	
+2707140	Seafood bisque	bisque
+2707297	Meringue	
+2707388	Soybeans, cooked	
+2707401	Seven layer dip	7 layer dip
+2707405	Beans and franks	
+2707406	Pork and beans	
+2707411	Vegetarian chili	
+2707412	Black-eyed peas, cooked	
+2707438	Miso sauce	
+2707444	Soy yogurt	
+2707464	Mulligatawny soup	
+2707517	Dry roasted peanuts, salted	
+2707519	Dry roasted peanuts, unsalted	
+2707525	Honey roasted pecans	
+2707547	Peanut soup	
+2707604	Cuban bread	
+2707660	Cheese roll	
+2707690	Hard breadsticks	
+2707692	Soft breadsticks	breadstick
+2707702	Melba toast	
+2707704	Panettone	
+2707714	Puri	
+2707715	Paratha	
+2707713	Roti	chapati
+2707796	Injera	
+2707809	Fruit scone	
+2707812	Cornbread stuffing	
+2707821	Spoonbread	
+2707826	Corn taco shell	taco shell
+2707833	Chocolate muffin	
+2707834	Whole wheat muffin	
+2707839	Oatmeal muffin	
+2707842	Cheese muffin	
+2707848	Nut bread	
+2707850	Fruit bread	
+2707872	Cream cake	
+2707875	Fruitcake	
+2707876	Gingerbread cake	
+2707888	Torte	
+2707900	Almond cookie	
+2707920	Chocolate sandwich cookie	
+2707927	Coconut cookie	
+2707932	Gingersnaps	ginger snaps
+2707934	Ladyfingers	
+2707935	Lemon bar	
+2707936	Macaroons	
+2707942	Molasses cookie	
+2707958	Pizzelle	
+2707959	Pumpkin cookie	
+2707967	Pocky	
+2707968	Animal crackers	
+2707975	Vanilla sandwich cookie	
+2707981	Vanilla wafers	
+2707984	Rugelach	
+2707997	Berry pie	
+2708020	Berry cobbler	
+2708024	Fritter	
+2708025	Fruit fritter	
+2708026	Berry crisp	
+2708037	Fruit crepe	
+2708046	Fruit turnover	
+2708060	Fruit danish	
+2708061	Cheese danish	
+2708063	Plain cake doughnut	plain cake donut
+2708066	Frosted cake doughnut	frosted cake donut
+2708064	Chocolate doughnut	chocolate donut
+2708069	Doughnut holes	donut holes
+2708072	Yeast doughnut	yeast donut
+2708074	Jelly doughnut	jelly donut
+2708075	Custard-filled doughnut	custard donut
+2708156	Crispbread	
+2708178	Water crackers	
+2708165	Popcorn cakes	
+2708195	Corn nuts	
+2708213	Snack mix	
+2708215	Pita chips	
+2708224	Microwave popcorn	
+2708230	Kettle corn	
+2708246	Shrimp chips	
+2708328	Cinnamon waffle	
+2708329	Whole grain waffle	
+2708336	Whole grain French toast	
+2708338	French toast sticks	
+2708344	Vegetable dumplings	
+2708346	Idli	
+2708347	Dosa	
+2708361	Barley, cooked	
+2708415	Cream of rice, cooked	
+2708422	Sticky rice, cooked	glutinous rice
+2708444	Oat bran, cooked	
+2708534	Burrito	
+2708535	Beef and cheese burrito	
+2708539	Pork and cheese burrito	
+2708554	Cheese burrito	
+2708560	Chicken burrito bowl	
+2708564	Bean burrito bowl	
+2708578	Beef nachos	
+2708583	Cheese gordita	gordita
+2708584	Bean gordita	
+2708587	Beef chimichanga	chimichanga
+2708588	Bean chimichanga	
+2708600	Beef taquitos	
+2708601	Chicken taquitos	taquito
+2708608	Cheese pupusa	pupusa
+2708685	Calzone	
+2708699	Breakfast pizza	
+2708712	Beef empanada	
+2708713	Chicken empanada	
+2708719	Meat crepe	
+2708720	Pierogi	
+2708721	Cheese gnocchi	
+2708722	Potato gnocchi	gnocchi
+2708734	Hot pocket	hot pockets
+2708742	Lean pocket	
+2708755	Lasagna with meat and spinach	
+2708756	Chicken lasagna	
+2708800	Shrimp lo mein	
+2708801	Pork lo mein	
+2708802	Beef lo mein	
+2708803	Chicken lo mein	
+2708954	Pork fried rice	
+2708956	Shrimp fried rice	
+2708959	Sushi	
+2708960	Avocado roll	
+2708962	Eel roll	
+2708963	Salmon roll	
+2708965	Tuna roll	
+2708966	Vegetable sushi roll	
+2708968	Eel nigiri	
+2708969	Salmon nigiri	
+2708970	Shrimp nigiri	
+2708971	Tuna nigiri	
+2708972	Egg nigiri	tamago
+2708990	Beans and white rice	rice and beans
+2709033	Beans and brown rice	
+2708984	Congee with egg	
+2708983	Congee with vegetables	
+2709128	Upma	
+2709129	Masala dosa	dosa with filling
+2709130	Vada	
+2709137	Jelly sandwich	
+2709153	Ramen bowl	
+2709154	Beef ramen	
+2709155	Chicken ramen	
+2709157	Vegetarian ramen	
+2709168	Lemon	
+2709202	Dried cranberries	
+2709203	Dates	date
+2709207	Dried peaches	
+2709211	Prunes	dried plum
+2709220	Baked apple	
+2709225	Baked banana	
+2709229	Maraschino cherries	
+2709250	Canned peaches	
+2709251	Canned peaches in syrup	
+2709262	Canned pineapple in syrup	
+2709280	Cranberry sauce	
+2709286	Ambrosia salad	
+2709289	Fruit cocktail, canned	
+2709294	Candy apple	caramel apple
+2709346	Peach nectar	
+2709344	Guava nectar	
+2709347	Papaya nectar	
+2709331	Prune juice	
+2709351	Vinegar	
+2709472	Home fries	
+2709489	Potato skins with cheese	
+2709490	Loaded potato skins	
+2709444	Potato sticks	
+2709499	Mashed potatoes, from fresh	
+2709508	Mashed potatoes with cheese	
+2709554	Stewed potatoes	
+2709571	Beet greens, cooked	
+2709572	Broccoli rabe, raw	rapini
+2709573	Broccoli rabe, cooked	rapini
+2709574	Swiss chard, raw	
+2709575	Swiss chard, cooked	
+2709589	Dandelion greens, cooked	
+2709592	Escarole, cooked	
+2709630	Spinach and cheese casserole	
+2709632	Chana saag	
+2709656	Fried broccoli	
+2709658	Chinese broccoli, cooked	gai lan
+2709661	Carrot salad	
+2709684	Peas and carrots, cooked	
+2709694	Winter squash, cooked	
+2709721	Tomatoes, cooked	
+2709733	Ketchup	
+2709740	Taco sauce	
+2709741	Red enchilada sauce	enchilada sauce
+2709742	Green enchilada sauce	
+2709744	Sriracha	hot thai sauce
+2709750	Barbecue sauce	bbq sauce
+2709735	Chili sauce	
+2709765	Alfalfa sprouts	
+2709776	Cactus, raw	nopales
+2709895	Cactus, cooked	nopales
+2709779	Fennel, raw	
+2709790	Boston lettuce	butter lettuce
+2709791	Arugula	
+2709792	Mixed greens	spring mix
+2709794	Green onions	scallion
+2709803	Radishes	
+2709806	Snow peas, raw	
+2709983	Snow peas, cooked	
+2709871	Bean sprouts, cooked	
+2709878	Bitter melon, cooked	
+2709887	Chinese cabbage, cooked	
+2709893	Red cabbage, cooked	
+2709906	Celery, cooked	
+2709908	Chayote, cooked	
+2709933	Hominy, cooked	
+2709934	Kohlrabi, cooked	
+2709937	Mushrooms, cooked	
+2709954	Hearts of palm	
+2709976	Green peppers, cooked	
+2709977	Red peppers, cooked	
+2709980	Rutabaga, cooked	
+2709989	Seaweed, cooked	
+2709988	Dried seaweed	nori
+2710002	Turnips, cooked	
+2710003	Water chestnuts	
+2710031	Broccoli and cauliflower, cooked	
+2710039	Stuffed artichoke	
+2710040	Green bean casserole	
+2710042	Fried cauliflower	
+2710048	Fried eggplant	
+2710053	Fried mushrooms	
+2710063	Vegetable stew	
+2710068	Vegetable curry with rice	
+2710079	Pickle relish	relish
+2710085	Mustard	
+2710092	Olive tapenade	
+2710103	Wasabi paste	
+2710107	Cream of mushroom soup	
+2707137	Cream of chicken soup	
+2710110	Seaweed soup	
+2710157	Light butter	
+2710162	Light margarine	
+2710171	Hollandaise sauce	
+2710176	Fry sauce	
+2710179	Honey butter	
+2710183	Corn oil	
+2710211	Sesame dressing	
+2710210	Poppy seed dressing	
+2710209	Creamy Italian dressing	
+2710235	Fat free mayonnaise	
+2710282	Agave syrup	agave nectar
+2710285	Chocolate topping	
+2710291	White icing	frosting
+2710292	Caramel dip	
+2710298	Duck sauce	
+2710300	Jelly	
+2710301	Jam	
+2710303	Marmalade	
+2710307	Guava paste	
+2710316	Haupia	
+2710359	Gummy candy	
+2710360	Hard candy	
+2710362	Cough drops	
+2710363	Cotton candy	
+2710367	Fruit snacks	
+2710371	Chewing gum	
+2710381	Cuban coffee	
+2710382	Macchiato	
+2710398	Frozen coffee drink	
+2710602	Horchata	
+2710622	Hard seltzer	
+2710618	IPA	higher alcohol beer|ipa beer
+2710609	Nonalcoholic wine	
+2710611	Shirley Temple	
+2710623	Liqueur	
+2710625	Coffee liqueur	
+2710628	Bloody Mary	
+2710629	Cape Cod	
+2710630	Daiquiri	
+2710632	Gimlet	
+2710633	Gin and tonic	
+2710634	Greyhound	
+2710636	Kamikaze	
+2710637	Manhattan	
+2710642	Mimosa	
+2710645	Moscow mule	
+2710650	Screwdriver	
+2710654	Whiskey sour	
+2710655	Whiskey and soda	
+2710657	Whiskey and cola	jack and coke
+2710660	Rum and cola	rum and coke
+2710664	Vodka soda	
+2710665	Vodka lemonade	
+2710670	Vodka tonic	
+2710672	Black Russian	
+2710673	White Russian	
+2710678	Tequila sunrise	
+2710680	Fuzzy navel	
+2710682	Frozen daiquiri	
+2710684	Spiked eggnog	
+2710687	Sparkling wine	champagne|prosecco
+2710691	Rice wine	sake
+2710692	Dessert wine	
+2710694	Wine cooler	
+2710695	Red sangria	sangria
+2710696	White sangria	
+2710703	Rum	
+2705585	Milk powder	
+2705472	Hot chocolate	hot cocoa
+2705503	Chocolate milkshake	
+2705606	Powdered coffee creamer	
+2705677	Sherbet	
+2705703	White sauce	
+2705741	Mexican blend cheese	
+2705749	Farmer cheese	
+2705751	Cottage cheese with fruit	
+2705915	Venison jerky	deer jerky
+2705963	Rotisserie chicken breast, with skin	
+2705964	Rotisserie chicken breast, without skin	
+2706009	Rotisserie chicken drumstick, without skin	
+2706036	Rotisserie chicken thigh, without skin	
+2706088	Breaded chicken patty	
+2706155	Pate	liver pate
+2706170	Turkey hot dog	
+2706346	Soft shell crab	
+2706390	Barbecue beef	
+2706399	Barbecue pork	
+2706421	Chicken cacciatore	
+2706433	Teriyaki chicken	chicken teriyaki
+2706439	Chicken mole	
+2706442	Chicken parmesan	chicken parmigiana
+2706456	Sweet and sour shrimp	
+2706534	Turkey tetrazzini	chicken tetrazzini
+2706543	Chicken and dumplings	
+2706552	Salmon patty	salmon cake
+2706560	Tuna patty	
+2706630	Beef pot pie	
+2706727	Jambalaya	
+2706974	Rib sandwich	
+2706964	Ham sandwich on white	
+2707039	Seafood salad sandwich	
+2707124	Pho with meat	
+2707172	Egg yolk, raw	
+2707174	Egg yolk, cooked	
+2707193	Egg foo yung	
+2707319	Egg sandwich on a croissant	
+2707323	Egg sandwich on a biscuit	
+2707344	Egg and sausage burrito	
+2707345	Egg and bacon burrito	
+2707470	Vegetarian hot dog	
+2707481	Veggie burger on a bun	
+2707511	Honey roasted mixed nuts	
+2707549	Peanut butter sandwich	
+2707570	Almond milk yogurt	
+2707599	White bread, toasted	
+2707664	Bolillo	
+2707665	Sourdough roll	
+2707610	French bread	
+2707718	Sprouted wheat bread	
+2707655	Hard roll	
+2707654	Soft white roll	
+2709441	Popped potato chips	
+2709813	Broccoli slaw	
+2709869	Fried green beans	
+2709807	Yellow squash, raw	
+2710050	Eggplant parmesan	
+2710046	Corn pudding	
+168215	Green plantain, raw	
+169130	Yellow plantain, raw	
+169131	Baked plantain	
+169231	Ginger root	
+169092	Cantaloupe	
+168484	Sweet potato, boiled	
+169243	Portobello mushrooms, grilled	
+168437	Shiitake mushrooms, cooked	
+167747	Lemon juice	
+168156	Lime juice	
+167903	Ground pork, cooked	
+168300	Baby back ribs, cooked	
+169742	Rice noodles, dry	
+170169	Coconut meat	
+170162	Cashews, raw	
+170184	Pistachios, raw	
+170190	Roasted chestnuts	
+170683	Amaranth, cooked	
+170686	Buckwheat, cooked	kasha
+171956	Atlantic cod, cooked	
+171997	Walleye, cooked	
+171999	King salmon, cooked	chinook salmon
+172000	Chum salmon, cooked	
+172001	Pink salmon, cooked	
+173692	Sockeye salmon, cooked	
+173688	King salmon, raw	chinook salmon
+172006	Yellowfin tuna, cooked	ahi tuna
+173707	Bluefin tuna, cooked	
+172005	Skipjack tuna, cooked	
+173681	Alaska pollock, cooked	
+174245	Turbot, cooked	
+174228	Striped bass, cooked	
+174251	Orange roughy, cooked	
+174233	Herring, cooked	
+174236	King mackerel, cooked	
+175120	Atlantic mackerel, cooked	
+175147	Smelt, cooked	
+175127	Northern pike, cooked	
+172175	Blue cheese	
+172185	Omelet	omelette
+172241	Balsamic vinegar	
+172237	Distilled vinegar	
+173469	Apple cider vinegar	
+173471	Vanilla extract	
+172544	Ground lamb, cooked	
+172451	Fried tofu	
+172694	Angel food cake	
+171624	Chicken frankfurter	
+173856	Pork bologna	
+173877	Kielbasa, grilled	
+174596	Liverwurst	
+174618	Beef sausage, cooked	
+174913	Italian bread	
+174988	Apple croissant	
+171015	Palm oil	
+171427	Hazelnut oil	
+173564	Chicken fat	schmaltz
+2708537	Beef, bean and cheese burrito	beef cheese bean burrito
+2708058	Breakfast pastry	breakfast pastries
+167807	Tart cherry juice	cherry juice
+2710326	Chocolate covered almonds	
+168164	Golden raisins	
+2706795	Moo goo gai pan	
+174261	Oil roasted peanuts, salted	
+790774	Overripe banana	
+2706145	Cornish game hen with skin, roasted	cornish hen
+2706146	Cornish game hen without skin, roasted	
+2706123	Turkey drumstick without skin, roasted	
+2710676	Singapore Sling	
+2707941	Meringue cookie	
+2346399	Dark sweet cherries, raw	
+173954	Sour red cherries, raw	red cherries|tart cherries
+2705831	Round steak, cooked	
+2705645	Scooped vanilla ice cream cone	scooped ice cream cone
+2705648	Scooped chocolate ice cream cone	
+174241	Scup, cooked	
+2706320	Grilled tilapia	
+2707003	Fried chicken fillet sandwich	chicken sandwich fillet
+2710322	Freezer pop	
+2706987	Turkey sandwich wrap	
+172762	Whole wheat English muffin	
+2707176	Duck egg, cooked	fried duck egg
+171993	Freshwater drum, cooked	
+2707159	Egg fried with butter	
+171619	Pork bockwurst, raw	
+2708126	Zone Perfect bar	zone bar
+2705466	Chocolate milk	
+2709200	Banana chips	
+2708433	Cream of wheat, cooked	cream of wheat
+2709216	Sweetened applesauce	
+2707431	Lentil curry	
+170882	Sheep's milk	sheep milk

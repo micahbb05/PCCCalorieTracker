@@ -81,6 +81,9 @@ final class AITextMealService {
         guard !trimmedText.isEmpty else {
             throw AITextMealError.apiError("Enter what you ate.")
         }
+        guard await AIConsentQuestion.allows(.food) else {
+            throw AITextMealError.apiError("This needs Google's AI, which isn't allowed yet.")
+        }
 
         let url = backendBaseURL.appendingPathComponent("analyzeFoodText")
         var request = URLRequest(url: url)

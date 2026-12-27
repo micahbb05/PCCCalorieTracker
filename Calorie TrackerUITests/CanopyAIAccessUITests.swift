@@ -78,7 +78,8 @@ final class CanopyAIAccessUITests: XCTestCase {
         app.launchEnvironment["AI_PHONE"] = phone
         app.launchEnvironment.merge(environment) { $1 }
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
+            "-hasCompletedOnboarding", "YES", "-sharesFoods", "NO",
+            "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-useWeekendDeficit", "NO", "-dailyEntryArchiveData", quoted(archive), "-dailyCalorieGoalArchiveData", quoted(goals),
             "-dailyBurnedCalorieArchiveData", quoted(burned), "-healthWeighInsData", quoted(weighIns), "-dailyExerciseArchiveData", quoted(workouts),
             "-recipesData", quoted([recipe("Ground Beef")]), "-nutrientGoalsData", quoted(["g_protein": 150]), "-canopy.toldAboutPhoneEstimates", "NO",
@@ -126,7 +127,7 @@ final class CanopyAIAccessUITests: XCTestCase {
     private func openSettings(in app: XCUIApplication) {
         tap(app.buttons["Goals"].firstMatch, in: app)
         tap(app.buttons["Settings"].firstMatch, in: app)
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -245,8 +246,11 @@ final class CanopyAIAccessUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch("", environment: ["AI_OFFLINE": "1"], extra: ["-estimateOnDeviceWhenOffline", "YES"])
         openSettings(in: app)
+        tap(app.buttons["AI & permissions"].firstMatch, in: app)
+        XCTAssertTrue(app.navigationBars["AI & permissions"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches.matching(starting("Estimate on this iPhone when offline")).firstMatch.exists)
         picture("offline-on")
+        tap(app.navigationBars.buttons.firstMatch, in: app)
         tap(app.navigationBars.buttons.firstMatch, in: app)
         tap(app.buttons["Add"].firstMatch, in: app)
         search("eggs, buttered toast, banana", in: app)

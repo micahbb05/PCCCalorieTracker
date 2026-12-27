@@ -70,6 +70,23 @@ final class CalorieModelEngineTests: XCTestCase {
         XCTAssertEqual(result.caloriesLeft, 2600 - 500 - 800)
     }
 
+    func testSecondaryWidgetUsesPublishedTotalsWithNewlyLoggedFood() {
+        var state = state()
+        state.usesPrimaryDeviceTotals = true
+        state.planningMode = .weightGoal
+        state.goalArchive[tuesday] = 2300
+        state.burnedArchive[tuesday] = 2600
+        state.goalTypeByDay[tuesday] = ContentView.GoalType.deficit.rawValue
+        state.dailyEntryArchive[tuesday] = [meal(800, on: tuesday)]
+
+        let result = snapshot(state)
+        XCTAssertEqual(result.goalCalories, 2300)
+        XCTAssertEqual(result.burnedCalories, 2600)
+        XCTAssertEqual(result.caloriesLeft, 1500)
+        XCTAssertEqual(result.goalTypeRaw, ContentView.GoalType.deficit.rawValue)
+        XCTAssertNil(result.nextDayGoalCalories)
+    }
+
     func testActivityRaisesBurnAndGoalTogether() {
         let result = snapshot(state(), activity: .init(steps: 10_000, distanceMeters: 7_500, workouts: []))
         XCTAssertGreaterThan(result.burnedCalories, bmr)

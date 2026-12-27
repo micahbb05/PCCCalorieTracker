@@ -5,6 +5,138 @@ extension ContentView {
     // MARK: - Goals
 
     var canopyGoals: some View {
+        Group {
+            if isCurrentDevicePrimaryHealthSource {
+                canopyEditableGoals
+            } else {
+                canopyReadOnlyGoals
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                CanopySettingsButton { canopy.goalSheet = .settings } page: { canopySettings }
+            }
+        }
+        .canopySheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
+    }
+
+    /// What the primary device's goals are set to, laid out to be read instead of changed.
+    var canopyReadOnlyGoals: some View {
+        CanopyScreen(title: "Goals") {
+            let goal = displayedCalorieGoal
+            VStack(spacing: 16) {
+                VStack(spacing: 2) {
+                    Text(goal?.formatted() ?? "—")
+                        .canopyBigNumber(60)
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
+                    Text(goal == nil ? "Waiting for your primary device" : "calories today")
+                        .foregroundStyle(Canopy.headSecondary)
+                }
+                .accessibilityElement(children: .combine)
+                if let goal, canopyBasis != .fixed { canopyGoalBreakdown(goal) }
+            }
+        } rows: {
+            AnyView(canopySharedPlan)
+                .canopyFirstRow()
+                .listRowSeparator(.hidden)
+            CanopySectionTitle(title: "Fine-tuning")
+            CanopySharedSettings(settings: canopySharedSettings)
+                .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 10, trailing: 20))
+                .listRowSeparator(.hidden)
+            if !trackedNutrientKeys.isEmpty {
+                CanopySectionTitle(
+                    title: "Nutrients", detail: proteinPerPound > 0 && trackedNutrientKeys.contains(ProteinByWeight.nutrientKey)
+                        ? "Protein at \(ProteinByWeight.text(proteinPerPound))" : nil
+                )
+                canopyNutrientGoalList(onOpen: nil)
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "lock.fill").accessibilityHidden(true)
+                Text("Change goals on your primary device")
+            }
+            .font(.footnote)
+            .foregroundStyle(Canopy.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    @ViewBuilder
+    private var canopySharedPlan: some View {
+        let basis = canopyBasis
+        if let breakPlan {
+            canopyBreakNote(breakPlan)
+                .padding(10)
+                .background(Canopy.fill, in: .rect(cornerRadius: 20))
+        } else if basis == .fixed {
+            CanopySharedPlan(
+                symbol: "target", title: "Fixed", detail: "\(fixedGoalCalories.formatted()) calories every day", basis: basis.title, days: nil
+            )
+        } else {
+            let direction = canopyDirection
+            CanopySharedPlan(
+                symbol: direction == .lose ? "arrow.down.right" : direction == .gain ? "arrow.up.right" : "equal",
+                title: direction.rawValue,
+                detail: canopySharedAmount(direction),
+                basis: basis.title,
+                days: basis == .burned && useWeekendDeficit ? .init(
+                    title: GoalDays.title(differentGoalDays, calendar: centralCalendar),
+                    detail: "\(weekendDeficitCalories.formatted()) calorie \(goalType == .surplus ? "surplus" : "deficit")",
+                    days: differentGoalDays
+                ) : nil
+            )
+        }
+    }
+
+    private func canopySharedAmount(_ direction: CanopyDirection) -> String {
+        if direction == .maintain { return "Eat about what you burn" }
+        if canopyBasis == .burned {
+            return direction == .gain ? "\(surplusCalories.formatted()) calorie surplus" : "\(deficitCalories.formatted()) calorie deficit"
+        }
+        guard let pounds = canopyKnownWeeklyPounds else { return "A steady pace each week" }
+        return "\(abs(pounds).formatted(.number.precision(.fractionLength(0...2)))) lb a week"
+    }
+
+    private var canopySharedSettings: [CanopySharedSettings.Setting] {
+        let basis = canopyBasis
+        var settings: [CanopySharedSettings.Setting] = []
+        if basis != .fixed {
+            let isBalancing = calorieBalanceState.isEnabled
+            settings.append(.init(
+                title: "Balance out over days", value: canopyBalanceSummary,
+                detail: isBalancing && goalTypeForDay(todayDayIdentifier) == .deficit
+                    ? (calorieBalanceState.countsOverGoal ? "Counts over your goal" : "Counts over what you burn") : nil,
+                symbol: "arrow.left.arrow.right", isOn: isBalancing && breakPlan == nil
+            ))
+            settings.append(.init(title: "Save up", value: canopySaveUpSummary, symbol: "calendar.badge.plus", isOn: saveUpPlan != nil))
+            if breakPlan != nil || canopyDirection != .maintain {
+                settings.append(.init(
+                    title: "Take a break", value: breakPlan?.summary(on: todayDayIdentifier) ?? "Off",
+                    symbol: "pause.circle", isOn: breakPlan != nil
+                ))
+            }
+        }
+        if basis == .burned {
+            let isOn = calibrationState.isEnabled
+            let method = AdjustmentMode(rawValue: storedSyncedAdjustmentMode)
+            settings.append(.init(
+                title: "Smart adjustment", value: isOn ? "On" : "Off",
+                detail: isOn ? method.map { $0 == .learned ? "Learned" : "Weekly" } : nil,
+                symbol: "slider.horizontal.3", isOn: isOn
+            ))
+        }
+        settings.append(.init(
+            title: "Burned at rest",
+            value: bmrSource == .manual ? "\(manualBMRCalories.formatted()) cal" : bmrSource == .bodyDetails ? "Body details" : "Apple Health",
+            detail: bmrSource == .manual ? "Entered by hand" : nil,
+            symbol: "moon", isOn: nil
+        ))
+        return settings
+    }
+
+    private var canopyEditableGoals: some View {
         CanopyScreen(
             title: "Goals",
             collapsedSubtitle: canopyPreviewGoal.map { "\($0.formatted()) calories today" }
@@ -16,20 +148,26 @@ extension ContentView {
             AnyView(canopyFineTuning)
             AnyView(canopyNutrientGoals)
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink {
-                    canopySettings.canopyPadHidesTabs()
-                } label: {
-                    Label("Settings", systemImage: "gearshape")
-                }
-            }
-        }
         .modifier(CanopyGoalTypingBar(
-            title: canopyPreviewGoal.map { "Set goal to \($0.formatted()) cal" } ?? "Set goal",
+            title: canopySetGoalTitle,
             isEnabled: canopy.goalSheet == nil
         ))
-        .canopySheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
+    }
+
+    /// Names the number being typed, not the day's total, which also moves with calories burned and balancing.
+    private var canopySetGoalTitle: String {
+        let typed = canopy.goalPreview
+        switch canopyBasis {
+        case .weighIns:
+            let pounds = typed ?? abs(canopyWeeklyChange.wrappedValue)
+            return "Set \(pounds.formatted(.number.precision(.fractionLength(0...2)))) lb a week"
+        case .burned:
+            let isSurplus = goalType == .surplus
+            let calories = typed.map { Int($0) } ?? (isSurplus ? storedSurplusCalories : storedDeficitCalories)
+            return "Set \(calories.formatted()) cal \(isSurplus ? "surplus" : "deficit")"
+        case .fixed:
+            return "Set goal to \((typed.map { Int($0) } ?? storedFixedGoalCalories).formatted()) cal"
+        }
     }
 
     // MARK: - Header
@@ -167,7 +305,7 @@ extension ContentView {
 
     private var canopyDirection: CanopyDirection {
         if caloriePlanningMode == .weightGoal {
-            let change = canopyWeeklyChange.wrappedValue
+            let change = canopyPlannedWeeklyChange
             return abs(change) < 0.001 ? .maintain : (change < 0 ? .lose : .gain)
         }
         let amount = goalType == .surplus ? storedSurplusCalories : storedDeficitCalories
@@ -221,6 +359,21 @@ extension ContentView {
                 if caloriePlanningMode == .weightGoal { syncCurrentDayGoalArchive() }
             }
         )
+    }
+
+    /// Pounds a week. A secondary uses what the primary sent, since its own plan can be out of date.
+    private var canopyPlannedWeeklyChange: Double {
+        guard !isCurrentDevicePrimaryHealthSource, let plan = canopySyncedWeightPlan else { return canopyWeeklyChange.wrappedValue }
+        return plan.weeklyChangePounds ?? plan.weeklyRateFraction * 170
+    }
+
+    /// Nil on a secondary when the pace is a share of the weight, which isn't synced.
+    private var canopyKnownWeeklyPounds: Double? {
+        isCurrentDevicePrimaryHealthSource ? canopyWeeklyChange.wrappedValue : canopySyncedWeightPlan?.weeklyChangePounds
+    }
+
+    private var canopySyncedWeightPlan: SyncedWeightPlanPreferences? {
+        decodedArchive(storedSyncedWeightPlanPreferences, as: SyncedWeightPlanPreferences.self)
     }
 
     private var canopyWeeklyChange: Binding<Double> {
@@ -355,6 +508,8 @@ extension ContentView {
         switch sheet {
         case .basis:
             canopyGoalSheet("Based on", detents: [.medium, .large]) { canopyBasisChoices }
+        case .settings:
+            CanopySheet(closesWithDone: true) { canopySettings }
         case .nutrientList:
             CanopySheet(closesWithDone: true) { canopyNutrientPicker }
                 .presentationDragIndicator(.visible)
@@ -540,6 +695,14 @@ extension ContentView {
         if trackedNutrientKeys.isEmpty {
             canopyNote("None tracked. Tap Choose to add some.")
         }
+        canopyNutrientGoalList { key in
+            dismissKeyboard()
+            canopy.goalSheet = .nutrient(key)
+        }
+    }
+
+    /// - Parameter onOpen: Nil where they can't be changed.
+    private func canopyNutrientGoalList(onOpen: ((String) -> Void)?) -> some View {
         CanopyNutrientGoalList(goals: trackedNutrientKeys.map { key in
             let nutrient = NutrientCatalog.definition(for: key)
             return .init(
@@ -549,10 +712,7 @@ extension ContentView {
                 unit: nutrient.unit,
                 detail: key == ProteinByWeight.nutrientKey && proteinPerPound > 0 ? ProteinByWeight.text(proteinPerPound) : nil
             )
-        }) { key in
-            dismissKeyboard()
-            canopy.goalSheet = .nutrient(key)
-        }
+        }, onOpen: onOpen)
     }
 
     var canopyNutrientPicker: some View {
@@ -692,8 +852,9 @@ extension ContentView {
     /// The goal without a break, such as "400 calorie deficit" or "losing 1 lb a week".
     private func canopyUsualGoal(on day: String, _ burned: String, inSentence: Bool = false) -> String {
         if caloriePlanningMode == .weightGoal {
-            let change = canopyWeeklyChange.wrappedValue
+            let change = canopyPlannedWeeklyChange
             guard abs(change) >= 0.001 else { return burned }
+            guard canopyKnownWeeklyPounds != nil else { return change < 0 ? "losing weight" : "gaining weight" }
             let pounds = abs(change).formatted(.number.precision(.fractionLength(0...2)))
             return "\(change < 0 ? "losing" : "gaining") \(pounds) lb a week"
         }
@@ -787,7 +948,8 @@ private struct CanopyNutrientGoalList: View {
     }
 
     let goals: [Goal]
-    let onOpen: (String) -> Void
+    /// Nil where they can't be changed.
+    let onOpen: ((String) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -806,10 +968,12 @@ private struct CanopyNutrientGoalList: View {
     var body: some View {
         if typeSize.isAccessibilitySize {
             ForEach(goals) { goal in
-                Button { onOpen(goal.key) } label: {
-                    CanopyRow(title: goal.name, subtitle: goal.detail, value: "\(goal.amount) \(goal.unit)", showsChevron: true)
+                if let onOpen {
+                    Button { onOpen(goal.key) } label: { row(goal) }
+                        .canopyTap(.plain)
+                } else {
+                    row(goal)
                 }
-                .canopyTap(.plain)
             }
         } else if !goals.isEmpty {
             VStack(spacing: 8) {
@@ -825,32 +989,52 @@ private struct CanopyNutrientGoalList: View {
         }
     }
 
+    private func row(_ goal: Goal) -> some View {
+        CanopyRow(title: goal.name, subtitle: goal.detail, value: "\(goal.amount) \(goal.unit)", showsChevron: onOpen != nil) { EmptyView() }
+    }
+
+    @ViewBuilder
     private func tile(_ goal: Goal) -> some View {
-        Button { onOpen(goal.key) } label: {
-            VStack(spacing: 2) {
-                HStack(spacing: 6) {
-                    Circle().fill(Canopy.nutrient(goal.key)).frame(width: 7, height: 7)
-                    Text(goal.name).font(.subheadline).foregroundStyle(Canopy.secondary)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(goal.amount).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Canopy.ink)
-                    Text(goal.unit).font(.subheadline).foregroundStyle(Canopy.secondary)
-                }
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Canopy.fill, in: .rect(cornerRadius: 16))
-            .contentShape(.rect)
+        if let onOpen {
+            Button { onOpen(goal.key) } label: { box(goal) }
+                .canopyTap(.plain)
+                .modifier(TileLabel(goal: goal))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onOpen(goal.key) }
+        } else {
+            box(goal).modifier(TileLabel(goal: goal))
         }
-        .canopyTap(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(goal.name)
-        .accessibilityValue(["\(goal.amount) \(goal.unit)", goal.detail].compactMap(\.self).joined(separator: ", "))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onOpen(goal.key) }
+    }
+
+    private struct TileLabel: ViewModifier {
+        let goal: Goal
+
+        func body(content: Content) -> some View {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(goal.name)
+                .accessibilityValue(["\(goal.amount) \(goal.unit)", goal.detail].compactMap(\.self).joined(separator: ", "))
+        }
+    }
+
+    private func box(_ goal: Goal) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 6) {
+                Circle().fill(Canopy.nutrient(goal.key)).frame(width: 7, height: 7)
+                Text(goal.name).font(.subheadline).foregroundStyle(Canopy.secondary)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(goal.amount).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(Canopy.ink)
+                Text(goal.unit).font(.subheadline).foregroundStyle(Canopy.secondary)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Canopy.fill, in: .rect(cornerRadius: 16))
+        .contentShape(.rect)
     }
 }
 
@@ -1035,7 +1219,7 @@ struct CanopyGoalAmount: View {
     }
 }
 
-/// Sets a goal while the number is typed, resting on the keyboard and saying what the day's goal becomes.
+/// Sets a goal while the number is typed, resting on the keyboard and saying what is being set.
 private struct CanopyGoalTypingBar: ViewModifier {
     let title: String
     /// Off while a sheet is up, whose keyboard isn't this page's.

@@ -167,6 +167,12 @@ final class ShareViewController: UIViewController {
             return
         }
 
+        guard AIConsent.food.isAllowed else {
+            // The app asks before sending it to Google's AI.
+            finish(message: "Saved for Smart Log.\nOpen Calorie Tracker to finish.")
+            return
+        }
+
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         let subject = recipe != nil ? "Recipe sent" : images.isEmpty ? "Sent" : images.count > 1 ? "\(images.count) photos sent" : "Photo sent"
         if let pass = AIJobPass.load(), pass.isValid {
@@ -379,8 +385,8 @@ private nonisolated final class ScreenshotReading: @unchecked Sendable {
             try? store.save(job)
             return
         }
-        // Without a valid pass, the app sends it the next time it opens.
-        guard settle(), store.hasRequest(job.id), let pass = AIJobPass.load(), pass.isValid else { return }
+        // Without a valid pass, or a yes to Google's AI, the app sends it the next time it opens.
+        guard settle(), AIConsent.food.isAllowed, store.hasRequest(job.id), let pass = AIJobPass.load(), pass.isValid else { return }
         let session = URLSession(configuration: AIJobAPI.backgroundConfiguration(identifier: AIJobAPI.shareSessionPrefix + job.id))
         AIJobAPI.startUpload(of: job, from: store, pass: pass, in: session)
         session.finishTasksAndInvalidate()

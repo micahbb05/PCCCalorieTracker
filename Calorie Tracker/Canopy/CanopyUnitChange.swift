@@ -65,6 +65,8 @@ struct CanopyUnitOptions {
     /// The size of one serving, in `unit`.
     let servingSize: Double
     var count: CanopyServingCount?
+    /// Exact for this food, so nothing has to be guessed.
+    var known: FoodUnits?
 
     /// The first guess at the same amount in another unit.
     func amount(in other: String) -> Double {
@@ -82,14 +84,16 @@ struct CanopyUnitOptions {
         return max((raw * 100).rounded() / 100, 0.01)
     }
 
-    /// Between two weights, or two volumes.
+    /// Between two weights, or two volumes, or whatever the food list knows.
     func converted(to other: String) -> Double? {
+        if let known, let old = known.size(of: unit), let new = known.size(of: other) { return amount * old / new }
         guard let old = Self.measure(unit), let new = Self.measure(other), old.isWeight == new.isWeight else { return nil }
         return amount * old.value / new.value
     }
 
     /// Units worth offering, the package's own word first.
     var choices: [String] {
+        if let known, known.size(of: unit) != nil { return known.choices.filter { $0 != FoodUnits.plain(unit) } }
         let common: [String] = switch Self.measure(unit)?.isWeight {
         case true: ["piece", "serving", "g", "oz"]
         case false: ["serving", "cup", "fl oz", "ml"]

@@ -1,74 +1,38 @@
 import SwiftUI
 
-/// Canopy's palette. Every colour adapts to light and dark appearance.
-enum Canopy {
-    static let head = color(0x1A2B58, 0x1B2747)
-    static let headSecondary = color(0xB9C6E6, 0xA9B7DA)
-    static let headTrack = Color.white.opacity(0.16)
-    static let arc = Color(rgb: 0x9CC0FF)
-    /// Calories burned at rest, beside walking in the arc's blue and exercise in white.
-    static let burnRest = Color(rgb: 0x6288DC)
-    /// Calories slightly past the goal, and well past it. Stronger than carbs and fat, which sit below the arc.
-    static let arcOverGoal = Color(rgb: 0xFFB454)
-    static let arcWellOver = Color(rgb: 0xFF8A70)
-    /// A number past its limit, dark enough to read on the page.
-    static let overText = color(0xB45309, 0xFFB454)
-
-    static let background = color(0xFFFFFF, 0x11141B)
-    static let card = color(0xFFFFFF, 0x1A1F29)
-    static let fill = color(0xF1F4F9, 0x222835)
-    /// Behind each meal on a day's page.
-    static let mealCard = color(0xF3F6FB, 0x1A1F29)
-    static let ink = color(0x131A2B, 0xF1F4FA)
-    static let darkInk = Color(rgb: 0xF1F4FA)
-    static let servingText = color(0x103A80, 0x9CC0FF)
-    static let secondary = color(0x5C6578, 0xA0A9BB)
-    static let line = color(0xE6E9F0, 0x272D39)
-    /// The same line for sheets that turn to glass when half open: see-through, so it blends with what is behind.
-    static let glassLine = ink.opacity(0.1)
-    /// Behind a food picked to log.
-    static let picked = color(0xEAF1FE, 0x1B2740)
-    /// The same on a card, where it needs to stand out more.
-    static let pickedOnCard = color(0xDAE6FD, 0x22304F)
-    static let pickedText = color(0x2A5BD0, 0x9CC0FF)
-    static let accent = color(0x2A5BD0, 0x6190FA)
-    /// Filled buttons with white labels; dark enough for them in both appearances.
-    static let button = color(0x1A2B58, 0x3B66D6)
-
-    static let protein = Color(rgb: 0x9CC0FF)
-    static let carbs = Color(rgb: 0xF6CB80)
-    /// Near carbs, but told apart when both show.
-    static let netCarbs = Color(rgb: 0xE4E08A)
-    static let fat = Color(rgb: 0xF3A6B4)
-    static let other = Color(rgb: 0xA8DCC4)
-
-    static func nutrient(_ key: String) -> Color {
-        switch key {
-        case "g_protein": return protein
-        case "g_carbs": return carbs
-        case NetCarbs.key: return netCarbs
-        case "g_fat": return fat
-        default: return other
-        }
-    }
-
-    static func meal(_ group: MealGroup) -> Color {
+extension Canopy {
+    static func tint(_ group: MealGroup) -> CanopyPalette.Tint {
         switch group {
-        case .breakfast: return Color(rgb: 0xE9B04A)
-        case .lunch: return Color(rgb: 0x19AFD7)
-        case .dinner: return color(0x2F4C96, 0x4469C4)
-        case .snack: return Color(rgb: 0xF68D54)
+        case .breakfast: Canopy.breakfast
+        case .lunch: Canopy.lunch
+        case .dinner: Canopy.dinner
+        case .snack: Canopy.snack
         }
     }
+
+    static func meal(_ group: MealGroup) -> Color { tint(group).solid }
 
     /// The heading across the top of a card. Gray when it isn't a meal's.
-    static func mealBar(_ group: MealGroup?) -> Color {
-        guard let group else { return color(0xE3E8F1, 0x272D3A) }
-        return switch group {
-        case .dinner: color(0x2F4C96, 0x5A78E1).opacity(0.2)
-        case .lunch: meal(group).opacity(0.26)
-        default: meal(group).opacity(0.2)
+    static func mealBar(_ group: MealGroup?) -> Color { group.map { tint($0).bar } ?? Canopy.plainBar }
+
+    static func foodHeading(_ meal: MealGroup?) -> Color { meal.map { tint($0).text } ?? Canopy.plainHeading }
+
+    /// Tells the groups of search results apart.
+    enum SearchGroup {
+        case best, yours, restaurants, common, ai
+
+        private var tint: CanopyPalette.Tint {
+            switch self {
+            case .best: Canopy.bestMatch
+            case .yours: Canopy.yourFoods
+            case .restaurants: Canopy.restaurants
+            case .common: Canopy.commonFoods
+            case .ai: Canopy.fromAI
+            }
         }
+
+        var bar: Color { tint.bar }
+        var text: Color { tint.text }
     }
 
     static func symbol(for group: MealGroup) -> String {
@@ -78,36 +42,6 @@ enum Canopy {
         case .dinner: return "moon"
         case .snack: return "popcorn"
         }
-    }
-
-    static func foodHeading(_ meal: MealGroup?) -> Color {
-        switch meal {
-        case .breakfast: return color(0x99510B, 0xFFD180)
-        case .lunch: return color(0x0A5F78, 0x79DCF5)
-        case .dinner: return color(0x344B8C, 0xB6C9FF)
-        case .snack: return color(0xA54212, 0xFFB88B)
-        // Headings that aren't a meal's.
-        case nil: return color(0x46516A, 0xC9D2E6)
-        }
-    }
-
-    private static func color(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(rgb: dark) : UIColor(rgb: light) })
-    }
-}
-
-extension Color {
-    fileprivate init(rgb: UInt32) { self.init(uiColor: UIColor(rgb: rgb)) }
-}
-
-extension UIColor {
-    fileprivate nonisolated convenience init(rgb: UInt32) {
-        self.init(
-            red: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
-            alpha: 1
-        )
     }
 }
 
@@ -134,6 +68,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     /// of rows below the screen and corrects itself as they appear, which makes the first scroll stick and jump.
     /// Its rows bring their own space and lines with `canopyStillRow`.
     var isStill = false
+    /// Keep the dark bar scheme active while the window switches appearance.
+    var usesSolidBar = false
     /// Goes over the rows when the header is beside them. The page puts it at the top itself otherwise.
     var wideBar: AnyView?
     @ViewBuilder let header: Header
@@ -159,7 +95,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .contentMargins(.bottom, bottomGap, for: .scrollContent)
-        .background(Canopy.background)
+        // Behind the keyboard too, or black shows around its rounded corners when the rows end above it.
+        .background { Canopy.background.ignoresSafeArea() }
         // Leave a dead band so small inset changes cannot repeatedly flip the subtitle.
         .onScrollGeometryChange(for: Int.self) { geometry in
             guard showsHeader, collapsedSubtitle != nil || headline != nil else { return -1 }
@@ -195,7 +132,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
                 .background(Canopy.head, ignoresSafeAreaEdges: .top)
                 .allowsHitTesting(false)
         }
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .toolbarBackgroundVisibility(usesSolidBar ? .visible : .hidden, for: .navigationBar)
         .toolbarColorScheme(.dark, for: .navigationBar)
     }
 
@@ -342,6 +279,8 @@ struct CanopyFoodHeading: View {
     let title: String
     let symbol: String
     var meal: MealGroup?
+    /// In search results, which color it has.
+    var group: Canopy.SearchGroup?
     var detail: String?
     /// Shows a plus at the end, read aloud as this.
     var addLabel: String?
@@ -371,10 +310,10 @@ struct CanopyFoodHeading: View {
         }
         // Smaller than the foods under it, which matter more.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .foregroundStyle(Canopy.foodHeading(meal))
+        .foregroundStyle(group?.text ?? Canopy.foodHeading(meal))
         .accessibilityElement(children: addLabel == nil ? .combine : .contain)
         .accessibilityAddTraits(.isHeader)
-        .canopyMealCardRow(.top, bar: Canopy.mealBar(meal))
+        .canopyMealCardRow(.top, bar: group?.bar ?? Canopy.mealBar(meal))
     }
 
     private var name: some View {

@@ -39,7 +39,7 @@ extension ContentView {
                             Text("Search Food")
                                 .font(.system(size: 30, weight: .bold, design: .default))
                                 .foregroundStyle(textPrimary)
-                            Text("Search USDA FoodData Central")
+                            Text("Search everyday and restaurant foods")
                                 .font(.subheadline)
                                 .foregroundStyle(textSecondary)
                         }
@@ -111,7 +111,7 @@ extension ContentView {
                         ProgressView()
                             .progressViewStyle(.circular)
                             .tint(accent)
-                        Text("Searching USDA foods...")
+                        Text("Searching foods...")
                             .font(.subheadline)
                             .foregroundStyle(textSecondary)
                     }
@@ -133,6 +133,11 @@ extension ContentView {
                     Text(hasCompletedUSDASearch ? "No results found. Try a broader search term." : "Type to see matching foods.")
                         .font(.subheadline)
                         .foregroundStyle(textSecondary)
+                }
+                if !AppUI.isCanopy {
+                    // Its license asks for this wherever its foods are shown.
+                    Link("Food data from OpenNutrition", destination: CommonFoods.website)
+                        .font(.footnote)
                 }
             }
             .padding(.horizontal, 16)

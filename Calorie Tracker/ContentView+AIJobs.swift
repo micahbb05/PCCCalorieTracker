@@ -325,7 +325,7 @@ extension ContentView {
         })
     }
 
-    private var isShowingModal: Bool {
+    var isShowingModal: Bool {
         !hasCompletedOnboarding
             || aiPhotoItems != nil
             || aiTextPlateItems != nil

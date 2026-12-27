@@ -21,7 +21,6 @@ extension ContentView {
         loadCalorieBalanceState()
         loadDailyEntryArchive()
         loadHealthWeighIns()
-        loadCloudSyncedHealthState()
         loadQuickAddFoods()
         loadRecipes()
         loadVenueMenus()
@@ -37,6 +36,8 @@ extension ContentView {
         correctCompletedDayIfNeeded()
         resetSyncBaseline()
         syncInputFieldsToTrackedNutrients()
+        // Pink could be picked before the icon followed the theme, and older widgets still color themselves by it.
+        if AppUI.isCanopy, selectedAppIconChoice != .standard { selectedAppIconChoiceRaw = AppIconChoice.standard.rawValue }
         AppIconManager.apply(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
         stepActivityService.refreshIfAuthorized()
         startLiveInputTimeout()
@@ -299,14 +300,40 @@ extension ContentView {
         scheduleAdaptiveWeightGoalEvaluation(force: true)
     }
 
+    /// Once, for people who skipped the question in setup or finished setup before it had one.
+    private func askToShareFoods() {
+        foodSharingPromptTask?.cancel()
+        guard AppUI.isCanopy, canOfferFoodSharing else { return }
+        foodSharingPromptTask = Task {
+            // Anything the app was opened for comes first. It's asked another time then.
+            try? await Task.sleep(for: .seconds(1))
+            // Another device may have answered already.
+            for _ in 0..<20 where !Task.isCancelled && !hasBootstrappedCloudSync {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            guard !Task.isCancelled, UIApplication.shared.applicationState == .active, canOfferFoodSharing else { return }
+            canopy.sheet = .shareFoods
+        }
+    }
+
+    private var canOfferFoodSharing: Bool {
+        selectedTab == .today && canopy.shownDay == nil && !isShowingModal && !FoodSharing.hasAnswered()
+    }
+
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
+        if newPhase != .active { foodSharingPromptTask?.cancel() }
         AIJobAPI.sharedDefaults?.set(aiPortionMeasurementPreference.rawValue, forKey: AIJobAPI.portionPreferenceKey)
         if newPhase == .background {
+            AppIconManager.applyOnLeaving(selectedAppIconChoice, themeRaw: appThemeStyleRaw)
             aiJobs.stopPolling()
+            FoodSharing.sendIfNeeded()
             if WatchAppSyncService.shared.hasWatchApp { updateWatchFoods() }
         }
         guard newPhase == .active else { return }
         CanopyCooking.shared.refresh()
+        CommonFoodsUpdate.checkIfDue()
+        FoodSharing.sendIfNeeded()
+        askToShareFoods()
         adoptBackgroundCalorieArchives()
         adoptShortcutLogs()
         applyCentralTimeTransitions(forceMenuReload: false)

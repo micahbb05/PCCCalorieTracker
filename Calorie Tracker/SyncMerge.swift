@@ -103,7 +103,6 @@ enum SyncMerge {
 /// The lists as last loaded or recorded, so data arriving from iCloud isn't mistaken for a change made here.
 final class SyncBaseline {
     var entries: [MealEntry] = []
-    var exercises: [ExerciseEntry] = []
     var savedFoods: [QuickAddFood] = []
     var recipes: [Recipe] = []
 }

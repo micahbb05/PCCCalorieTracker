@@ -16,6 +16,7 @@ struct CanopyAddView: View {
     let caloriesEaten: Int
     let caloriesBurned: Int
     let goalType: ContentView.GoalType
+    let canLogExercise: Bool
     /// Nil when protein isn't tracked.
     let protein: CanopyProteinToday?
     let openingMeal: MealGroup
@@ -65,19 +66,20 @@ struct CanopyAddView: View {
     @State private var showsAllRecent = false
     @State private var common = CanopyCommonSearch()
     @State private var ai = CanopyAISearch()
+    @State private var submittedQuery: String?
     @State private var categories = CanopyFoodCategories()
     @AppStorage(CanopyMenuStore.enabledKey) private var showsMenu = false
     @AppStorage("pccMenuVenue") private var menuVenue = DiningVenue.fourWinds
     /// Nil follows the time of day.
     @State private var pickedMenuMeal: NutrisliceMenuService.MenuType?
-    @FocusState private var isTyping: Bool
+    @State private var isTyping = false
     @Environment(\.canopyPad) private var pad
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var currentMeal: MealGroup { remindedMeal ?? latestMeal ?? openingMeal }
     private var meal: MealGroup { pickedMeal ?? currentMeal }
-    private var isBrowsing: Bool { trimmedQuery.isEmpty }
+    private var isBrowsing: Bool { trimmedQuery.isEmpty && common.scope == nil }
     private var shownShelf: Shelf { shelf == .menu && !showsMenu ? .recent : shelf }
 
     private var menuKey: CanopyMenuStore.Key {
@@ -105,10 +107,10 @@ struct CanopyAddView: View {
         ) {
             header
         } rows: {
-            if trimmedQuery.isEmpty {
+            if trimmedQuery.isEmpty && common.scope == nil {
                 shelves
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onAskAI: askAI, onGetPro: askAgain, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onRestaurant: openRestaurant, onAskAI: { askAI() }, onGetPro: askAgain, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -123,7 +125,9 @@ struct CanopyAddView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
-                Button("Add exercise", systemImage: "figure.run") { Haptics.impact(.light); onMethod(.exercise) }
+                if canLogExercise {
+                    Button("Add exercise", systemImage: "figure.run") { Haptics.impact(.light); onMethod(.exercise) }
+                }
             }
         }
         .animation(.snappy, value: picked.isEmpty)
@@ -154,20 +158,54 @@ struct CanopyAddView: View {
             remindedMeal = meal
             pickedMeal = nil
             shelf = .recent
+            common.scope = nil
             query = ""
             mealRequest = nil
         }
         .onChange(of: picked.isEmpty) { _, isEmpty in
             if !isEmpty { onStartPicking() }
         }
-        .task(id: libraryVersion) { library = sources.library() }
+        // Someone with a few free tries gets an estimate while typing, which counts only once it's logged.
         .task(id: trimmedQuery) {
             let text = trimmedQuery
-            await common.search(CanopyCommonSearch.words(in: text))
-            guard !Task.isCancelled else { return }
+            guard CanopyAIAccess.shared.freeLeft != nil, AIConsent.food.isAllowed, common.scope == nil else { return }
+            await common.search(text)
+            guard !Task.isCancelled, common.scope == nil else { return }
             await ai.preview(text, library: library, common: common, with: sources.previewDescription)
         }
-        .onChange(of: trimmedQuery) { _, text in
+        .task(id: libraryVersion) {
+            library = sources.library()
+            common.learnBrands(of: library.foods)
+        }
+        .task(id: common.searchID(trimmedQuery)) { await common.search(trimmedQuery) }
+        .task(id: submittedQuery) {
+            guard let text = submittedQuery, !text.isEmpty, text == trimmedQuery else { return }
+            if let restaurant = common.scope {
+                await common.search(text)
+                guard !Task.isCancelled, common.scope == restaurant, text == trimmedQuery,
+                      common.loadedScope == restaurant,
+                      common.loadedKey == CanopyCommonSearch.words(in: text).lowercased() else { return }
+                submittedQuery = nil
+                if common.needsAI(text, library: library.foods) { askAI(byItself: true) }
+                return
+            }
+            await common.prepareRestaurants()
+            guard !Task.isCancelled, common.scope == nil, text == trimmedQuery else { return }
+            if let filter = common.filter(in: text, submitted: true) {
+                submittedQuery = nil
+                openRestaurant(filter.brand)
+                query = filter.rest
+                return
+            }
+            await common.search(text)
+            guard !Task.isCancelled, common.scope == nil, text == trimmedQuery else { return }
+            submittedQuery = nil
+            if LocalFoodSearch(query: text, library: library.foods, served: menuFoods, common: common).needsAI {
+                askAI(byItself: true)
+            }
+        }
+        .onChange(of: common.estimateQuery(trimmedQuery)) { _, text in
+            submittedQuery = nil
             // Emptying the bar moves on to another food. Rewording the same one replaces what was asked.
             onLeaveLookup(text.isEmpty)
             ai.textChanged(to: text)
@@ -175,6 +213,7 @@ struct CanopyAddView: View {
         .onChange(of: searchRequest, initial: true) { _, text in
             guard let text else { return }
             onLeaveLookup(true)
+            common.scope = nil
             query = text
             searchRequest = nil
         }
@@ -191,7 +230,7 @@ struct CanopyAddView: View {
 
     private var searchBar: some View {
         CanopySearchBar(
-            text: $query,
+            text: $query, common: common,
             isTyping: $isTyping,
             onSubmit: submitSearch,
             onBarcode: { onMethod(.barcode) },
@@ -209,17 +248,41 @@ struct CanopyAddView: View {
         )
     }
 
-    /// The search key. Food you already have is on screen, so AI waits for its button, as it does for someone
-    /// with only a few free tries.
+    private func openRestaurant(_ restaurant: String) {
+        submittedQuery = nil
+        common.scope = restaurant
+        query = ""
+        isTyping = true
+    }
+
     private func submitSearch() {
-        if !CanopyAIAccess.shared.runsByItself || CanopyFoodLibrary.hasFood(named: trimmedQuery, in: library.foods + menuFoods) {
-            isTyping = false
-        } else {
-            askAI()
+        // Keep the keyboard open when Search turns a restaurant into a filter.
+        if common.scope == nil, let filter = common.filter(in: trimmedQuery, submitted: true) {
+            openRestaurant(filter.brand)
+            query = filter.rest
+            return
+        }
+        isTyping = false
+        submittedQuery = trimmedQuery.isEmpty ? nil : trimmedQuery
+    }
+
+    /// `byItself` when Search asks without being told to. It never brings up the question about Google's AI;
+    /// the Ask AI button does.
+    private func askAI(byItself: Bool = false) {
+        guard !trimmedQuery.isEmpty else { return }
+        let access = CanopyAIAccess.shared
+        // Search doesn't spend someone's few free tries.
+        if byItself, !access.runsByItself { return }
+        guard !access.isLocked else { return access.asking = .typed }
+        guard !AIConsent.food.isAllowed else { return startAI() }
+        let text = trimmedQuery
+        Task {
+            let isAllowed = byItself ? await access.runsHere() : await AIConsentQuestion.allowsFood()
+            if isAllowed, text == trimmedQuery { startAI() }
         }
     }
 
-    private func askAI() {
+    private func startAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
         guard !CanopyAIAccess.shared.isLocked else {
@@ -229,7 +292,7 @@ struct CanopyAddView: View {
         common.showLessOfYourFoods()
         let access = CanopyAIAccess.shared
         withAnimation(.snappy) {
-            ai.ask(trimmedQuery) { text in
+            ai.ask(common.estimateQuery(trimmedQuery)) { text in
                 if await access.runsHere() { return try await sources.estimateHere(text) }
                 // Without a connection it waits like a photo does, which a preview can't.
                 if access.freeLeft != nil, await !AIJobAPI.isOffline() { return try await sources.previewDescription(text) }
@@ -391,7 +454,7 @@ struct CanopyAddView: View {
     }
 
     private func pickRow(_ food: CanopyFood, isSuggested: Bool = false, isLast: Bool) -> some View {
-        CanopyPickRow(food: food, picked: $picked, onOpenRecipe: onOpenRecipe, place: isLast ? .last : .middle).contextMenu {
+        CanopyPickRow(food: food, picked: $picked, restaurant: common.brand(for: food), onOpenRecipe: onOpenRecipe, place: isLast ? .last : .middle).contextMenu {
             rowMenu(food)
             if isSuggested {
                 Button("Suggest less for \(currentMeal.title.lowercased())", systemImage: "hand.thumbsdown") {
@@ -411,6 +474,7 @@ struct CanopyAddView: View {
         less.save()
         Haptics.selection()
         withAnimation(.snappy) { library = sources.library() }
+        common.learnBrands(of: library.foods)
     }
 
     @ViewBuilder
@@ -493,6 +557,7 @@ struct CanopyAddView: View {
         withAnimation(.snappy) {
             picked = [CanopyPortion(CanopyFood(recipe))]
             shelf = .recipes
+            common.scope = nil
             query = ""
         }
     }
@@ -506,6 +571,7 @@ struct CanopyAddView: View {
             // What was just logged decides the next meal.
             latestMeal = nil
             showsAllRecent = false
+            common.scope = nil
             query = ""
         }
     }

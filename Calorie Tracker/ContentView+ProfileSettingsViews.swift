@@ -6,7 +6,25 @@ import UniformTypeIdentifiers
 
 extension ContentView {
 
+    @ViewBuilder
     var profileTabView: some View {
+        if isCurrentDevicePrimaryHealthSource {
+            editableProfileTabView
+        } else {
+            List {
+                LabeledContent("Calories today", value: displayedCalorieGoal?.formatted() ?? "—")
+                LabeledContent("Goal type", value: goalTypeForDay(todayDayIdentifier).title)
+                ForEach(activeNutrients) { nutrient in
+                    LabeledContent(nutrient.name, value: "\(goalForNutrient(nutrient.key).formatted()) \(nutrient.unit)")
+                }
+                Text("Edit goals on your primary device.")
+                    .foregroundStyle(.secondary)
+            }
+            .navigationTitle("Goals")
+        }
+    }
+
+    private var editableProfileTabView: some View {
         VStack(alignment: .leading, spacing: 0) {
             tabHeader(title: "Profile", subtitle: "Calorie and nutrient goals")
                 .padding(.horizontal, 16)

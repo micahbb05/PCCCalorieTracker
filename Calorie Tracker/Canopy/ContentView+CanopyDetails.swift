@@ -182,6 +182,17 @@ extension ContentView {
                     CanopySectionTitle(title: section.title)
                     weeklyInsightSectionBodyView(section.body).listRowSeparator(.hidden)
                 }
+            } else if weeklyInsightErrorMessage == GeminiWeeklyInsightService.needsConsent {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(GeminiWeeklyInsightService.needsConsent).foregroundStyle(Canopy.secondary)
+                    Button("See what’s sent") { Task { await generateWeeklyInsight() } }
+                        .canopyTap(.plain)
+                        .fontWeight(.medium)
+                        .foregroundStyle(Canopy.accent)
+                        .frame(minHeight: 44)
+                }
+                .padding(.top, 12)
+                .listRowSeparator(.hidden)
             } else {
                 Text(weeklyInsightErrorMessage ?? "Log food, exercise and weigh-ins to see insights here.")
                     .foregroundStyle(weeklyInsightErrorMessage == nil ? Canopy.secondary : .red)

@@ -744,7 +744,7 @@ struct CanopyFoodPicker: View {
                 let shown = Set((swaps.used + swaps.suggested).map { CanopySwaps.key($0.name) })
                 section("Your foods", symbol: "bookmark", Array(library.foods.lazy.filter { !shown.contains(CanopySwaps.key($0.name)) }.prefix(40)))
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, isIngredient: pickingIngredient, onRestaurant: openRestaurant, onAskAI: askAI, onOpenRecipe: recipeOpener) { unchangedButton($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, picked: $picked, isIngredient: pickingIngredient, onRestaurant: openRestaurant, onAskAI: { askAI() }, onOpenRecipe: recipeOpener) { unchangedButton($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -754,8 +754,10 @@ struct CanopyFoodPicker: View {
                 onSubmit: submitSearch,
                 onBarcode: { isScanning = true },
                 onPhoto: {
-                    CanopyCamera.shared.warmUp()
-                    isTakingPhoto = true
+                    AIConsentQuestion.beforeFood {
+                        CanopyCamera.shared.warmUp()
+                        isTakingPhoto = true
+                    }
                 }
             )
         }
@@ -830,7 +832,7 @@ struct CanopyFoodPicker: View {
                       common.loadedScope == restaurant,
                       common.loadedKey == CanopyCommonSearch.words(in: text).lowercased() else { return }
                 submittedQuery = nil
-                if common.menu.isEmpty { askAI() }
+                if common.menu.isEmpty { askAI(byItself: true) }
                 return
             }
             await common.prepareRestaurants()
@@ -845,7 +847,7 @@ struct CanopyFoodPicker: View {
             guard !Task.isCancelled, common.scope == nil, text == trimmedQuery else { return }
             submittedQuery = nil
             if LocalFoodSearch(query: text, library: library.foods, served: [], common: common).needsAI {
-                askAI()
+                askAI(byItself: true)
             }
         }
         .onChange(of: common.estimateQuery(trimmedQuery)) { _, text in
@@ -937,7 +939,19 @@ struct CanopyFoodPicker: View {
         submittedQuery = trimmedQuery.isEmpty ? nil : trimmedQuery
     }
 
-    private func askAI() {
+    /// `byItself` when Search asks without being told to. It never brings up the question about Google's AI;
+    /// the Ask AI button does.
+    private func askAI(byItself: Bool = false) {
+        guard !trimmedQuery.isEmpty else { return }
+        guard !AIConsent.food.isAllowed else { return startAI() }
+        let text = trimmedQuery
+        Task {
+            let isAllowed = byItself ? await CanopyAIAccess.shared.runsHere() : await AIConsentQuestion.allowsFood()
+            if isAllowed, text == trimmedQuery { startAI() }
+        }
+    }
+
+    private func startAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
         common.showLessOfYourFoods()

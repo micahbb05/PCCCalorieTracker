@@ -27,6 +27,9 @@ final class AIJobManager: ObservableObject {
     private let readOnDevice: (Data, Bool) async -> Data?
     /// Whether food is estimated on this iPhone right now.
     private let runsHere: () async -> Bool
+    /// Whether food may go to Google's AI, and the question when that isn't settled. Nil when it can't be asked now.
+    private let isAllowed: () -> Bool
+    private let askToUpload: () async -> Bool?
     private let estimateHere: (AIJobRequest) async throws -> Data
 
     private var uploadSessions: [String: URLSession] = [:]
@@ -61,7 +64,9 @@ final class AIJobManager: ObservableObject {
         runsHere: @escaping () async -> Bool = { await CanopyAIAccess.shared.runsHere() },
         estimateHere: @escaping (AIJobRequest) async throws -> Data = {
             try await OnDeviceFoodEstimator.estimate($0)
-        }
+        },
+        isAllowed: @escaping () -> Bool = { AIConsent.food.isAllowed },
+        askToUpload: @escaping () async -> Bool? = { await AIConsentQuestion.allowsUpload() }
     ) {
         self.store = store
         self.baseURL = baseURL
@@ -71,6 +76,8 @@ final class AIJobManager: ObservableObject {
         self.readOnDevice = readOnDevice
         self.runsHere = runsHere
         self.estimateHere = estimateHere
+        self.isAllowed = isAllowed
+        self.askToUpload = askToUpload
         jobs = store?.load() ?? []
     }
 
@@ -333,7 +340,8 @@ final class AIJobManager: ObservableObject {
             for outcome in try AIJobOutcome.list(from: data) {
                 guard let job = waiting.first(where: { $0.serverID == outcome.serverID }) else { continue }
                 if outcome.status == .unknown {
-                    let mayBeUploadingElsewhere = job.origin == .share && job.attempt == 0
+                    // The extension uploads nothing before that is allowed.
+                    let mayBeUploadingElsewhere = isAllowed() && job.origin == .share && job.attempt == 0
                         && Date().timeIntervalSince(job.createdAt) < shareUploadGrace
                     if !uploads.contains(job.serverID), !mayBeUploadingElsewhere { await send(job.id) }
                 } else {
@@ -382,6 +390,13 @@ final class AIJobManager: ObservableObject {
 
     private func upload(_ id: String) async {
         guard let store, let job = job(id), job.isInFlight else { return }
+        if !isAllowed() {
+            // Stays queued when it can't be asked now; polling tries again.
+            guard let isAllowed = await askToUpload() else { return }
+            guard isAllowed else {
+                return fail(job.serverID, message: "This needs Google's AI, which isn't allowed yet.")
+            }
+        }
         do {
             let pass = try await validPass()
             guard self.job(id)?.serverID == job.serverID else { return }

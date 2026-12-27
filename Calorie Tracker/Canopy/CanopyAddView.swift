@@ -109,7 +109,7 @@ struct CanopyAddView: View {
             if trimmedQuery.isEmpty && common.scope == nil {
                 shelves
             } else {
-                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onRestaurant: openRestaurant, onAskAI: askAI, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
+                CanopySearchResults(query: trimmedQuery, library: library, common: common, ai: ai, isWaitingForConnection: isWaitingForConnection, picked: $picked, diningMenu: showsMenu ? (menuKey.title, menuFoods) : nil, onRestaurant: openRestaurant, onAskAI: { askAI() }, onOpenRecipe: onOpenRecipe) { rowMenu($0) }
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -171,7 +171,7 @@ struct CanopyAddView: View {
                       common.loadedScope == restaurant,
                       common.loadedKey == CanopyCommonSearch.words(in: text).lowercased() else { return }
                 submittedQuery = nil
-                if common.menu.isEmpty { askAI() }
+                if common.menu.isEmpty { askAI(byItself: true) }
                 return
             }
             await common.prepareRestaurants()
@@ -186,7 +186,7 @@ struct CanopyAddView: View {
             guard !Task.isCancelled, common.scope == nil, text == trimmedQuery else { return }
             submittedQuery = nil
             if LocalFoodSearch(query: text, library: library.foods, served: menuFoods, common: common).needsAI {
-                askAI()
+                askAI(byItself: true)
             }
         }
         .onChange(of: common.estimateQuery(trimmedQuery)) { _, text in
@@ -251,7 +251,19 @@ struct CanopyAddView: View {
         submittedQuery = trimmedQuery.isEmpty ? nil : trimmedQuery
     }
 
-    private func askAI() {
+    /// `byItself` when Search asks without being told to. It never brings up the question about Google's AI;
+    /// the Ask AI button does.
+    private func askAI(byItself: Bool = false) {
+        guard !trimmedQuery.isEmpty else { return }
+        guard !AIConsent.food.isAllowed else { return startAI() }
+        let text = trimmedQuery
+        Task {
+            let isAllowed = byItself ? await CanopyAIAccess.shared.runsHere() : await AIConsentQuestion.allowsFood()
+            if isAllowed, text == trimmedQuery { startAI() }
+        }
+    }
+
+    private func startAI() {
         guard !trimmedQuery.isEmpty else { return }
         isTyping = false
         common.showLessOfYourFoods()

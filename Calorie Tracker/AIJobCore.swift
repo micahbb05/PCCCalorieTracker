@@ -304,6 +304,19 @@ nonisolated struct AIJobPass: Codable, Equatable, Sendable {
     }
 }
 
+/// What may be sent to Google's AI. Saved where the share extension can read it, and only on this device.
+nonisolated enum AIConsent: String, Sendable {
+    /// Photos, described meals and recipes.
+    case food = "allowsFoodAI"
+    /// The weekly write-up, which includes weight and other Health data.
+    case week = "allowsWeekAI"
+
+    var isAllowed: Bool { AIJobAPI.sharedDefaults?.bool(forKey: rawValue) == true }
+    var isDeclined: Bool { AIJobAPI.sharedDefaults?.object(forKey: rawValue) != nil && !isAllowed }
+
+    func answer(_ isAllowed: Bool) { AIJobAPI.sharedDefaults?.set(isAllowed, forKey: rawValue) }
+}
+
 nonisolated enum AIJobAPI {
     static let baseURL = URL(string: "https://us-central1-calorie-tracker-364e3.cloudfunctions.net")!
 

@@ -57,8 +57,10 @@ extension ContentView {
     }
 
     private func openCanopyCamera() {
-        CanopyCamera.shared.warmUp()
-        aiFoodPhotoRequestedPickerSource = .camera
+        AIConsentQuestion.beforeFood {
+            CanopyCamera.shared.warmUp()
+            aiFoodPhotoRequestedPickerSource = .camera
+        }
     }
 
     /// Shortcuts, widgets and links name the original screens, so point each at its place here.

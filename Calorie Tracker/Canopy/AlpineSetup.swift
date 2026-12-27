@@ -106,14 +106,18 @@ struct AlpinePage<Content: View>: View {
     let step: Int?
     let title: String
     let detail: String
+    /// Above the title of a page that isn't one of the steps.
+    var note: String? = "Optional"
     @ViewBuilder let content: Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(step.map { "Step \($0) of 3" } ?? "Optional").textCase(.uppercase)
-                        .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Canopy.arc)
+                    if let note = step.map({ "Step \($0) of 3" }) ?? note {
+                        Text(note).textCase(.uppercase)
+                            .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Canopy.arc)
+                    }
                     Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                     Text(detail).foregroundStyle(Canopy.headSecondary).fixedSize(horizontal: false, vertical: true)
                 }

@@ -33,6 +33,9 @@ extension ContentView {
         CanopySettingToggle(title: "Meal reminders", detail: "Only when you miss a usual meal", isOn: $smartMealRemindersEnabled)
         CanopyMenuSetting()
 
+        CanopySectionTitle(title: "Google AI")
+        CanopyAIConsentSettings()
+
         CanopySectionTitle(title: "AI estimates")
         Picker("Portion units", selection: Binding(
             get: { aiPortionMeasurementPreference.rawValue },
@@ -243,6 +246,7 @@ private struct CanopyScreenshotSetting: View {
                             return
                         }
                         Task {
+                            guard await AIConsentQuestion.allows(.food) else { return }
                             let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
                             isEnabled = status == .authorized
                             problem = switch status {

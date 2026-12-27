@@ -37,6 +37,20 @@ final class OnDeviceNutritionReaderTests: XCTestCase {
         XCTAssertEqual(household.unit, "cup")
     }
 
+    func testSmallLabelIsMarkedForTheMealCheck() {
+        // The same label, in a picture much bigger than it.
+        let small = RecognizedNutritionText(pieces: label.pieceRows.flatMap { $0 }, size: CGSize(width: 2400, height: 3200))
+        XCTAssertEqual(NutritionImageSorter.sort(small, isScreenshot: false), NutritionImageSorter.smallLabel)
+        XCTAssertEqual(NutritionImageSorter.sort(small, isScreenshot: true), .label)
+    }
+
+    func testMealsAreNoticedByTheirFoodOrTheirDishes() {
+        XCTAssertFalse(MealCheck.showsMeal(["carton": 0.34, "food": 0.002, "tableware": 0.023, "drink": 0.002]))
+        XCTAssertTrue(MealCheck.showsMeal(["food": 0.8]))
+        XCTAssertTrue(MealCheck.showsMeal(["food": 0.01, "tableware": 0.9]))
+        XCTAssertTrue(MealCheck.showsMeal(["drink": 0.7]))
+    }
+
     func testAnyDisagreementGoesToTheServer() {
         for wrong in [answer(280, 3, 37, 8), answer(230, 5, 37, 8), answer(230, 3, 12, 8), answer(230, 3, 37, 1)] {
             XCTAssertThrowsError(try NutritionReading(label: wrong, text: label, prefersWeight: true))

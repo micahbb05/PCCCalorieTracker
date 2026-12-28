@@ -160,6 +160,7 @@ extension ContentView {
                 try await AppCloudSyncService.shared.update(replacingUnreadable: true) { cloud in
                     combineWithCloud(cloud, isUploadingChange: true)
                 }
+                recordSeenCloudProgress()
                 setCloudSyncStatus(
                     level: .synced,
                     title: "iCloud sync is working",
@@ -171,6 +172,11 @@ extension ContentView {
                 updateCloudSyncStatusAfterFailure(error)
             }
         }
+    }
+
+    /// Only after iCloud has it, so a failed upload doesn't make a newer copy look old.
+    private func recordSeenCloudProgress() {
+        cloudProgressSeenAt = max(cloudProgressSeenAt, cloudSyncStatus.lastSyncedPayload?.progressUpdatedAt ?? 0)
     }
 
     /// Brings in what other devices saved and returns what iCloud should now hold, or nil when it already does.
@@ -204,10 +210,13 @@ extension ContentView {
 
         let localPayload = cloudSyncPayload
         // The stored CloudKit owner wins even if a former primary has newer offline food edits.
-        let owner = cloud.primaryDevice
+        // An old copy decides nothing: not who is primary, and not the goals, calories burned or balance.
+        let isOutdated = cloud.isOutdated(lastSeenProgressAt: cloudProgressSeenAt)
+        let owner = isOutdated ? nil : cloud.primaryDevice
         let ownerID = owner?.id ?? localPayload.primaryHealthSourceDeviceID
         let ownerType = owner?.typeRaw ?? (ownerID == localDeviceID ? localDeviceType : .unknown).rawValue
         let isPublishingProgress = ownerID == localDeviceID && isCurrentDevicePrimaryHealthSource
+        let keepsLocalProgress = isPublishingProgress || isOutdated
         var mergedPayload: CloudSyncPayload
         if cloud.payload == localPayload || (isUploadingChange && isPublishingProgress && cloud.payload == cloudSyncStatus.lastSyncedPayload) {
             // Merging decodes the whole history, so skip it when no other device has saved anything.
@@ -218,8 +227,9 @@ extension ContentView {
             mergedPayload = mergedCloudSyncPayload(
                 primary: cloudIsNewer ? cloud.payload : localPayload,
                 secondary: cloudIsNewer ? localPayload : cloud.payload,
-                progress: isPublishingProgress ? localPayload : cloud.payload,
-                previousProgress: isPublishingProgress ? cloud.payload : nil,
+                progress: keepsLocalProgress ? localPayload : cloud.payload,
+                // Days only one of them has are kept, whichever it is.
+                previousProgress: keepsLocalProgress ? cloud.payload : localPayload,
                 preferSecondaryFoodDays: preferredSecondaryFoodDays(
                     primaryDeviceID: cloudIsNewer ? cloud.originDeviceID : localDeviceID,
                     secondaryDeviceID: cloudIsNewer ? localDeviceID : cloud.originDeviceID,
@@ -580,6 +590,8 @@ extension ContentView {
         }
 
         cloudSyncStatus.isInFlight = true
+        // From before this was kept. Set first, so a build that finds another iCloud copy already knows better.
+        if UserDefaults.standard.object(forKey: "cloudProgressSeenAt") == nil { cloudProgressSeenAt = cloudProgressUpdatedAt }
         // Answers from before their times were kept.
         SharingAnswers.record(givenAt: 0)
         setCloudSyncStatus(
@@ -601,6 +613,7 @@ extension ContentView {
             try await AppCloudSyncService.shared.update { cloud in
                 combineWithCloud(cloud, isUploadingChange: false)
             }
+            recordSeenCloudProgress()
             setCloudSyncStatus(
                 level: .synced,
                 title: "iCloud sync is working",
@@ -895,6 +908,7 @@ extension ContentView {
                     }
                     applyCloudSyncPayload(saved.payload, updatedAt: saved.updatedAt)
                     cloudSyncStatus.lastSyncedPayload = saved.payload
+                    recordSeenCloudProgress()
                     stepActivityService.refreshIfAuthorized()
                     scheduleAdaptiveWeightGoalEvaluation(force: true)
                     syncCurrentDayGoalArchive()

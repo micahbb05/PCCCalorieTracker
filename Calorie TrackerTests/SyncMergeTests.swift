@@ -164,6 +164,59 @@ final class SyncMergeTests: XCTestCase {
         XCTAssertEqual(SharingAnswers.saved(phone), merged)
     }
 
+    /// TestFlight found an iCloud copy from an older phone, and its history replaced four months of newer days.
+    func testAnOldICloudCopyNeitherTakesOverNorReplacesHistory() throws {
+        let view = ContentView()
+        let defaults = UserDefaults.standard
+        let keys = ["cloudProgressSeenAt", "cloudProgressUpdatedAt", "primaryHealthSourceDeviceID", "dailyCalorieGoalArchiveData", "cloudSyncLocalModifiedAt"]
+        let before = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { defaults.set(value, forKey: key) } }
+        let me = AppDeviceIdentity.currentDeviceID()
+        view.storedPrimaryHealthSourceDeviceID = me
+        view.storedDailyCalorieGoalArchiveData = #"{"2026-08-09":2000,"2026-12-26":2177}"#
+        view.cloudProgressUpdatedAt = 2_000
+        view.cloudProgressSeenAt = 2_000
+
+        func cloud(savedAt: Double?) throws -> CloudSyncEnvelope {
+            var payload = view.cloudSyncPayload
+            payload.primaryHealthSourceDeviceID = "older phone"
+            payload.progressUpdatedAt = savedAt
+            var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(payload)) as? [String: Any])
+            json["dailyCalorieGoalArchiveData"] = #"{"2026-08-08":1900,"2026-08-09":1500}"#
+            payload = try JSONDecoder().decode(CloudSyncPayload.self, from: JSONSerialization.data(withJSONObject: json))
+            return CloudSyncEnvelope(updatedAt: savedAt ?? 1, payload: payload, storageVersion: 3, originDeviceType: .iphone, originDeviceID: "older phone")
+        }
+        for savedAt in [nil, 1_000] as [Double?] {
+            let result = try XCTUnwrap(view.combineWithCloud(cloud(savedAt: savedAt), isUploadingChange: false)).payload
+            XCTAssertEqual(result.primaryHealthSourceDeviceID, me)
+            XCTAssertEqual(
+                view.decodedArchive(result.dailyCalorieGoalArchiveData, as: [String: Int].self),
+                ["2026-08-08": 1900, "2026-08-09": 2000, "2026-12-26": 2177]
+            )
+        }
+        // A copy saved since is another device that really did take over.
+        XCTAssertFalse(try cloud(savedAt: 3_000).isOutdated(lastSeenProgressAt: 2_000))
+        XCTAssertFalse(try cloud(savedAt: nil).isOutdated(lastSeenProgressAt: 0))
+    }
+
+    func testADeviceKeepsItsIDWhenOnlyTheVendorIDChanges() throws {
+        let name = "vendor-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            AppDeviceIdentity.KnownDevice.remember(AppDeviceIdentity.currentDeviceID())
+        }
+        let id = AppDeviceIdentity.currentDeviceID(defaults: defaults)
+        try XCTSkipIf(AppDeviceIdentity.KnownDevice.saved() == .unreadable, "No keychain here")
+        XCTAssertEqual(AppDeviceIdentity.KnownDevice.saved(), .id(id))
+        defaults.set("the vendor ID under Xcode", forKey: AppDeviceIdentity.deviceVendorIDKey)
+        XCTAssertEqual(AppDeviceIdentity.currentDeviceID(defaults: defaults), id)
+        // Settings moved here from another device.
+        defaults.set("another device", forKey: AppDeviceIdentity.deviceIDKey)
+        defaults.set("its vendor ID", forKey: AppDeviceIdentity.deviceVendorIDKey)
+        XCTAssertNotEqual(AppDeviceIdentity.currentDeviceID(defaults: defaults), "another device")
+    }
+
     func testFirstDeviceIsPrimaryAndEveryOtherIsSecondary() {
         XCTAssertTrue(AppDeviceIdentity.isPrimary("pad", primaryID: "", legacyPrimaryID: ""))
         XCTAssertTrue(AppDeviceIdentity.isPrimary("pad", primaryID: "pad", legacyPrimaryID: "phone"))

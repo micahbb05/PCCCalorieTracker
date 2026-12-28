@@ -603,6 +603,11 @@ struct ContentView: View {
     @AppStorage("primaryHealthSourceDeviceID") var storedPrimaryHealthSourceDeviceID: String = ""
     @AppStorage("primaryHealthSourceDeviceTypeRaw") var storedPrimaryHealthSourceDeviceTypeRaw: String = ""
     @AppStorage(AppDeviceIdentity.deviceIDKey) var localHealthSourceDeviceID: String = ""
+    /// When the newest goals and calories burned this device has had from iCloud, or sent to it, were saved.
+    var cloudProgressSeenAt: Double {
+        get { UserDefaults.standard.double(forKey: "cloudProgressSeenAt") }
+        nonmutating set { UserDefaults.standard.set(newValue, forKey: "cloudProgressSeenAt") }
+    }
     /// Not `@AppStorage`: nothing on screen shows it, and that would redraw the app on every upload.
     var cloudSyncLocalModifiedAt: Double {
         get { UserDefaults.standard.double(forKey: "cloudSyncLocalModifiedAt") }

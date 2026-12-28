@@ -2,6 +2,7 @@
 
 import Foundation
 import CloudKit
+import Security
 import UIKit
 
 enum AppDeviceIdentity {
@@ -26,13 +27,66 @@ enum AppDeviceIdentity {
             !currentVendorID.isEmpty,
             storedVendorID == currentVendorID
         {
+            KnownDevice.remember(existing)
             return existing
+        }
+
+        // Moving between Xcode, TestFlight and App Store builds changes the vendor ID. This is still the same device,
+        // unless its settings came from another one's backup, which leaves the keychain item behind.
+        if let existing = defaults.string(forKey: deviceIDKey), !existing.isEmpty {
+            switch KnownDevice.saved() {
+            case .id(existing):
+                defaults.set(currentVendorID, forKey: deviceVendorIDKey)
+                return existing
+            case .unreadable:
+                return existing
+            default:
+                break
+            }
         }
 
         let generated = UUID().uuidString
         defaults.set(generated, forKey: deviceIDKey)
         defaults.set(currentVendorID, forKey: deviceVendorIDKey)
+        KnownDevice.remember(generated)
         return generated
+    }
+
+    /// The device's ID in the keychain, which never moves to another device.
+    enum KnownDevice {
+        enum Saved: Equatable { case id(String), missing, unreadable }
+
+        private static var remembered: String?
+        private static let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "sync-device",
+            kSecAttrAccount as String: "device",
+        ]
+
+        static func saved() -> Saved {
+            var query = query
+            query[kSecReturnData as String] = true
+            var item: CFTypeRef?
+            switch SecItemCopyMatching(query as CFDictionary, &item) {
+            case errSecSuccess: return (item as? Data).map { .id(String(decoding: $0, as: UTF8.self)) } ?? .missing
+            case errSecItemNotFound: return .missing
+            default: return .unreadable
+            }
+        }
+
+        /// Asked for all the time, so the keychain is only used once per launch.
+        static func remember(_ id: String) {
+            guard remembered != id else { return }
+            let attributes: [String: Any] = [
+                kSecValueData as String: Data(id.utf8),
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]
+            var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            if status == errSecItemNotFound {
+                status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+            }
+            if status == errSecSuccess { remembered = id }
+        }
     }
 
     /// Any kind of device can be primary. Until one is recorded, as on the first device set up, this one is.
@@ -183,6 +237,12 @@ struct CloudSyncEnvelope: Codable, Sendable {
         storageVersion = try container.decodeIfPresent(Int.self, forKey: .storageVersion) ?? 1
         originDeviceType = try container.decodeIfPresent(CloudSyncOriginDeviceType.self, forKey: .originDeviceType) ?? .unknown
         originDeviceID = try container.decodeIfPresent(String.self, forKey: .originDeviceID)
+    }
+
+    /// Whether this is from before what the device already got from iCloud. iCloud only moves forward, so it's an old
+    /// copy: TestFlight and Xcode builds don't share one, and neither do two iCloud accounts.
+    func isOutdated(lastSeenProgressAt seen: Double) -> Bool {
+        seen > 0 && (payload.progressUpdatedAt ?? 0) < seen - 1
     }
 
     /// Data without a primary belongs to the device that saved it, so one just added can't replace its goals.

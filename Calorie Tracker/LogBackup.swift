@@ -105,6 +105,8 @@ nonisolated struct LogBackup: Codable, Equatable {
         var exercises = 0
         var savedFoods = 0
         var recipes = 0
+        /// The calorie balance, when it's brought back too.
+        var balance: Int?
     }
 
     /// Adds what this backup has and `current` doesn't. Nothing in `current` is removed or changed. Settings come
@@ -178,6 +180,8 @@ nonisolated struct LogBackup: Codable, Equatable {
             current.texts[HealthWorkoutChanges.key], texts[HealthWorkoutChanges.key]
         )
 
+        restoreBalance(over: current, in: &restored)
+
         // Without this, sync would delete restored items again on account of when they were deleted before.
         var marks = SyncMerge.marks(from: restored.result.texts["syncMarksData"])
         for id in added.map(\.uuidString) where marks[id]?.deleted == true {
@@ -185,6 +189,77 @@ nonisolated struct LogBackup: Codable, Equatable {
         }
         if !marks.isEmpty { restored.result.texts["syncMarksData"] = StableJSON.string(marks) }
         return restored
+    }
+
+    /// A balance worked out while finished days were missing never counted them. This goes back to the backup's
+    /// balance and counts every day finished since. Older history from iCloud once replaced newer this way.
+    private func restoreBalance(over current: LogBackup, in restored: inout Restored) {
+        let goalsKey = "dailyCalorieGoalArchiveData", burnedKey = "dailyBurnedCalorieArchiveData", balanceKey = "calorieBalanceStateData"
+        guard let saved: CalorieBalanceState = Self.decode(texts[balanceKey]), let lastCounted = saved.lastObservedDayIdentifier,
+              let today = current.texts["lastCentralDayIdentifier"], lastCounted < today,
+              let mine: [String: Int] = Self.decode(current.texts[goalsKey]),
+              let savedGoals: [String: Int] = Self.decode(texts[goalsKey]),
+              var goals: [String: Int] = Self.decode(restored.result.texts[goalsKey]),
+              var burned: [String: Int] = Self.decode(restored.result.texts[burnedKey]) else { return }
+        let missing = savedGoals.keys.filter { $0 <= lastCounted && mine[$0] == nil }
+        guard !missing.isEmpty else { return }
+
+        // The older copy was made partway through its last day, so that day's totals here aren't final either.
+        let savedBurned: [String: Int] = Self.decode(texts[burnedKey]) ?? [:]
+        for day in missing {
+            guard let before = CalorieModelEngine.dayIdentifier(before: day), mine[before] != nil,
+                  let goal = savedGoals[before], let burn = savedBurned[before] else { continue }
+            goals[before] = goal
+            burned[before] = burn
+        }
+        restored.result.texts[goalsKey] = StableJSON.string(goals)
+        restored.result.texts[burnedKey] = StableJSON.string(burned)
+
+        let foods = restored.result.foods
+        let types: [String: String] = Self.decode(restored.result.texts["dailyGoalTypeArchiveData"]) ?? [:]
+        let goalType = restored.result.texts["goalTypeRaw"]
+        let plan = BreakPlan(data: restored.result.texts[BreakPlan.key])
+        func consumed(_ day: String) -> Int { foods[day]?.reduce(0) { $0 + $1.calories } ?? 0 }
+        func counted(_ start: CalorieBalanceState, goal: (String) -> Int?, burned: (String) -> Int?) -> CalorieBalanceState {
+            var balance = start
+            while let last = balance.lastObservedDayIdentifier, let day = CalorieModelEngine.dayIdentifier(after: last), day < today {
+                let isKnown = goal(day) != nil && burned(day) != nil
+                balance.applyCompletedDay(
+                    day, consumed: isKnown ? consumed(day) : 0, goal: goal(day) ?? 1, burned: burned(day) ?? 1,
+                    isCutting: (types[day] ?? goalType) == ContentView.GoalType.deficit.rawValue, isPaused: plan?.contains(day) == true
+                )
+                if let plan, let next = CalorieModelEngine.dayIdentifier(after: day) {
+                    balance.settleBreak(plan, over: plan.over(before: next, consumed: consumed, goal: goal), today: next)
+                }
+            }
+            return balance
+        }
+
+        var balance = counted(saved, goal: { goals[$0] }, burned: { burned[$0] })
+        if let own: CalorieBalanceState = Self.decode(current.texts[balanceKey]) {
+            balance.isEnabled = own.isEnabled
+            balance.countsOverGoal = own.countsOverGoal
+        }
+        restored.result.texts[balanceKey] = StableJSON.string(balance)
+        restored.balance = balance.remainingBalanceCalories
+
+        let ledgerKey = AdjustmentLedger.key
+        if var ledger: AdjustmentLedger = Self.decode(restored.result.texts[ledgerKey]),
+           let savedLedger: AdjustmentLedger = Self.decode(texts[ledgerKey]),
+           savedLedger.mode == ledger.mode, let other = savedLedger.otherBalance {
+            let days = ledger.days, mode = ledger.mode.other
+            ledger.otherBalance = counted(other, goal: { days[$0]?[mode]?.goal ?? goals[$0] }, burned: { days[$0]?[mode]?.burned ?? burned[$0] })
+            restored.result.texts[ledgerKey] = StableJSON.string(ledger)
+        }
+        // These went back to the older copy's along with the balance.
+        if let mine: CalibrationState = Self.decode(current.texts["calibrationStateData"]),
+           let saved: CalibrationState = Self.decode(texts["calibrationStateData"]), saved.appliedWeekCount > mine.appliedWeekCount {
+            restored.result.texts["calibrationStateData"] = texts["calibrationStateData"]
+        }
+        if let mine: [String: Int] = Self.decode(current.texts["nutrientGoalsData"]),
+           let saved: [String: Int] = Self.decode(texts["nutrientGoalsData"]) {
+            restored.result.texts["nutrientGoalsData"] = StableJSON.string(saved.merging(mine) { $1 })
+        }
     }
 
     private static func decode<T: Decodable>(_ raw: String?) -> T? {

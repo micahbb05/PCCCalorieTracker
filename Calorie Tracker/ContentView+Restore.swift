@@ -79,7 +79,8 @@ extension ContentView {
             (preview.savedFoods, "saved food", "saved foods"), (preview.recipes, "recipe", "recipes")
         ].filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.0 == 1 ? $0.1 : $0.2)" }
         let added = counts.isEmpty ? "This adds missing daily totals." : "This adds \(counts.formatted(.list(type: .and)))."
-        return added + (isEmpty
+        let balance = preview.balance.map { " Your calorie balance goes back to \($0.formatted())." } ?? ""
+        return added + balance + (isEmpty
             ? " Your goals and settings come from the export too."
             : " Nothing you have now is removed, and your settings stay as they are.")
     }

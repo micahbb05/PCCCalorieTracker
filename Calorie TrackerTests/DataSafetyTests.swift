@@ -175,6 +175,34 @@ final class DataSafetyTests: XCTestCase {
         XCTAssertEqual(saved.restored(onto: restored.result).result, restored.result)
     }
 
+    func testRestoringMissingDaysBringsTheBalanceBackAndCountsTheDaysSince() throws {
+        var old = CalorieBalanceState.default, now = CalorieBalanceState.default
+        old.isEnabled = true
+        old.remainingBalanceCalories = 700
+        old.lastObservedDayIdentifier = "2026-12-03"
+        now.isEnabled = true
+        now.lastObservedDayIdentifier = "2026-12-04"
+        let foods = ["2026-12-03": [meal("Rice", calories: 2000)], "2026-12-04": [meal("Pizza", calories: 2500)]]
+        let saved = try backup(foods, texts: [
+            "goalTypeRaw": "deficit", "calorieBalanceStateData": json(old),
+            "dailyCalorieGoalArchiveData": #"{"2026-12-01":2000,"2026-12-02":2100,"2026-12-03":2200,"2026-12-04":900}"#,
+            "dailyBurnedCalorieArchiveData": #"{"2026-12-01":2300,"2026-12-02":2300,"2026-12-03":2300,"2026-12-04":1000}"#
+        ])
+        // The 1st was still going when the older copy was made.
+        let current = try backup(foods, texts: [
+            "goalTypeRaw": "deficit", "calorieBalanceStateData": json(now), "lastCentralDayIdentifier": "2026-12-05",
+            "dailyCalorieGoalArchiveData": #"{"2026-12-01":1500,"2026-12-04":2200}"#,
+            "dailyBurnedCalorieArchiveData": #"{"2026-12-01":1600,"2026-12-04":2300}"#
+        ])
+        let restored = saved.restored(onto: current)
+        let goals = try JSONDecoder().decode([String: Int].self, from: Data(XCTUnwrap(restored.result.texts["dailyCalorieGoalArchiveData"]).utf8))
+        XCTAssertEqual(goals, ["2026-12-01": 2000, "2026-12-02": 2100, "2026-12-03": 2200, "2026-12-04": 2200])
+        // 700, less the 100 paid on the 4th, plus the 200 it went over.
+        XCTAssertEqual(restored.balance, 800)
+        // With no days missing, the balance here is right and stays.
+        XCTAssertNil(saved.restored(onto: restored.result).balance)
+    }
+
     func testRestoredFoodIsNotDeletedAgainBySync() throws {
         let gone = meal("Oats")
         var current = try backup([:])

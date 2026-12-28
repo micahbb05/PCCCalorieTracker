@@ -138,6 +138,88 @@ extension View {
     }
 }
 
+/// A food with several logs, and those logs, which grow from no height under it.
+private struct CanopyUnfoldingRow: ViewModifier {
+    let isOpen: Bool
+    let isLog: Bool
+    let rowsBelow: Int
+    let endsCard: Bool
+
+    func body(content: Content) -> some View {
+        let open: CGFloat = isOpen ? 1 : 0
+        let endGap: CGFloat = !endsCard ? 0 : isLog ? (rowsBelow == 0 ? 6 : 0) : 6 * (1 - open)
+        // The point each hidden log takes.
+        let hidden: CGFloat = isLog ? 0 : CGFloat(rowsBelow) * (1 - open)
+        CanopyUnfold(open: isLog ? open : 1) {
+            content
+                .padding(EdgeInsets(top: 11, leading: 26, bottom: max(11 + endGap - hidden, 0), trailing: 26))
+                .opacity(isLog ? open : 1)
+        }
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .background {
+            CanopyCardSlice(below: open * CGFloat(rowsBelow) * 44, radius: endsCard ? 22 : 0)
+                .fill(Canopy.mealCard)
+                .padding(.horizontal, 10)
+                // Reaches a little over the row above, so no line shows between them.
+                .mask { Rectangle().padding(.top, -1) }
+        }
+        .allowsHitTesting(!isLog || isOpen)
+        .accessibilityHidden(isLog && !isOpen)
+        .listRowInsets(EdgeInsets())
+        .listRowSeparator(.hidden)
+    }
+}
+
+/// Shows part of its content from the top, and is as tall as that part. Never less than a point, because a list gives a
+/// row without height its usual one.
+private struct CanopyUnfold: Layout {
+    var open: CGFloat
+
+    var animatableData: CGFloat {
+        get { open }
+        set { open = newValue }
+    }
+
+    /// The list makes room for a row's last line of text, even one that is cut off here.
+    func explicitAlignment(
+        of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) -> CGFloat? { nil }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews[0].sizeThatFits(.init(width: proposal.width, height: nil))
+        return CGSize(width: size.width, height: max(size.height * open, 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: .init(width: bounds.width, height: nil))
+    }
+}
+
+/// A row's slice of a card that ends `below` points under it, so its corners stay at the end of the card while that moves.
+private nonisolated struct CanopyCardSlice: Shape {
+    var below: CGFloat
+    let radius: CGFloat
+
+    var animatableData: CGFloat {
+        get { below }
+        set { below = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        // Starts well above, so a row shorter than the corners shows only their end.
+        let card = CGRect(x: rect.minX, y: rect.minY - 60, width: rect.width, height: rect.height + 60 + max(below, 0))
+        return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: card)
+    }
+}
+
+extension View {
+    /// A row of a meal's card that belongs to a food with several logs.
+    func canopyUnfoldingCardRow(isOpen: Bool, isLog: Bool = false, rowsBelow: Int, endsCard: Bool) -> some View {
+        modifier(CanopyUnfoldingRow(isOpen: isOpen, isLog: isLog, rowsBelow: rowsBelow, endsCard: endsCard))
+    }
+}
+
 /// Where a row sits in a card of foods to pick from.
 enum CanopyCardPlace {
     /// The top of a card without a heading.

@@ -219,12 +219,20 @@ extension ContentView {
             // Changing an amount changes the usual ID, which would close the serving sheet from under it.
             ForEach(meal.entries, id: \.primaryEntry?.id) { food in
                 let isLast = food.primaryEntry?.id == meal.entries.last?.primaryEntry?.id
-                let logs = isShowingLogs(of: food) ? food.entries.sorted { $0.createdAt < $1.createdAt } : []
-                canopyFoodRow(food)
-                    .canopyMealCardRow(isLast && logs.isEmpty ? .bottom : .middle)
-                ForEach(logs) { log in
-                    canopyLogRow(log)
-                        .canopyMealCardRow(isLast && log.id == logs.last?.id ? .bottom : .middle)
+                if food.servingCount > 1 {
+                    // The logs are always in the list, a point tall while hidden. Rows a list adds or removes fade in over
+                    // the page, which broke the card apart while they opened.
+                    let logs = food.entries.sorted { $0.createdAt < $1.createdAt }
+                    let isOpen = isShowingLogs(of: food)
+                    canopyFoodRow(food)
+                        .canopyUnfoldingCardRow(isOpen: isOpen, rowsBelow: logs.count, endsCard: isLast)
+                    ForEach(Array(logs.enumerated()), id: \.element.id) { index, log in
+                        canopyLogRow(log)
+                            .canopyUnfoldingCardRow(isOpen: isOpen, isLog: true, rowsBelow: logs.count - index - 1, endsCard: isLast)
+                    }
+                } else {
+                    canopyFoodRow(food)
+                        .canopyMealCardRow(isLast ? .bottom : .middle)
                 }
             }
         }
@@ -286,7 +294,7 @@ extension ContentView {
     private func toggleLogs(of food: FoodLogDisplayEntry) {
         Haptics.selection()
         let ids = food.entries.map(\.id), isOpen = isShowingLogs(of: food)
-        withAnimation(.snappy) {
+        withAnimation(.smooth(duration: 0.32)) {
             // By every log, so the food stays open when one of them is deleted.
             if isOpen { canopy.foodsShowingLogs.subtract(ids) } else { canopy.foodsShowingLogs.formUnion(ids) }
         }
@@ -477,8 +485,28 @@ struct CanopyLoggedFoodRow: View {
         .accessibilityElement(children: .contain)
     }
 
+    @ViewBuilder
     private func editing(_ text: Text) -> some View {
-        Button(action: tap) { text }.buttonStyle(.plain)
+        if let logs {
+            // Opening is answer enough. Dimming only the words looked like a flicker.
+            Button(action: tap) {
+                text.overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                    if let text = layouts.first, let place = CanopyArrowMark.frame(in: text.layout) {
+                        GeometryReader { proxy in
+                            let origin = proxy[text.origin]
+                            Image(systemName: "chevron.down")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Canopy.accent)
+                                .rotationEffect(.degrees(logs.isOpen ? -180 : 0))
+                                .position(x: origin.x + place.midX, y: origin.y + place.midY)
+                        }
+                    }
+                }
+            }
+            .buttonStyle(CanopySteadyButton())
+        } else {
+            Button(action: tap) { text }.buttonStyle(.plain)
+        }
     }
 
     private var nameText: Text {
@@ -546,8 +574,9 @@ struct CanopyLoggedFoodRow: View {
     private func amount(of logs: Logs) -> Text {
         let words = Text(logs.amount.replacingOccurrences(of: " ", with: "\u{00A0}"))
             .font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary)
-        let arrow = Text(Image(systemName: logs.isOpen ? "chevron.up" : "chevron.down"))
-            .font(.caption2.weight(.semibold)).foregroundStyle(Canopy.accent)
+        // Only holds the place. The arrow drawn over it can turn, which one in a text can't.
+        let arrow = Text(Image(systemName: "chevron.down"))
+            .font(.caption2.weight(.semibold)).foregroundStyle(.clear).customAttribute(CanopyArrowMark())
         return Text("\(words)\u{00A0}\u{00A0}\(arrow)")
     }
 
@@ -559,7 +588,7 @@ struct CanopyLoggedFoodRow: View {
         let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
             .font(.subheadline)
             .monospacedDigit()
-            .foregroundStyle(time == nil ? Canopy.secondary : Canopy.accent)
+            .foregroundStyle(time == nil ? Canopy.secondary : Canopy.ink)
             .customAttribute(CanopyAmountWords())
         return Text("\(nameText)  \(amount)")
     }
@@ -587,12 +616,21 @@ struct CanopyLoggedFoodRow: View {
     }
 }
 
+private struct CanopySteadyButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.contentShape(.rect) }
+}
+
 /// Marks the amount inside a food's name, to find where it was drawn.
-private nonisolated struct CanopyAmountWords: TextAttribute {
+private nonisolated struct CanopyAmountWords: TextAttribute {}
+
+/// Marks the place of the arrow on a food with several logs.
+private nonisolated struct CanopyArrowMark: TextAttribute {}
+
+private nonisolated extension TextAttribute {
     static func frame(in layout: Text.Layout) -> CGRect? {
         var frame: CGRect?
         for line in layout {
-            for run in line where run[CanopyAmountWords.self] != nil {
+            for run in line where run[Self.self] != nil {
                 let bounds = run.typographicBounds.rect
                 frame = frame?.union(bounds) ?? bounds
             }

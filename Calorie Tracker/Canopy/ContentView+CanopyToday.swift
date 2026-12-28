@@ -228,6 +228,7 @@ extension ContentView {
         CanopyLoggedFoodRow(
             name: food.name,
             count: canopySharedAmount(food),
+            logCount: food.servingCount,
             serving: canopyServing(of: food),
             calories: food.calories,
             opensAmount: food.primaryEntry?.loggedRecipe == nil,
@@ -400,6 +401,7 @@ struct CanopyLoggedFoodRow: View {
     let name: String
     /// Shown in place of the amount when several servings share the row.
     let count: String?
+    let logCount: Int
     let serving: Serving?
     let calories: Int
     /// Tapping the row opens its amount. A recipe opens its page instead, where its ingredients are.
@@ -445,7 +447,7 @@ struct CanopyLoggedFoodRow: View {
         editing(text)
             .accessibilityLabel(name)
             .accessibilityValue([count, "\(calories.formatted()) calories"].compactMap(\.self).joined(separator: ", "))
-            .accessibilityHint(tapOpensAmount ? "Changes the amount" : "Edits this food")
+            .accessibilityHint(logCount > 1 ? "Shows \(logCount) entries" : (tapOpensAmount ? "Changes the amount" : "Edits this food"))
     }
 
     private func servingButton(_ serving: Serving, look: CanopyServingButton.Look) -> some View {
@@ -466,7 +468,7 @@ struct CanopyLoggedFoodRow: View {
         if let serving {
             servingButton(serving, look: .beside)
         } else if let count {
-            editing(Text(count).font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary))
+            editing(groupAmount(count))
                 .accessibilityHidden(true)
         }
     }
@@ -488,9 +490,17 @@ struct CanopyLoggedFoodRow: View {
         }
     }
 
+    private func groupAmount(_ words: String) -> Text {
+        let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
+            .font(.subheadline).monospacedDigit()
+        let stack = Text(Image(systemName: "square.on.square")).font(.caption2)
+        return Text("\(amount)\u{00A0}\(stack)").foregroundStyle(Canopy.secondary)
+    }
+
     /// The name with its amount after the last word, however many lines the name takes.
     private var nameAndAmount: Text {
-        guard let words = serving.map({ CanopyUnit($0.unit).text($0.amount) }) ?? count else { return nameText }
+        if let count { return Text("\(nameText)  \(groupAmount(count))") }
+        guard let words = serving.map({ CanopyUnit($0.unit).text($0.amount) }) else { return nameText }
         // Its own words stay together on one line.
         let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
             .font(.subheadline)

@@ -47,6 +47,7 @@ struct CanopyEstimateView: View {
     @State private var pickedMeal: MealGroup?
     @State private var editing: CanopyPortion?
     @State private var isAddingDetails = false
+    @Environment(\.canopyCard) private var card
 
     init(
         portions: [CanopyPortion],
@@ -90,7 +91,7 @@ struct CanopyEstimateView: View {
 
     var body: some View {
         let places = CanopyReviewOrigin.labels(listedOrigins, picked: pickedMeal)
-        CanopyScreen(title: "Check your food", collapsedSubtitle: "\(calories.formatted()) cal", fadesBehindButton: true) {
+        CanopyScreen(title: "Check your food", collapsedSubtitle: "\(calories.formatted()) cal", bottomGap: card == nil ? 40 : 16, fadesBehindButton: true) {
             CanopyFoodHeader(
                 calories: calories,
                 values: NetCarbs.totals(portions.map(\.nutrients)),
@@ -168,19 +169,17 @@ struct CanopyEstimateView: View {
             ) { onLog(portions, meal) }
                 .disabled(estimate.isEmpty)
         }
-        .canopySheet(item: $editing) { portion in
-            CanopySheet {
-                CanopyFoodEditor(
-                    title: "Edit food",
-                    portion: portion,
-                    meal: nil,
-                    action: .update,
-                    nutrients: nutrients,
-                    onSaveFood: onSaveFood,
-                    onDelete: { removePortion(portion) }
-                ) { updated, _ in
-                    if let index = portions.firstIndex(where: { $0.id == updated.id }) { portions[index] = updated }
-                }
+        .canopyCardPage(item: $editing) { portion in
+            CanopyFoodEditor(
+                title: "Edit food",
+                portion: portion,
+                meal: nil,
+                action: .update,
+                nutrients: nutrients,
+                onSaveFood: onSaveFood,
+                onDelete: { removePortion(portion) }
+            ) { updated, _ in
+                if let index = portions.firstIndex(where: { $0.id == updated.id }) { portions[index] = updated }
             }
         }
     }

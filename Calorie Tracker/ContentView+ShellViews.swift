@@ -407,7 +407,7 @@ extension ContentView {
                 ) { aiJobs.addDetails($0, to: request.id) }
             }
             .fullScreenCover(item: $aiFoodPhotoRequestedPickerSource) { aiFoodPhotoCapture($0) }
-            .fullScreenCover(isPresented: Binding(
+            .canopyReviewCover(isPresented: Binding(
                 get: { aiPhotoItems != nil },
                 set: { if !$0 { clearAIPhotoMultiItemState() } }
             )) {
@@ -442,7 +442,7 @@ extension ContentView {
                     )
                 }
             }
-            .fullScreenCover(isPresented: Binding(
+            .canopyReviewCover(isPresented: Binding(
                 get: { aiTextPlateItems != nil },
                 set: { if !$0 { clearAITextPlateState() } }
             )) {
@@ -477,7 +477,7 @@ extension ContentView {
                     )
                 }
             }
-            .fullScreenCover(isPresented: Binding(
+            .canopyReviewCover(isPresented: Binding(
                 get: { aiPlateReview != nil },
                 set: { if !$0 { aiPlateReview = nil } }
             )) {

@@ -694,7 +694,7 @@ extension ContentView {
     ) -> some View {
         let origins = canopyReviewOrigins
         let sentAt = aiReviewSentAt
-        return CanopySheet(onClose: {
+        return CanopySheet(isCard: CanopyCard.isUsed, onClose: {
             cancelAIJobReview()
             clear()
         }) {

@@ -650,6 +650,7 @@ struct CanopyMainButton: View {
 
     @State private var isKeyboardUp = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyCard) private var card
 
     var body: some View {
         HStack(spacing: 10) {
@@ -685,9 +686,13 @@ struct CanopyMainButton: View {
         // It floats over the page, so it stays small enough to see past.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .padding(.horizontal, 20)
-        .padding(.bottom, 8)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            withAnimation(.snappy) { isKeyboardUp = true }
+        .padding(.bottom, card == nil ? 8 : 18)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { event in
+            guard let end = event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let screen = (event.object as? UIScreen)?.bounds.height ?? end.maxY
+            // An iPad can leave a thin bar of shortcuts behind, which isn't a keyboard to hide.
+            let isUp = end.height > 120 && screen - end.minY > 120
+            if isUp != isKeyboardUp { withAnimation(.snappy) { isKeyboardUp = isUp } }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             withAnimation(.snappy) { isKeyboardUp = false }
@@ -744,10 +749,13 @@ struct CanopyActionText: View {
 /// Wraps a screen shown on its own, with a close button. Asks first when the screen reports `canopyUnsavedChanges`.
 struct CanopySheet<Content: View>: View {
     var closesWithDone = false
+    /// Only as tall as its rows, on an iPad.
+    var isCard = false
     var onClose: (() -> Void)?
     @ViewBuilder let content: Content
     @State private var hasChanges = false
     @State private var isConfirmingDiscard = false
+    @State private var card = CanopyCard()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -768,6 +776,7 @@ struct CanopySheet<Content: View>: View {
         .onBlockedSheetSwipe {
             if hasChanges { isConfirmingDiscard = true }
         }
+        .canopyCard(isCard ? card : nil)
         .alert("Discard changes?", isPresented: $isConfirmingDiscard) {
             Button("Discard", role: .destructive, action: close)
             Button("Keep editing", role: .cancel) {}

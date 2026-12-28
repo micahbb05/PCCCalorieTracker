@@ -19,7 +19,7 @@ final class CanopyRecipeCaloriesUITests: XCTestCase {
         let json = String(decoding: try! JSONSerialization.data(withJSONObject: [recipe]), as: UTF8.self)
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
-        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-recipesData", "\"" + json.replacingOccurrences(of: "\"", with: "\\\"") + "\""]
+        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-recipesData", "\"" + json.replacingOccurrences(of: "\"", with: "\\\"") + "\""]
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         if deny.waitForExistence(timeout: 3) { deny.tap() }

@@ -121,10 +121,9 @@ extension ContentView {
         }
         if basis == .burned {
             let isOn = calibrationState.isEnabled
-            let method = AdjustmentMode(rawValue: storedSyncedAdjustmentMode)
             settings.append(.init(
                 title: "Smart adjustment", value: isOn ? "On" : "Off",
-                detail: isOn ? method.map { $0 == .learned ? "Learned" : "Weekly" } : nil,
+                detail: nil,
                 symbol: "slider.horizontal.3", isOn: isOn
             ))
         }
@@ -557,8 +556,7 @@ extension ContentView {
         case .takeBreak:
             canopyBreakSheet
         case .adjustment:
-            canopyGoalSheet("Smart adjustment", detents: [.medium, .large]) { canopySmartAdjustment }
-                .sheet(isPresented: $canopy.isShowingAdjustmentInfo) { canopyAdjustmentInfo }
+            CanopySheet(closesWithDone: true) { canopySmartAdjustment }
         case .burned:
             CanopySheet(closesWithDone: true) { canopyBurned }
         }
@@ -718,80 +716,6 @@ extension ContentView {
 
     var canopyNutrientPicker: some View {
         CanopyNutrientPicker(nutrients: availableNutrients, trackedKeys: $trackedNutrientKeys)
-    }
-
-    // MARK: - Corrections
-
-    @ViewBuilder
-    private var canopySmartAdjustment: some View {
-        Toggle(isOn: Binding(
-            get: { calibrationState.isEnabled },
-            set: { newValue in
-                calibrationState.isEnabled = newValue
-                saveCalibrationState()
-                syncCurrentDayGoalArchive()
-                scheduleCalibrationEvaluation(force: true)
-            }
-        )) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Smart adjustment")
-                Text(canopyAdjustmentText)
-                    .font(.subheadline)
-                    .foregroundStyle(Canopy.secondary)
-            }
-        }
-        if calibrationState.isEnabled, canChooseAdjustmentMode { canopyAdjustmentMethods }
-        if calibrationState.isEnabled, adjustmentLedger.mode == .learned { canopyLearnedCorrections }
-        Button { canopy.isShowingAdjustmentInfo = true } label: {
-            HStack {
-                Text(adjustmentLedger.mode == .learned ? "How Weekly is calculated" : "How it's calculated").foregroundStyle(Canopy.ink)
-                Spacer()
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-            }
-            .contentShape(.rect)
-        }
-        .canopyTap(.plain)
-    }
-
-    private var canopyAdjustmentText: String {
-        guard calibrationState.isEnabled else { return "Corrects burned calories using your weigh-ins." }
-        if adjustmentLedger.mode == .learned, let estimate = adjustmentLedger.estimate {
-            if let burn = adjustmentLedger.setBurn { return "Set to about \(burn.formatted()) burned a day." }
-            return "You burn about \(estimate.averageBurn.formatted()) a day, give or take \(estimate.margin.formatted())."
-        }
-        if calibrationState.lastRunStatus == .skipped, let reason = calibrationState.lastSkipReason, !reason.isEmpty {
-            return "Waiting: \(reason)"
-        }
-        guard calibrationStatusText.localizedCaseInsensitiveContains("applied") else { return "No adjustment applied yet." }
-        return calibrationOffsetCalories == 0
-            ? "No adjustment needed this week."
-            : "\(String(format: "%+d", calibrationOffsetCalories)) cal a day this week."
-    }
-
-    private var canopyAdjustmentInfo: some View {
-        SmartAdjustmentInfoView(
-            isCalibrationEnabled: calibrationState.isEnabled,
-            calibrationOffsetCalories: calibrationOffsetCalories,
-            calibrationStatusText: calibrationStatusText,
-            calibrationSkipReason: calibrationState.lastRunStatus == .skipped ? calibrationState.lastSkipReason : nil,
-            calibrationLastRunText: calibrationLastRunText,
-            calibrationNextRunText: calibrationNextRunText,
-            calibrationConfidenceText: calibrationConfidence.rawValue,
-            calibrationAppliedWeekCount: calibrationState.appliedWeekCount,
-            calibrationDataQualityPasses: calibrationState.dataQualityPasses,
-            calibrationDataQualityChecks: calibrationState.dataQualityChecks,
-            smartAdjustmentInsight: smartAdjustmentInsight,
-            tdeeAnalyticsInsight: tdeeAnalyticsInsight,
-            healthAuthorizationState: healthKitService.authorizationState,
-            healthProfile: effectiveHealthProfile,
-            isUsingSyncedHealthFallback: isUsingSyncedHealthFallback,
-            syncedHealthSourceLabel: syncedHealthSourceDeviceType == .iphone ? "iPhone" : nil,
-            bmrCalories: currentDailyCalorieModel.bmr,
-            burnedBaselineCaloriesToday: currentDailyCalorieModel.burnedBaseline,
-            burnedCaloriesToday: burnedCaloriesToday,
-            activeBurnedCaloriesToday: effectiveActivityCaloriesToday + exerciseCaloriesToday,
-            isUsingHealthDerivedBMR: currentDailyCalorieModel.usesBMR
-        )
     }
 
     // MARK: - Saving up

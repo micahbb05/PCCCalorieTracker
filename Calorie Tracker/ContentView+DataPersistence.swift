@@ -654,6 +654,7 @@ extension ContentView {
             syncWidgetSnapshot()
             return
         }
+        moveToLearnedIfNeeded()
         // Health also says it isn't connected before it has been asked, so wait for its answer.
         guard healthKitService.hasFreshDataToday,
               stepActivityService.hasFreshDataToday || healthKitService.authorizationState != .connected else {

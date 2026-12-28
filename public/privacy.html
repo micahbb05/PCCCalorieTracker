@@ -20,11 +20,12 @@
 <p class="intro">Your food log lives on your devices and in your own iCloud. There’s no account to make, no ads, and nothing is sold. Some features, mainly the AI ones, need to send something out to work. This page says what, and where it goes.</p>
 
 <h2>What stays with you</h2>
-<p>Your meals, recipes, goals, exercise and settings are saved on your device. If you use iCloud, they also sync to your other devices through your private iCloud storage, including your weigh-ins, the body details your goal is based on, and today’s workouts. The developer can’t see any of it there.</p>
+<p>Your meals, recipes, goals, exercise and settings are saved on your device. If you use iCloud, most of it also syncs to your other devices through your private iCloud storage: your food, recipes, goals and settings, and the calorie totals and adjustment your goal is worked out from. The developer can’t see any of it there.</p>
+<p>The app doesn’t sync your weight, height, age, sex, steps or workouts. They stay on the device that reads them, along with any exercise you type in. The daily calorie totals that do sync are worked out partly from them. If you back up your whole device with Apple’s iCloud Backup, that backup includes the app’s saved data, as it does for other apps.</p>
 <p>If you have an Apple Watch, your iPhone shares today’s numbers and your usual foods with it directly.</p>
 
 <h2>Apple Health</h2>
-<p>If you connect Apple Health, the app reads your sex, date of birth, height, weight, steps, walking and running distance, and workouts. It uses them to work out what you burn, set your goal and show your weight over time.</p>
+<p>If you connect Apple Health, the app reads your sex, date of birth, height, weight, steps, walking and running distance, and workouts. It uses them to work out what you burn, set your goal and show your weight over time. If you use more than one device, only your primary device does this.</p>
 <p>When you log your weight in the app, it’s saved to Apple Health if you allow that. Nothing else is written there.</p>
 <p>Health data is never used for advertising and never sold. The only time any of it goes to an outside company is the written weekly review described below, and only if you allow it and open it.</p>
 
@@ -46,7 +47,7 @@
 
 <h2>Looking up foods</h2>
 <ul>
-<li><strong>Food list:</strong> it’s stored on your phone. The app checks for a newer one about once a day and sends only which version it has. The server can also tell the app that a new list is out. For that, Google’s Firebase Cloud Messaging keeps a random code for the app on your device, which isn’t linked to your name, email or food log.</li>
+<li><strong>Food list:</strong> it’s stored on your phone. The app checks for a newer one about once a day and sends only which version it has. The server can also tell the app when a new list is out. For that, Google’s Firebase Cloud Messaging keeps a random code for the app on your device. It isn’t linked to your name, email or food log.</li>
 <li><strong>Barcodes and packaged foods:</strong> the barcode number, or the words you search online, go to <a href="https://world.openfoodfacts.org/privacy">Open Food Facts</a>.</li>
 <li><strong>PCC dining menu:</strong> menus are downloaded from Nutrislice. Nothing from your log is sent.</li>
 </ul>
@@ -57,6 +58,11 @@
 <p>If you do, it sends the food’s name, brand, serving, nutrition and barcode. It doesn’t send when you ate it, how much, or the rest of your log. The server keeps the day the food was sent and a scrambled code that counts how many people sent the same one. The code is different for every food, so your foods can’t be grouped together.</p>
 <p>Shared foods are checked with the help of AI services. Ones that are added become part of a public list under the Open Database License. You can stop anytime in Settings, under “Devices &amp; data,” with “Share the foods you add.” Foods already sent can’t be traced back to you, so they can’t be picked out and removed.</p>
 
+<h2>If you subscribe</h2>
+<p>Where an AI subscription is offered, you buy it from Apple. Apple handles the payment, and the app never sees your card, name or email.</p>
+<p>To know who has a plan, the app sends the server Apple’s signed record that you got the app. The server turns the ID in it into a scrambled code. With that code it keeps your plan, when it ends, whether it renews, and how many free AI uses you’ve had. It asks Apple for the plan’s status, and Apple tells it when a plan renews, ends or is refunded. None of this is linked to your food log.</p>
+<p>You can cancel anytime in your Apple Account’s subscriptions. Deleting the app doesn’t cancel a subscription.</p>
+
 <h2>What the server keeps</h2>
 <p>To stop abuse, the server checks that requests come from the real app and counts them. It keeps those counts with scrambled versions of a random app ID and your internet address. Google also keeps ordinary server records, such as the time of a request, its internet address and any error.</p>
 <p>There are no analytics or tracking tools in the app.</p>
@@ -64,7 +70,7 @@
 <h2 id="delete">Deleting your data</h2>
 <ul>
 <li>Delete any food, recipe or entry in the app, and it’s removed from your other devices the next time they sync.</li>
-<li>Deleting the app removes what’s on that device. Your iCloud copy stays, so your log comes back if you reinstall.</li>
+<li>Deleting the app removes what’s on that device. Your iCloud copy stays, so your food, recipes and goals come back if you reinstall. Exercise you typed in doesn’t, so save a full copy first if you want to keep it. Weight and workouts from Apple Health are read from there again.</li>
 <li>To remove the iCloud copy, open your device’s Settings, tap your name, then iCloud, then Storage, and look for Calorie Tracker.</li>
 <li>Weights saved to Apple Health stay there until you delete them in the Health app.</li>
 </ul>
@@ -75,7 +81,7 @@
 
 <h2>Changes and questions</h2>
 <p>If this policy changes, the new version will be here with a new date at the top. For anything else, write to <a href="mailto:micahbb05@gmail.com">micahbb05@gmail.com</a> or visit <a href="/support">Support</a>.</p>
-<p class="fine">Version 1.2 and earlier: AI features send what they need when you use them, without asking first. Food searches go through the app’s server to USDA FoodData Central.</p>
+<p class="fine">Version 1.2 and earlier: AI features send what they need when you use them, without asking first. Food searches go through the app’s server to USDA FoodData Central. Their iCloud copy also includes your weigh-ins, body details and workouts. Newer versions stop adding these, but the older copy stays in your iCloud until you remove it with the steps above.</p>
 
 </main>
 <footer><div class="w"><span>Calorie Tracker</span><span class="fl"><a href="/support">Support</a><a href="/privacy">Privacy policy</a></span></div></footer>

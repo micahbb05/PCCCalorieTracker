@@ -37,36 +37,6 @@ final class AdjustmentModeTests: XCTestCase {
         XCTAssertEqual(ledger.days[monday]?.learned?.goal, 2050)
     }
 
-    func testSwitchingReplacesDaysAndBalanceAndSwitchingBackRestoresThem() {
-        var ledger = ledger()
-        var burned = [monday: 2500, tuesday: 2500, "2026-12-01": 2222]
-        var goals = [monday: 2000, tuesday: 2000]
-        var offsets = [monday: 400, tuesday: 400]
-        var balance = CalorieBalanceState.default
-        balance.isEnabled = true
-        balance.remainingBalanceCalories = 300
-        var other = CalorieBalanceState.default
-        other.remainingBalanceCalories = 700
-        ledger.otherBalance = other
-        var correction: CompletedDayCorrection?
-        let before = (burned, goals, offsets, balance)
-
-        ledger.switchMode(burned: &burned, goals: &goals, offsets: &offsets, balance: &balance, correction: &correction)
-        XCTAssertEqual(ledger.mode, .learned)
-        XCTAssertEqual(burned, [monday: 2480, tuesday: 2480, "2026-12-01": 2222])
-        XCTAssertEqual(goals, [monday: 1980, tuesday: 1980])
-        // The weekly method still finds what the formulas gave.
-        XCTAssertEqual(burned[monday]! - offsets[monday]!, 2100)
-        XCTAssertEqual(balance.remainingBalanceCalories, 700)
-        XCTAssertTrue(balance.isEnabled)
-
-        ledger.switchMode(burned: &burned, goals: &goals, offsets: &offsets, balance: &balance, correction: &correction)
-        XCTAssertEqual(burned, before.0)
-        XCTAssertEqual(goals, before.1)
-        XCTAssertEqual(offsets, before.2)
-        XCTAssertEqual(balance, before.3)
-    }
-
     func testLearnedBurnFindsTheRealBurn() throws {
         // Really burns 2,400 a day while the formulas say 2,000, and eats 2,000.
         let days = (0..<120).map { index in
@@ -77,7 +47,7 @@ final class AdjustmentModeTests: XCTestCase {
         }
         let estimate = try XCTUnwrap(LearnedBurnEngine.estimate(for: tuesday, from: days))
         XCTAssertEqual(Double(estimate.averageBurn), 2400, accuracy: 15)
-        XCTAssertNil(LearnedBurnEngine.estimate(for: tuesday, from: Array(days.prefix(10))))
+        XCTAssertNil(LearnedBurnEngine.estimate(for: tuesday, from: []))
     }
 
     func testWrongFoodDaysAreLeftOut() throws {
@@ -92,12 +62,112 @@ final class AdjustmentModeTests: XCTestCase {
         XCTAssertEqual(Double(estimate.averageBurn), 2400, accuracy: 25)
     }
 
-    func testWidgetUsesTheLearnedMethodWhenItIsInUse() {
+    // MARK: - Starting
+
+    func testStartingEstimateCountsMoreThanRestAndActivity() {
+        let starting = LearnedBurnEngine.startingAdjustment(resting: 1700)
+        XCTAssertEqual(starting.burned(formula: 1700, resting: 1700), 2380)
+        XCTAssertEqual(starting.burned(formula: 2100, resting: 1700), 2580)
+        XCTAssertEqual(starting.formula(burned: 2580, resting: 1700), 2100)
+    }
+
+    func testLearningStartsCloseToTheStartingEstimate() throws {
+        let day = LearnedBurnEngine.Day(measured: (1700, 300), intake: 2530, digestion: 250, pounds: 180)
+        let estimate = try XCTUnwrap(LearnedBurnEngine.estimate(for: tuesday, from: [day]))
+        let starting = LearnedBurnEngine.startingAdjustment(resting: 1700).burned(formula: 2000, resting: 1700)
+        XCTAssertEqual(Double(estimate.averageBurn), Double(starting), accuracy: 5)
+        XCTAssertNil(LearnedBurnEngine.estimate(for: tuesday, from: [.init(measured: (1700, 300), intake: 2530)]), "No weigh-ins")
+    }
+
+    func testOffAndNewPeopleGetTheStartingEstimate() {
+        var ledger = AdjustmentLedger()
+        XCTAssertTrue(ledger.moveToLearned(on: tuesday, isLearning: true, weeklyOffset: 0, weeks: 0))
+        let starting = LearnedBurnEngine.startingAdjustment(resting: 1700)
+        XCTAssertEqual(ledger.adjustments(resting: 1700, isLearning: true, weeklyOffset: 0)[.learned], starting)
+        ledger.estimate = estimate(base: 500)
+        XCTAssertEqual(ledger.adjustments(resting: 1700, isLearning: true, weeklyOffset: 0)[.learned]?.base, 500)
+        XCTAssertEqual(ledger.adjustments(resting: 1700, isLearning: false, weeklyOffset: 0)[.learned], starting)
+    }
+
+    // MARK: - Moving from Weekly
+
+    private func estimate(base: Int, margin: Int = 100) -> LearnedBurnEngine.Estimate {
+        .init(day: tuesday, base: base, averageBurn: 1910 + base, margin: margin, averageMeasured: 1910, foodDays: 60, weighIns: 40)
+    }
+
+    /// Someone who used Weekly, with 1,700 at rest and 300 of activity a day.
+    private func weeklyLedger(estimate: LearnedBurnEngine.Estimate?) -> AdjustmentLedger {
+        var ledger = AdjustmentLedger()
+        ledger.days = [monday: .init(resting: 1700, activity: 300, weekly: .init(adjustment: weekly, burned: 2400, goal: 1900))]
+        ledger.estimate = estimate
+        ledger.hasHistory = true
+        return ledger
+    }
+
+    func testSettledNumberIsKept() {
+        var ledger = weeklyLedger(estimate: estimate(base: 600))
+        XCTAssertTrue(ledger.moveToLearned(on: tuesday, isLearning: true, weeklyOffset: 400, weeks: 6))
+        XCTAssertEqual(ledger.mode, .learned)
+        let learned = ledger.adjustments(resting: 1700, isLearning: true, weeklyOffset: 400)[.learned]
+        // The same 2,400 as before on an average day.
+        XCTAssertEqual(learned?.burned(formula: 2000, resting: 1700), 2400)
+        XCTAssertEqual(ledger.estimate?.averageBurn, 2400)
+        XCTAssertEqual(ledger.days[monday]?.learned?.burned, 2400, "Finished days don't change")
+        XCTAssertFalse(ledger.moveToLearned(on: tuesday, isLearning: true, weeklyOffset: 400, weeks: 6), "Only once")
+    }
+
+    func testNumberIsNotKeptWhenNewOffOrFarOff() {
+        func base(isLearning: Bool = true, weeks: Int = 6, learned: Int = 600) -> Int? {
+            var ledger = weeklyLedger(estimate: estimate(base: learned))
+            XCTAssertTrue(ledger.moveToLearned(on: tuesday, isLearning: isLearning, weeklyOffset: 400, weeks: weeks))
+            return ledger.carriedOver?.base
+        }
+        XCTAssertEqual(base(), 490)
+        XCTAssertNil(base(weeks: 3))
+        XCTAssertNil(base(isLearning: false))
+        XCTAssertNil(base(learned: 750))
+    }
+
+    func testSettledNumberWaitsUntilItCanBeChecked() {
+        var ledger = weeklyLedger(estimate: nil)
+        XCTAssertFalse(ledger.moveToLearned(on: tuesday, isLearning: true, weeklyOffset: 400, weeks: 6))
+        XCTAssertEqual(ledger.mode, .weekly)
+        ledger.estimate = estimate(base: 600)
+        ledger.hasHistory = false
+        XCTAssertFalse(ledger.moveToLearned(on: tuesday, isLearning: true, weeklyOffset: 400, weeks: 6))
+    }
+
+    func testLearningGoesOnFromTheKeptNumber() throws {
+        // Really burns 2,400, eats 2,000, and starts from a kept 2,300.
+        let days = (0..<120).map { index in
+            LearnedBurnEngine.Day(
+                measured: (1700, 300), intake: 2000, digestion: 200,
+                pounds: 180 - Double(index) * 400 / LearnedBurnEngine.caloriesPerPound
+            )
+        }
+        func burn(after count: Int) throws -> Int {
+            try XCTUnwrap(LearnedBurnEngine.estimate(
+                for: tuesday, from: Array(days.prefix(60 + count)), startingAt: .init(index: 60, base: 390)
+            )).averageBurn
+        }
+        XCTAssertEqual(try burn(after: 0), 2300)
+        XCTAssertEqual(Double(try burn(after: 3)), 2300, accuracy: 25)
+        XCTAssertEqual(Double(try burn(after: 60)), 2400, accuracy: 30)
+    }
+
+    func testSavedRecordFromAnOlderVersionStillLoads() throws {
+        let old = #"{"mode":"learned","days":{},"switches":[],"setBurn":2400,"setBase":500,"wrongFoodDays":[],"weightShiftDays":[],"hasHistory":true}"#
+        let ledger = try JSONDecoder().decode(AdjustmentLedger.self, from: Data(old.utf8))
+        XCTAssertEqual(ledger.mode, .learned)
+        XCTAssertNil(ledger.learnedAdjustment)
+    }
+
+    func testWidgetMatchesTheAdjustmentInUse() {
         let profile = BMRProfile(age: 30, sex: .male, heightFeet: 5, heightInches: 10, weightPounds: 180)
         var state = BackgroundWidgetRefreshService.StoredState()
         state.planningMode = .calorieBased
         state.calibrationState.calibrationOffsetCalories = 400
-        state.adjustmentLedger.setBase = 500
+        state.adjustmentLedger.estimate = estimate(base: 500)
         let bmr = CalorieModelEngine.bmr(for: profile)!
         func burned() -> Int {
             BackgroundWidgetRefreshService.makeSnapshot(
@@ -107,5 +177,7 @@ final class AdjustmentModeTests: XCTestCase {
         XCTAssertEqual(burned(), bmr + 400)
         state.adjustmentLedger.mode = .learned
         XCTAssertEqual(burned(), bmr + 500)
+        state.calibrationState.isEnabled = false
+        XCTAssertEqual(burned(), LearnedBurnEngine.startingAdjustment(resting: bmr).burned(formula: bmr, resting: bmr))
     }
 }

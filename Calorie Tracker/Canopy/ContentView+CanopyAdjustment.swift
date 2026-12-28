@@ -1,110 +1,85 @@
 import SwiftUI
 
-/// Choosing between the two smart adjustment methods, and correcting the learned one.
+/// Smart adjustment: the average it works with, whether it learns, and days it shouldn't learn from.
 extension ContentView {
-    @ViewBuilder
-    var canopyAdjustmentMethods: some View {
-        let today = adjustmentLedger.days[todayDayIdentifier]
-        CanopySectionTitle(title: "Method", detail: "Burned today")
-        canopyAdjustmentMethod(
-            .weekly, title: "Weekly", detail: "Compares this week's weight with last week's",
-            burned: today?.weekly?.burned
-        )
-        canopyAdjustmentMethod(
-            .learned, title: "Learned", detail: "Uses all your food, weight, and activity",
-            burned: today?.learned?.burned
-        )
-        if adjustmentLedger.learnedAdjustment == nil {
-            canopyNote("Learned needs 2 weeks of food and 8 weigh-ins.")
-        } else if let first = canopyTrackedSince {
-            canopyNote("Both are tracked every day since \(first). Switching changes those days too, as if you had used that method all along.")
-        }
-        canopyAdjustmentComparison
-    }
-
-    private var canopyTrackedSince: String? {
-        adjustmentLedger.trackedDays.first
-            .flatMap(CalorieModelEngine.date(fromDayIdentifier:))?
-            .formatted(.dateTime.month(.wide).day())
-    }
-
-    private func canopyAdjustmentMethod(
-        _ mode: AdjustmentMode, title: String, detail: String, burned: Int?
-    ) -> some View {
-        let isSelected = adjustmentLedger.mode == mode
-        return Button {
-            Haptics.impact(.light)
-            setAdjustmentMode(mode)
-        } label: {
-            HStack(spacing: 12) {
-                CanopyRow(title: title, subtitle: detail, value: burned?.formatted() ?? "--")
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(isSelected ? AnyShapeStyle(Canopy.accent) : AnyShapeStyle(.tertiary))
-                    .accessibilityHidden(true)
-            }
-            .contentShape(.rect)
-        }
-        .canopyTap(.plain)
-        .disabled(mode == .learned && adjustmentLedger.learnedAdjustment == nil)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    @ViewBuilder
-    private var canopyAdjustmentComparison: some View {
-        let tracked = adjustmentLedger.trackedDays.filter { $0 < todayDayIdentifier }.count
-        if let result = adjustmentComparison {
-            CanopySectionTitle(title: "Compared with the scale", detail: "\(result.days) days")
-            CanopyRow(title: "Food and scale", subtitle: "Average burned a day", value: result.scale.formatted())
-            CanopyRow(title: "Weekly", value: canopyMiss(result.weekly - result.scale))
-            CanopyRow(title: "Learned", value: canopyMiss(result.learned - result.scale))
-        } else if tracked < AdjustmentLedger.comparisonDays {
-            CanopyRow(
-                title: "Compared with the scale", subtitle: "Shows which method is closer",
-                value: "\(tracked) of \(AdjustmentLedger.comparisonDays) days"
+    var canopySmartAdjustment: some View {
+        CanopyScreen(title: "Smart adjustment") {
+            CanopyAdjustmentDial(
+                averageBurned: averageBurned, standard: averageBurnedByStandard, learned: canopyLearnedAverage,
+                isOn: calibrationState.isEnabled, caption: canopyDialCaption
             )
-        } else {
-            CanopyRow(
-                title: "Compared with the scale", subtitle: "Needs more food and weigh-ins, and no marked weight change"
-            )
+        } rows: {
+            canopyAdjustmentRows
         }
     }
 
-    private func canopyMiss(_ calories: Int) -> String {
-        calories == 0 ? "Exact" : "\(abs(calories).formatted()) too \(calories > 0 ? "high" : "low")"
-    }
-
-    // MARK: - Corrections
-
     @ViewBuilder
-    var canopyLearnedCorrections: some View {
-        CanopySectionTitle(title: "Corrections")
+    private var canopyAdjustmentRows: some View {
         Toggle(isOn: Binding(
-            get: { adjustmentLedger.setBurn != nil },
-            set: { setLearnedBurn($0 ? adjustmentLedger.estimate?.averageBurn : nil) }
+            get: { calibrationState.isEnabled },
+            set: { newValue in
+                calibrationState.isEnabled = newValue
+                saveCalibrationState()
+                syncCurrentDayGoalArchive()
+                scheduleCalibrationEvaluation(force: true)
+            }
         )) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Set it myself")
-                Text("Active days still count for more").font(.subheadline).foregroundStyle(Canopy.secondary)
+                Text("Smart adjustment")
+                Text(canopyAdjustmentText)
+                    .font(.subheadline)
+                    .foregroundStyle(Canopy.secondary)
             }
         }
-        if let burn = adjustmentLedger.setBurn {
-            CanopyAmountRow(
-                title: "Average burned", unit: "calories a day",
-                value: Binding(get: { Double(burn) }, set: { setLearnedBurn(Int($0.rounded())) }),
-                range: 1000...6000, step: 10
+        if let estimate = adjustmentLedger.estimate, canChooseAdjustmentMode {
+            CanopyRow(title: "Days of food", value: estimate.foodDays.formatted())
+            CanopyRow(
+                title: "Weigh-ins",
+                subtitle: estimate.weighIns < 8 ? "3 or 4 a week narrows the range" : nil,
+                value: estimate.weighIns.formatted()
             )
         }
-        NavigationLink {
-            canopyAdjustmentDays
-        } label: {
-            LabeledContent {
-                let count = Set(adjustmentLedger.wrongFoodDays + adjustmentLedger.weightShiftDays).count
-                if count > 0 { Text(count.formatted()) }
+        if calibrationState.isEnabled, canChooseAdjustmentMode {
+            NavigationLink {
+                canopyAdjustmentDays
             } label: {
-                Text("Mark unusual days").foregroundStyle(Canopy.ink)
+                LabeledContent {
+                    let count = Set(adjustmentLedger.wrongFoodDays + adjustmentLedger.weightShiftDays).count
+                    if count > 0 { Text(count.formatted()) }
+                } label: {
+                    Text("Mark unusual days").foregroundStyle(Canopy.ink)
+                }
             }
         }
+    }
+
+    private var canopyLearnedAverage: CanopyAdjustmentDial.Learned? {
+        guard canChooseAdjustmentMode, adjustmentLedger.mode == .learned,
+              let estimate = adjustmentLedger.estimate, let average = averageBurnedByLearned else { return nil }
+        return .init(average: average, margin: estimate.margin)
+    }
+
+    private var canopyDialCaption: String {
+        guard calibrationState.isEnabled else { return "Standard estimate" }
+        // Another device works it out and sends only the result.
+        guard canChooseAdjustmentMode else { return "calories a day" }
+        guard adjustmentLedger.mode == .learned else { return "From your weigh-ins" }
+        guard canopyLearnedAverage != nil else { return "Starting estimate" }
+        let difference = averageBurned - averageBurnedByStandard
+        guard difference != 0 else { return "Same as standard" }
+        return "\(abs(difference).formatted()) \(difference < 0 ? "less" : "more") than standard"
+    }
+
+    private var canopyAdjustmentText: String {
+        if calibrationState.isEnabled {
+            return adjustmentLedger.estimate == nil
+                ? "Log your food and weigh in to make this fit you."
+                : "Learns from your food, weight, and activity."
+        }
+        if let learned = canopyLearnedAverage {
+            return "Turn on to use what your weight shows, about \(learned.average.formatted()) a day."
+        }
+        return "Turn on to learn from your food and weight."
     }
 
     private var canopyAdjustmentDays: some View {

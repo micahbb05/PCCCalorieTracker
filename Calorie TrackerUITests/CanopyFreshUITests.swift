@@ -32,7 +32,7 @@ final class CanopyFreshUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-nutrientGoalsData", quoted(["g_protein": 150, "mg_sodium": 2300]),
             "-trackedNutrientsData", quoted(["g_protein", "mg_sodium"]),
             "-dailyEntryArchiveData", quoted([today: [

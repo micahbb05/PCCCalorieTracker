@@ -18,7 +18,7 @@ final class NetCarbsUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-nutrientGoalsData", quoted(["g_protein": 150, "g_net_carbs": 120, "g_carbs": 200, "g_fat": 70]),
             "-trackedNutrientsData", quoted(tracked),
             "-dailyEntryArchiveData", quoted([today: [

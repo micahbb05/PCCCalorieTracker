@@ -134,7 +134,7 @@ final class KeyboardSwipeUITests: XCTestCase {
         let quoted = "\"" + foods.replacingOccurrences(of: "\"", with: "\\\"") + "\""
         app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
-        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-quickAddFoodsData", quoted]
+        app.launchArguments += ["-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-quickAddFoodsData", quoted]
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         if deny.waitForExistence(timeout: 4) { deny.tap() }

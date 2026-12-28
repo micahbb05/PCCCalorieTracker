@@ -95,7 +95,6 @@ struct CanopyState {
     /// Goes up when a past day's food changes, so the foods offered are worked out again.
     var pastEdits = 0
     var isShowingAllJobs = false
-    var isShowingAdjustmentInfo = false
     var goalSheet: GoalSheet?
     /// Settings, over Goals on an iPhone.
     var isSettingsPushed = false

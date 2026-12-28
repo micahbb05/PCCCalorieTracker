@@ -146,7 +146,7 @@ extension ContentView {
                 )
                 if burn.adjustment != 0 {
                     CanopyRow(
-                        dailyCalibrationOffsetArchive[day] ?? 0 == 0 ? "Adjustment" : "Smart adjustment",
+                        "Adjustment",
                         value: "\(burn.adjustment < 0 ? "−" : "+")\(abs(burn.adjustment).formatted())",
                         symbol: "slider.horizontal.3"
                     )

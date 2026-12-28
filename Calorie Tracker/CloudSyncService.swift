@@ -116,6 +116,8 @@ struct CloudSyncPayload: Codable, Equatable, Sendable {
     var weightPlanPreferences: SyncedWeightPlanPreferences? = nil
     /// An `AdjustmentMode`. Nil from older versions.
     var adjustmentMode: String? = nil
+    /// What the primary adds to resting and activity, so others can split up its total. Nil from older versions.
+    var burnAdjustment: BurnAdjustment? = nil
     /// See `SharingAnswers`. Nil until a question is answered, and from older versions.
     var sharingAnswers: [String: SharingAnswer]? = nil
 }

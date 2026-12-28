@@ -36,6 +36,7 @@ extension ContentView {
         }
         applyCentralTimeTransitions(forceMenuReload: false)
         if adjustmentLedger.estimate?.day != todayDayIdentifier { refreshLearnedBurn() }
+        moveToLearnedIfNeeded()
         correctCompletedDayIfNeeded()
         resetSyncBaseline()
         syncInputFieldsToTrackedNutrients()

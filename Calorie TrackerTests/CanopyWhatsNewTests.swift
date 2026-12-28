@@ -7,6 +7,7 @@ final class CanopyWhatsNewTests: XCTestCase {
         try XCTSkipUnless(AppUI.isCanopy)
         let name = "CanopyWhatsNewTests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertFalse(CanopyWhatsNew.isDue(defaults), "New to the app")
         defaults.set(true, forKey: "hasCompletedOnboarding")

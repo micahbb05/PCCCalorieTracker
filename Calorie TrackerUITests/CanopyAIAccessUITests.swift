@@ -124,10 +124,11 @@ final class CanopyAIAccessUITests: XCTestCase {
     }
 
     @MainActor
-    private func openSettings(in app: XCUIApplication) {
+    private func openAISettings(in app: XCUIApplication) {
         tap(app.buttons["Goals"].firstMatch, in: app)
         tap(app.buttons["Settings"].firstMatch, in: app)
-        XCTAssertTrue(app.staticTexts["Settings"].waitForExistence(timeout: 5))
+        tap(app.buttons.matching(starting("AI & permissions")).firstMatch, in: app)
+        XCTAssertTrue(app.staticTexts["Google AI"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -145,7 +146,7 @@ final class CanopyAIAccessUITests: XCTestCase {
     func testSettingsWithFreeTries() {
         continueAfterFailure = false
         let app = launch("free3")
-        openSettings(in: app)
+        openAISettings(in: app)
         XCTAssertTrue(app.staticTexts["3 Pro estimates left"].exists)
         picture("free-settings")
         tap(app.buttons["See plans"].firstMatch, in: app)
@@ -176,8 +177,10 @@ final class CanopyAIAccessUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Subscribe"].waitForNonExistence(timeout: 5))
         tap(app.buttons["Clear"].firstMatch, in: app)
         XCTAssertTrue(app.buttons["Use a photo"].waitForExistence(timeout: 5))
-        openSettings(in: app)
-        XCTAssertTrue(app.staticTexts.matching(starting("Monthly, renews")).firstMatch.exists)
+        openAISettings(in: app)
+        XCTAssertTrue(app.buttons["Manage"].waitForExistence(timeout: 5))
+        // Previews have no renewal date.
+        XCTAssertTrue(app.staticTexts.matching(starting("Monthly")).firstMatch.exists)
         picture("subscribed-settings")
     }
 
@@ -210,7 +213,7 @@ final class CanopyAIAccessUITests: XCTestCase {
     func testSettingsOnThePhone() {
         continueAfterFailure = false
         let app = launch("used")
-        openSettings(in: app)
+        openAISettings(in: app)
         XCTAssertTrue(app.staticTexts["Free estimates on this iPhone"].exists)
         XCTAssertTrue(app.staticTexts["Portion units"].exists)
         picture("moved-settings")
@@ -245,8 +248,7 @@ final class CanopyAIAccessUITests: XCTestCase {
     func testOffline() {
         continueAfterFailure = false
         let app = launch("", environment: ["AI_OFFLINE": "1"], extra: ["-estimateOnDeviceWhenOffline", "YES"])
-        openSettings(in: app)
-        tap(app.buttons["AI & permissions"].firstMatch, in: app)
+        openAISettings(in: app)
         XCTAssertTrue(app.navigationBars["AI & permissions"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches.matching(starting("Estimate on this iPhone when offline")).firstMatch.exists)
         picture("offline-on")
@@ -290,7 +292,7 @@ final class CanopyAIAccessUITests: XCTestCase {
     func testSettingsOnceLocked() {
         continueAfterFailure = false
         let app = launch("used", phone: "none")
-        openSettings(in: app)
+        openAISettings(in: app)
         XCTAssertFalse(app.staticTexts["Portion units"].exists)
         picture("locked-settings")
     }
@@ -299,7 +301,7 @@ final class CanopyAIAccessUITests: XCTestCase {
     func testFreeList() {
         continueAfterFailure = false
         let app = launch("included")
-        openSettings(in: app)
+        openAISettings(in: app)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Included for you' OR value CONTAINS 'Included for you'")).firstMatch.waitForExistence(timeout: 5))
         picture("included-settings")
     }
@@ -320,9 +322,9 @@ final class CanopyAIAccessUITests: XCTestCase {
         let app = launch("")
         tap(app.buttons["Add"].firstMatch, in: app)
         XCTAssertTrue(app.buttons["Use a photo"].waitForExistence(timeout: 5))
-        openSettings(in: app)
-        XCTAssertTrue(app.staticTexts["AI estimates"].exists)
-        XCTAssertFalse(app.staticTexts["AI subscription"].exists)
+        openAISettings(in: app)
+        XCTAssertTrue(app.staticTexts["Estimates"].exists)
+        XCTAssertFalse(app.staticTexts["Subscription"].exists)
         picture("off-settings")
     }
 }

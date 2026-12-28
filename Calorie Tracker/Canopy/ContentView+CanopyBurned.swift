@@ -39,8 +39,8 @@ extension ContentView {
                 )
                 if effectiveCalibrationOffset != 0 {
                     CanopyRow(
-                        "Smart adjustment",
-                        subtitle: adjustmentLedger.mode == .learned ? "From your food, weight, and activity" : "From your weigh-ins",
+                        canopyAdjustmentTitle(effectiveCalibrationOffset),
+                        subtitle: canopyAdjustmentDetail,
                         value: "\(effectiveCalibrationOffset < 0 ? "−" : "+")\(abs(effectiveCalibrationOffset).formatted())",
                         symbol: "slider.horizontal.3"
                     )
@@ -52,6 +52,21 @@ extension ContentView {
     }
 
     // MARK: - What each part is from
+
+    /// Before there's anything to learn from, what's left is the usual digestion and everyday movement.
+    private var isBurnLearned: Bool {
+        if shouldUseSyncedPrimaryHealthSource { return calibrationState.isEnabled && goalType != .fixed }
+        return isLearningBurn && (adjustmentLedger.mode == .weekly || adjustmentLedger.estimate != nil)
+    }
+
+    private func canopyAdjustmentTitle(_ calories: Int) -> String {
+        if isBurnLearned { return "Smart adjustment" }
+        return calories < 0 ? "Adjustment" : "Everything else"
+    }
+
+    private var canopyAdjustmentDetail: String {
+        isBurnLearned ? "From your food, weight, and activity" : "Digestion and everyday movement, estimated"
+    }
 
     private var canopyRestDetail: String {
         bmrSource == .automatic && resolvedBMRProfile == nil ? "All day, a rough guess" : "All day"

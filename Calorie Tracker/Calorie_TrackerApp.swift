@@ -159,6 +159,9 @@ struct Calorie_TrackerApp: App {
     @AppStorage("appThemeStyle") private var appThemeStyleRaw: String = AppThemeStyle.ember.rawValue
 
     init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["FRESH_START"] != nil { PersistentAppStateStore.eraseForTests() }
+        #endif
         AppTheme.applyControlAppearance(style: AppThemeStyle.active)
         CalorieTrackerShortcuts.updateAppShortcutParameters()
     }

@@ -2,7 +2,7 @@ import XCTest
 
 /// Walks through Add, ingredient swaps, Weight and Week in review with sample data, keeping a picture of each.
 final class CanopyInsightUITests: XCTestCase {
-    private typealias Object = [String: Any]
+    typealias Object = [String: Any]
     private let calendar = Calendar.current
     private let bowl = UUID().uuidString, meat = UUID().uuidString, rice = UUID().uuidString
 
@@ -39,7 +39,7 @@ final class CanopyInsightUITests: XCTestCase {
     }
 
     @MainActor
-    func launch(extra: [String] = []) -> XCUIApplication {
+    func launch(extra: [String] = [], healthWorkouts: [Object] = []) -> XCUIApplication {
         let today = calendar.startOfDay(for: Date())
         let foods: [(String, Int, Int, Double, String)] = [
             ("Grilled Chicken Breast", 280, 53, 6, "oz"), ("Greek Yogurt with Honey", 190, 20, 1, "cup"), ("Baked Salmon", 290, 34, 5, "oz"),
@@ -79,6 +79,9 @@ final class CanopyInsightUITests: XCTestCase {
             "-dailyBurnedCalorieArchiveData", quoted(burned), "-healthWeighInsData", quoted(weighIns), "-dailyExerciseArchiveData", quoted(workouts),
             "-recipesData", quoted([recipe("Ground Beef")]), "-nutrientGoalsData", quoted(["g_protein": 150]),
         ] + extra
+        if !healthWorkouts.isEmpty, let data = try? JSONSerialization.data(withJSONObject: healthWorkouts) {
+            app.launchEnvironment["HEALTH_WORKOUTS"] = String(decoding: data, as: UTF8.self)
+        }
         app.launch()
         let deny = app.buttons["Don’t Allow"].firstMatch
         if deny.waitForExistence(timeout: 3) { deny.tap() }
@@ -173,9 +176,11 @@ final class CanopyInsightUITests: XCTestCase {
         tap(app.buttons["Saturday"].firstMatch, in: app)
         picture("review-day")
         tap(app.buttons["Set a weekend goal"].firstMatch, in: app)
-        XCTAssertTrue(app.navigationBars["Some days"].waitForExistence(timeout: 5))
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Some days"].exists)
         picture("review-weekend")
-        app.navigationBars["Some days"].buttons.firstMatch.tap()
+        done.tap()
         let foods = app.buttons["See your high-protein foods"].firstMatch
         if foods.waitForExistence(timeout: 3) {
             foods.tap()
@@ -270,7 +275,26 @@ final class CanopyInsightUITests: XCTestCase {
 
     /// Saves to the simulator's own Health data.
     @MainActor
-    func testLogWeight() {
+    func testSmartAdjustmentOnAndOff() {
+        continueAfterFailure = false
+        let app = launch()
+        tap(app.buttons["Goals"].firstMatch, in: app)
+        tap(app.buttons.matching(starting("Smart adjustment")).firstMatch, in: app, scrolls: true)
+        let toggle = app.switches.matching(starting("Smart adjustment")).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(starting("Average burned")).firstMatch.exists)
+        XCTAssertTrue(app.buttons["Mark unusual days"].exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(starting("Weekly")).firstMatch.exists)
+        picture("adjustment-on")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Standard estimate'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Mark unusual days"].exists)
+        picture("adjustment-off")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    }
+
+    @MainActor
+    func testLogWeight() throws {
         continueAfterFailure = false
         let app = launch()
         tap(app.buttons["Progress"].firstMatch, in: app)
@@ -291,6 +315,8 @@ final class CanopyInsightUITests: XCTestCase {
             all.tap()
             app.buttons["Allow"].firstMatch.tap()
         }
+        // Simulators whose Health service never starts can't ask or save, in any app.
+        try XCTSkipIf(!all.exists && app.buttons["Saving…"].exists, "Health didn't answer in this simulator")
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 30))
         picture("next-weight-saved")
     }
@@ -409,7 +435,7 @@ final class CanopyInsightUITests: XCTestCase {
             "id": UUID().uuidString, "exerciseType": "weightLifting", "customName": "Hiking", "symbolName": "figure.hiking",
             "durationMinutes": 192, "calories": 1140, "createdAt": start.timeIntervalSinceReferenceDate,
         ]
-        let app = launch(extra: ["-syncedTodayWorkoutsData", quoted([hike])])
+        let app = launch(healthWorkouts: [hike])
         let row = app.buttons.matching(starting("Hiking")).firstMatch
         tap(row, in: app, scrolls: true)
         XCTAssertTrue(app.staticTexts["3 hr 12 min, from Apple Health"].waitForExistence(timeout: 5))

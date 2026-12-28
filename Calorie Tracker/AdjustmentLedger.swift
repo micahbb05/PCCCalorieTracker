@@ -1,6 +1,7 @@
 import Foundation
 
-/// The two ways to correct calories burned. Both are worked out every day, whichever one is in use.
+/// The two ways to correct calories burned. Learned is the one people use. Weekly was used before version 2.0, and
+/// is still worked out so an export can compare them.
 enum AdjustmentMode: String, Codable, CaseIterable {
     /// Compares two weeks of weigh-ins and moves the adjustment a little each week.
     case weekly
@@ -33,8 +34,7 @@ struct BurnAdjustment: Codable, Equatable {
     }
 }
 
-/// What each method gave each day, so switching can put the other one's days, goals, and calorie balance in place
-/// as if it had been in use all along.
+/// What each method gave each day.
 struct AdjustmentLedger: Codable, Equatable {
     struct Totals: Codable, Equatable {
         var adjustment: BurnAdjustment
@@ -66,15 +66,21 @@ struct AdjustmentLedger: Codable, Equatable {
     /// The copy from iCloud. Kept apart because only the device that reads Health uses one.
     static let syncedKey = "syncedAdjustmentLedgerData"
 
+    struct CarriedOver: Codable, Equatable {
+        /// The first day it was used.
+        let day: String
+        let base: Int
+    }
+
+    /// Weekly until `moveToLearned`.
     var mode = AdjustmentMode.weekly
     var days: [String: Day] = [:]
     var switches: [Switch] = []
     var estimate: LearnedBurnEngine.Estimate?
     /// The calorie balance as it would be under the method that isn't in use.
     var otherBalance: CalorieBalanceState?
-    /// Average burn and the matching base, when the user has set it.
-    var setBurn: Int?
-    var setBase: Int?
+    /// What Weekly had reached, which Learned goes on from. Nil when it started from its own estimate.
+    var carriedOver: CarriedOver?
     var wrongFoodDays: [String] = []
     var weightShiftDays: [String] = []
     /// Activity from before tracking started has been read from Health.
@@ -101,13 +107,45 @@ struct AdjustmentLedger: Codable, Equatable {
     }
 
     var learnedAdjustment: BurnAdjustment? {
-        guard let base = setBase ?? estimate?.base else { return nil }
-        return BurnAdjustment(base: base, activityShare: LearnedBurnEngine.activityShare)
+        estimate.map { BurnAdjustment(base: $0.base, activityShare: LearnedBurnEngine.activityShare) }
     }
 
-    /// Days with totals for both methods, oldest first.
-    var trackedDays: [String] {
-        days.filter { $0.value.weekly != nil && $0.value.learned != nil }.keys.sorted()
+    /// What each method adds to resting and activity. With smart adjustment off, both are the starting estimate.
+    func adjustments(resting: Int, isLearning: Bool, weeklyOffset: Int) -> [AdjustmentMode: BurnAdjustment] {
+        let starting = LearnedBurnEngine.startingAdjustment(resting: resting)
+        guard isLearning else { return [.weekly: mode == .weekly ? .none : starting, .learned: starting] }
+        return [.weekly: BurnAdjustment(base: weeklyOffset), .learned: learnedAdjustment ?? starting]
+    }
+
+    // MARK: - Moving to Learned
+
+    /// Weekly adjustments before its number is worth keeping.
+    static let settledWeeks = 4
+    /// Closer than this isn't worth changing someone's goal for.
+    private static let smallDifference = 200
+
+    /// Puts Learned in use from `today` on. Someone who has used Weekly for a while keeps the number it reached, unless
+    /// their food and weight say it's far off. Everyone else starts from Learned's own estimate.
+    /// False while a number that may be kept can't be checked yet.
+    mutating func moveToLearned(on today: String, isLearning: Bool, weeklyOffset: Int, weeks: Int) -> Bool {
+        guard mode == .weekly else { return false }
+        if isLearning, weeks >= Self.settledWeeks {
+            guard hasHistory, let estimate else { return false }
+            let recent = days.filter { $0.key < today }.sorted { $0.key < $1.key }.suffix(28).map(\.value.activity)
+            let activity = recent.isEmpty ? 0 : Double(recent.reduce(0, +)) / Double(recent.count)
+            // The part of activity Learned doesn't count is in Weekly's number.
+            let base = weeklyOffset + Int((activity * (1 - LearnedBurnEngine.activityShare)).rounded())
+            if abs(base - estimate.base) <= max(estimate.margin, Self.smallDifference) {
+                carriedOver = CarriedOver(day: today, base: base)
+                self.estimate = estimate.moved(to: base)
+            }
+        }
+        mode = .learned
+        // Finished days keep the totals they were saved with.
+        for (identifier, day) in days where identifier < today && day.weekly != nil {
+            days[identifier]?.learned = day.weekly
+        }
+        return true
     }
 
     func balance(for mode: AdjustmentMode, inUse: CalorieBalanceState) -> CalorieBalanceState {
@@ -149,30 +187,6 @@ struct AdjustmentLedger: Codable, Equatable {
         days[identifier] = day
     }
 
-    /// Puts the other method in use: every tracked day's totals, and the calorie balance they lead to.
-    mutating func switchMode(
-        burned: inout [String: Int],
-        goals: inout [String: Int],
-        offsets: inout [String: Int],
-        balance: inout CalorieBalanceState,
-        correction: inout CompletedDayCorrection?,
-        at date: Date = Date()
-    ) {
-        let next = mode.other
-        let nextBalance = self.balance(for: next, inUse: balance)
-        otherBalance = balance
-        balance = nextBalance
-        if let pending = correction, let before = pending.otherBefore, let after = pending.otherAfter {
-            correction = CompletedDayCorrection(
-                dayIdentifier: pending.dayIdentifier, balanceBefore: before, balanceAfter: after,
-                otherBefore: pending.balanceBefore, otherAfter: pending.balanceAfter
-            )
-        }
-        mode = next
-        switches.append(Switch(at: date, to: next))
-        restore(burned: &burned, goals: &goals, offsets: &offsets)
-    }
-
     /// Writes the totals of the method in use over whatever is saved for the tracked days before `end`.
     func restore(
         burned: inout [String: Int],
@@ -188,48 +202,5 @@ struct AdjustmentLedger: Codable, Equatable {
             // Burned minus this is always what the formulas gave, which the weekly method learns from.
             offsets[identifier] = totals.burned - day.formula
         }
-    }
-
-    struct Comparison: Equatable {
-        let days: Int
-        /// Average calories a day: what food and the scale say, and what each method said.
-        let scale: Int
-        let weekly: Int
-        let learned: Int
-    }
-
-    static let comparisonDays = 28
-
-    /// Scores both methods against the scale. Nil until water weight can't decide the winner by itself.
-    func comparison(before today: String, intake: (String) -> Int, pounds: [String: Double]) -> Comparison? {
-        let tracked = trackedDays.filter { $0 < today }
-        guard let first = tracked.first, let last = tracked.last,
-              let start = CalorieModelEngine.date(fromDayIdentifier: first),
-              let end = CalorieModelEngine.date(fromDayIdentifier: last) else { return nil }
-        let calendar = CalorieModelEngine.calendar
-        let span = (calendar.dateComponents([.day], from: start, to: end).day ?? 0) + 1
-        let logged = tracked.filter { intake($0) > 0 && !wrongFoodDays.contains($0) }
-        guard span >= Self.comparisonDays, Double(logged.count) >= Double(span) * 0.85,
-              !weightShiftDays.contains(where: { $0 >= first }) else { return nil }
-
-        func weight(around date: Date) -> Double? {
-            let near = (-3...3).compactMap { calendar.date(byAdding: .day, value: $0, to: date) }
-                .compactMap { pounds[CalorieModelEngine.dayIdentifier(for: $0)] }
-            return near.count >= 3 ? near.reduce(0, +) / Double(near.count) : nil
-        }
-        // The last weigh-ins are centered three days before the end, so both sides cover the same days.
-        guard let lastMiddle = calendar.date(byAdding: .day, value: -3, to: end),
-              let firstMiddle = calendar.date(byAdding: .day, value: 3, to: start),
-              let before = weight(around: firstMiddle), let after = weight(around: lastMiddle) else { return nil }
-        let change = (after - before) * LearnedBurnEngine.caloriesPerPound / Double(span - 7)
-        func average(_ value: (String) -> Int) -> Double {
-            Double(logged.reduce(0) { $0 + value($1) }) / Double(logged.count)
-        }
-        return Comparison(
-            days: span,
-            scale: Int((average(intake) - change).rounded()),
-            weekly: Int(average { days[$0]?.weekly?.burned ?? 0 }.rounded()),
-            learned: Int(average { days[$0]?.learned?.burned ?? 0 }.rounded())
-        )
     }
 }

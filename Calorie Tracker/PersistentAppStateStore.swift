@@ -356,6 +356,17 @@ final class PersistentAppStateStore {
         return appSupport.appendingPathComponent("PersistentAppState.sqlite")
     }
 
+    #if DEBUG
+    /// Starts the simulator's app as if it had just been installed.
+    static func eraseForTests() {
+        #if targetEnvironment(simulator)
+        if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        let store = makeStoreURL().path
+        for end in ["", "-shm", "-wal"] { try? FileManager.default.removeItem(atPath: store + end) }
+        #endif
+    }
+    #endif
+
     private static func setAsideStoreFiles(at baseURL: URL) {
         let fm = FileManager.default
         let folder = UnreadableData.folder.appendingPathComponent("Store-\(Int(Date().timeIntervalSince1970))", isDirectory: true)

@@ -1,28 +1,75 @@
 import HealthKit
 import SwiftUI
 
-/// Keeps both adjustment methods up to date, so either can take over at any time.
+/// Works out what the body burns beyond resting and activity.
 extension ContentView {
-    private var isAdjustmentApplied: Bool {
+    /// With smart adjustment off, burned calories stay at the starting estimate.
+    var isLearningBurn: Bool {
         caloriePlanningMode == .calorieBased && calibrationState.isEnabled && goalType != .fixed
     }
 
-    /// Only the device that reads Health can work out both methods; others show the totals it syncs.
+    /// Only the device that reads Health can work these out; others show the totals it syncs.
     var canChooseAdjustmentMode: Bool {
         caloriePlanningMode == .calorieBased && !shouldUseSyncedPrimaryHealthSource
     }
 
-    /// Learned is missing until there's enough food and weight to learn from.
     var burnAdjustments: [AdjustmentMode: BurnAdjustment] {
-        guard isAdjustmentApplied else { return [.weekly: .none, .learned: .none] }
-        var adjustments = [AdjustmentMode.weekly: BurnAdjustment(base: calibrationState.calibrationOffsetCalories)]
-        adjustments[.learned] = adjustmentLedger.learnedAdjustment
-        return adjustments
+        // A weight plan has its own burn.
+        guard caloriePlanningMode == .calorieBased else { return [.weekly: .none, .learned: .none] }
+        return adjustmentLedger.adjustments(
+            resting: resolvedBMRCalories, isLearning: isLearningBurn,
+            weeklyOffset: calibrationState.calibrationOffsetCalories
+        )
     }
 
     var burnAdjustment: BurnAdjustment {
-        let adjustments = burnAdjustments
-        return adjustments[adjustmentLedger.mode] ?? adjustments[.weekly] ?? .none
+        if shouldUseSyncedPrimaryHealthSource,
+           let synced = decodedArchive(storedSyncedBurnAdjustmentData, as: BurnAdjustment.self) { return synced }
+        return burnAdjustments[adjustmentLedger.mode] ?? .none
+    }
+
+    /// Average calories burned on recent days, under the adjustment in use.
+    var averageBurned: Int { averageBurned(under: burnAdjustment) }
+
+    /// The same days under what was learned, whether or not it's in use.
+    var averageBurnedByLearned: Int? { adjustmentLedger.learnedAdjustment.map { averageBurned(under: $0) } }
+
+    /// The same days under the standard estimate.
+    var averageBurnedByStandard: Int {
+        averageBurned(under: LearnedBurnEngine.startingAdjustment(resting: resolvedBMRCalories))
+    }
+
+    private func averageBurned(under adjustment: BurnAdjustment) -> Int {
+        let recent = adjustmentLedger.days.filter { $0.key < todayDayIdentifier }.sorted { $0.key < $1.key }.suffix(28)
+        let activity = recent.isEmpty
+            ? max(calorieBasedBurnedBaselineToday - resolvedBMRCalories, 0)
+            : recent.reduce(0) { $0 + $1.value.activity } / recent.count
+        return adjustment.burned(formula: resolvedBMRCalories + activity, resting: resolvedBMRCalories)
+    }
+
+    /// Switches from Weekly, once. Finished days don't change.
+    func moveToLearnedIfNeeded() {
+        guard adjustmentLedger.mode == .weekly, isCurrentDevicePrimaryHealthSource, !isDayRolloverPending else { return }
+        let today = todayDayIdentifier, resting = resolvedBMRCalories, before = burnAdjustment
+        var hasMoved = false
+        updateAdjustmentLedger {
+            hasMoved = $0.moveToLearned(
+                on: today, isLearning: isLearningBurn,
+                weeklyOffset: calibrationState.calibrationOffsetCalories, weeks: calibrationState.appliedWeekCount
+            )
+        }
+        guard hasMoved else { return }
+        if caloriePlanningMode == .calorieBased, let saved = dailyBurnedCalorieArchive[today] {
+            // Today's saved burn is shown until Health answers, so it has to match the adjustment it's read with.
+            let burned = burnAdjustment.burned(formula: before.formula(burned: saved, resting: resting), resting: resting)
+            dailyBurnedCalorieArchive[today] = burned
+            dailyCalorieGoalArchive[today] = calorieGoalSettings.goal(burned: burned, on: today, balance: calorieBalanceState)
+            dailyCalibrationOffsetArchive[today] = effectiveCalibrationOffset
+            saveDailyBurnedCalorieArchive()
+            saveDailyCalorieGoalArchive()
+            saveDailyCalibrationOffsetArchive()
+        }
+        applyAdjustmentChange()
     }
 
     /// Today's burned calories minus what the formulas alone give.
@@ -169,43 +216,13 @@ extension ContentView {
         return balance
     }
 
-    // MARK: - Switching
-
-    func setAdjustmentMode(_ mode: AdjustmentMode) {
-        guard mode != adjustmentLedger.mode, canChooseAdjustmentMode else { return }
-        guard mode == .weekly || adjustmentLedger.learnedAdjustment != nil else { return }
-        if isDayRolloverPending { applyCentralTimeTransitions(forceMenuReload: false) }
-        reconcileAdjustmentDay(todayDayIdentifier)
-
-        var burned = dailyBurnedCalorieArchive
-        var goals = dailyCalorieGoalArchive
-        var offsets = dailyCalibrationOffsetArchive
-        var balance = calorieBalanceState
-        var correction = CompletedDayCorrection.load()
-        updateAdjustmentLedger {
-            $0.switchMode(
-                burned: &burned, goals: &goals, offsets: &offsets, balance: &balance, correction: &correction
-            )
-        }
-        dailyBurnedCalorieArchive = burned
-        dailyCalorieGoalArchive = goals
-        dailyCalibrationOffsetArchive = offsets
-        calorieBalanceState = balance
-        correction?.save()
-        saveDailyBurnedCalorieArchive()
-        saveDailyCalorieGoalArchive()
-        saveDailyCalibrationOffsetArchive()
-        saveCalorieBalanceState()
-        applyAdjustmentChange()
-    }
-
     private func applyAdjustmentChange() {
         syncCurrentDayGoalArchive()
         syncWidgetSnapshot()
         pushWatchSnapshot()
     }
 
-    /// Another device can still send days and a balance from before the last switch.
+    /// Another device can still send days and a balance from before the last switch, on a version that had one.
     func restoreAdjustmentMode(balanceBefore: CalorieBalanceState, before lastDay: String) {
         guard !adjustmentLedger.switches.isEmpty, canChooseAdjustmentMode else { return }
         adjustmentLedger.restore(
@@ -233,7 +250,8 @@ extension ContentView {
         guard canChooseAdjustmentMode else { return }
         let today = todayDayIdentifier
         let ledger = adjustmentLedger
-        guard var day = firstFoodDay, day < today else { return }
+        guard let first = firstFoodDay, first < today else { return }
+        var day = first
         let pounds = Dictionary(
             healthWeighIns.map { ($0.dayIdentifier, $0.representativePounds) }, uniquingKeysWith: { _, last in last }
         )
@@ -257,7 +275,17 @@ extension ContentView {
             guard let next = CalorieModelEngine.dayIdentifier(after: day) else { break }
             day = next
         }
-        guard let estimate = LearnedBurnEngine.estimate(for: today, from: days) else { return }
+        let carried = ledger.carriedOver.map { carried in
+            LearnedBurnEngine.Start(
+                index: CalorieModelEngine.date(fromDayIdentifier: carried.day).flatMap { start in
+                    CalorieModelEngine.date(fromDayIdentifier: first).map {
+                        max(CalorieModelEngine.calendar.dateComponents([.day], from: $0, to: start).day ?? 0, 0)
+                    }
+                } ?? 0,
+                base: carried.base
+            )
+        }
+        guard let estimate = LearnedBurnEngine.estimate(for: today, from: days, startingAt: carried) else { return }
         updateAdjustmentLedger { $0.estimate = estimate }
     }
 
@@ -334,20 +362,11 @@ extension ContentView {
             }
         }
         refreshLearnedBurn()
+        moveToLearnedIfNeeded()
         syncCurrentDayGoalArchive()
     }
 
     // MARK: - Corrections by hand
-
-    /// Sets average burn, or goes back to learning it when nil. Active days still count for more.
-    func setLearnedBurn(_ calories: Int?) {
-        guard let measured = adjustmentLedger.estimate?.averageMeasured else { return }
-        updateAdjustmentLedger {
-            $0.setBurn = calories
-            $0.setBase = calories.map { $0 - measured }
-        }
-        applyAdjustmentChange()
-    }
 
     func toggleAdjustmentDay(_ day: String, in list: WritableKeyPath<AdjustmentLedger, [String]>) {
         updateAdjustmentLedger { ledger in
@@ -359,15 +378,5 @@ extension ContentView {
         }
         refreshLearnedBurn()
         applyAdjustmentChange()
-    }
-
-    var adjustmentComparison: AdjustmentLedger.Comparison? {
-        adjustmentLedger.comparison(
-            before: todayDayIdentifier,
-            intake: { dailyCalories(for: $0) },
-            pounds: Dictionary(
-                healthWeighIns.map { ($0.dayIdentifier, $0.representativePounds) }, uniquingKeysWith: { _, last in last }
-            )
-        )
     }
 }

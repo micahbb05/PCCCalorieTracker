@@ -404,6 +404,7 @@ extension ContentView {
             progressUpdatedAt: progress.progressUpdatedAt,
             weightPlanPreferences: progress.weightPlanPreferences,
             adjustmentMode: progress.adjustmentMode,
+            burnAdjustment: progress.burnAdjustment,
             sharingAnswers: sharingAnswers.isEmpty ? nil : sharingAnswers
         )
     }
@@ -661,6 +662,7 @@ extension ContentView {
         caloriePlanningModeRaw = payload.caloriePlanningModeRaw ?? caloriePlanningModeRaw
         storedSyncedWeightPlanPreferences = payload.weightPlanPreferences.flatMap { StableJSON.string($0) } ?? ""
         storedSyncedAdjustmentMode = payload.adjustmentMode ?? ""
+        storedSyncedBurnAdjustmentData = payload.burnAdjustment.flatMap { StableJSON.string($0) } ?? ""
         if let answers = payload.sharingAnswers {
             SharingAnswers.apply(answers)
             // Answered on another device while it was being asked here.
@@ -776,6 +778,9 @@ extension ContentView {
             adjustmentMode: isCurrentDevicePrimaryHealthSource
                 ? adjustmentLedger.mode.rawValue
                 : (storedSyncedAdjustmentMode.isEmpty ? nil : storedSyncedAdjustmentMode),
+            burnAdjustment: isCurrentDevicePrimaryHealthSource
+                ? burnAdjustment
+                : decodedArchive(storedSyncedBurnAdjustmentData, as: BurnAdjustment.self),
             sharingAnswers: sharingAnswers.isEmpty ? nil : sharingAnswers
         )
     }

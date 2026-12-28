@@ -35,9 +35,10 @@ final class CommonFoodsUITests: XCTestCase {
         picture("6 fries picked")
         app.buttons["McDonald's World Famous Fries, large"].firstMatch.tap()
 
-        search("chipotle", in: app, shows: "Chipotle menu")
+        // The menu is offered once a space ends the name.
+        search("chipotle ", in: app, shows: "Browse Chipotle menu")
         picture("7 chipotle")
-        app.buttons["Chipotle menu"].firstMatch.tap()
+        app.buttons["Browse Chipotle menu"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Chipotle Barbacoa Burrito"].firstMatch.waitForExistence(timeout: 5))
         picture("8 chipotle menu")
 
@@ -49,6 +50,9 @@ final class CommonFoodsUITests: XCTestCase {
     private func search(_ text: String, in app: XCUIApplication, shows result: String) {
         let clear = app.buttons["Clear"].firstMatch
         if clear.exists { clear.tap() }
+        // Typing a brand with a space after it leaves its filter on.
+        let filter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove ' AND label ENDSWITH ' filter'")).firstMatch
+        if filter.exists { filter.tap() }
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()

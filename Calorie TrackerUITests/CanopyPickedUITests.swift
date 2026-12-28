@@ -27,7 +27,7 @@ final class CanopyPickedUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += [
-            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-caloriePlanningModeRaw", "calorieBased", "-goalTypeRaw", "deficit", "-deficitCalories", "400",
             "-manualBMRCalories", "2150", "-nutrientGoalsData", quoted(["g_protein": 150]),
             "-dailyEntryArchiveData", quoted([today: [[
                 "id": UUID().uuidString, "name": "Jasmine Rice", "calories": 195, "nutrientValues": ["g_protein": 4],
@@ -106,6 +106,7 @@ final class CanopyPickedUITests: XCTestCase {
         ])
         tap(app.buttons["Goals"].firstMatch)
         let protein = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Protein'")).firstMatch
+        var shown: String { "\(protein.label), \(protein.value as? String ?? "")" }
         for _ in 0..<4 where !protein.isHittable { app.swipeUp() }
         tap(protein)
         tap(app.buttons["Per pound"].firstMatch)
@@ -119,16 +120,16 @@ final class CanopyPickedUITests: XCTestCase {
         picture("More per pound")
         tap(app.buttons["Done"].firstMatch)
         picture("Goals")
-        XCTAssertTrue(protein.label.contains("0.85 g per pound"), protein.label)
-        XCTAssertTrue(protein.label.contains(goal), protein.label)
+        XCTAssertTrue(shown.contains("0.85 g per pound"), shown)
+        XCTAssertTrue(shown.contains(goal), shown)
         // Fixed keeps the grams it had reached.
         tap(protein)
         tap(app.buttons["Fixed"].firstMatch)
         picture("Per pound off")
         tap(app.buttons["Done"].firstMatch)
         XCTAssertTrue(protein.waitForExistence(timeout: 5))
-        XCTAssertFalse(protein.label.contains("per pound"), protein.label)
-        XCTAssertTrue(protein.label.contains(goal), protein.label)
+        XCTAssertFalse(shown.contains("per pound"), shown)
+        XCTAssertTrue(shown.contains(goal), shown)
     }
 
     @MainActor

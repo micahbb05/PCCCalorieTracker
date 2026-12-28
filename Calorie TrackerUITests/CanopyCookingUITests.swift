@@ -16,7 +16,7 @@ final class CanopyCookingUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["APP_UI"] = "canopy"
         app.launchArguments += extra + [
-            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0",
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO",
             "-recipesData", quoted([[
                 "id": UUID().uuidString, "name": "Chicken Rice Bowl", "servingAmount": 2, "servingUnit": "serving",
                 "createdAt": 780_000_000, "lastUsedAt": 780_000_000,
@@ -70,8 +70,7 @@ final class CanopyCookingUITests: XCTestCase {
             format: "label CONTAINS 'Chicken Rice Bowl' AND NOT label CONTAINS ':' AND NOT label CONTAINS 'Done'"
         )).firstMatch)
         let row = button("How to make it", in: app)
-        // The Log button covers it at first.
-        if isLarge, row.waitForExistence(timeout: 5) { app.swipeUp() }
+        _ = row.waitForExistence(timeout: 5)
         for _ in 0..<4 where !(row.exists && row.isHittable) { app.swipeUp() }
         tap(row)
     }

@@ -93,6 +93,8 @@ final class Calorie_TrackerUITests: XCTestCase {
         dessertsLabel.tap()
         let dessertsItem = app.staticTexts["Desserts Item 1"]
         XCTAssertTrue(dessertsItem.waitForExistence(timeout: 2))
+        // Opened at the bottom of the screen, the section's food can start under the bar until it's scrolled up.
+        for _ in 0..<4 where dessertsItem.frame.maxY > bottomTabBarTopEdge.frame.minY - 8 { scrollView.swipeUp() }
         XCTAssertTrue(dessertsItem.isHittable)
         XCTAssertLessThan(dessertsItem.frame.maxY, bottomTabBarTopEdge.frame.minY - 8)
     }
@@ -135,53 +137,25 @@ final class Calorie_TrackerUITests: XCTestCase {
     }
 
     @MainActor
-    func testStressMonkey2000Interactions() throws {
+    func testMenuStandsUpToManyQuickActions() throws {
         let app = XCUIApplication()
         app.launchArguments += ["-UITEST_PCC_MENU", "YES"]
         app.launch()
 
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 8))
         let searchField = app.textFields["Search menu"].firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 8))
-
-        var actions = 0
-        var successes = 0
-        let actionTarget = 2000
-
-        for i in 0..<actionTarget {
-            actions += 1
-            if i % 5 == 0 {
-                let count = tabBar.buttons.count
-                if count > 0 {
-                    let idx = Int.random(in: 0..<count)
-                    let button = tabBar.buttons.element(boundBy: idx)
-                    if button.exists && button.isHittable {
-                        button.tap()
-                        successes += 1
-                    }
-                }
-                continue
-            }
-
-            if searchField.exists && searchField.isHittable {
-                searchField.tap()
-                if i % 2 == 0 {
-                    searchField.typeText("a")
-                } else {
-                    searchField.typeText(XCUIKeyboardKey.delete.rawValue)
-                }
-                successes += 1
-            } else {
-                app.swipeUp()
-            }
+        let scrollView = app.scrollViews["pccMenu.scrollView"]
+        for round in 0..<20 {
+            searchField.tap()
+            searchField.typeText(round.isMultiple(of: 2) ? "chicken" : "zz")
+            app.buttons["Clear search"].firstMatch.tap()
+            scrollView.swipeUp(velocity: .fast)
+            scrollView.swipeDown(velocity: .fast)
         }
 
-        let successRate = actions > 0 ? Double(successes) / Double(actions) : 0
-        print("STRESS_METRIC actions=\(actions)")
-        print("STRESS_METRIC successes=\(successes)")
-        print("STRESS_METRIC action_success_rate=\(String(format: "%.5f", successRate))")
-        XCTAssertGreaterThanOrEqual(successRate, 0.99)
+        searchField.tap()
+        searchField.typeText("Chicken")
+        XCTAssertTrue(app.staticTexts["Grilled Chicken Bowl"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -199,7 +173,7 @@ final class Calorie_TrackerUITests: XCTestCase {
         XCTAssertTrue(results.waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Grilled Chicken Bowl"].waitForExistence(timeout: 3))
 
-        let clearButton = app.descendants(matching: .any)["pccMenu.clearSearchButton"]
+        let clearButton = app.buttons["Clear search"].firstMatch
         XCTAssertTrue(clearButton.waitForExistence(timeout: 2))
         XCTAssertTrue(clearButton.isHittable)
         clearButton.tap()

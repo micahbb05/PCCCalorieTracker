@@ -48,6 +48,13 @@ extension ContentView {
         HealthWorkoutChanges(data: storedHealthWorkoutChangesData) ?? HealthWorkoutChanges()
     }
 
+    #if DEBUG
+    /// Screen tests can't add workouts to the simulator's Health.
+    private static let workoutsForTests: [ExerciseEntry]? = ProcessInfo.processInfo.environment["HEALTH_WORKOUTS"].flatMap {
+        try? JSONDecoder().decode([ExerciseEntry].self, from: Data($0.utf8))
+    }
+    #endif
+
     /// Today's workouts from Health as they count, with the user's corrections.
     var effectiveTodayHealthWorkouts: [ExerciseEntry] {
         healthWorkoutChanges.applied(to: originalTodayHealthWorkouts)
@@ -56,6 +63,9 @@ extension ContentView {
     /// Today's workouts from Health before any corrections, including those left out.
     var originalTodayHealthWorkouts: [ExerciseEntry] {
         guard isCurrentDevicePrimaryHealthSource else { return [] }
+        #if DEBUG
+        if let workouts = Self.workoutsForTests { return workoutsForToday(workouts) }
+        #endif
         return workoutsForToday(healthKitService.todayWorkouts)
     }
 

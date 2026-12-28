@@ -31,10 +31,17 @@ final class CanopyWhatsNewUITests: XCTestCase {
         for alert in [springboard.alerts.firstMatch, app.alerts.firstMatch] where alert.exists { alert.buttons.firstMatch.tap() }
     }
 
+    /// As right after installing, whatever other tests left behind.
+    private func launchFresh(_ app: XCUIApplication) {
+        app.launchEnvironment["FRESH_START"] = "1"
+        app.launch()
+        app.launchEnvironment["FRESH_START"] = nil
+    }
+
     func testWhatsNew() {
         let app = XCUIApplication()
         app.launchArguments = ["-hasCompletedOnboarding", "YES"]
-        app.launch()
+        launchFresh(app)
         see("Welcome to version 2.0. Your food, recipes and goals are all still here.", app, "new-1-welcome")
         app.buttons["Continue"].tap()
         see("Pick your color", app, "new-2-color")
@@ -59,7 +66,7 @@ final class CanopyWhatsNewUITests: XCTestCase {
     func testSetup() {
         let app = XCUIApplication()
         app.launchArguments = ["-bmrSourceRaw", "manual", "-manualBMRCalories", "1700"]
-        app.launch()
+        launchFresh(app)
         see("Choose a daily calorie target or let it adjust with your activity.", app, "setup-1-welcome")
         app.buttons["Continue"].tap()
         see("About you", app, "setup-2-details")

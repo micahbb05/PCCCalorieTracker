@@ -134,7 +134,7 @@ extension ContentView.NetHistoryRange {
     }
 }
 
-/// Calories over time, each bar with a mark at its own goal.
+/// Calories over time, each bar with a mark at its own goal, or one line when the goal is the same throughout.
 struct CanopyProgressChart: View {
     let bars: [CanopyProgressBar]
     let range: ContentView.NetHistoryRange
@@ -149,6 +149,8 @@ struct CanopyProgressChart: View {
 
     private let height: CGFloat = 116
     private var isWeek: Bool { range == .sevenDays }
+    /// Every bar has the same goal, as a fixed goal does, so one line goes across them all.
+    private var isLevel: Bool { bars.count > 1 && bars.allSatisfy { $0.goal == bars[0].goal } }
     private var spacing: CGFloat { isWeek ? 12 : bars.count > 25 ? 3 : 5 }
 
     var body: some View {
@@ -166,6 +168,7 @@ struct CanopyProgressChart: View {
                             .opacity(selected == nil || bar.id == selected ? 1 : 0.4)
                     }
                 }
+                .overlay(alignment: .bottom) { levelGoal(top: top) }
                 HStack(spacing: spacing) {
                     ForEach(bars) { bar in
                         Text(bar.date.formatted(.dateTime.weekday(typeSize.isAccessibilitySize ? .narrow : .abbreviated)))
@@ -181,6 +184,7 @@ struct CanopyProgressChart: View {
                 HStack(alignment: .bottom, spacing: spacing) {
                     ForEach(bars) { column($0, top: top) }
                 }
+                .overlay(alignment: .bottom) { levelGoal(top: top) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Calories over \(range.title.lowercased())")
                 .accessibilityValue(summary)
@@ -201,15 +205,22 @@ struct CanopyProgressChart: View {
             .fill(bar.calories > 0 ? bar.level.color : Canopy.headTrack)
             .frame(height: max(height * Double(bar.calories) / top, 4))
             .frame(maxWidth: .infinity, minHeight: height, alignment: .bottom)
-            .overlay(alignment: .bottom) {
-                Capsule()
-                    .fill(.white)
-                    .frame(height: 2)
-                    .padding(.horizontal, isWeek ? -3 : 0)
-                    // An outline keeps the mark visible where it crosses a light bar.
-                    .background { Capsule().fill(Canopy.head).padding(isWeek ? -1.5 : -1) }
-                    .offset(y: -height * Double(bar.goal) / top)
-            }
+            .overlay(alignment: .bottom) { if !isLevel { goalMark(bar.goal, top: top) } }
+    }
+
+    @ViewBuilder
+    private func levelGoal(top: Double) -> some View {
+        if isLevel { goalMark(bars[0].goal, top: top).allowsHitTesting(false).accessibilityHidden(true) }
+    }
+
+    private func goalMark(_ goal: Int, top: Double) -> some View {
+        Capsule()
+            .fill(.white)
+            .frame(height: 2)
+            .padding(.horizontal, isWeek ? -3 : 0)
+            // An outline keeps the mark visible where it crosses a light bar.
+            .background { Capsule().fill(Canopy.head).padding(isWeek ? -1.5 : -1) }
+            .offset(y: -height * Double(goal) / top)
     }
 
     private var key: some View {

@@ -137,12 +137,13 @@ final class BackgroundWidgetRefreshService {
         let savedAdjustment = state.adjustmentLedger.mode == .learned
             ? state.adjustmentLedger.days[day]?.learned?.adjustment
             : offsets[day].map { BurnAdjustment(base: $0) }
+        let resting = Self.resolvedBMR(state: state, profile: profile)
         guard let fullDayBurned = try? await HealthKitReader.fullDayBurned(
             on: day,
-            bmr: Self.resolvedBMR(state: state, profile: profile),
+            bmr: resting,
             manualExercises: state.exercisesByDay[day] ?? [],
             profile: profile,
-            adjustment: savedAdjustment ?? Self.burnAdjustment(state: state),
+            adjustment: savedAdjustment ?? Self.burnAdjustment(state: state, resting: resting),
             store: healthStore
         ) else { return nil }
         let goalType = state.goalTypeByDay[day].flatMap(ContentView.GoalType.init(rawValue:)) ?? state.goalType
@@ -169,7 +170,7 @@ final class BackgroundWidgetRefreshService {
     ) -> WidgetCalorieSnapshot {
         let bmr = resolvedBMR(state: state, profile: profile)
         let settings = goalSettings(state: state, bmr: bmr, profile: profile)
-        let adjustment = burnAdjustment(state: state)
+        let adjustment = burnAdjustment(state: state, resting: bmr)
         let baselineBurned = adjustment.burned(formula: bmr, resting: bmr)
 
         let burned: Int
@@ -263,14 +264,12 @@ final class BackgroundWidgetRefreshService {
     }
 
     /// Mirrors `ContentView.burnAdjustment`.
-    private static func burnAdjustment(state: StoredState) -> BurnAdjustment {
-        guard state.planningMode == .calorieBased, state.calibrationState.isEnabled, state.goalType != .fixed else {
-            return .none
-        }
-        if state.adjustmentLedger.mode == .learned, let learned = state.adjustmentLedger.learnedAdjustment {
-            return learned
-        }
-        return BurnAdjustment(base: state.calibrationState.calibrationOffsetCalories)
+    private static func burnAdjustment(state: StoredState, resting: Int) -> BurnAdjustment {
+        guard state.planningMode == .calorieBased else { return .none }
+        return state.adjustmentLedger.adjustments(
+            resting: resting, isLearning: state.calibrationState.isEnabled && state.goalType != .fixed,
+            weeklyOffset: state.calibrationState.calibrationOffsetCalories
+        )[state.adjustmentLedger.mode] ?? .none
     }
 
     private static func resolvedBMR(state: StoredState, profile: BMRProfile?) -> Int {

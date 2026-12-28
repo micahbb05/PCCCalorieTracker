@@ -427,7 +427,7 @@ struct AskCaloriesLeftIntent: AppIntent {
 
 struct LogWeightIntent: AppIntent {
     static var title: LocalizedStringResource = "Log Weight"
-    static var description = IntentDescription("Saves your weight in pounds to Apple Health.")
+    static var description = IntentDescription("Saves your weight in pounds to the Health app.")
     static var openAppWhenRun = false
 
     @Parameter(title: "Pounds", requestValueDialog: "What do you weigh?")

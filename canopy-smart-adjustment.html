@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart adjustment demos</title>
+<meta name="claude:search" content="Three interactive phone mock-ups of a full-page Smart adjustment screen for a calorie tracker: a learning curve, a range dial, and a weight comparison. Switch between a new, three-week and three-month user, light and dark, and turn smart adjustment on or off in each phone.">
+<style>
+:root{color-scheme:light dark;--pg:light-dark(#e3ecec,#0a0d0e);--pt:light-dark(#142024,#f1f5f5);--ps:light-dark(#48595d,#a5b2b5);--pc:light-dark(#fff,#1a2124);--pa:light-dark(#00707e,#45c3ce)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pt);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1260px;margin:auto;padding:28px 16px 56px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px;letter-spacing:-.02em}
+main>p{margin:0;color:var(--ps);max-width:68ch}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:3px solid var(--pa);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;margin:20px 0 26px}
+.seg{display:flex;background:var(--pc);border-radius:14px;padding:4px}
+.seg button{min-height:44px;padding:0 14px;border-radius:11px;font-size:15px;font-weight:500;color:var(--ps)}
+.seg button[aria-pressed=true]{background:var(--pa);color:light-dark(#fff,#062024);font-weight:600}
+#all{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:36px 24px}
+article{max-width:390px;width:100%;margin:auto;display:flex;flex-direction:column}
+h2{font-size:21px;margin:0}article>p{margin:2px 0 14px;color:var(--ps);min-height:3em}
+/* phone */
+.ph{background:#050606;border-radius:50px;padding:10px;box-shadow:0 20px 50px #0003}
+.sc{--head:#0b4a57;--hs:#b3d9dd;--arc:#7fe3e6;--bg:#fff;--fill:#ebf2f2;--ink:#111b1f;--sec:#546367;--line:#dfe5e6;--acc:#00707e;--off:#c3cfd1;
+ height:720px;border-radius:41px;overflow:hidden;background:var(--head);color:#fff;display:flex;flex-direction:column;font-size:17px;line-height:1.3}
+.dark .sc{--head:#0f3841;--hs:#9fc6ca;--bg:#0f1618;--fill:#1e2c31;--ink:#f3f4f7;--sec:#a6b1b6;--line:#233036;--acc:#45c3ce;--off:#4a5a5f}
+.st{display:flex;justify-content:space-between;padding:14px 28px 0;font-size:15px;font-weight:600}
+.nav{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;font-weight:600;padding:8px 16px 4px}
+.nav i{width:40px;height:40px;border-radius:50%;background:#ffffff1f;color:var(--arc);display:grid;place-items:center}
+.sc svg{display:block;width:100%;overflow:visible}
+.num{text-align:center;padding:6px 20px 0}.num b{display:block;font-size:56px;font-weight:600;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.num span{color:var(--hs)}
+.pic{flex:none;padding:10px 0 20px}
+.low{flex:1;background:var(--bg);color:var(--ink);border-radius:28px 28px 0 0;padding:6px 20px}
+.row{display:flex;align-items:center;gap:14px;min-height:66px;border-bottom:1px solid var(--line);width:100%}
+.row:last-child{border:0}
+.row>span{flex:1;padding:10px 0;font-weight:500}.row small{display:block;font-size:15px;font-weight:400;color:var(--sec)}
+.row>b{font-weight:500;color:var(--sec);font-variant-numeric:tabular-nums}
+.sw{width:62px;height:30px;border-radius:15px;background:var(--off);position:relative;flex:none;transition:background .2s}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:36px;height:26px;border-radius:13px;background:#fff;transition:left .2s}
+[aria-checked=true] .sw{background:var(--acc)}[aria-checked=true] .sw:after{left:24px}
+text{font-size:13px;fill:var(--hs);font-variant-numeric:tabular-nums}text.w{fill:#fff;font-weight:600}
+.note{margin-top:28px!important;font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>Smart adjustment as its own page</h1>
+<p>Flip the switch in any phone, or change how long someone has used the app.</p>
+<div class="bar"><div class="seg" id="time" role="group" aria-label="How long they have used it"></div><div class="seg" id="look" role="group" aria-label="Light or dark"></div></div>
+<div id="all"></div>
+<p class="note">Sample numbers, not your own log. Mark unusual days would open the same list it does now.</p>
+</main>
+<script>{
+const $=q=>document.querySelector(q), f=n=>Math.round(n).toLocaleString('en-US'), STD=2300;
+const T={new:{t:'Day 3',d:3,food:3,lb:2},mid:{t:'3 weeks',d:21,food:20,lb:15},old:{t:'3 months',d:84,food:81,lb:61}};
+const s={time:'old',look:'light',on:true,scrub:null};
+// average burned after each day, and how far off it could be
+const est=d=>STD+150*(1-Math.exp(-(d/20)))+Math.sin(d*.55)*16*Math.exp(-(d/45))+(d>70?Math.sin(d*.2)*2:0);
+const mar=d=>80+330*Math.exp(-(d/24));
+const now=()=>{const x=T[s.time];return{...x,v:Math.round(est(x.d)/10)*10,m:Math.round(mar(x.d)/10)*10}};
+const line=p=>p.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)).join('');
+
+function curve(){
+ const x=now(),W=370,H=230,D=x.d,y=v=>18+(2720-v)/(2720-1880)*(H-46),X=i=>20+i/D*(W-76);
+ const pts=Array.from({length:D+1},(_,i)=>i),up=pts.map(i=>[X(i),y(est(i)+mar(i))]),dn=pts.map(i=>[X(i),y(est(i)-mar(i))]).reverse();
+ const at=s.scrub==null?D:Math.min(D,s.scrub),o=s.on;
+ return {n:o?f(at==D?x.v:est(at)):f(STD),c:o?(at==D?`Give or take ${x.m}`:`On day ${at||1}, give or take ${f(mar(at))}`):'Standard estimate',
+ p:`<svg id="cv" viewBox="0 0 ${W} ${H}" style="touch-action:pan-y;cursor:ew-resize" role="img" aria-label="Average burned over time">
+ <path d="${line(up)}${line(dn).replace('M','L')}Z" fill="#7fe3e6" opacity="${o?.2:.07}"/>
+ <path d="M20 ${y(STD)}H${W-56}" stroke="${o?'var(--hs)':'#fff'}" stroke-width="${o?1.5:4}" ${o?'stroke-dasharray="3 5"':''} stroke-linecap="round"/>
+ <text x="${W-48}" y="${y(STD)+(o&&x.v-STD<60?18:5)}" ${o?'':'class="w"'}>2,300</text>
+ <path d="${line(pts.map(i=>[X(i),y(est(i))]))}" fill="none" stroke="var(--arc)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="${o?1:.3}"/>
+ ${o?`<circle cx="${X(at)}" cy="${y(est(at))}" r="7" fill="#fff"/>${at==D?`<text class="w" x="${W-48}" y="${y(x.v)+(x.v-STD<60?-4:5)}">${f(x.v)}</text>`:''}`:''}
+ <text x="20" y="${H-4}">Start</text><text x="${W-56}" y="${H-4}" text-anchor="end">Today</text></svg>`};
+}
+function dial(){
+ const x=now(),o=s.on,v=o?x.v:STD,m=o?x.m:0,cx=185,cy=182,r=142,A=v=>Math.PI*(1-(v-1800)/1200),P=(v,q=r)=>[cx+q*Math.cos(A(v)),cy-q*Math.sin(A(v))];
+ const arc=(a,b)=>{const p=P(a),q=P(b);return`M${p}A${r} ${r} 0 0 1 ${q}`},S1=P(STD,r-20),S2=P(STD,r+20),L=P(STD,r+32);
+ return{n:null,p:`<svg viewBox="0 0 370 214" role="img" aria-label="Likely range">
+ <path d="${arc(1800,3000)}" fill="none" stroke="#ffffff1f" stroke-width="24" stroke-linecap="round"/>
+ ${o?`<path d="${arc(v-m,v+m)}" fill="none" stroke="var(--arc)" stroke-width="24" stroke-linecap="round" opacity=".55"/>`:''}
+ <path d="M${S1}L${S2}" stroke="var(--hs)" stroke-width="3" stroke-linecap="round"/>
+ <text x="${L[0]}" y="${L[1]}" text-anchor="end">Standard</text>
+ <circle cx="${P(v)[0]}" cy="${P(v)[1]}" r="10" fill="#fff"/>
+ <text x="${cx}" y="146" text-anchor="middle" style="font-size:52px;font-weight:600;fill:#fff;letter-spacing:-.02em">${f(v)}</text>
+ <text x="${cx}" y="172" text-anchor="middle" style="font-size:16px">${o?`${f(v-m)} to ${f(v+m)}`:'Standard estimate'}</text>
+ <text x="${cx-r}" y="210" text-anchor="middle">1,800</text><text x="${cx+r}" y="210" text-anchor="middle">3,000</text></svg>`};
+}
+function scale(){
+ const x=now(),o=s.on,D=Math.min(28,x.d),W=370,H=220,eat=2000,W0=172,a=i=>W0-(x.v-eat)*i/3250,b=i=>W0-(STD-eat)*i/3250;
+ const lo=Math.min(a(D),b(D))-1.1,hi=W0+1.1,y=v=>16+(hi-v)/(hi-lo)*(H-46),X=i=>20+i/D*(W-104),n=[.5,-.6,.2,-.3,.7,-.5,.1,-.2,.4,-.7],early=x.d<7,diff=x.v-STD;
+ const dots=Array.from({length:D+1},(_,i)=>i).filter(i=>D<7?i!=1:i%4!=1);
+ const gap=Math.abs(y(a(D))-y(b(D)));
+ return{n:o?(early?f(x.v):`${diff>0?'+':'−'}${Math.abs(diff)}`):f(STD),c:o?(early?'Your weight will adjust this':`More than standard, so ${f(x.v)} a day`):'Standard estimate',
+ p:`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight expected and measured">
+ ${early||!o?'':`<path d="M${X(0)} ${y(W0)}L${X(D)} ${y(b(D))}L${X(D)} ${y(a(D))}Z" fill="#7fe3e6" opacity=".22"/>`}
+ <path d="M${X(0)} ${y(W0)}L${X(D)} ${y(b(D))}" stroke="${o?'var(--hs)':'#fff'}" stroke-width="${o?2:4}" ${o?'stroke-dasharray="3 5"':''} stroke-linecap="round"/>
+ ${dots.map(i=>`<circle cx="${X(i)}" cy="${y(a(i)+n[i%10]*.9)}" r="4" fill="#fff" opacity="${o?.55:.25}"/>`).join('')}
+ ${early?'':`<path d="M${X(0)} ${y(W0)}L${X(D)} ${y(a(D))}" stroke="var(--arc)" stroke-width="4" stroke-linecap="round" opacity="${o?1:.3}"/>`}
+ <text x="${W-76}" y="${y(b(D))-(gap<34?10:0)}">Expected</text><text x="${W-76}" y="${y(b(D))+15-(gap<34?10:0)}">${b(D).toFixed(1)} lb</text>
+ ${early?'':`<text class="w" x="${W-76}" y="${y(a(D))+(gap<34?14:4)}">Your scale</text><text class="w" x="${W-76}" y="${y(a(D))+(gap<34?29:19)}">${a(D).toFixed(1)} lb</text>`}
+ <text x="20" y="${H-2}">${D} days ago</text><text x="${X(D)}" y="${H-2}" text-anchor="end">Today</text></svg>`};
+}
+const demos=[
+ ['A. Learning curve','Your number over time. The shaded range narrows as it gets surer. Drag along the line.',curve,x=>[['Learned from',`${x.food} days of food, ${x.lb} weigh-ins`,'']]],
+ ['B. Range dial','The range your real burn is probably in, with the standard estimate marked.',dial,x=>[['Days of food','',x.food],['Weigh-ins',x.lb<8?'3 or 4 a week narrows the range':'',x.lb]]],
+ ['C. What your weight shows','Why it changed: the weight the standard estimate expects, against your scale.',scale,x=>[['Average burned',s.on?`Give or take ${x.m}`:'Standard estimate',f(s.on?x.v:STD)]]]];
+const x20=`<svg width="16" height="16" viewBox="0 0 16 16" style="width:16px" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.5l4 4 8-9"/></svg>`;
+const chev=`<svg viewBox="0 0 8 14" style="width:8px;flex:none" fill="none" stroke="var(--sec)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l6 6-6 6"/></svg>`;
+$('#all').innerHTML=demos.map((d,i)=>`<article><h2>${d[0]}</h2><p>${d[1]}</p><div class="ph"><div class="sc" id="p${i}"></div></div></article>`).join('');
+function phone(i){
+ const x=now(),r=demos[i][2]();
+ $('#p'+i).innerHTML=`<div class="st"><span>9:41</span><span>100%</span></div><div class="nav"><span></span><span>Smart adjustment</span><i>${x20}</i></div>
+ ${r.n==null?'':`<div class="num"><b>${r.n}</b><span>${r.c}</span></div>`}<div class="pic">${r.p}</div>
+ <div class="low"><button class="row" role="switch" id="sw${i}" aria-checked="${s.on}"><span>Smart adjustment<small>${s.on?'Learns from your food, weight and activity':`Turn on to use what it learned, ${f(x.v)}`}</small></span><span class="sw" style="flex:none;padding:0"></span></button>
+ ${demos[i][3](x).map(a=>`<div class="row"><span>${a[0]}${a[1]?`<small>${a[1]}</small>`:''}</span><b>${a[2]}</b></div>`).join('')}
+ ${s.on?`<div class="row"><span>Mark unusual days</span>${chev}</div>`:''}</div>`;
+}
+function seg(id,o){$('#'+id).innerHTML=Object.entries(o).map(([k,v])=>`<button id="${id}-${k}" aria-pressed="${s[id]==k}">${v}</button>`).join('')}
+function draw(){seg('time',{new:'Day 3',mid:'3 weeks',old:'3 months'});seg('look',{light:'Light',dark:'Dark'});$('#all').className=s.look;[0,1,2].forEach(phone)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.id;
+ if(id.startsWith('sw'))s.on=!s.on;else{const[k,v]=id.split('-');s[k]=v}s.scrub=null;draw();$('#'+id)?.focus({preventScroll:true})});
+let drag=false;const move=e=>{const c=$('#cv');if(!c||!s.on)return;const r=c.getBoundingClientRect(),D=now().d;s.scrub=Math.round(Math.max(0,Math.min(1,((e.clientX-r.left)/r.width*370-20)/294))*D);phone(0)};
+document.addEventListener('pointerdown',e=>{if(e.target.closest('#cv')){drag=true;move(e)}});
+document.addEventListener('pointermove',e=>{if(drag)move(e)});
+for(const t of['pointerup','pointercancel'])document.addEventListener(t,()=>{if(drag){drag=false;s.scrub=null;phone(0)}});
+draw();
+}</script></body></html>

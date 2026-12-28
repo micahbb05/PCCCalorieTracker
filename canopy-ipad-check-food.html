@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check your food on iPad</title>
+<meta name="claude:search" content="Interactive demo of the Check your food screen in Calorie Tracker on an iPad mini. Compares the current stretched screen with three layouts: a card over Today, a side panel, and a list with details. Switch between one and four foods, sideways and upright, light and dark, and tap a food to edit it.">
+<style>
+:root{color-scheme:light dark;--pg:light-dark(#e9eeee,#0a0d0e);--pt:light-dark(#142024,#f1f5f5);--ps:light-dark(#4d5d61,#a5b2b5);--pc:light-dark(#fff,#1a2124);--pa:light-dark(#00707e,#45c3ce)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pt);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px 20px 56px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px;letter-spacing:-.02em}
+main>p{margin:0;color:var(--ps);max-width:68ch}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:3px solid var(--pa);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;margin:22px 0 14px}
+.seg{display:flex;flex-wrap:wrap;background:var(--pc);border-radius:14px;padding:4px}
+.seg button{min-height:44px;padding:0 15px;border-radius:11px;font-size:15px;font-weight:500;color:var(--ps)}
+.seg button[aria-pressed=true]{background:var(--pa);color:light-dark(#fff,#062024);font-weight:600}
+#about{min-height:78px;margin:0 0 18px}#about h2{margin:0 0 2px;font-size:21px}#about p{margin:0;color:var(--ps);max-width:76ch}
+#fit{position:relative;margin:auto}
+#pad{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:44px;background:#050606;padding:22px;box-shadow:0 24px 60px #0004}
+
+/* the iPad. Sizes are in points. */
+#scr{position:relative;overflow:hidden;border-radius:24px;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.3;
+ --head:#0f3841;--hs:#9fc6ca;--arc:#7fe3e6;--bg:#0f1618;--card:#182326;--fill:#1e2c31;--ink:#f3f4f7;--sec:#a6b1b6;--line:#233036;--acc:#45c3ce;--btn:#0b7e8c;--sel:#23474e;--segon:#4a5a5f;--red:#ff6961}
+#scr.light{--head:#0b4a57;--hs:#b3d9dd;--bg:#fff;--card:#fff;--fill:#ebf2f2;--ink:#111b1f;--sec:#546367;--line:#dfe5e6;--acc:#00707e;--btn:#00707e;--sel:#dbeef0;--segon:#fff;--red:#c9302c}
+.stat{position:absolute;z-index:3;inset:0 0 auto;height:28px;display:flex;justify-content:space-between;padding:6px 18px;font-size:13px;font-weight:600;color:#fff;pointer-events:none}
+.home{position:absolute;z-index:9;bottom:7px;left:50%;width:280px;margin-left:-140px;height:5px;border-radius:9px;background:currentColor;opacity:.75;pointer-events:none}
+.x{width:44px;height:44px;border-radius:50%;background:#ffffff1f;color:var(--arc);display:grid;place-items:center;flex:none}
+.x.q{background:var(--fill);color:var(--acc)}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.big{font-size:52px;font-weight:600;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tot{text-align:center;color:#fff}.tot small{font-size:17px;color:var(--hs);display:block}
+.nut{display:flex;gap:12px}.nut>div{flex:1;text-align:center;color:#fff}.nut b{font-weight:600;font-variant-numeric:tabular-nums}.nut span{display:block;font-size:13px;color:var(--hs)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:2px}
+h3{font-size:17px;font-weight:600;margin:0;padding:20px 0 8px}
+.row{display:flex;align-items:center;gap:12px;min-height:64px;border-bottom:1px solid var(--line);width:100%}
+.row .n{flex:1;padding:10px 0;font-weight:500}.row .n small{display:block;font-size:15px;font-weight:400;color:var(--sec)}
+.pill{min-height:36px;padding:0 15px;border-radius:20px;background:var(--fill);color:var(--acc);white-space:nowrap}
+.ai{width:38px;height:38px;border-radius:50%;background:var(--fill);color:var(--acc);display:grid;place-items:center;flex:none}
+.chev{color:var(--sec);opacity:.7}
+.meal{display:flex;background:var(--fill);border-radius:20px;padding:2px}
+.meal button{flex:1;height:34px;text-align:center;font-size:14px;font-weight:500;border-radius:18px}
+.meal button[aria-pressed=true]{background:var(--segon);font-weight:600}
+.log{display:block;width:100%;height:50px;border-radius:25px;background:var(--btn);color:#fff;font-weight:600;text-align:center}
+.abs{position:absolute}.sc{overflow-y:auto;scrollbar-width:none}
+.dim{position:absolute;inset:0;z-index:4;background:#0007}
+.card{position:absolute;z-index:5;left:50%;transform:translateX(-50%);background:var(--card);border-radius:34px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px #0007}
+.ct{background:var(--head);color:#fff;padding:14px 20px 22px}
+.tb{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;font-weight:600}
+.body{padding:0 24px;overflow-y:auto;scrollbar-width:none;flex:0 1 auto}
+.foot{padding:16px 24px 24px;flex:none}
+.amt{display:flex;align-items:center;justify-content:space-between;background:var(--fill);border-radius:22px;padding:12px;margin-top:4px}
+.amt .x{background:var(--card);color:var(--acc)}#scr.light .amt .x{background:#fff}
+.amt div{text-align:center;color:var(--sec)}.amt b{font-size:34px;font-weight:600;color:var(--ink);margin-right:6px}
+.act{display:flex;gap:12px;padding-top:16px}.act button{flex:1;min-height:44px;border-radius:22px;background:var(--fill);color:var(--acc);display:flex;gap:8px;align-items:center;justify-content:center;font-size:16px}.act .del{color:var(--red)}
+.picked{background:var(--sel);border-radius:16px;border-color:transparent}
+.today .mc{background:var(--card);border-radius:20px;padding:4px 18px 10px;margin-bottom:14px}#scr.light .today .mc{background:#f2f8f8}
+.sum{color:var(--sec);padding:26px 0;text-align:center}
+.done{position:absolute;z-index:8;left:50%;bottom:40px;transform:translateX(-50%);background:var(--btn);color:#fff;font-weight:600;padding:13px 24px;border-radius:26px;white-space:nowrap}
+.note{margin-top:18px!important;font-size:14px}
+</style></head><body><main>
+<h1>Check your food on iPad</h1>
+<p>Tap a food to open its details, change an amount, pick a meal or log it.</p>
+<div class="bar"><div class="seg" data-k="v"></div><div class="seg" data-k="n"></div><div class="seg" data-k="o"></div><div class="seg" data-k="l"></div></div>
+<div id="about"></div>
+<div id="fit"><div id="pad"><div id="scr"></div></div></div>
+<p class="note">Drawn at iPad mini size in your Lagoon colors. The four foods and the Today page behind the card are samples.</p>
+</main>
+<script>{
+const $=q=>document.querySelector(q);
+const opts={v:[['b','A. Card over Today'],['a','B. Side panel'],['c','C. List and details'],['now','Now']],n:[[1,'1 food'],[4,'4 foods']],o:[['w','Sideways'],['h','Upright']],l:[['dark','Dark'],['light','Light']]};
+const about={
+ b:['A. Card over Today','The page is only as big as the food on it, so nothing is stretched and there is no empty half. Tapping a food turns the same card to that food, with a back arrow, so a pop-up never opens on top of another one.'],
+ a:['B. Side panel','The same shape as Today: calories on the left, food on the right at a readable width. It takes the whole screen, so one food still leaves space below. Tapping a food opens a pop-up.'],
+ c:['C. List and details','The food you pick opens beside the list, so amounts and nutrients change without any pop-up. It’s the fastest with several foods, and more than you need for one.'],
+ now:['Now','The iPhone page stretched across the iPad. The name and its amount sit at opposite edges, and the lower half is empty.']};
+const set=()=>S.n==1?[{n:'Chipotle Meal',c:615,p:37,k:69,f:8,a:1,u:'serving',st:.5}]:
+ [{n:'Chicken burrito bowl',c:510,p:38,k:52,f:11,a:1,u:'bowl',st:.5},{n:'Tortilla chips',c:135,p:2,k:18,f:2,a:2,u:'oz',st:.5},{n:'Guacamole',c:58,p:1,k:2,f:2,a:4,u:'oz',st:1},{n:'Lemonade',c:85,p:0,k:21,f:0,a:2,u:'cup',st:.5}];
+const S={v:'b',n:1,o:'w',l:'dark',meal:'Dinner',open:null,sel:0,done:''};let F=set(),timer;
+const r=Math.round,sum=k=>r(F.reduce((t,x)=>t+x[k]*x.a,0)),unit=x=>`${x.a} ${x.u}${x.a!=1&&x.u!='oz'?'s':''}`;
+const svg=(d,w=20)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={x:svg('<path d="M5 5l14 14M19 5L5 19"/>'),back:svg('<path d="M15 4l-8 8 8 8"/>'),chev:svg('<path d="M9 5l7 7-7 7"/>',16),ai:svg('<path d="M14 5l1.8 5.2L21 12l-5.2 1.8L14 19l-1.8-5.2L7 12l5.2-1.8zM5 3v4M3 5h4"/>'),minus:svg('<path d="M5 12h14"/>'),plus:svg('<path d="M5 12h14M12 5v14"/>'),save:svg('<path d="M7 4h10v16l-5-4-5 4z"/>',18),del:svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',18)};
+const nuts=(p,k,f)=>`<div class="nut">${[['#7fe3e6',p,'Protein'],['#f6cb80',k,'Carbs'],['#a8dcc4',f,'Fiber']].map(([c,v,t])=>`<div><i class="dot" style="background:${c}"></i><b>${v} g</b><span>${t}</span></div>`).join('')}</div>`;
+const total=()=>`<div class="tot"><div class="big">${sum('c').toLocaleString()}</div><small>calories</small></div>`;
+const rows=(pick)=>`<h3>${F.length} food${F.length==1?'':'s'}</h3>${F.map((x,i)=>`<div class="row ${pick&&i==S.sel?'picked':''}" ${pick?'style="padding:0 14px"':''}><button class="n" data-a="${pick?'sel':'open'}" data-i="${i}">${x.n}<small>${r(x.c*x.a)} cal</small></button>${pick?`<span style="color:var(--sec)">${unit(x)}</span>`:`<button class="pill" data-a="open" data-i="${i}">${unit(x)}</button>`}</div>`).join('')||'<p class="sum">You removed every food.</p>'}
+<button class="row" data-a="ai" ${pick?'style="padding:0 14px"':''}><span class="ai">${I.ai}</span><span class="n">Tell AI more</span><span class="chev">${I.chev}</span></button>`;
+const meal=()=>`<h3>Meal</h3><div class="meal">${['Breakfast','Lunch','Dinner','Snack'].map(m=>`<button data-a="meal" data-i="${m}" aria-pressed="${m==S.meal}">${m}</button>`).join('')}</div>`;
+const log=()=>`<button class="log" data-a="log">${F.length?`Log ${sum('c').toLocaleString()} cal to ${S.meal.toLowerCase()}`:'Done'}</button>`;
+const x=(q='')=>`<button class="x ${q}" data-a="close" aria-label="Close">${I.x}</button>`;
+const amount=i=>`<h3>Amount</h3><div class="amt"><button class="x" data-a="less" data-i="${i}" aria-label="Less">${I.minus}</button><div><b>${F[i].a}</b>${unit(F[i]).split(' ').slice(1).join(' ')}</div><button class="x" data-a="more" data-i="${i}" aria-label="More">${I.plus}</button></div><div class="act"><button data-a="save">${I.save}Save to my foods</button><button class="del" data-a="del" data-i="${i}">${I.del}Remove</button></div>`;
+const foodHead=(i,left,title)=>{const f=F[i];return`<div class="ct"><div class="tb">${left}<span>${title}</span><i></i></div><div class="tot" style="margin:8px 0 14px"><div class="big">${r(f.c*f.a)}</div><small>calories</small></div>${nuts(r(f.p*f.a),r(f.k*f.a),r(f.f*f.a))}</div>`};
+const foodCard=(i,w,left)=>`<div class="card" style="width:${w}px;top:50%;transform:translate(-50%,-50%);max-height:92%">${foodHead(i,left,'Edit food')}<div class="body"><h3 style="font-size:20px;padding-bottom:0">${F[i].n}</h3>${amount(i)}</div><div class="foot"><button class="log" data-a="shut">Update</button></div></div>`;
+const shut=`<button class="x" data-a="shut" aria-label="Close">${I.x}</button>`,back=`<button class="x" data-a="shut" aria-label="Back to all foods">${I.back}</button>`;
+const today=(W,H)=>{const w=S.o=='w';return`<div class="today"><div class="abs" style="background:var(--head);${w?'inset:0 auto 0 0;width:372px':'inset:0 0 auto;height:330px'};padding-top:84px"><div class="tot"><b style="font-size:22px">Today</b><small style="font-size:15px;margin-bottom:26px">Sunday, December 27</small><div class="big">1,240</div><small>calories left</small></div>${w?`<div style="margin-top:40px">${nuts(71,102,14)}</div>`:''}</div><div class="abs" style="${w?'left:432px;right:60px;top:70px':'left:62px;right:62px;top:360px'}">${[['Breakfast','Greek yogurt',180,'Granola',210],['Lunch','Turkey sandwich',420,'Apple',95]].map(m=>`<div class="mc"><h3 style="padding-top:14px">${m[0]}</h3><div class="row"><span class="n">${m[1]}</span>${m[2]}</div><div class="row" style="border:0"><span class="n">${m[3]}</span>${m[4]}</div></div>`).join('')}</div></div>`};
+function screen(){
+ const w=S.o=='w',W=w?1133:744,H=w?744:1133,o=S.open;
+ if(S.v=='now')return`<div class="abs" style="inset:0 0 auto;height:285px;background:var(--head);padding:32px 10px 0"><div class="tb">${x()}<span style="color:#fff">Check your food</span><i></i></div><div style="margin-top:22px">${total()}</div><div style="margin-top:18px">${nuts(sum('p'),sum('k'),sum('f'))}</div></div><div class="abs sc" style="inset:257px 0 90px;background:var(--bg);border-radius:28px 28px 0 0;padding:4px 20px">${rows()}${meal()}</div><div class="abs" style="inset:auto 20px 28px">${log()}</div>${o!=null?'<div class="dim"></div>'+foodCard(o,w?704:660,shut):''}`;
+ if(S.v=='b'){const body=o!=null?foodCard(o,560,back):`<div class="card" style="width:560px;top:50%;transform:translate(-50%,-50%);max-height:92%"><div class="ct"><div class="tb">${x()}<span>Check your food</span><i></i></div><div style="margin:8px 0 14px">${total()}</div>${nuts(sum('p'),sum('k'),sum('f'))}</div><div class="body">${rows()}${meal()}</div><div class="foot">${log()}</div></div>`;
+  return today(W,H)+(S.done?'':'<div class="dim"></div>'+body)}
+ if(S.v=='a'){const col=w?'left:442px;right:70px':'left:62px;right:62px';
+  return(w?`<div class="abs" style="inset:0 auto 0 0;width:372px;background:var(--head);padding:32px 18px"><div>${x()}</div><div style="text-align:center;color:#fff;font-size:22px;font-weight:600;margin:120px 0 26px">Check your food</div>${total()}<div style="margin-top:34px">${nuts(sum('p'),sum('k'),sum('f'))}</div></div>`:`<div class="abs" style="inset:0 0 auto;height:285px;background:var(--head);padding:32px 18px 0"><div class="tb">${x()}<span style="color:#fff">Check your food</span><i></i></div><div style="margin:18px 0">${total()}</div><div style="width:480px;margin:auto">${nuts(sum('p'),sum('k'),sum('f'))}</div></div>`)+`<div class="abs sc" style="${col};top:${w?40:290}px;bottom:96px">${rows()}${meal()}</div><div class="abs" style="${col};bottom:32px">${log()}</div>${o!=null?'<div class="dim"></div>'+foodCard(o,560,shut):''}`}
+ const i=Math.min(S.sel,F.length-1),L=w?430:320;
+ return`<div class="abs" style="inset:0 0 auto;height:92px;background:var(--head);padding:36px 18px 0"><div class="tb">${x()}<span style="color:#fff">Check your food<small style="display:block;font-weight:400;font-size:14px;color:var(--hs)">${sum('c').toLocaleString()} cal in all</small></span><i></i></div></div>
+ <div class="abs sc" style="left:0;width:${L}px;top:92px;bottom:0;padding:4px 14px 110px;border-right:1px solid var(--line)">${rows(true)}${meal().replace('class="meal"','class="meal" style="flex-wrap:wrap"')}</div><div class="abs" style="left:14px;width:${L-28}px;bottom:32px">${log().replace(/ to \w+</,'<')}</div>
+ ${i>=0?`<div class="abs" style="left:${L+(w?52:24)}px;right:${w?52:24}px;top:${w?128:124}px"><div style="border-radius:30px;overflow:hidden">${foodHead(i,'<i></i>',F[i].n)}</div>${amount(i)}</div>`:''}`}
+function draw(){
+ document.querySelectorAll('.seg').forEach(g=>{const k=g.dataset.k;g.innerHTML=opts[k].map(([v,t])=>`<button data-k="${k}" data-v="${v}" aria-pressed="${S[k]==v}">${t}</button>`).join('')});
+ $('#about').innerHTML=`<h2>${about[S.v][0]}</h2><p>${about[S.v][1]}</p>`;
+ const w=S.o=='w',s=$('#scr'),keep=s.querySelector('.sc,.body')?.scrollTop||0;s.className=S.l=='light'?'light':'';s.style.width=(w?1133:744)+'px';s.style.height=(w?744:1133)+'px';
+ s.innerHTML=`<div class="stat"><span>6:19 PM&nbsp; Sun Dec 27</span><span>100%</span></div>${screen()}<div class="home"></div>${S.done?`<div class="done" role="status">${S.done}</div>`:''}`;
+ const c=s.querySelector('.sc,.body');if(c)c.scrollTop=keep;fit()}
+function fit(){const w=S.o=='w',W=(w?1133:744)+44,H=(w?744:1133)+44,k=Math.min($('main').clientWidth-40,W,w?9999:W*.86)/W;$('#pad').style.transform=`scale(${k})`;$('#fit').style.width=W*k+'px';$('#fit').style.height=H*k+'px'}
+function say(t){S.done=t;clearTimeout(timer);timer=setTimeout(()=>{S.done='';draw()},2200)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.k){S[d.k]=d.k=='n'?+d.v:d.v;S.open=null;S.done='';if(d.k=='n'){F=set();S.sel=0}return draw()}
+ const i=d.i,f=F[i];
+ switch(d.a){case'open':S.open=+i;break;case'sel':S.sel=+i;break;case'shut':S.open=null;break;case'meal':S.meal=i;break;
+ case'less':f.a=Math.max(f.st,f.a-f.st);break;case'more':f.a+=f.st;break;case'del':F.splice(i,1);S.open=null;S.sel=0;break;
+ case'save':say('Saved to your foods');break;case'ai':say('Opens the box to type a correction');break;
+ case'log':say(F.length?`Logged ${sum('c').toLocaleString()} cal to ${S.meal.toLowerCase()}`:'Closed');F=set();break;case'close':say('Closed');break}
+ draw()});
+const ro=new ResizeObserver(fit);ro.observe($('main'));draw();
+}</script></body></html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Foods logged more than once</title>
+<meta name="claude:search" content="An interactive phone mockup of a calorie tracker's Today page comparing three ways to show that one food was logged several times: amounts added up, a row that opens in place, and a count tag. Tap foods to try each one, and switch between light and dark.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--pg:light-dark(#cfe6e8,#08161a);--pi:light-dark(#0c2a31,#ecf6f7);--ps:light-dark(#3d5b61,#a3bfc4);--pa:light-dark(#0b4a57,#7fe3e6);--pc:light-dark(#fff,#12282e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pi);font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1060px;margin:auto;padding:30px 18px 60px;display:grid;gap:26px 60px;grid-template-columns:minmax(0,1fr)}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.06;letter-spacing:-.02em;margin:0 0 18px;text-wrap:balance}
+h2{font-size:22px;margin:0 0 4px}p{margin:0 0 12px;max-width:60ch}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:3px solid var(--pa);outline-offset:2px}
+.pick{display:grid;gap:8px;margin:0 0 20px}
+.pick button{display:flex;gap:14px;align-items:center;background:var(--pc);border-radius:16px;padding:11px 16px;min-height:54px}
+.pick b{display:block;font-weight:600}.pick small{font-size:15px;color:var(--ps)}
+.pick button[aria-pressed=true]{background:var(--pa);color:light-dark(#fff,#0a1020)}.pick button[aria-pressed=true] small{color:inherit;opacity:.85}
+.tools{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:14px}.tools button{background:var(--pc);border-radius:22px;min-height:44px;padding:0 18px}
+ul{margin:0;padding:0;list-style:none}.fix li{padding:12px 0;border-top:1px solid light-dark(#1a2b5826,#ffffff24)}.fix b{display:block;font-weight:600}.fix span{color:var(--ps)}
+@media(min-width:880px){main{grid-template-columns:minmax(0,1fr) 392px;align-items:start}.ph{grid-column:2;grid-row:1/3;position:sticky;top:24px}}
+#p{position:relative;width:100%;max-width:392px;height:730px;margin:auto;border-radius:48px;border:9px solid #05070c;overflow:hidden;font-size:17px;line-height:1.3;
+--h:#0b4a57;--hs:#b3d9dd;--bg:#fff;--card:#f0f7f9;--ink:#111b1f;--sec:#546367;--ac:#00707e;--fill:#e0eef0;--line:#dfe5e6;--lb:#d5eddf;--lt:#1b613e;--bb:#f6ead4;--bt:#745000;--sb:#f9dfda;--st:#96402a;--btn:#0b4a57;background:var(--h);color:var(--ink)}
+#p.d{--h:#0f3841;--bg:#0f1618;--card:#1a2428;--ink:#f3f4f7;--sec:#a6b1b6;--ac:#45c3ce;--fill:#22343a;--line:#263439;--lb:#33503f;--lt:#b5e4c8;--bb:#50492f;--bt:#f0dcae;--sb:#51403d;--st:#f3c4b8;--btn:#0b7e8c}
+.top{color:#fff;text-align:center;padding:20px 0 16px}.top b{display:block;font-size:54px;line-height:1;font-weight:600;letter-spacing:-.02em;margin-top:8px}.top small{color:var(--hs);font-size:15px}
+.pg{position:absolute;inset:148px 0 0;background:var(--bg);border-radius:28px 28px 0 0;overflow-y:auto;scrollbar-width:none;padding:12px 10px 30px}
+.meal{background:var(--card);border-radius:22px;overflow:hidden;margin-bottom:12px;padding-bottom:6px}
+.mh{display:flex;justify-content:space-between;padding:11px 16px;font-weight:600;margin-bottom:4px}
+.r{display:flex;width:100%;gap:14px;align-items:baseline;justify-content:space-between;padding:11px 16px;min-height:44px}
+.r:active,.log:active{background:var(--fill)}
+.r .c,.log .c{font-variant-numeric:tabular-nums;flex:none}.am{font-size:15px;color:var(--sec);margin-left:8px;font-variant-numeric:tabular-nums}.nb{white-space:nowrap}
+.tag{display:inline-block;font-size:13px;font-weight:500;line-height:20px;padding:0 8px;border-radius:10px;background:var(--fill);color:var(--ac);margin-left:7px;white-space:nowrap}
+.dup{display:inline-block;width:11px;height:11px;vertical-align:-1px;margin-left:5px;stroke:var(--sec)}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.chv{display:inline-block;width:13px;height:13px;margin-left:6px;vertical-align:-1px;transition:transform .25s;color:var(--ac)}.open .chv{transform:rotate(180deg)}
+.logs{display:grid;grid-template-rows:0fr;transition:grid-template-rows .28s ease}.open+.logs{grid-template-rows:1fr}.logs>div{overflow:hidden;visibility:hidden;transition:visibility .28s}.open+.logs>div{visibility:visible}
+.log{display:grid;grid-template-columns:86px 1fr auto;width:100%;align-items:center;min-height:44px;padding:0 16px 0 30px;font-size:16px}.log .t{color:var(--sec);font-size:15px}.log .a{color:var(--ac)}.log .c{color:var(--sec)}
+.dim{position:absolute;inset:0;background:#0006;opacity:0;pointer-events:none;transition:opacity .25s;z-index:3}.dim.on{opacity:1;pointer-events:auto}
+.sh{position:absolute;z-index:4;inset:auto 0 0;background:var(--bg);border-radius:34px 34px 38px 38px;transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);padding:16px 20px 26px;visibility:hidden}.sh.on{transform:none;visibility:visible}
+#amt{z-index:6}#d2{z-index:5}
+.sh h3{margin:0;font-size:17px;text-align:center;padding:0 46px}.sh .sub{text-align:center;color:var(--sec);font-size:15px;margin:0 0 12px}
+.x{position:absolute;top:12px;left:14px;width:44px;height:44px;border-radius:50%;background:var(--fill);display:grid;place-items:center;color:var(--ac)}
+.sh .log{grid-template-columns:1fr auto 20px;padding:0;min-height:58px;border-top:1px solid var(--line);font-size:17px}.sh .log small{display:block;color:var(--sec);font-size:15px}.sh .log .c{color:var(--ink)}.sh .log svg{width:13px;margin-left:8px;color:var(--sec)}
+.st{display:flex;align-items:center;justify-content:space-between;background:var(--fill);border-radius:24px;padding:10px;margin:14px 0}.st button{width:52px;height:52px;border-radius:50%;background:var(--bg);color:var(--ac);font-size:26px;text-align:center}.st b{font-size:32px;font-weight:600}
+.sv{display:block;width:100%;height:50px;border-radius:25px;background:var(--btn);color:#fff;text-align:center;font-weight:600}.del{display:block;width:100%;min-height:44px;text-align:center;color:light-dark(#c9302c,#c9302c);margin-top:6px}#p.d .del{color:#ff7a72}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main>
+<div><h1>Foods logged more than once</h1>
+<div class="pick" id="pick"></div>
+<div aria-live="polite" id="say"></div></div>
+<div class="ph"><div id="p"><div class="top"><small>Today</small><b id="left"></b><small>calories left</small></div><div class="pg" id="pg"></div>
+<div class="dim" id="d1"></div><div class="sh" id="list" role="dialog" aria-label="Logged foods"></div><div class="dim" id="d2"></div><div class="sh" id="amt" role="dialog" aria-label="Change the amount"></div></div>
+<div class="tools"><button id="mode">Dark</button><button id="reset">Start over</button></div></div>
+<div><h2>Fixes that come with any option</h2><ul class="fix" id="fix"></ul></div>
+</main>
+<script>{
+const $=i=>document.getElementById(i);
+const start=()=>[
+ {n:'Greek Yogurt',m:'Breakfast',l:[[170,'g',150,'8:10 AM']]},
+ {n:'Yough Vegetable Pizza',m:'Lunch',l:[[193,'g',346,'12:20 PM']]},
+ {n:'Yough Cheese Pizza',m:'Lunch',l:[[100,'g',206,'12:21 PM'],[50,'g',103,'12:58 PM']]},
+ {n:'Iced Coffee With Oat Milk',m:'Lunch',l:[[1,'cup',90,'12:22 PM'],[300,'g',120,'1:15 PM']]},
+ {n:'Chocolate Chip Cookie',m:'Snack',l:[[1,'cookie',140,'3:02 PM'],[1,'cookie',140,'3:20 PM'],[1,'cookie',140,'4:05 PM']]}];
+const opts={
+ a:['A','Amounts added up','“100 + 50 g”','The row shows what you logged each time. It adds no icon, and it still works when the units differ, like 1 cup + 300 g. Past three logs it goes back to a total, like “250 g in 5 logs”. A tap opens the list.'],
+ b:['B','Opens in place','A small arrow, and the logs unfold under the row','My pick. The row keeps its total. Tapping it unfolds each log inside the meal card, and tapping a log opens the same amount sheet as any other food. The sheet that was jumping is gone.'],
+ c:['C','Count tag','“150 g” and a small “2 logs” tag','The total stays, with the number of logs in a tag beside it. It’s the clearest at a glance, but it adds one more thing to the row. A tap opens the list.'],
+ now:['','Now','The two squares from Codex','The squares are the symbol iPhones use for Copy, so they don’t say “logged twice”. When units differ, the row says “Logged 2 times” and shows them as well.']};
+const fixes=[
+ ['The jump and the blank space','Now the sheet snaps from short to full height in one frame, and its bottom third stays blank while the editor slides in. Going back snaps it short again. Fixed: the list never changes size. In B there is no list sheet at all.'],
+ ['A log opens like any other food','Now a log opens the long editor, while every other food opens the small amount sheet. Fixed: logs open the amount sheet too, with “Edit food” there for everything else.'],
+ ['Saving keeps your place','Now saving or deleting one log closes everything, even with other logs left. Fixed: you go back to where you were, with the new total.'],
+ ['No more Copy symbol','The two squares go away in all three options.']];
+let G=start(),o='b',open={},sel=null,cur=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt()+';');
+const u=(a,x)=>a+' '+(x==='g'||a===1?x:x+'s'),sum=g=>g.l.reduce((t,x)=>t+x[2],0);
+const same=g=>g.l.every(x=>x[1]===g.l[0][1]),tot=g=>u(g.l.reduce((t,x)=>t+x[0],0),g.l[0][1]);
+const chev='<svg class="chv" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 5l4 4 4-4"/></svg>',right='<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2l5 5-5 5"/></svg>';
+const dup='<svg class="dup" viewBox="0 0 22 22" aria-hidden="true"><rect x="7" y="2" width="13" height="13" rx="3"/><path d="M4 7a2 2 0 0 0-2 2v8a3 3 0 0 0 3 3h8a2 2 0 0 0 2-2"/></svg>';
+function am(g){const n=g.l.length;if(n===1)return `<span class="am nb">${u(...g.l[0])}</span>`;
+ const total=same(g)?tot(g):'';
+ if(o==='a')return `<span class="am">${n>3?(total?total+' in ':'')+n+' logs':same(g)?g.l.map(x=>x[0]).join(' + ')+' '+(g.l[0][1]==='g'?'g':g.l[0][1]+'s'):g.l.map(x=>`<span class="nb">${u(...x)}</span>`).join(' + ')}</span>`;
+ if(o==='b')return `<span class="am nb">${total||n+' logs'}${chev}</span>`;
+ if(o==='c')return ` <span class="nb">${total?`<span class="am">${total}</span>`:''}<span class="tag">${n} logs</span></span>`;
+ return `<span class="am nb">${total||'Logged '+n+' times'}${dup}</span>`}
+function draw(){
+ $('left').textContent=(2350-G.reduce((t,g)=>t+sum(g),0)).toLocaleString();
+ $('pg').innerHTML=[['Breakfast','b'],['Lunch','l'],['Snack','s']].map(([m,k])=>{const gs=G.filter(g=>g.m===m);return gs.length?`<section class="meal"><div class="mh" style="background:var(--${k}b);color:var(--${k}t)"><span>${m}</span><span>${gs.reduce((t,g)=>t+sum(g),0)}</span></div>${gs.map(g=>{const i=G.indexOf(g),ex=o==='b'&&g.l.length>1;return `<button class="r ${ex&&open[g.n]?'open':''}" data-g="${i}" ${ex?`aria-expanded="${!!open[g.n]}"`:''}><span>${esc(g.n)}${am(g)}</span><span class="c">${sum(g)}</span></button>${ex?`<div class="logs"><div>${g.l.map((x,j)=>`<button class="log" data-g="${i}" data-l="${j}"><span class="t">${x[3]}</span><span class="a">${u(...x)}</span><span class="c">${x[2]}</span></button>`).join('')}</div></div>`:''}`}).join('')}</section>`:''}).join('');
+ if(sel)drawList()}
+function drawList(){const g=sel;$('list').innerHTML=`<button class="x" data-close aria-label="Close"><svg width="16" viewBox="0 0 16 16"><path d="M3 3l10 10M13 3L3 13"/></svg></button><h3>${esc(g.n)}</h3><p class="sub">${same(g)?tot(g)+', ':''}${sum(g)} calories</p>${g.l.map((x,j)=>`<button class="log" data-g="${G.indexOf(g)}" data-l="${j}"><span>${u(...x)}<small>${x[3]}</small></span><span class="c">${x[2]}</span>${right}</button>`).join('')}`}
+function show(id,dim,on){$(id).classList.toggle('on',on);$(dim).classList.toggle('on',on)}
+function amount(i,j){const x=G[i].l[j];cur={i,j,a:x[0],per:x[2]/x[0]};drawAmt();show('amt','d2',true)}
+function drawAmt(){const {i,j,a,per}=cur,x=G[i].l[j];$('amt').innerHTML=`<h3>${esc(G[i].n)}</h3><p class="sub">Logged at ${x[3]}</p><div class="st"><button data-s="-1" aria-label="Less">−</button><span style="text-align:center"><b>${a}</b> ${x[1]==='g'||a===1?x[1]:x[1]+'s'}<br><span style="color:var(--sec);font-size:15px">${Math.round(a*per)} calories</span></span><button data-s="1" aria-label="More">+</button></div><button class="sv" data-save>Save</button><span class="del" style="color:var(--ac);line-height:44px;margin:0">Edit food</span><button class="del" data-del>Delete this log</button>`}
+$('p').addEventListener('click',e=>{const t=e.target.closest('button');
+ if(e.target.id==='d1'||t&&'close'in t.dataset){sel=null;return show('list','d1',false)}
+ if(e.target.id==='d2')return show('amt','d2',false);if(!t)return;const d=t.dataset;
+ if(d.s){const x=G[cur.i].l[cur.j],s=x[1]==='g'?10:1;cur.a=Math.max(s,cur.a+d.s*s);return drawAmt()}
+ if('save'in d||'del'in d){const g=G[cur.i];if('del'in d){g.l.splice(cur.j,1);if(!g.l.length)G.splice(cur.i,1);if(g.l.length<2&&sel){sel=null;show('list','d1',false)}}else{const x=g.l[cur.j];x[0]=cur.a;x[2]=Math.round(cur.a*cur.per)}show('amt','d2',false);return draw()}
+ if(d.l)return amount(+d.g,+d.l);
+ if(d.g){const g=G[d.g];if(g.l.length===1)return amount(+d.g,0);
+  if(o==='b'){open[g.n]=!open[g.n];t.classList.toggle('open',open[g.n]);t.setAttribute('aria-expanded',open[g.n]);return}
+  sel=g;drawList();show('list','d1',true)}});
+function pick(){$('pick').innerHTML=Object.entries(opts).map(([k,v])=>`<button data-o="${k}" aria-pressed="${k===o}"><span><b>${v[0]?v[0]+'. ':''}${v[1]}</b><small>${v[2]}</small></span></button>`).join('');$('say').innerHTML=`<p>${opts[o][3]}</p>`}
+$('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;o=b.dataset.o;sel=null;open=o==='b'?{'Yough Cheese Pizza':true}:{};show('list','d1',false);show('amt','d2',false);pick();draw();$('pick').querySelector(`[data-o=${o}]`).focus()});
+$('mode').onclick=()=>{$('mode').textContent=$('p').classList.toggle('d')?'Light':'Dark'};
+$('reset').onclick=()=>{G=start();sel=null;show('list','d1',false);show('amt','d2',false);draw()};
+$('fix').innerHTML=fixes.map(f=>`<li><b>${f[0]}</b><span>${f[1]}</span></li>`).join('');
+open={'Yough Cheese Pizza':true};pick();draw();
+}</script></body></html>

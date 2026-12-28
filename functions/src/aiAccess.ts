@@ -10,7 +10,13 @@ export function enabled() {
 export function sandboxEnabled() {
   return process.env.AI_SUBSCRIPTIONS_SANDBOX_ENABLED === "true";
 }
+// Version 1.2 has no way to send Apple's proof or show the plans, so its AI stays free while this is on.
+export const oldApp = "old_app";
+export function oldAppsFree() {
+  return enabled() && process.env.AI_SUBSCRIPTIONS_OLD_APPS_FREE === "true";
+}
 export function enforceAccount(account: string | undefined | null) {
+  if (account === oldApp) return !oldAppsFree() && enabled();
   return enabled() || (sandboxEnabled() && typeof account === "string" && account.startsWith("sandbox_"));
 }
 

@@ -19,12 +19,15 @@
 
 ## Server configuration
 
-Enforcement is off by default. Sandbox verification can be enabled separately in the same Firebase project for staged testing: Apple-signed sandbox identities use sandbox-prefixed account documents, distinct from production balances, and are reconciled only with Apple’s sandbox API. Production remains in open rollout while the production flag is false. Both environments share existing App Check and Gemini rate limits. The standalone sandbox V2 notification endpoint always validates against Apple’s sandbox environment.
+Subscriptions have been on since 2026-12-28 for everyone on 2.0. Version 1.2 can't send Apple's proof or show the plans, so its AI stays free while `AI_SUBSCRIPTIONS_OLD_APPS_FREE` is `true`. Only the five AI routes 1.2 calls accept a request with no proof. A proof that fails verification is refused, and everything only 2.0 uses (status, upload passes, Describe previews) always needs one. A copy of 2.0 that can't get its proof from Apple is treated like 1.2 on those five routes.
+
+Sandbox identities (Xcode, TestFlight and App Review) use sandbox-prefixed account documents, separate from App Store balances, and are reconciled only with Apple's sandbox API. Both share App Check and the Gemini rate limits.
 
 | Name | Value |
 | --- | --- |
-| AI_SUBSCRIPTIONS_ENABLED | Set to true only after the client sends verified identity on all AI routes and existing devices re-register. |
-| AI_SUBSCRIPTIONS_SANDBOX_ENABLED | Set to true for staged sandbox testing while production enforcement stays false. |
+| AI_SUBSCRIPTIONS_ENABLED | `true`. `false` makes AI free for every App Store user again. |
+| AI_SUBSCRIPTIONS_SANDBOX_ENABLED | `true`. Checks TestFlight and Xcode builds even when the line above is `false`. |
+| AI_SUBSCRIPTIONS_OLD_APPS_FREE | `true` keeps AI free on version 1.2. `false` ends it: AI on 1.2 then shows an error until people update. |
 | APPLE_STORE_ENVIRONMENT | sandbox or production |
 | APPLE_APP_ID | Numeric App Store app ID |
 | APPLE_ISSUER_ID | Apple issuer UUID |
@@ -40,11 +43,10 @@ The bundled public [Apple Root CA G3](https://www.apple.com/certificateauthority
 * Map plan values open, free (left, ended), subscribed (period, trial, renews, expiresAt in Unix milliseconds) and included to CanopyAIAccess. Show the ended sheet once per transition. A stopped renewal retains access through expiration. An ended subscription goes to zero free uses. Set included to true in the private aiAccess/{account} Firestore document to grant complimentary access, using the account hash returned by aiAccessStatus. Remove that field to revoke. Never grant clients Firestore write access.
 * Use X-AI-Automatic equal to 1 for unattended non-Describe work. Free users cannot run it. HTTP 402 prompts for a plan. HTTP 429 indicates quota or outstanding reservations. Existing Gemini daily and IP limits remain in force for everyone.
 * For Describe, POST analyzeFoodText with describePreview true. Keep the returned previewId on the results. After a food is logged, POST aiDescribeLogged with {"previewId":"..."}. One receipt covers all foods from one response. A saved food or recipe may carry the receipt until logged. The client queues confirmations across offline periods. Repeated delivery is safe. The server deletes redeemed receipts and cleans up unused receipts after 30 days. The log is local, so confirmation depends on the client reporting it. Previews still consume Gemini capacity.
-* Keep the current open rollout until the StoreKit purchase, restore, eligibility, status refresh and authentication work is finished. The paywall uses StoreKit in real builds; the debug AI_PLAN previews simulate a purchase. Do not enable enforcement until sandbox and production verification, device registration, automatic-call markers, and end-to-end purchase reconciliation are verified. Test a real Apple sandbox account, renewal, billing grace, refund, reinstall, other device, and disabled access before enabling production.
 
 ## Testing purchases
 
-Purchases made in a development build or through TestFlight use Apple's sandbox and are never charged. The live App Store version is not affected: `AI_SUBSCRIPTIONS_ENABLED` stays `false`, so everyone there keeps AI as it is.
+Purchases made in a development build or through TestFlight use Apple's sandbox and are never charged. Version 1.2 on the App Store is not affected.
 
 ### What has to be ready first
 
@@ -106,23 +108,21 @@ Refunds can't be started from this app: Apple's sandbox only accepts them throug
 
 If a purchase goes through but AI stays locked, note the time and **Your ID**, then look at the logs of `aiAccessStatus` and `appStoreSandboxNotifications`.
 
-### Before turning it on for everyone
+### On release day
 
-1. All checks above pass on a TestFlight build.
-2. Apple's test notification reaches both URLs.
-3. Production needs the real Apple app ID, which is set, and one real purchase after release.
-4. Version 1.2 doesn't send Apple's proof, so its AI features stop working the moment `AI_SUBSCRIPTIONS_ENABLED` is `true`. Wait until enough people have 2.0.
+1. Buy one real subscription in the App Store version and check that it unlocks. This can't be tested before release.
+2. App Store accounts are new, so anyone who had complimentary access in TestFlight needs it again: copy **Your ID** from the App Store version and set `included` to `true` on `aiAccess/{ID}`.
 
 ## Local checks
 
 Use Node 22 and JDK 21. Run npm ci and npm test in functions. The tests use the Firestore emulator and mocked Apple responses. They do not require a private key or a live Apple transaction.
 
-## Staged deployment
+## Deployment
 
-Keep `AI_SUBSCRIPTIONS_ENABLED=false` and set `AI_SUBSCRIPTIONS_SANDBOX_ENABLED=true` in the ignored `functions/.env.calorie-tracker-364e3`. Deploy subscription-dependent functions only; this branch does not include all recent website and food sharing functions from main. Do not deploy every function from this branch.
+The settings are in the ignored `functions/.env.calorie-tracker-364e3` of the main checkout. Deploy from there, by name only. An older branch or settings file would turn subscriptions off, or break AI on version 1.2.
 
 ```sh
 firebase deploy --project calorie-tracker-364e3 --only functions:aiAccessStatus,functions:appStoreNotifications,functions:appStoreSandboxNotifications,functions:aiDescribeLogged,functions:analyzeFoodText,functions:analyzeFoodPhoto,functions:analyzeFoodChat,functions:estimatePlatePortions,functions:generateWeeklyInsight,functions:aiJobRegisterDevice,functions:aiJobSubmit,functions:aiJobResults,functions:aiJobDelete,functions:aiJobWorker,functions:aiJobCleanup
 ```
 
-Set the App Store Connect production and sandbox notification URLs to the exact corresponding URLs printed by Firebase, using V2. Verify sandbox transactions before enabling production enforcement.
+Set the App Store Connect production and sandbox notification URLs to the exact corresponding URLs printed by Firebase, using V2.

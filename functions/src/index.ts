@@ -1,4 +1,4 @@
-import { describe, enabled, sandboxEnabled, logDescription, withAccess } from "./aiAccess.js";
+import { describe, enabled, oldApp, oldAppsFree, sandboxEnabled, logDescription, withAccess } from "./aiAccess.js";
 import { accountFor, identify, createAccessEndpoint, type AppleIdentity } from "./appleSubscriptions.js";
 export { appStoreNotifications, appStoreSandboxNotifications } from "./appleSubscriptions.js";
 import { onRequest, Request } from "firebase-functions/v2/https";
@@ -20,7 +20,7 @@ import { createSubmitFoods } from "./foodQueue.js";
 import { eatenPortion, isPlausibleLookup, withServingFields } from "./eatenAmount.js";
 
 admin.initializeApp();
-export const aiAccessStatus = createAccessEndpoint(verifyAIRequestIdentity);
+export const aiAccessStatus = createAccessEndpoint(req => verifyAIRequestIdentity(req));
 
 const usdaApiKeySecret = defineSecret("USDA_API_KEY");
 const geminiApiKeySecret = defineSecret("GEMINI_API_KEY");
@@ -204,7 +204,13 @@ function isValidClientInstanceId(value: string): boolean {
   return /^[a-zA-Z0-9_-]{16,128}$/.test(value);
 }
 
-async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
+/**
+ * Who must send Apple's proof once subscriptions are on: everyone, everyone but version 1.2 (only for the
+ * routes it calls), or no one (sharing foods, which has nothing to do with a subscription).
+ */
+type AppleProof = "required" | "optionalForOldApps" | "unused";
+
+async function verifyAIRequestIdentity(req: HttpRequest, proof: AppleProof = "required"): Promise<{
   ok: boolean;
   status?: number;
   error?: string;
@@ -238,9 +244,11 @@ async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
   }
 
   let apple: AppleIdentity | undefined;
-  if (enabled() || sandboxEnabled()) {
+  // A proof that is sent but fails verification is refused, never treated as an old app.
+  const isOldApp = proof === "optionalForOldApps" && oldAppsFree() && !req.get("X-Apple-App-Transaction");
+  if (proof !== "unused" && (enabled() || sandboxEnabled())) {
     try { apple = await identify(req); } catch { /* Unverified proofs cannot grant access. */ }
-    if (enabled() && !apple) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
+    if (enabled() && !apple && !isOldApp) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
   }
   const ipAddress = extractClientIp(req);
   const identityHash = toSha256(`${appId}:${clientInstanceId}`);
@@ -251,7 +259,7 @@ async function verifyAIRequestIdentity(req: HttpRequest): Promise<{
     appleId: apple?.id,
     appleEnvironment: apple?.environment,
     identity: {
-      account: apple ? accountFor(apple.id, apple.environment) : undefined,
+      account: apple ? accountFor(apple.id, apple.environment) : isOldApp ? oldApp : undefined,
       appId,
       clientInstanceId,
       identityHash,
@@ -354,7 +362,7 @@ async function authorizeAIRequest(
   res: HttpResponse,
   geminiUnits: number
 ): Promise<VerifiedAIRequestIdentity | false> {
-  const identityResult = await verifyAIRequestIdentity(req);
+  const identityResult = await verifyAIRequestIdentity(req, "optionalForOldApps");
   if (!identityResult.ok || !identityResult.identity) {
     res.status(identityResult.status ?? 401).json({ error: identityResult.error ?? "Unauthorized request." });
     return false;
@@ -3518,6 +3526,12 @@ export const analyzeFoodText = onRequest(
         return;
       }
 
+      // Only 2.0 asks for a preview, so a missing proof here is never version 1.2.
+      if (body.describePreview === true && authorized.account === oldApp) {
+        res.status(401).json({ error: "Refresh your App Store transaction." });
+        return;
+      }
+
       const apiKey = geminiApiKeySecret.value();
       const run = () => performAITextAnalysis(apiKey, mealText, portionMeasurementPreference);
       const result = body.describePreview === true
@@ -3713,7 +3727,7 @@ export const {
   aiJobWorker,
   aiJobCleanup
 } = createAIJobFunctions({
-  verifyIdentity: verifyAIRequestIdentity,
+  verifyIdentity: (req) => verifyAIRequestIdentity(req),
   reserveQuota: (owner, req, units) =>
     enforceGeminiQuota({ ...owner, ipHash: toSha256(extractClientIp(req)) }, units),
   quotaUnits: (payload) => {
@@ -3752,4 +3766,4 @@ export const {
   }
 });
 export { foodList, foodListPush } from "./foodList.js";
-export const submitFoods = createSubmitFoods({ verifyIdentity: verifyAIRequestIdentity });
+export const submitFoods = createSubmitFoods({ verifyIdentity: (req) => verifyAIRequestIdentity(req, "unused") });

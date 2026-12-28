@@ -643,7 +643,7 @@
 				INFOPLIST_FILE = "Calorie-Tracker-Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Calorie Tracker";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -673,7 +673,7 @@
 				INFOPLIST_FILE = "Calorie-Tracker-Share-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Calorie Tracker";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -749,7 +749,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker saves the weight you log in the app to Health.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Calorie Tracker uses your photo library to analyze food photos and, if you turn it on, to find recent nutrition screenshots you can log.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -812,7 +812,7 @@
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Calorie Tracker saves the weight you log in the app to Health.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Calorie Tracker uses your step count to adjust your daily calorie goal.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Calorie Tracker uses your photo library to analyze food photos and, if you turn it on, to find recent nutrition screenshots you can log.";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -927,7 +927,7 @@
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Calorie-Tracker-Widgets-Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -958,7 +958,7 @@
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Calorie-Tracker-Widgets-Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -986,7 +986,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1012,7 +1012,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1088,7 +1088,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1116,7 +1116,7 @@
 				CURRENT_PROJECT_VERSION = 2;
 				DEVELOPMENT_TEAM = 5TGUM38DL9;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

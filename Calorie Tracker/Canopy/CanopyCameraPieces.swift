@@ -5,8 +5,7 @@ extension View {
     func canopyCameraChrome() -> some View {
         navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
-            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .canopyClearBar()
             .toolbarVisibility(.hidden, for: .tabBar)
             .canopyAlwaysDark()
     }
@@ -38,7 +37,7 @@ struct CanopyCameraUnavailable: View {
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                .canopyTap(.glass)
+                .canopyGlassTap()
                 .buttonBorderShape(.capsule)
             }
         }
@@ -84,7 +83,7 @@ struct CanopyNoteBar: View {
                 .padding(.vertical, 12)
                 .frame(minHeight: Self.height)
                 // Behind the field, not on it: glass makes a field dark, and its keyboard with it.
-                .background { Color.clear.glassEffect(.regular.interactive(), in: .rect(cornerRadius: Self.height / 2)) }
+                .background { Color.clear.canopyGlass(.interactive, in: .rect(cornerRadius: Self.height / 2)) }
                 .onChange(of: text) { _, new in
                     // A field that grows takes return as a new line.
                     guard new.contains("\n") else { return }

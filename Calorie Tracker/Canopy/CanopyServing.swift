@@ -275,7 +275,7 @@ struct CanopyServingButton: View {
             .contentTransition(.numericText())
             .padding(.horizontal, isBeside ? 8 : isQuiet ? 0 : 12)
             .padding(.vertical, isBeside ? 12 : 7)
-            .glassEffect(isQuiet ? .identity : .regular.interactive(), in: .capsule)
+            .canopyGlass(isQuiet ? .identity : .interactive, in: .capsule)
             .frame(minWidth: isBeside ? nil : 44, minHeight: isBeside ? nil : 44, alignment: !isQuiet ? .center : typeSize.isAccessibilitySize ? .leading : .trailing)
             .contentShape(.rect)
     }
@@ -410,7 +410,7 @@ struct CanopyServingButton: View {
         } label: {
             Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity)
         }
-        .canopyTap(.glassProminent)
+        .canopyProminentTap()
         .tint(Canopy.button)
         .controlSize(.large)
         .disabled(isZeroTyped)
@@ -659,7 +659,7 @@ struct CanopyAmountControl: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: 26, height: 26)
         }
-        .buttonStyle(.glass)
+        .canopyGlassButton(.circle)
         .buttonBorderShape(.circle)
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel(title)

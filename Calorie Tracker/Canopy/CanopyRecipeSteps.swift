@@ -100,7 +100,7 @@ struct CanopyRecipeSteps: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: 26, height: 26)
         }
-        .buttonStyle(.glass)
+        .canopyGlassButton(.circle)
         .buttonBorderShape(.circle)
         .accessibilityLabel(title)
     }

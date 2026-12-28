@@ -232,7 +232,7 @@ struct CanopyLogFoodButton: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 .frame(maxWidth: .infinity, minHeight: 56)
             }
-            .canopyTap(.glassProminent)
+            .canopyProminentTap()
             .tint(Canopy.button)
             .accessibilityLabel(label)
             .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))

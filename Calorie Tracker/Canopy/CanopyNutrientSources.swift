@@ -380,7 +380,7 @@ private struct CanopyNutrientSourcesSheet: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
             }
-            .buttonStyle(.glass)
+            .canopyGlassButton()
             .disabled(estimating != nil)
             .padding(.top, 12)
         }

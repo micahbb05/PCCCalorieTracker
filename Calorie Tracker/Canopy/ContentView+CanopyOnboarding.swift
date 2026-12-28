@@ -237,12 +237,11 @@ extension ContentView {
         AlpineWelcome()
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .canopyClearBar()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 CanopySetupTitle()
-            }.sharedBackgroundVisibility(.hidden)
+            }.canopyNoBarGlass()
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Skip") {
                     skipOnboarding()
@@ -552,8 +551,7 @@ extension ContentView {
         }
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .canopyClearBar()
         .alpineBar {
             AlpineAction(title: "Start tracking") {
                 for key in trackedNutrientKeys where nutrientGoals[key] == nil {

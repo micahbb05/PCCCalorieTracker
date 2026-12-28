@@ -77,7 +77,7 @@ struct CanopyBreakPage: View {
                 .frame(minHeight: 30)
             }
         }
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             if hasChanges {
                 CanopyMainButton(title: BreakPlan(until: chosen, from: today, changing: plan).startTitle) {
                     onSave(BreakPlan(until: chosen, from: today, changing: plan))

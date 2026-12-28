@@ -82,11 +82,11 @@ struct CanopySearchBar: View {
             .frame(height: typeSize.isAccessibilitySize ? 60 : 46)
             // Behind the field, not on it: glass makes a field dark, and its keyboard with it. The buttons' glass
             // is grouped without it, as a group draws its glass over what isn't on glass itself.
-            .background { Color.clear.glassEffect(.regular.interactive(), in: .capsule) }
+            .background { Color.clear.canopyGlass(.interactive, in: .capsule) }
 
             // Large words need the whole bar once something is typed.
             if common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
-                GlassEffectContainer(spacing: 8) {
+                CanopyGlassGroup(spacing: 8) {
                     HStack(spacing: 8) {
                         Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
                             .labelStyle(CanopyRoundGlass())
@@ -221,7 +221,7 @@ private struct CanopyRoundGlass: LabelStyle {
             .font(.system(size: isLarge ? 27 : 19, weight: .medium))
             .foregroundStyle(.white)
             .frame(width: isLarge ? 60 : 46, height: isLarge ? 60 : 46)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .canopyGlass(.interactive, in: .circle)
             .contentShape(.circle)
     }
 }

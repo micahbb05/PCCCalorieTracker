@@ -71,7 +71,7 @@ struct CanopyBalancePage: View {
         }
         .animation(.snappy, value: amount)
         .animation(.snappy, value: isOn)
-        .safeAreaBar(edge: .bottom) { bottomBar }
+        .canopyBottomBar { bottomBar }
         .onChange(of: balance) { kept = Double(total) }
     }
 
@@ -222,7 +222,7 @@ struct CanopyBalancePage: View {
             .monospacedDigit()
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .padding(.horizontal, 18)
-            .glassEffect(.regular, in: .capsule)
+            .canopyGlass(in: .capsule)
             .padding(.bottom, 8)
         }
     }

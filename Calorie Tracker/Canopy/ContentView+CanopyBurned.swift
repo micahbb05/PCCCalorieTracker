@@ -149,7 +149,7 @@ extension ContentView {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .canopyTap(.glassProminent)
+            .canopyProminentTap()
             .tint(Canopy.button)
             .listRowSeparator(.hidden)
         }

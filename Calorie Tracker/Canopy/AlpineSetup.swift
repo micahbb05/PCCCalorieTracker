@@ -146,7 +146,7 @@ struct AlpineScenePage<Words: View, Phone: View>: View {
                     .padding(.top, -bar)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .scrollEdgeEffectHidden(true, for: .top)
+                .canopyNoTopEdgeEffect()
             }
         } else {
             ScrollView { phone }
@@ -245,7 +245,7 @@ struct AlpinePage<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         // Scrolled words fade out below the progress bar rather than running behind it, over the picture.
-        .scrollEdgeEffectHidden(true, for: .top)
+        .canopyNoTopEdgeEffect()
         .mask {
             VStack(spacing: 0) {
                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 14)
@@ -265,8 +265,7 @@ struct AlpinePage<Content: View>: View {
                 .ignoresSafeArea()
         }
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .canopyClearBar()
         .toolbar {
             ToolbarItem(placement: .principal) {
                 if let progress {
@@ -301,7 +300,7 @@ struct AlpineAction: View {
             .foregroundStyle(Canopy.alpine.action)
             .frame(maxWidth: .infinity, minHeight: 36)
         }
-        .buttonStyle(.glassProminent)
+        .canopyProminentButton()
         .tint(.white)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .padding(.horizontal, 22)
@@ -319,7 +318,7 @@ struct AlpineAmount: View {
     var body: some View {
         VStack(spacing: 6) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Canopy.headSecondary)
-            GlassEffectContainer {
+            CanopyGlassGroup {
                 HStack(spacing: 12) {
                     adjust(-50)
                     CanopyNumberTextField(title: title, value: Binding(
@@ -348,7 +347,7 @@ struct AlpineAmount: View {
             Image(systemName: delta < 0 ? "minus" : "plus")
                 .font(.title3.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.accessibility1).frame(width: 32, height: 32)
         }
-        .buttonStyle(.glass)
+        .canopyGlassButton(.circle)
         .buttonBorderShape(.circle)
         .buttonRepeatBehavior(.enabled)
         .disabled(delta < 0 ? value <= range.lowerBound : value >= range.upperBound)

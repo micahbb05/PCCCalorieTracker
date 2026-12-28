@@ -112,15 +112,19 @@ extension ContentView {
 
     var canopyShell: some View {
         let jobs = aiJobStatusRows, timers = CanopyCooking.shared.running
+        let isWorking = !jobs.isEmpty || !timers.isEmpty
         return TabView(selection: canopyTab) {
             Tab("Today", systemImage: "fork.knife", value: AppTab.today) {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .today) { AnyView(canopyToday) }.equatable() }
+                    .canopyOlderAccessory(isShown: isWorking) { canopyWorkBar(jobs: jobs, timers: timers) }
             }
             Tab("Progress", systemImage: "chart.bar", value: AppTab.history) {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .history) { AnyView(canopyProgress) }.equatable() }
+                    .canopyOlderAccessory(isShown: isWorking) { canopyWorkBar(jobs: jobs, timers: timers) }
             }
             Tab("Goals", systemImage: "target", value: AppTab.profile) {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .profile) { AnyView(canopyGoals) }.equatable() }
+                    .canopyOlderAccessory(isShown: isWorking) { canopyWorkBar(jobs: jobs, timers: timers) }
             }
             Tab("Add", systemImage: "plus", value: AppTab.add, role: canopyPlusRole) {
                 NavigationStack(path: $canopy.addPath) {
@@ -128,6 +132,7 @@ extension ContentView {
                         .equatable()
                         .navigationDestination(for: AddDestination.self) { AnyView(canopyAddScreen($0)) }
                 }
+                .canopyOlderAccessory(isShown: isWorking) { canopyWorkBar(jobs: jobs, timers: timers) }
             }
         }
         .sensoryFeedback(.selection, trigger: selectedTab)
@@ -150,21 +155,7 @@ extension ContentView {
         .onChange(of: selectedTab) { old, _ in
             if old == .today { canopy.shownDay = nil }
         }
-        .modifier(CanopyBottomBar(isShown: !jobs.isEmpty || !timers.isEmpty) {
-            HStack(spacing: 0) {
-                if !timers.isEmpty {
-                    CanopyCookingBar(running: timers, isCompact: !jobs.isEmpty) {
-                        Haptics.impact(.light)
-                        canopy.sheet = .cooking($0)
-                    }
-                    .padding(.leading, 16)
-                    .padding(.trailing, jobs.isEmpty ? 16 : 0)
-                }
-                if let first = jobs.first {
-                    canopyJobAccessory(first, others: jobs.count - 1)
-                }
-            }
-        })
+        .modifier(CanopyBottomBar(isShown: isWorking) { canopyWorkBar(jobs: jobs, timers: timers) })
         .overlay(alignment: .bottom) {
             CanopyToastPlace(isOverBar: !jobs.isEmpty || !timers.isEmpty) { canopyToast }
         }
@@ -183,6 +174,22 @@ extension ContentView {
         .modifier(canopyDiscardAlert(isOnList: false))
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
         .canopySheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
+    }
+
+    private func canopyWorkBar(jobs: [AIJobStatusRow], timers: [CanopyCooking.Running]) -> some View {
+        HStack(spacing: 0) {
+            if !timers.isEmpty {
+                CanopyCookingBar(running: timers, isCompact: !jobs.isEmpty) {
+                    Haptics.impact(.light)
+                    canopy.sheet = .cooking($0)
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, jobs.isEmpty ? 16 : 0)
+            }
+            if let first = jobs.first {
+                canopyJobAccessory(first, others: jobs.count - 1)
+            }
+        }
     }
 
     /// Tapping Today while on a past day returns to today.
@@ -315,7 +322,7 @@ extension ContentView {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
-                .glassEffect(.regular, in: .capsule)
+                .canopyGlass(in: .capsule)
                 .padding(.horizontal, 20)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .allowsHitTesting(false)
@@ -339,7 +346,7 @@ extension ContentView {
             .font(.subheadline.weight(.semibold))
             .dynamicTypeSize(...DynamicTypeSize.accessibility2)
             .padding(.horizontal, 18)
-            .glassEffect(.regular, in: .capsule)
+            .canopyGlass(in: .capsule)
             .padding(.horizontal, 20)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(undo.id)
@@ -356,13 +363,13 @@ private struct CanopyBottomBar<Bar: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .tabViewBottomAccessory(isEnabled: isShown && pad == nil) { bar }
+            .canopyTabAccessory(isShown: isShown && pad == nil) { bar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isShown, pad != nil {
                     bar
                         .frame(maxWidth: 340)
                         .frame(height: 48)
-                        .glassEffect(.regular, in: .capsule)
+                        .canopyGlass(in: .capsule)
                         .padding(.vertical, 8)
                         .canopyPadFloating()
                 }

@@ -70,7 +70,7 @@ struct CanopySaveUpPage: View {
             }
         }
         .animation(.snappy, value: shown)
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             if hasChanges, !hasBegun, !days.isEmpty {
                 CanopyMainButton(title: "Save up \((amount * days.count).formatted()) for \(days.count == 1 ? name(days[0], .wide) : "\(days.count) days")") {
                     onSave(shown)
@@ -199,7 +199,7 @@ struct CanopySaveUpPage: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: 30, height: 30)
         }
-        .buttonStyle(.glass)
+        .canopyGlassButton(.circle)
         .buttonBorderShape(.circle)
         .buttonRepeatBehavior(.enabled)
         .disabled(days.isEmpty || (label == "Less" ? amount <= range.lowerBound : amount >= range.upperBound))

@@ -29,11 +29,10 @@ struct CanopyWhatsNew: View {
             )
             .background(Canopy.head.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .canopyClearBar()
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { CanopySetupTitle() }
-                    .sharedBackgroundVisibility(.hidden)
+                    .canopyNoBarGlass()
                 ToolbarItem(placement: .topBarTrailing) { Button("Skip", action: onFinish) }
             }
             .alpineBar {

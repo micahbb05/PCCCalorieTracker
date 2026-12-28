@@ -32,7 +32,7 @@ struct CanopyTypingButton: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
-        .canopyTap(.glassProminent)
+        .canopyProminentTap()
         .tint(Canopy.button)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
@@ -123,7 +123,7 @@ struct CanopyTypingPage<Field: Hashable, Content: View>: View {
                     }
                 }
         }
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             if focus != nil {
                 HStack(spacing: 10) {
                     if let next {
@@ -134,7 +134,7 @@ struct CanopyTypingPage<Field: Hashable, Content: View>: View {
                                 .frame(minWidth: 40)
                                 .padding(.vertical, 6)
                         }
-                        .canopyTap(.glass)
+                        .canopyGlassTap()
                         .transition(.opacity)
                     }
                     CanopyTypingButton(title: "Done") { focus = nil }

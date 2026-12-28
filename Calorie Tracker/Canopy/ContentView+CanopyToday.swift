@@ -57,7 +57,7 @@ extension ContentView {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                     }
-                    .canopyTap(.glassProminent)
+                    .canopyProminentTap()
                     .tint(Canopy.button)
                     .accessibilityLabel("Add food to \(canopyDayPhrase(canopyDay))")
                     .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))

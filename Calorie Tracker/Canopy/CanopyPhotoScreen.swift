@@ -57,7 +57,7 @@ struct CanopyPhotoScreen: View {
                             .font(.subheadline.weight(.medium))
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
-                            .glassEffect(.regular, in: .capsule)
+                            .canopyGlass(in: .capsule)
                             .transition(.opacity)
                     }
                     if let status, !isWriting {
@@ -66,7 +66,7 @@ struct CanopyPhotoScreen: View {
                             .monospacedDigit()
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .glassEffect(.regular, in: .capsule)
+                            .canopyGlass(in: .capsule)
                     }
                     if shown == nil { cameraControls } else { photoControls }
                 }
@@ -333,7 +333,7 @@ struct CanopyPhotoScreen: View {
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundStyle(.white)
                             .frame(width: CanopyNoteBar.height, height: CanopyNoteBar.height)
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .canopyGlass(.interactive, in: .circle)
                             .contentShape(.circle)
                     }
                     .canopyTap(.plain)
@@ -354,7 +354,7 @@ struct CanopyPhotoScreen: View {
                     Button(action: submit) {
                         Text("Use photo").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
-                    .canopyTap(.glassProminent)
+                    .canopyProminentTap()
                     .tint(Canopy.button)
                     .disabled(isLoading)
                 }
@@ -371,7 +371,7 @@ struct CanopyPhotoScreen: View {
                 Image(systemName: symbol)
                     .font(.system(size: 21, weight: .medium))
                     .frame(width: 54, height: 54)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .canopyGlass(.interactive, in: .circle)
                 Text(title).font(.caption.weight(.medium)).lineLimit(1).fixedSize()
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
@@ -616,8 +616,7 @@ nonisolated private final class CanopyPhotoCapturer: NSObject, AVCapturePhotoCap
             return false
         }
         session.addOutput(output)
-        // The picture comes up sooner when it doesn't wait for photo capture to be ready.
-        if output.isDeferredStartSupported { output.isDeferredStartEnabled = true }
+        output.canopyDeferStart()
         // Cameras with an ultra wide lens start zoomed out to it; their normal 1x view is where they leave it.
         if let standard = device.virtualDeviceSwitchOverVideoZoomFactors.first,
            device.constituentDevices.first?.deviceType == .builtInUltraWideCamera {

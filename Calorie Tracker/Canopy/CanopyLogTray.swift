@@ -29,7 +29,7 @@ private struct CanopyLogTray: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .safeAreaBar(edge: .bottom) {
+            .canopyBottomBar {
                 if isEnabled, !picked.isEmpty { bar }
             }
             .fullScreenCover(isPresented: $isListing) {
@@ -61,7 +61,7 @@ private struct CanopyLogTray: ViewModifier {
                 }
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .padding(10)
-                .glassEffect(.regular, in: .rect(cornerRadius: 36, style: .continuous))
+                .canopyGlass(in: .rect(cornerRadius: 36, style: .continuous))
             } else {
                 HStack(spacing: 8) {
                     countButton
@@ -69,7 +69,7 @@ private struct CanopyLogTray: ViewModifier {
                     logButton
                 }
                 .padding(8)
-                .glassEffect(.regular, in: .capsule)
+                .canopyGlass(in: .capsule)
             }
         }
         .padding(.horizontal, 16)
@@ -140,7 +140,7 @@ private struct CanopyLogTray: ViewModifier {
             .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 48 : nil)
             .padding(.vertical, 6)
         }
-        .canopyTap(.glassProminent)
+        .canopyProminentTap()
         .tint(Canopy.button)
         .accessibilityLabel("Log \(calories.formatted()) calories to \(meal.title.lowercased())")
     }
@@ -239,7 +239,7 @@ private struct CanopyPickedList: View {
         }
         .clipShape(Self.shape)
         // Frosted with the page colour, enough to read on while the screen still shows through.
-        .glassEffect(.regular.tint(Canopy.background.opacity(0.4)), in: Self.shape)
+        .canopyGlass(.page, in: Self.shape)
     }
 
     private var dragToClose: some Gesture {
@@ -278,7 +278,7 @@ private struct CanopyPickedList: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
-        .canopyTap(.glassProminent)
+        .canopyProminentTap()
         .tint(Canopy.button)
         .controlSize(.large)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -300,7 +300,7 @@ private struct CanopyPickedList: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Canopy.ink)
                     .frame(width: 44, height: 44)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .canopyGlass(.interactive, in: .circle)
                     .contentShape(.circle)
             }
             .canopyTap(.plain)
@@ -376,7 +376,7 @@ private struct CanopyPickedList: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .foregroundStyle(.red)
                 .frame(width: 44, height: 44)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .canopyGlass(.interactive, in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)

@@ -317,7 +317,7 @@ struct CanopyLogWeightView: View {
         } label: {
             Text(isSaving ? "Saving…" : "Save").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
-        .canopyTap(.glassProminent)
+        .canopyProminentTap()
         .tint(Canopy.button)
         .disabled(isSaving || isZeroTyped || !HealthKitService.weightRange.contains(pounds))
         .padding(.horizontal, 20)

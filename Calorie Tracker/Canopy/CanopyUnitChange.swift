@@ -177,7 +177,7 @@ struct CanopyUnitControl: View {
             .buttonBorderShape(.capsule)
             .tint(Canopy.accent)
             HStack(spacing: 10) {
-                Button("Back", action: onBack).canopyTap(.glass)
+                Button("Back", action: onBack).canopyGlassTap()
                 Button(action: use) {
                     Text(typed.map { "Use \(CanopyUnit($0.unit).text($0.amount))" } ?? "Use")
                         .fontWeight(.semibold)
@@ -185,7 +185,7 @@ struct CanopyUnitControl: View {
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity)
                 }
-                .canopyTap(.glassProminent)
+                .canopyProminentTap()
                 .tint(Canopy.button)
                 .disabled(typed == nil)
             }

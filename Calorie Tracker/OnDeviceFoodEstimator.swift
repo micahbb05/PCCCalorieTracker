@@ -36,6 +36,10 @@ nonisolated enum OnDeviceFoodEstimator {
         }
         #endif
         guard #available(iOS 27.0, macOS 27.0, *) else {
+            // Before iOS 26 nothing says so, but every device with Apple Intelligence has 8 GB of memory, and no other iPhone does.
+            guard #available(iOS 26.0, macOS 26.0, *) else {
+                return ProcessInfo.processInfo.physicalMemory > 7_000_000_000 ? .needsUpdate : .missing
+            }
             // iOS 26 already knows whether the iPhone itself is able to.
             return SystemLanguageModel.default.availability == .unavailable(.deviceNotEligible) ? .missing : .needsUpdate
         }

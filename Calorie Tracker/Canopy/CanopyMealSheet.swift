@@ -173,14 +173,21 @@ private struct CanopyUnfoldingRow: ViewModifier {
         let isHidden = index != nil && !isOpen
         let endGap = drawer.endsCard && index == drawer.count - 1 ? CanopyLogDrawer.endGap : 0
         CanopyUnfold(open: open, index: index, drawer: drawer) {
-            content
-                .padding(EdgeInsets(
-                    top: 11 + (index == 0 ? drawer.excess : 0),
-                    leading: 26,
-                    bottom: 11 + endGap - (index == nil ? min(drawer.excess, 11) : 0),
-                    trailing: 26
-                ))
-                .opacity(isHidden ? 0 : 1)
+            ZStack(alignment: .top) {
+                // Not only out of sight: VoiceOver would still read a hidden log.
+                if isHidden {
+                    Color.clear.frame(height: 46)
+                } else {
+                    content
+                        .padding(EdgeInsets(
+                            top: 11 + (index == 0 ? drawer.excess : 0),
+                            leading: 26,
+                            bottom: 11 + endGap - (index == nil ? min(drawer.excess, 11) : 0),
+                            trailing: 26
+                        ))
+                        .transition(.opacity)
+                }
+            }
         }
         .frame(maxWidth: .infinity)
         .clipped()

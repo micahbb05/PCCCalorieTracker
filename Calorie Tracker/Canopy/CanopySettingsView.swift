@@ -612,6 +612,7 @@ private struct CanopySubscriptionSettings: View {
     @Environment(\.openURL) private var openURL
     @State private var restoreMessage: String?
     @State private var restoring = false
+    @State private var hasCopiedID = false
 
     var body: some View {
         let access = CanopyAIAccess.shared
@@ -636,21 +637,6 @@ private struct CanopySubscriptionSettings: View {
                 .canopyTap(.plain)
                 .disabled(restoring)
             if let restoreMessage { Text(restoreMessage).font(.footnote).foregroundStyle(Canopy.secondary).canopySettingRow() }
-            if let supportID = access.supportID ?? (CanopyStoreKit.isPreview ? "7F3K-92QD" : nil) {
-                Button {
-                    UIPasteboard.general.string = supportID
-                    Haptics.notification(.success)
-                } label: {
-                    HStack {
-                        CanopySettingLabel(title: "Your ID", detail: String(supportID.prefix(12)))
-                        Spacer()
-                        Image(systemName: "doc.on.doc").foregroundStyle(Canopy.accent).accessibilityHidden(true)
-                    }
-                    .canopySettingRow()
-                }
-                .canopyTap(.plain)
-                .accessibilityHint("Copies it")
-            }
         case let .subscribed(plan):
             CanopySettingRow(title: "AI subscription", detail: "\(plan.rawValue)\(renewal())") {
                 Button("Manage") { openURL(URL(string: "https://apps.apple.com/account/subscriptions")!) }
@@ -660,6 +646,32 @@ private struct CanopySubscriptionSettings: View {
             }
         case .included:
             CanopySettingValue(title: "AI subscription", value: "Included for you")
+        }
+        if access.plan != .open { accountID }
+    }
+
+    /// Someone sends this to have their account included, or to get help with a subscription.
+    @ViewBuilder
+    private var accountID: some View {
+        if let supportID = CanopyAIAccess.shared.supportID ?? (CanopyStoreKit.isPreview ? "7F3K-92QD" : nil) {
+            Button {
+                UIPasteboard.general.string = supportID
+                Haptics.notification(.success)
+                hasCopiedID = true
+            } label: {
+                CanopySettingRow(title: "Your ID", detail: hasCopiedID ? "Copied" : "Send this if you need help with AI") {
+                    Image(systemName: hasCopiedID ? "checkmark" : "doc.on.doc")
+                        .foregroundStyle(Canopy.accent)
+                        .accessibilityHidden(true)
+                }
+                .contentShape(.rect)
+            }
+            .canopyTap(.plain)
+            .accessibilityHint("Copies it")
+            .task(id: hasCopiedID) {
+                guard hasCopiedID, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+                hasCopiedID = false
+            }
         }
     }
 

@@ -150,7 +150,7 @@ extension ContentView {
         .onChange(of: selectedTab) { old, _ in
             if old == .today { canopy.shownDay = nil }
         }
-        .tabViewBottomAccessory(isEnabled: !jobs.isEmpty || !timers.isEmpty) {
+        .modifier(CanopyBottomBar(isShown: !jobs.isEmpty || !timers.isEmpty) {
             HStack(spacing: 0) {
                 if !timers.isEmpty {
                     CanopyCookingBar(running: timers, isCompact: !jobs.isEmpty) {
@@ -164,7 +164,7 @@ extension ContentView {
                     canopyJobAccessory(first, others: jobs.count - 1)
                 }
             }
-        }
+        })
         .overlay(alignment: .bottom) {
             CanopyToastPlace(isOverBar: !jobs.isEmpty || !timers.isEmpty) { canopyToast }
         }
@@ -344,6 +344,29 @@ extension ContentView {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .id(undo.id)
         }
+    }
+}
+
+/// The AI work and timers in progress. The system's bar is as wide as the screen on an iPad, which leaves its few words at
+/// opposite ends, so there it is a short one over the rows.
+private struct CanopyBottomBar<Bar: View>: ViewModifier {
+    let isShown: Bool
+    @ViewBuilder let bar: Bar
+    @Environment(\.canopyPad) private var pad
+
+    func body(content: Content) -> some View {
+        content
+            .tabViewBottomAccessory(isEnabled: isShown && pad == nil) { bar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isShown, pad != nil {
+                    bar
+                        .frame(maxWidth: 420)
+                        .frame(height: 48)
+                        .glassEffect(.regular, in: .capsule)
+                        .padding(.vertical, 8)
+                        .canopyPadFloating()
+                }
+            }
     }
 }
 

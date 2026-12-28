@@ -220,15 +220,15 @@ extension ContentView {
             ForEach(meal.entries, id: \.primaryEntry?.id) { food in
                 let isLast = food.primaryEntry?.id == meal.entries.last?.primaryEntry?.id
                 if food.servingCount > 1 {
-                    // The logs are always in the list, a point tall while hidden. Rows a list adds or removes fade in over
+                    // The logs are always in the list, a sliver while hidden. Rows a list adds or removes fade in over
                     // the page, which broke the card apart while they opened.
                     let logs = food.entries.sorted { $0.createdAt < $1.createdAt }
                     let isOpen = isShowingLogs(of: food)
                     canopyFoodRow(food)
-                        .canopyUnfoldingCardRow(isOpen: isOpen, rowsBelow: logs.count, endsCard: isLast)
+                        .canopyUnfoldingCardRow(isOpen: isOpen, of: logs.count, endsCard: isLast)
                     ForEach(Array(logs.enumerated()), id: \.element.id) { index, log in
                         canopyLogRow(log)
-                            .canopyUnfoldingCardRow(isOpen: isOpen, isLog: true, rowsBelow: logs.count - index - 1, endsCard: isLast)
+                            .canopyUnfoldingCardRow(isOpen: isOpen, log: index, of: logs.count, endsCard: isLast)
                     }
                 } else {
                     canopyFoodRow(food)

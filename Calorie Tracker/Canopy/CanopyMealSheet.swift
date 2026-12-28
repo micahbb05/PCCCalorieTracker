@@ -138,43 +138,71 @@ extension View {
     }
 }
 
-/// A food with several logs, and those logs, which grow from no height under it.
+/// How far a food's logs are open, from 0 to 1. The edge below them moves down like a drawer's: a log takes no more room
+/// than a sliver until the edge reaches it. All of it is worked out from `open`, so nothing changes ahead of the rest.
+private nonisolated struct CanopyLogDrawer {
+    let count: Int
+    /// The last food of the card, with room for its corners.
+    let endsCard: Bool
+
+    static let endGap: CGFloat = 6
+
+    /// What a hidden log takes. A list gives a row without height its usual one, so it is never nothing.
+    var sliver: CGFloat { max(endsCard ? Self.endGap / CGFloat(count) : 1, 1) }
+    /// What the slivers add to a closed card, taken from the space under the food.
+    var excess: CGFloat { sliver * CGFloat(count) - (endsCard ? Self.endGap : 0) }
+
+    func height(of index: Int, natural: CGFloat, open: CGFloat) -> CGFloat {
+        sliver + (natural - sliver) * min(max(open * CGFloat(count) - CGFloat(index), 0), 1)
+    }
+
+    /// The height of the logs from `index` on.
+    func below(_ index: Int, open: CGFloat) -> CGFloat {
+        (index..<max(count, index)).reduce(0) { $0 + height(of: $1, natural: 46, open: open) }
+    }
+}
+
+/// A food with several logs, or one of those logs when it has an `index`.
 private struct CanopyUnfoldingRow: ViewModifier {
     let isOpen: Bool
-    let isLog: Bool
-    let rowsBelow: Int
-    let endsCard: Bool
+    let index: Int?
+    let drawer: CanopyLogDrawer
 
     func body(content: Content) -> some View {
         let open: CGFloat = isOpen ? 1 : 0
-        let endGap: CGFloat = !endsCard ? 0 : isLog ? (rowsBelow == 0 ? 6 : 0) : 6 * (1 - open)
-        // The point each hidden log takes.
-        let hidden: CGFloat = isLog ? 0 : CGFloat(rowsBelow) * (1 - open)
-        CanopyUnfold(open: isLog ? open : 1) {
+        let isHidden = index != nil && !isOpen
+        let endGap = drawer.endsCard && index == drawer.count - 1 ? CanopyLogDrawer.endGap : 0
+        CanopyUnfold(open: open, index: index, drawer: drawer) {
             content
-                .padding(EdgeInsets(top: 11, leading: 26, bottom: max(11 + endGap - hidden, 0), trailing: 26))
-                .opacity(isLog ? open : 1)
+                .padding(EdgeInsets(
+                    top: 11 + (index == 0 ? drawer.excess : 0),
+                    leading: 26,
+                    bottom: 11 + endGap - (index == nil ? min(drawer.excess, 11) : 0),
+                    trailing: 26
+                ))
+                .opacity(isHidden ? 0 : 1)
         }
         .frame(maxWidth: .infinity)
         .clipped()
         .background {
-            CanopyCardSlice(below: open * CGFloat(rowsBelow) * 44, radius: endsCard ? 22 : 0)
+            CanopyCardSlice(open: open, next: (index ?? -1) + 1, drawer: drawer)
                 .fill(Canopy.mealCard)
                 .padding(.horizontal, 10)
                 // Reaches a little over the row above, so no line shows between them.
                 .mask { Rectangle().padding(.top, -1) }
         }
-        .allowsHitTesting(!isLog || isOpen)
-        .accessibilityHidden(isLog && !isOpen)
+        .allowsHitTesting(!isHidden)
+        .accessibilityHidden(isHidden)
         .listRowInsets(EdgeInsets())
         .listRowSeparator(.hidden)
     }
 }
 
-/// Shows part of its content from the top, and is as tall as that part. Never less than a point, because a list gives a
-/// row without height its usual one.
+/// Shows as much of a log as the drawer uncovers, from the top.
 private struct CanopyUnfold: Layout {
     var open: CGFloat
+    let index: Int?
+    let drawer: CanopyLogDrawer
 
     var animatableData: CGFloat {
         get { open }
@@ -188,7 +216,7 @@ private struct CanopyUnfold: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let size = subviews[0].sizeThatFits(.init(width: proposal.width, height: nil))
-        return CGSize(width: size.width, height: max(size.height * open, 1))
+        return CGSize(width: size.width, height: index.map { drawer.height(of: $0, natural: size.height, open: open) } ?? size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -196,27 +224,31 @@ private struct CanopyUnfold: Layout {
     }
 }
 
-/// A row's slice of a card that ends `below` points under it, so its corners stay at the end of the card while that moves.
+/// A row's slice of the card, whose corners stay at the edge of the drawer while it moves.
 private nonisolated struct CanopyCardSlice: Shape {
-    var below: CGFloat
-    let radius: CGFloat
+    var open: CGFloat
+    /// The first log under this row.
+    let next: Int
+    let drawer: CanopyLogDrawer
 
     var animatableData: CGFloat {
-        get { below }
-        set { below = newValue }
+        get { open }
+        set { open = newValue }
     }
 
     func path(in rect: CGRect) -> Path {
         // Starts well above, so a row shorter than the corners shows only their end.
-        let card = CGRect(x: rect.minX, y: rect.minY - 60, width: rect.width, height: rect.height + 60 + max(below, 0))
+        let below = drawer.below(next, open: open)
+        let card = CGRect(x: rect.minX, y: rect.minY - 60, width: rect.width, height: rect.height + 60 + below)
+        let radius: CGFloat = drawer.endsCard ? 22 : 0
         return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous).path(in: card)
     }
 }
 
 extension View {
     /// A row of a meal's card that belongs to a food with several logs.
-    func canopyUnfoldingCardRow(isOpen: Bool, isLog: Bool = false, rowsBelow: Int, endsCard: Bool) -> some View {
-        modifier(CanopyUnfoldingRow(isOpen: isOpen, isLog: isLog, rowsBelow: rowsBelow, endsCard: endsCard))
+    func canopyUnfoldingCardRow(isOpen: Bool, log index: Int? = nil, of count: Int, endsCard: Bool) -> some View {
+        modifier(CanopyUnfoldingRow(isOpen: isOpen, index: index, drawer: .init(count: count, endsCard: endsCard)))
     }
 }
 

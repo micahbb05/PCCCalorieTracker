@@ -138,10 +138,12 @@ test("listed foods are checked against a source, and foods it adds itself start 
   const own = { decision: "add", reason: "Sold everywhere, and missing", source: "https://example.com",
     food: { ...fixed.food, name: "Testco Lone Wafer", kind: "packaged", amount: 1, unit: "wafer", grams: 50 } };
   const said = run("apply", decide([verify, fixed, own, { id: unknown.id, decision: "unsure", reason: "No source" }]));
-  assert.match(said, /1 added, 0 rejected, 0 held, 2 verified \(1 corrected\), 1 unsure/);
+  assert.match(said, /1 added, 0 rejected, 0 held, 1 verified, 1 corrected \(unverified\), 1 unsure/);
   assert.equal(await line(same.id), `${old}\tverified`);
   const changed = (await line(wrong.id)).split("\t");
-  assert.deepEqual([changed[1], ...changed.slice(6, 11), changed[17]], [wrong.name, "50", "g", "50", "g", "210", "verified"]);
+  assert.deepEqual([changed[1], ...changed.slice(6, 11), changed[17]], [wrong.name, "50", "g", "50", "g", "210", undefined]);
+  const correction = db.doc(`foodReviews/${wrong.id}`);
+  assert.equal((await correction.get()).data().result, "corrected");
   assert.match(changed[11], /^10 24 8 [- ]+$/);
 
   const added = (await publishedFoodList()).text.toString().match(/\n(user-\w+)\tTestco Lone Wafer.*/);
@@ -154,6 +156,7 @@ test("listed foods are checked against a source, and foods it adds itself start 
 
   // Copies are refused, and close ones need a reason.
   const refused = (...foods) => spawnSync("python3", [nightly, "check", decide(foods)], { encoding: "utf8" }).stderr;
+  assert.match(refused(fixed), /corrected today/);
   const named = (name, more = {}) => ({ ...own, ...more, food: { ...own.food, name } });
   assert.match(refused(named("Lone Wafers, Testco")), /already in the list as user-/);
   assert.match(refused(named("Testco Lone Wafer Original")), new RegExp(`different_from.*${added[1]}`));
@@ -172,6 +175,9 @@ test("listed foods are checked against a source, and foods it adds itself start 
   writeFileSync(file, readFileSync(join(nightly, "../../../Calorie Tracker/Canopy/CommonFoods.tsv")));
   const version = readFileSync(join(nightly, "../version.txt"));
   try { run("publish", file); } finally { writeFileSync(join(nightly, "../version.txt"), version); }
+  assert.equal(await line(wrong.id), changed.join("\t"));
+  await correction.update({ day: "2026-01-01" });
+  assert.match(run("apply", decide([fixed])), /1 verified, 0 corrected/);
   assert.match(await line(wrong.id), /\tverified$/);
   assert.match(await line(added[1]), /\tverified$/);
   assert.equal(await line(same.id), old);

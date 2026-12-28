@@ -5,11 +5,12 @@
   nightly.py unverified [count]   writes the next listed foods to check to review/unverified.json
   nightly.py find <words>         shows what the list already has
   nightly.py check decisions.json tries the decisions without changing anything
-  nightly.py apply decisions.json saves them, and publishes a new list if foods were added or verified
+  nightly.py apply decisions.json saves them, and publishes a new list if foods were added, corrected or verified
   nightly.py added                the foods added so far
   nightly.py remove <id>...       takes added foods out again and publishes
-  nightly.py restore <id>...      puts verified foods back as they were and publishes
-  nightly.py publish <list.tsv>   replaces everything but the added and verified foods, for publish.sh
+  nightly.py restore <id>...      undoes the last correction or verification and publishes
+  nightly.py requeue-corrections [version]  preview legacy corrections or requeue them for this list version
+  nightly.py publish <list.tsv>   keeps additions, corrections and verifications, for publish.sh
 """
 import base64, datetime, gzip, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
@@ -240,7 +241,20 @@ def make_line(food):
                       " ".join(words(name)), aliases, count, "|".join(f"{u}={number(v)}" for u, v in units.items()), state])
 
 
-def verified_line(old, food):
+def serving_values(p):
+    """Compare published numbers, ignoring decimal formatting and conversion order."""
+    units = dict(u.rsplit("=", 1) for u in p[15].split("|") if u)
+    return (float(p[6]), p[7], float(p[8]), p[9], float(p[10]),
+            [None if n == "-" else float(n) for n in p[11].split()],
+            p[14], {u: float(v) for u, v in units.items()}, p[16] == "bad weight")
+
+
+def corrected_line(p):
+    # A source flag can imply verification even without the optional 18th column.
+    return "\t".join([*p[:16], "" if p[16] in SOURCED else p[16]])
+
+
+def reviewed_line(old, food):
     """A listed food with its source's numbers. Its name, id and place in search stay."""
     p = old.split("\t")
     if not {"amount", "unit", "calories", "nutrients"} <= set(food): raise Mistake("give the source's amount, unit, calories and nutrients")
@@ -269,7 +283,11 @@ def verified_line(old, food):
             a != "-" and near(float(a) * share, float(b)) for a, b in zip(before[:3], after[:3]))
         # The same food, so what this source leaves out still holds.
         if close: after = [f"{float(a) * share:g}" if b == "-" and a != "-" else b for a, b in zip(before, after)]
-    return "\t".join([*p[:6], *new[6:11], " ".join(after), p[12], p[13], new[14], new[15], new[16] if new[16] == "bad weight" else p[16] if known else "", "verified"])
+    candidate = [*p[:6], *new[6:11], " ".join(after), p[12], p[13], new[14], new[15],
+                 new[16] if new[16] == "bad weight" else p[16] if known else ""]
+    if serving_values(candidate) != serving_values(p):
+        return corrected_line(candidate)
+    return "\t".join([*p[:17], "verified"])
 
 
 def described(p):
@@ -285,6 +303,10 @@ def write(name, data):
     return path
 
 
+def corrected_today(day):
+    return {r["id"] for r in query("foodReviews", day=day) if r["result"] == "corrected"}
+
+
 def unverified(count):
     """The foods people see most come first, and half are one restaurant's, which share a source."""
     text, _ = live_list()
@@ -294,7 +316,8 @@ def unverified(count):
     foods = [l.split("\t") for l in text.split("\n") if is_food(l)]
     picks = {i for l in text.split("\n") if l[:1] == "@" for i in l.split("\t")[1].split(" ")}
     left = [p for p in foods if not is_verified(p)]
-    ready = [p for p in left if p[0] not in tried | new]
+    skip = tried | new | corrected_today(today.isoformat())
+    ready = [p for p in left if p[0] not in skip]
     first = lambda p: (p[0] not in picks, p[16] == "agrees", {"e": 0, "u": 0, "p": 1}.get(p[4], 2), -int(p[5] or 0), p[1])
     # Foods added on other nights get their second look soon, whatever they are.
     second = [p for p in ready if p[0].startswith("user-")][:count // 4]
@@ -376,6 +399,7 @@ def apply(path, save):
     queue = {f["id"] for s in ("waiting", "held") for f in query("foodQueue", status=s)}
     problems, new, updates, seen, reviewed, corrected = [], [], [], set(), {}, []
     today = datetime.date.today().isoformat()
+    pending = corrected_today(today)
     for n, d in enumerate(decisions):
         try:
             ids, choice, reason = d.get("ids") or [], d.get("decision"), str(d.get("reason") or "").strip()[:300]
@@ -384,16 +408,24 @@ def apply(path, save):
                 food_id = d.get("id")
                 if food_id not in listed or food_id in seen: raise Mistake("its id isn't in the list, or was decided twice")
                 if food_id in added and added[food_id]["day"] == today: raise Mistake("added today, so it can only be verified another night")
+                if food_id in pending: raise Mistake("corrected today, so it can only be verified another night")
                 seen.add(food_id)
                 review = {"result": "verified" if choice == "verify" else "unsure", "reason": reason, "day": today}
                 if choice == "verify":
                     source = str(d.get("source") or "").strip()[:300]
                     if not source: raise Mistake("a source is needed to verify a food")
                     old = listed[food_id]
-                    line = reviewed[food_id] = verified_line(old, d.get("food") or {})
-                    if line.split("\t")[6:12] != old.split("\t")[6:12]: corrected.append(food_id)
+                    line = reviewed[food_id] = reviewed_line(old, d.get("food") or {})
+                    if not is_verified(line.split("\t")):
+                        review["result"] = "corrected"
+                        corrected.append(food_id)
                     review.update(source=source, line=line, before=old)
                     if food_id in added: updates.append(put(f"foodAdditions/{food_id}", {"line": line}, ["line"]))
+                else:
+                    # Preserve a prior correction across a later inconclusive review.
+                    previous = get(f"foodReviews/{food_id}")
+                    if previous and previous.get("line") == listed[food_id]:
+                        review["line"] = listed[food_id]
                 updates.append(put(f"foodReviews/{food_id}", review))
                 continue
             # A food nobody sent has no ids.
@@ -430,7 +462,7 @@ def apply(path, save):
         publish, version, _ = publishing(with_added(text, list(added.values())), current)
         writes = writes + publish + [put(f"foodAdditions/{a['id']}", {**{k: a[k] for k in ("line", "source", "day", "from")}, "version": version}) for a in new]
     counts = f"{len(new)} added, {sum(d['decision'] == 'reject' for d in decisions)} rejected, {sum(d['decision'] == 'hold' for d in decisions)} held, " \
-             f"{len(reviewed)} verified ({len(corrected)} corrected), {sum(d['decision'] == 'unsure' for d in decisions)} unsure"
+             f"{len(reviewed) - len(corrected)} verified, {len(corrected)} corrected (unverified), {sum(d['decision'] == 'unsure' for d in decisions)} unsure"
     if not save: print("These can be applied:", counts); return
     # Saved all together, or not at all.
     if writes: commit(writes)
@@ -452,11 +484,11 @@ def remove(ids):
 def restore(ids):
     text, current = live_list()
     reviews = {i: get(f"foodReviews/{i}") for i in ids}
-    missing = [i for i, r in reviews.items() if not r or r["result"] != "verified"]
-    if not ids or missing: raise SystemExit("Not verified in a review: " + ", ".join(missing))
+    missing = [i for i, r in reviews.items() if not r or r["result"] not in ("verified", "corrected")]
+    if not ids or missing: raise SystemExit("No correction or verification to undo: " + ", ".join(missing))
     added = {a["id"]: a for a in query("foodAdditions")}
     before = {i: r["before"] for i, r in reviews.items()}
-    writes = [put(f"foodReviews/{i}", {"result": "unsure", "reason": "Put back as it was", "day": datetime.date.today().isoformat()}) for i in ids]
+    writes = [put(f"foodReviews/{i}", {"result": "unsure", "line": before[i], "reason": "Put back as it was", "day": datetime.date.today().isoformat()}) for i in ids]
     for i in set(before) & set(added):
         added[i]["line"] = before[i]
         writes.append(put(f"foodAdditions/{i}", {"line": before[i]}, ["line"]))
@@ -465,9 +497,42 @@ def restore(ids):
     wait_until_live(version)
 
 
+def requeue_corrections(version=None):
+    """Remove only legacy marks that were awarded while changing the published values."""
+    snapshot = call(f"{ROOT}/foodList/current")
+    text, current = live_list()
+    if not snapshot or fields(snapshot)["version"] != current["version"] or (version and version != current["version"]):
+        raise SystemExit("List version changed. Check the current version first.")
+    live = {l.split("\t", 1)[0]: l for l in text.splitlines() if is_food(l)}
+    additions = {a["id"]: a["line"] for a in query("foodAdditions")}
+    updates, lines = [], []
+    for review in query("foodReviews", result="verified"):
+        key, old = review["id"], review["line"]
+        if live.get(key) != old or additions.get(key, old) != old: continue
+        p = old.split("\t")
+        if p[17:] != ["verified"] or serving_values(p) == serving_values(review["before"].split("\t")): continue
+        line = corrected_line(p)
+        if line.split("\t") != p[:17]:
+            raise SystemExit(f"Cannot remove just the verification flag for {key}")
+        lines.append(line)
+        updates.append(put(f"foodReviews/{key}", {"result": "corrected", "line": line}, ["result", "line"]))
+        if key in additions:
+            updates.append(put(f"foodAdditions/{key}", {"line": line}, ["line"]))
+    print(f"{len(lines)} corrections to requeue on version {current['version']}.")
+    if not lines or version is None: return
+    # publishing supplies the new version header. Keep all other rows in place.
+    body = text.removeprefix(f"#v {current['version']}\n")
+    publish, new_version, _ = publishing(with_reviewed(body, lines), current)
+    for write in publish:
+        if write.get("update", {}).get("name") == f"{ROOT}/foodList/current":
+            write["currentDocument"] = {"updateTime": snapshot["updateTime"]}
+    commit(updates + publish)
+    wait_until_live(new_version)
+
+
 def publish_file(path):
     with open(path, encoding="utf-8") as f: text = f.read()
-    text = with_reviewed(text, [r["line"] for r in query("foodReviews", result="verified")])
+    text = with_reviewed(text, [r["line"] for r in query("foodReviews") if "line" in r])
     publish, version, text = publishing(with_added(text, query("foodAdditions")), get("foodList/current"))
     commit(publish)
     with open(path, "w", encoding="utf-8", newline="\n") as f: f.write(text)
@@ -487,6 +552,7 @@ def main():
     elif command == "find" and rest: find(" ".join(rest))
     elif command == "remove": remove(rest)
     elif command == "restore": restore(rest)
+    elif command == "requeue-corrections" and len(rest) <= 1: requeue_corrections(int(rest[0]) if rest else None)
     elif command == "publish" and len(rest) == 1: publish_file(rest[0])
     else: raise SystemExit(__doc__)
 

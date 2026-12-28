@@ -6,7 +6,7 @@ The server holds the official food list. Every app downloads it when there is a 
 2. **Verify** a batch of foods already in the list against a source, and correct the wrong ones.
 3. **Add** common foods you notice are missing.
 
-A food is either verified or not. Verified means someone compared its numbers with a real source. Everything added, by people or by you, starts unverified, and can only be verified on a later night. Doing less but getting it right is a fine result.
+A food is verified only when a fresh source check confirms its saved serving and nutrition without changing them. Every addition or correction stays unverified until another night. A further correction starts that wait again.
 
 ## Steps
 
@@ -48,7 +48,7 @@ The list must not get the same food twice. This holds for sent foods and your ow
 
 ## Listed foods: verify or unsure
 
-**Verify** a food when you opened a source tonight that has that same food: same brand, same size, and cooked or raw as its name says. The sources are the same as for adding. Always give the source's own `amount`, `unit`, `calories` and `nutrients`, whether or not they match the list. The tool works out whether it was right or needs correcting, keeps its name, and marks it verified. The list's numbers are what you are checking, so never copy them as the source's.
+Use **verify** to submit a source comparison for the same brand, size and preparation. Open the source again on each review. Use the same sources as for additions. Always give the source's own `amount`, `unit`, `calories` and `nutrients`, whether or not they match the list. Never copy the saved numbers as evidence. The tool counts a change to any serving, weight, conversion or nutrient as a correction, even when calories match. Report corrections separately from verified foods.
 
 - Keep the listed `amount` and `unit` when the source allows it. A plain food's source may list 100 g: give that, or work out the listed serving from it exactly.
 - Give `grams` (or `ml`) when the source says what the serving weighs. `null` in the file means nobody knows yet.

@@ -198,17 +198,20 @@ extension ContentView {
                     switch step {
                     case .details: AnyView(canopySetupBody)
                     case .goal: AnyView(canopySetupGoal)
-                    case .nutrients: AnyView(canopySetupNutrients)
+                    case .nutrients: AnyView(canopySetupNutrients.toolbar { canopySetupSkip(from: .nutrients) })
                     case .color:
-                        AnyView(CanopyColorPage(progress: .init(step: 4)) { continueCanopySetup(from: .color, to: .menu) })
+                        AnyView(CanopyColorPage(progress: .init(step: 4)) { continueCanopySetup(from: .color, to: .menu) }
+                            .toolbar { canopySetupSkip(from: .color) })
                     case .menu:
                         AnyView(CanopyMenuQuestion(progress: .init(step: 5), isReturning: false) {
                             continueCanopySetup(from: .menu, to: .sharing)
-                        })
+                        }
+                        .toolbar { canopySetupSkip(from: .menu) })
                     case .sharing:
                         AnyView(CanopySharingQuestion(progress: .init(step: 6)) { _ in
                             continueCanopySetup(from: .sharing, to: .review)
-                        })
+                        }
+                        .toolbar { canopySetupSkip(from: .sharing) })
                     case .review: AnyView(alpineReview)
                     }
                 }
@@ -233,6 +236,14 @@ extension ContentView {
         canopy.setup.path.append(next)
     }
 
+    /// The calorie goal needs the first two steps, so only the ones after them can be skipped.
+    private func canopySetupSkip(from step: CanopySetup.Step) -> some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("Skip") { continueCanopySetup(from: step, to: .review) }
+                .accessibilityHint("Skips the rest of setup")
+        }
+    }
+
     private var alpineWelcome: some View {
         AlpineWelcome()
         .background(Canopy.head.ignoresSafeArea())
@@ -243,9 +254,10 @@ extension ContentView {
             ToolbarItem(placement: .topBarLeading) {
                 CanopySetupTitle()
             }.sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Skip") {
-                    skipOnboarding()
+            // Opened again from Settings, there is already a goal to go back to.
+            if canopy.setup.isReplay {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Skip") { skipOnboarding() }
                 }
             }
         }

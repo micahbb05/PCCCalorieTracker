@@ -91,4 +91,47 @@ final class CanopyWhatsNewUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
     }
+
+    /// Someone new can skip once there is a goal. Redoing setup can be skipped from the start.
+    func testSkippingSetup() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-bmrSourceRaw", "manual", "-manualBMRCalories", "1700"]
+        launchFresh(app)
+        see("Choose a daily calorie target or let it adjust with your activity.", app, "skip-1-welcome")
+        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
+        app.buttons["Continue"].tap()
+        see("About you", app, "skip-2-details")
+        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
+        app.buttons["Continue"].tap()
+        see("Your daily goal", app, "skip-3-goal")
+        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
+        app.buttons["Continue"].tap()
+
+        let pages: [(String, String?)] = [("What matters to you?", "Continue"), ("Pick your color", "Continue"),
+                     ("Do you eat at PCC?", "Not now"), ("Share the foods you add?", nil)]
+        for (title, next) in pages {
+            see(title, app, "skip-4-\(title)")
+            app.buttons["Skip"].tap()
+            see("You’re all set.", app, "skip-5-review")
+            // Back to the page that was skipped, then on to the next one.
+            guard let next else { break }
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), "Back didn't return to \(title)")
+            app.buttons[next].tap()
+        }
+        app.buttons["Start tracking"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+
+        app.buttons["Goals"].firstMatch.tap()
+        app.buttons["Settings"].firstMatch.tap()
+        let about = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'About & setup'")).firstMatch
+        for _ in 0..<4 where !about.waitForExistence(timeout: 2) || !about.isHittable { app.swipeUp() }
+        about.tap()
+        let again = app.buttons["Go through setup again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10))
+        again.tap()
+        see("Choose a daily calorie target or let it adjust with your activity.", app, "skip-6-again")
+        app.buttons["Skip"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+    }
 }

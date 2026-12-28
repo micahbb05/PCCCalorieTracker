@@ -510,7 +510,7 @@ struct CanopyLoggedFoodRow: View {
     }
 
     private var nameText: Text {
-        if let time { return Text(time).font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary) }
+        if let time { return Text(time).font(.subheadline).monospacedDigit().foregroundStyle(Canopy.ink) }
         return Text(name).font(.body).foregroundStyle(Canopy.ink)
     }
 
@@ -588,7 +588,7 @@ struct CanopyLoggedFoodRow: View {
         let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
             .font(.subheadline)
             .monospacedDigit()
-            .foregroundStyle(time == nil ? Canopy.secondary : Canopy.ink)
+            .foregroundStyle(Canopy.secondary)
             .customAttribute(CanopyAmountWords())
         return Text("\(nameText)  \(amount)")
     }

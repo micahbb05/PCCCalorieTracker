@@ -3,23 +3,12 @@ import SwiftUI
 // Foods from AI open in a card over the page on an iPad, only as tall as what is on it. A food opened from the card
 // turns the card to that food, so nothing opens on top of it. iPhones keep a page that fills the screen.
 
-/// How tall the card is. The list and the food opened from it each say how much room they need.
+/// Only the review list sizes the card, so pushing or popping the editor keeps the bottom bar in place.
 @Observable
 final class CanopyCard {
     static var isUsed: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    var list: CGFloat?
-    private(set) var page: CGFloat?
-    var isPageOpen = false {
-        didSet { if !isPageOpen { page = nil } }
-    }
-
-    var height: CGFloat { page ?? list ?? 620 }
-
-    func setPage(_ height: CGFloat) {
-        // One on its way out must not size the list it uncovers.
-        if isPageOpen { page = height }
-    }
+    var height: CGFloat = 620
 }
 
 extension EnvironmentValues {
@@ -80,15 +69,13 @@ private struct CanopyCardPages<Item: Identifiable, Page: View>: ViewModifier {
     func body(content: Content) -> some View {
         if let card {
             content
-                .canopyCardHeight { card.list = $0 }
+                .canopyCardHeight { card.height = $0 }
                 .navigationDestination(isPresented: Binding(get: { item != nil }, set: { if !$0 { item = nil } })) {
                     if let item {
                         CanopyCardPage { page(item) }
-                            .canopyCardHeight { card.setPage($0) }
                             .id(item.id)
                     }
                 }
-                .onChange(of: item == nil) { _, isClosed in card.isPageOpen = !isClosed }
         } else {
             content.canopySheet(item: $item) { item in CanopySheet { page(item) } }
         }

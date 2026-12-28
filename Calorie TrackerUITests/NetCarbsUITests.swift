@@ -74,7 +74,9 @@ final class NetCarbsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertEqual(net.value as? String, "61 of 120 g")
 
+        // A tap opens the amount; everything else is one step further.
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Protein Bar'")).firstMatch)
+        tap(app.buttons["Edit food"])
         let fiber = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Fiber'")).firstMatch
         XCTAssertTrue(fiber.waitForExistence(timeout: 10))
         XCTAssertFalse(app.textFields["Net Carbs"].exists)

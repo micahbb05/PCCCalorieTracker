@@ -432,14 +432,6 @@ extension ContentView {
                 )
             }
             .presentationDragIndicator(.visible)
-        } else if case .shareFoods = sheet {
-            NavigationStack {
-                CanopySharingQuestion { _ in canopy.sheet = nil }
-            }
-            .canopyAlwaysDark()
-            .tint(Canopy.arc)
-            // Closed without an answer, it stays off and isn't asked again.
-            .onDisappear { if !FoodSharing.hasAnswered() { FoodSharing.answer(false) } }
         } else {
             canopyPageSheet(sheet)
         }
@@ -450,7 +442,7 @@ extension ContentView {
         let meal = genericMealGroup(for: Date())
         CanopySheet {
             switch sheet {
-            case .healthWorkout, .burned, .cooking, .shareFoods: EmptyView()
+            case .healthWorkout, .burned, .cooking: EmptyView()
             case .manual:
                 CanopyFoodEditor(
                     title: "Enter manually",
@@ -614,35 +606,30 @@ extension ContentView {
 
     /// Nutrients to edit: the tracked ones.
     func canopyEditEntry(_ entry: MealEntry) -> some View {
-        CanopySheet { canopyEntryEditor(entry) }
-    }
-
-    @ViewBuilder
-    private func canopyEntryEditor(_ entry: MealEntry, finish: @escaping () -> Void = {}) -> some View {
-        if let recipe = entry.loggedRecipe {
-            CanopyRecipeView(
-                mode: .entry(entry, recipe),
-                meal: entry.mealGroup,
-                nutrients: activeNutrients,
-                sources: canopySources,
-                howTo: recipes.first { $0.id == recipe.id },
-                onDelete: { deleteCanopyEntries([entry]); finish() }
-            ) { recipe, meal, _ in
-                updateCanopyEntry(canopyRecipeEntry(recipe, meal: meal, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset))
-                finish()
-            }
-        } else {
-            CanopyFoodEditor(
-                title: "Edit entry",
-                portion: CanopyPortion(CanopyFood(entry)),
-                meal: entry.mealGroup,
-                action: .saveEntry,
-                nutrients: activeNutrients,
-                onSaveFood: saveCanopyFood,
-                onDelete: { deleteCanopyEntries([entry]); finish() }
-            ) { portion, meal in
-                updateCanopyEntry(canopyEntry(portion, meal: meal ?? entry.mealGroup, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset))
-                finish()
+        CanopySheet {
+            if let recipe = entry.loggedRecipe {
+                CanopyRecipeView(
+                    mode: .entry(entry, recipe),
+                    meal: entry.mealGroup,
+                    nutrients: activeNutrients,
+                    sources: canopySources,
+                    howTo: recipes.first { $0.id == recipe.id },
+                    onDelete: { deleteCanopyEntries([entry]) }
+                ) { recipe, meal, _ in
+                    updateCanopyEntry(canopyRecipeEntry(recipe, meal: meal, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset))
+                }
+            } else {
+                CanopyFoodEditor(
+                    title: "Edit entry",
+                    portion: CanopyPortion(CanopyFood(entry)),
+                    meal: entry.mealGroup,
+                    action: .saveEntry,
+                    nutrients: activeNutrients,
+                    onSaveFood: saveCanopyFood,
+                    onDelete: { deleteCanopyEntries([entry]) }
+                ) { portion, meal in
+                    updateCanopyEntry(canopyEntry(portion, meal: meal ?? entry.mealGroup, id: entry.id, date: entry.createdAt, timeZoneOffset: entry.timeZoneOffset))
+                }
             }
         }
     }
@@ -742,101 +729,5 @@ extension ContentView {
             }
         })
         return aiReviewJobByFoodID.compactMapValues { byJob[$0] }
-    }
-
-    /// Several servings of the same food share a row on Today; this picks one to edit.
-    func canopyEntryPicker(_ picker: FoodLogEntryPickerContext) -> some View {
-        let ids = Set(picker.entries.map(\.id))
-        let day = picker.entries.lazy.compactMap { canopyDay(of: $0.id) }.first
-        let current = day.map(canopyEntries)?.filter { ids.contains($0.id) } ?? []
-        let subtitle = Self.canopyTotalAmount(of: current).map { CanopyUnit($0.unit).text($0.amount) + " total" }
-        return CanopyEntryGroup { select in
-            CanopyScreen(title: picker.title, subtitle: subtitle, bottomGap: 16) {
-                CanopyFoodHeader(
-                    calories: current.reduce(0) { $0 + $1.calories },
-                    values: NetCarbs.totals(current.map(\.nutrientValues)),
-                    nutrients: activeNutrients
-                )
-            } rows: {
-                CanopySectionTitle(title: canopyTimesLogged(current.count), isFirst: true)
-                ForEach(current) { entry in
-                    Button {
-                        select(entry)
-                    } label: {
-                        CanopyRow(
-                            title: entry.servingAmount.map { CanopyUnit(entry.servingUnit ?? "serving").text($0) } ?? "1 serving",
-                            subtitle: entry.createdAt.formatted(date: .omitted, time: .shortened),
-                            value: entry.calories.formatted(),
-                            showsChevron: true
-                        )
-                    }
-                    .canopyTap(.plain)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button("Delete", systemImage: "trash", role: .destructive) {
-                            deleteCanopyEntries([entry])
-                            if current.count == 1 { foodLogEntryPickerContext = nil }
-                        }
-                        .tint(.red)
-                    }
-                }
-            }
-        } editor: { entry in
-            canopyEntryEditor(entry) { foodLogEntryPickerContext = nil }
-        }
-        // Deleting happens in this sheet, which would cover the undo behind it.
-        .overlay(alignment: .bottom) { canopyToast.padding(.bottom, 24) }
-    }
-}
-
-/// Keep the list and editor in one presentation, measuring only the list.
-private struct CanopyEntryGroup<Rows: View, Editor: View>: View {
-    @ViewBuilder let rows: (@escaping (MealEntry) -> Void) -> Rows
-    @ViewBuilder let editor: (MealEntry) -> Editor
-    @State private var selected: MealEntry?
-    @State private var height: CGFloat = 420
-
-    var body: some View {
-        CanopySheet {
-            rows { selected = $0 }
-                .canopyCardHeight { if $0 > 0 { height = $0 } }
-                .navigationDestination(isPresented: Binding(
-                    get: { selected != nil },
-                    set: { if !$0 { selected = nil } }
-                )) {
-                    if let selected {
-                        editor(selected)
-                            .modifier(EntryBackGuard())
-                    }
-                }
-        }
-        .presentationDetents(selected == nil ? [.height(height)] : [.large])
-        .frame(idealHeight: selected == nil ? height : 760)
-        .presentationSizing(.form.fitted(horizontal: false, vertical: true))
-    }
-}
-
-private struct EntryBackGuard: ViewModifier {
-    @State private var changed = false
-    @State private var confirmBack = false
-    @Environment(\.canopyHasUnsavedChanges) private var reported
-    @Environment(\.dismiss) private var dismiss
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.canopyHasUnsavedChanges, $changed)
-            .onChange(of: changed) { reported.wrappedValue = changed }
-            .onDisappear { changed = false; reported.wrappedValue = false }
-            .navigationBarBackButtonHidden(changed)
-            .toolbar {
-                if changed {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Back", systemImage: "chevron.backward") { confirmBack = true }
-                    }
-                }
-            }
-            .alert("Discard changes?", isPresented: $confirmBack) {
-                Button("Discard", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) {}
-            }
     }
 }

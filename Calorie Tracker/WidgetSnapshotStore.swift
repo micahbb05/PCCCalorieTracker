@@ -106,6 +106,13 @@ enum WidgetSnapshotStore {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// Draws the widget again from what is already saved. iOS can drop a reload asked for in the background, such as after
+    /// another device's food arrives, and `save` won't ask twice for the same numbers. Reloads from an open app don't count
+    /// toward the budget.
+    static func redraw() {
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     static func load() -> WidgetCalorieSnapshot? {
         guard
             let data = defaults.data(forKey: snapshotKey),

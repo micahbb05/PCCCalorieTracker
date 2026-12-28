@@ -218,8 +218,14 @@ extension ContentView {
             ))
             // Changing an amount changes the usual ID, which would close the serving sheet from under it.
             ForEach(meal.entries, id: \.primaryEntry?.id) { food in
+                let isLast = food.primaryEntry?.id == meal.entries.last?.primaryEntry?.id
+                let logs = isShowingLogs(of: food) ? food.entries.sorted { $0.createdAt < $1.createdAt } : []
                 canopyFoodRow(food)
-                    .canopyMealCardRow(food.primaryEntry?.id == meal.entries.last?.primaryEntry?.id ? .bottom : .middle)
+                    .canopyMealCardRow(isLast && logs.isEmpty ? .bottom : .middle)
+                ForEach(logs) { log in
+                    canopyLogRow(log)
+                        .canopyMealCardRow(isLast && log.id == logs.last?.id ? .bottom : .middle)
+                }
             }
         }
     }
@@ -227,12 +233,11 @@ extension ContentView {
     private func canopyFoodRow(_ food: FoodLogDisplayEntry) -> some View {
         CanopyLoggedFoodRow(
             name: food.name,
-            count: canopySharedAmount(food),
-            logCount: food.servingCount,
-            serving: canopyServing(of: food),
+            logs: canopyLogs(of: food),
+            serving: food.servingCount == 1 ? food.primaryEntry.flatMap(canopyServing) : nil,
             calories: food.calories,
             opensAmount: food.primaryEntry?.loggedRecipe == nil,
-            onEdit: { editCanopyFood(food) }
+            onEdit: { food.servingCount > 1 ? toggleLogs(of: food) : editCanopyEntry(food.primaryEntry) }
         ) { amount in
             if let entry = food.primaryEntry { changeCanopyAmount(of: entry, to: amount) }
         }
@@ -242,11 +247,48 @@ extension ContentView {
         }
         .contextMenu {
             Button("Log again", systemImage: "plus") { logCanopyFoodAgain(food) }
-            Button("Edit", systemImage: "pencil") { editCanopyFood(food) }
+            if food.servingCount == 1 {
+                Button("Edit", systemImage: "pencil") { editCanopyEntry(food.primaryEntry) }
+            }
             Button(food.servingCount > 1 ? "Delete all" : "Delete", systemImage: "trash", role: .destructive) {
                 deleteCanopyEntries(food.entries)
             }
             .tint(.red)
+        }
+    }
+
+    /// One time a food was logged, under the row it shares with the others.
+    private func canopyLogRow(_ entry: MealEntry) -> some View {
+        CanopyLoggedFoodRow(
+            name: entry.name,
+            time: entry.createdAt.formatted(date: .omitted, time: .shortened),
+            serving: canopyServing(of: entry),
+            calories: entry.calories,
+            opensAmount: entry.loggedRecipe == nil,
+            onEdit: { editCanopyEntry(entry) }
+        ) { changeCanopyAmount(of: entry, to: $0) }
+        .padding(.leading, 14)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyEntries([entry]) }
+                .tint(.red)
+        }
+        .contextMenu {
+            Button("Edit", systemImage: "pencil") { editCanopyEntry(entry) }
+            Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyEntries([entry]) }
+                .tint(.red)
+        }
+    }
+
+    private func isShowingLogs(of food: FoodLogDisplayEntry) -> Bool {
+        food.servingCount > 1 && food.entries.contains { canopy.foodsShowingLogs.contains($0.id) }
+    }
+
+    private func toggleLogs(of food: FoodLogDisplayEntry) {
+        Haptics.selection()
+        let ids = food.entries.map(\.id), isOpen = isShowingLogs(of: food)
+        withAnimation(.snappy) {
+            // By every log, so the food stays open when one of them is deleted.
+            if isOpen { canopy.foodsShowingLogs.subtract(ids) } else { canopy.foodsShowingLogs.formUnion(ids) }
         }
     }
 
@@ -257,18 +299,13 @@ extension ContentView {
         canopy.sheet = .logAgain(entry)
     }
 
-    private func editCanopyFood(_ food: FoodLogDisplayEntry) {
-        if food.servingCount > 1 {
-            foodLogEntryPickerContext = FoodLogEntryPickerContext(title: food.name, entries: food.entries)
-        } else {
-            editingEntry = food.primaryEntry
-        }
+    private func editCanopyEntry(_ entry: MealEntry?) {
+        editingEntry = entry
         Haptics.selection()
     }
 
-    /// The amount that can be changed right on the row. Several servings of a food are picked from a list instead.
-    private func canopyServing(of food: FoodLogDisplayEntry) -> CanopyLoggedFoodRow.Serving? {
-        guard food.servingCount == 1, let entry = food.primaryEntry else { return nil }
+    /// The amount that can be changed right on the row.
+    private func canopyServing(of entry: MealEntry) -> CanopyLoggedFoodRow.Serving? {
         if let recipe = entry.loggedRecipe { return .init(amount: recipe.servingAmount, unit: recipe.servingUnit, calories: Double(entry.calories)) }
         guard let amount = entry.servingAmount, let unit = entry.servingUnit else { return nil }
         return .init(amount: amount, unit: unit, calories: entry.exactNutrition?.calories ?? Double(entry.calories))
@@ -289,13 +326,11 @@ extension ContentView {
         return unit.map { (total, $0) }
     }
 
-    func canopyTimesLogged(_ count: Int) -> String { count == 1 ? "Logged once" : "Logged \(count) times" }
-
-    /// What several logs of the same food add up to.
-    private func canopySharedAmount(_ food: FoodLogDisplayEntry) -> String? {
+    /// What several logs of the same food add up to, or how many there are when their amounts can't be added.
+    private func canopyLogs(of food: FoodLogDisplayEntry) -> CanopyLoggedFoodRow.Logs? {
         guard food.servingCount > 1 else { return nil }
-        guard let total = Self.canopyTotalAmount(of: food.entries) else { return canopyTimesLogged(food.servingCount) }
-        return CanopyUnit(total.unit).text(total.amount)
+        let total = Self.canopyTotalAmount(of: food.entries).map { CanopyUnit($0.unit).text($0.amount) }
+        return .init(count: food.servingCount, amount: total ?? "\(food.servingCount) logs", isOpen: isShowingLogs(of: food))
     }
 
     // MARK: - Nutrients
@@ -398,10 +433,17 @@ struct CanopyLoggedFoodRow: View {
         let calories: Double
     }
 
+    /// Several logs of a food that share its row. Tapping it shows or hides them.
+    struct Logs {
+        let count: Int
+        let amount: String
+        let isOpen: Bool
+    }
+
     let name: String
-    /// Shown in place of the amount when several servings share the row.
-    let count: String?
-    let logCount: Int
+    var logs: Logs?
+    /// Takes the name's place for one of those logs.
+    var time: String?
     let serving: Serving?
     let calories: Int
     /// Tapping the row opens its amount. A recipe opens its page instead, where its ingredients are.
@@ -439,15 +481,23 @@ struct CanopyLoggedFoodRow: View {
         Button(action: tap) { text }.buttonStyle(.plain)
     }
 
-    private var nameText: Text { Text(name).font(.body).foregroundStyle(Canopy.ink) }
+    private var nameText: Text {
+        if let time { return Text(time).font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary) }
+        return Text(name).font(.body).foregroundStyle(Canopy.ink)
+    }
+
+    private var hint: String {
+        if let logs { return logs.isOpen ? "Hides the logs" : "Shows \(logs.count) logs" }
+        return tapOpensAmount ? "Changes the amount" : "Edits this food"
+    }
 
     private var title: some View { labeled(nameText) }
 
     private func labeled(_ text: Text) -> some View {
         editing(text)
-            .accessibilityLabel(name)
-            .accessibilityValue([count, "\(calories.formatted()) calories"].compactMap(\.self).joined(separator: ", "))
-            .accessibilityHint(logCount > 1 ? "Shows \(logCount) entries" : (tapOpensAmount ? "Changes the amount" : "Edits this food"))
+            .accessibilityLabel(time.map { "\(name), \($0)" } ?? name)
+            .accessibilityValue([logs?.amount, "\(calories.formatted()) calories"].compactMap(\.self).joined(separator: ", "))
+            .accessibilityHint(hint)
     }
 
     private func servingButton(_ serving: Serving, look: CanopyServingButton.Look) -> some View {
@@ -467,14 +517,17 @@ struct CanopyLoggedFoodRow: View {
     private var amount: some View {
         if let serving {
             servingButton(serving, look: .beside)
-        } else if let count {
-            editing(groupAmount(count))
+        } else if let logs {
+            editing(amount(of: logs))
                 .accessibilityHidden(true)
         }
     }
 
     private var total: some View {
-        editing(Text(calories.formatted()).font(.body).monospacedDigit().foregroundStyle(Canopy.ink))
+        editing(Text(calories.formatted())
+            .font(time == nil ? .body : .subheadline)
+            .monospacedDigit()
+            .foregroundStyle(time == nil ? Canopy.ink : Canopy.secondary))
             .lineLimit(1)
             .accessibilityHidden(true)
     }
@@ -490,22 +543,23 @@ struct CanopyLoggedFoodRow: View {
         }
     }
 
-    private func groupAmount(_ words: String) -> Text {
-        let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
-            .font(.subheadline).monospacedDigit()
-        let stack = Text(Image(systemName: "square.on.square")).font(.caption2)
-        return Text("\(amount)\u{00A0}\(stack)").foregroundStyle(Canopy.secondary)
+    private func amount(of logs: Logs) -> Text {
+        let words = Text(logs.amount.replacingOccurrences(of: " ", with: "\u{00A0}"))
+            .font(.subheadline).monospacedDigit().foregroundStyle(Canopy.secondary)
+        let arrow = Text(Image(systemName: logs.isOpen ? "chevron.up" : "chevron.down"))
+            .font(.caption2.weight(.semibold)).foregroundStyle(Canopy.accent)
+        return Text("\(words)\u{00A0}\u{00A0}\(arrow)")
     }
 
     /// The name with its amount after the last word, however many lines the name takes.
     private var nameAndAmount: Text {
-        if let count { return Text("\(nameText)  \(groupAmount(count))") }
+        if let logs { return Text("\(nameText)  \(amount(of: logs))") }
         guard let words = serving.map({ CanopyUnit($0.unit).text($0.amount) }) else { return nameText }
         // Its own words stay together on one line.
         let amount = Text(words.replacingOccurrences(of: " ", with: "\u{00A0}"))
             .font(.subheadline)
             .monospacedDigit()
-            .foregroundStyle(Canopy.secondary)
+            .foregroundStyle(time == nil ? Canopy.secondary : Canopy.accent)
             .customAttribute(CanopyAmountWords())
         return Text("\(nameText)  \(amount)")
     }

@@ -90,6 +90,7 @@ extension ContentView {
             .onChange(of: scenePhase) { _, newPhase in
                 handleScenePhaseChange(newPhase)
                 if newPhase == .active {
+                    WidgetSnapshotStore.redraw()
                     pushWatchSnapshot()
                 }
             }
@@ -391,14 +392,10 @@ extension ContentView {
                 }
             }
             .canopySheet(item: $foodLogEntryPickerContext) { context in
-                if AppUI.isCanopy {
-                    AnyView(canopyEntryPicker(context))
-                } else {
-                    foodLogEntryPickerSheet(
-                        initialContext: context,
-                        context: $foodLogEntryPickerContext
-                    )
-                }
+                foodLogEntryPickerSheet(
+                    initialContext: context,
+                    context: $foodLogEntryPickerContext
+                )
             }
             .sheet(item: $aiDetailsRequest) { request in
                 AIDetailsSheet(

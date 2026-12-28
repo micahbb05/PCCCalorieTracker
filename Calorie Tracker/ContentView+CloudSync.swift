@@ -665,8 +665,6 @@ extension ContentView {
         storedSyncedBurnAdjustmentData = payload.burnAdjustment.flatMap { StableJSON.string($0) } ?? ""
         if let answers = payload.sharingAnswers {
             SharingAnswers.apply(answers)
-            // Answered on another device while it was being asked here.
-            if case .shareFoods = canopy.sheet, FoodSharing.hasAnswered() { canopy.sheet = nil }
         }
         storedRecipesData = payload.recipesData ?? storedRecipesData
         storedSyncMarksData = payload.syncMarksData ?? ""

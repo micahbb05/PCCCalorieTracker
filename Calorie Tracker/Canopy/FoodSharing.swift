@@ -70,7 +70,7 @@ enum FoodSharing {
     /// Off until someone chooses to share.
     static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: enabledKey) }
 
-    /// Either way, in setup, when asked later or in Settings.
+    /// Either way, in setup, What's new or Settings.
     static func hasAnswered(_ defaults: UserDefaults = .standard) -> Bool { defaults.object(forKey: enabledKey) != nil }
 
     static func answer(_ shares: Bool, in defaults: UserDefaults = .standard) {
@@ -129,14 +129,13 @@ enum FoodSharing {
 
 /// Asks whether the foods someone types or scans may be shared. Nothing is shared before they say so.
 struct CanopySharingQuestion: View {
-    /// Nil when asked by itself.
-    var progress: AlpineProgress?
+    let progress: AlpineProgress
     let onAnswer: (Bool) -> Void
 
     var body: some View {
         AlpinePage(
             progress: progress, title: "Share the foods you add?",
-            detail: "Foods you type or scan can be added to the list everyone searches.", note: progress == nil ? "Optional" : nil
+            detail: "Foods you type or scan can be added to the list everyone searches.", note: nil
         ) {
             example
             VStack(alignment: .leading, spacing: 16) {

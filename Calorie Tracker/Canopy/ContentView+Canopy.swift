@@ -26,8 +26,6 @@ struct CanopyState {
         case fixRecipes(CanopyRecipeFix)
         /// The steps of a recipe with a timer going.
         case cooking(CanopyCooking.Running)
-        /// Asking people who missed the question in setup.
-        case shareFoods
 
         var id: String {
             switch self {
@@ -45,7 +43,6 @@ struct CanopyState {
             case let .burned(day): "burned-\(day)"
             case let .fixRecipes(fix): "fix-\(fix.id)"
             case let .cooking(running): "cooking-\(running.recipe.id)"
-            case .shareFoods: "share-foods"
             }
         }
     }
@@ -89,6 +86,8 @@ struct CanopyState {
     var progressRange = ContentView.NetHistoryRange.sevenDays
     /// The full weight history is read from Health once per launch.
     var hasLoadedWeights = false
+    /// Foods on a day's page whose separate logs are showing, by the id of each log.
+    var foodsShowingLogs: Set<UUID> = []
     var undo: CanopyUndo?
     /// What was just saved is a recipe, not a food.
     var savedRecipe = false
@@ -150,7 +149,6 @@ extension ContentView {
         // Leaving a past day ends looking at it, so the tab opens on today.
         .onChange(of: selectedTab) { old, _ in
             if old == .today { canopy.shownDay = nil }
-            foodSharingPromptTask?.cancel()
         }
         .tabViewBottomAccessory(isEnabled: !jobs.isEmpty || !timers.isEmpty) {
             HStack(spacing: 0) {

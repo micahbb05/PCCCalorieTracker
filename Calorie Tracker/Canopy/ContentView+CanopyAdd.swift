@@ -686,10 +686,11 @@ extension ContentView {
     ) -> some View {
         let origins = canopyReviewOrigins
         let sentAt = aiReviewSentAt
-        return CanopySheet(isCard: CanopyCard.isUsed, onClose: {
+        let close: () -> Void = {
             cancelAIJobReview()
             clear()
-        }) {
+        }
+        return CanopySheet(isCard: CanopyCard.isUsed, onClose: close) {
             CanopyEstimateView(
                 portions: canopyPortions(items, oz: oz, baseOz: baseOz),
                 meal: origins.isEmpty ? meal : nil,
@@ -704,6 +705,7 @@ extension ContentView {
                 onAddDetails: canAddDetailsToAIReview ? { text, portions in
                     addDetailsToAIReview(text, foods: Dictionary(portions.map { ($0.id, $0.draftItem) }) { $1 })
                 } : nil,
+                onClose: close,
                 onSaveFood: saveCanopyFood
             ) { portions, meal in
                 if origins.isEmpty {

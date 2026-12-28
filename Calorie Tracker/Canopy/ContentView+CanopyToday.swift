@@ -249,9 +249,14 @@ extension ContentView {
         ) { amount in
             if let entry = food.primaryEntry { changeCanopyAmount(of: entry, to: amount) }
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyEntries(food.entries) }
-                .tint(.red)
+        .swipeActions(edge: .trailing, allowsFullSwipe: food.servingCount == 1) {
+            if food.servingCount > 1 {
+                Button("Delete all", role: .destructive) { deleteCanopyEntries(food.entries) }
+                    .tint(.red)
+            } else {
+                Button("Delete", systemImage: "trash", role: .destructive) { deleteCanopyEntries(food.entries) }
+                    .tint(.red)
+            }
         }
         .contextMenu {
             Button("Log again", systemImage: "plus") { logCanopyFoodAgain(food) }

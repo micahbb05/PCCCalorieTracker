@@ -41,6 +41,7 @@ struct CanopyEstimateView: View {
     let origins: [String: CanopyReviewOrigin]
     /// The meal is nil when each food goes to its own.
     let onLog: ([CanopyPortion], MealGroup?) -> Void
+    let onClose: () -> Void
     let onSaveFood: (CanopyPortion) -> Void
 
     @State private var portions: [CanopyPortion]
@@ -61,6 +62,7 @@ struct CanopyEstimateView: View {
         phoneSource: CanopyPhoneSource? = nil,
         onGetPro: @escaping () -> Void = {},
         onAddDetails: ((String, [CanopyPortion]) -> Void)? = nil,
+        onClose: @escaping () -> Void,
         onSaveFood: @escaping (CanopyPortion) -> Void,
         onLog: @escaping ([CanopyPortion], MealGroup?) -> Void
     ) {
@@ -74,6 +76,7 @@ struct CanopyEstimateView: View {
         self.phoneSource = phoneSource
         self.onGetPro = onGetPro
         self.onAddDetails = onAddDetails
+        self.onClose = onClose
         self.onLog = onLog
         self.onSaveFood = onSaveFood
         _portions = State(initialValue: portions)
@@ -163,11 +166,17 @@ struct CanopyEstimateView: View {
             AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, portions) }
         }
         .safeAreaBar(edge: .bottom) {
-            CanopyMainButton(
-                title: portions.isEmpty ? "Done" : "Log \(calories.formatted()) cal" + (meal.map { " to \($0.title.lowercased())" } ?? ""),
-                shortTitle: portions.isEmpty ? "Done" : "Log \(calories.formatted()) cal"
-            ) { onLog(portions, meal) }
-                .disabled(estimate.isEmpty)
+            if isUpdating {
+                CanopyMainButton(title: "Updating…") {}
+                    .disabled(true)
+            } else if estimate.isEmpty {
+                CanopyMainButton(title: "Close", action: onClose)
+            } else {
+                CanopyMainButton(
+                    title: portions.isEmpty ? "Done" : "Log \(calories.formatted()) cal" + (meal.map { " to \($0.title.lowercased())" } ?? ""),
+                    shortTitle: portions.isEmpty ? "Done" : "Log \(calories.formatted()) cal"
+                ) { onLog(portions, meal) }
+            }
         }
         .canopyCardPage(item: $editing) { portion in
             CanopyFoodEditor(

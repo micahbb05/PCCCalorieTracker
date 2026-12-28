@@ -360,7 +360,7 @@ private struct CanopyBottomBar<Bar: View>: ViewModifier {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isShown, pad != nil {
                     bar
-                        .frame(maxWidth: 420)
+                        .frame(maxWidth: 340)
                         .frame(height: 48)
                         .glassEffect(.regular, in: .capsule)
                         .padding(.vertical, 8)

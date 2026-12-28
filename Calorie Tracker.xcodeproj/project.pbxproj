@@ -132,6 +132,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				GaugeReading.swift,
+				PrivacyInfo.xcprivacy,
 			);
 			target = 248280C7D44C147F11F395BA /* Calorie Tracker Watch */;
 		};

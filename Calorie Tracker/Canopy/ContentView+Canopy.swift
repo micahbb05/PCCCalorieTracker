@@ -97,6 +97,8 @@ struct CanopyState {
     var isShowingAllJobs = false
     var isShowingAdjustmentInfo = false
     var goalSheet: GoalSheet?
+    /// Settings, over Goals on an iPhone.
+    var isSettingsPushed = false
     /// The pace being dragged or typed on Goals, before it is saved.
     var goalPreview: Double?
     var setup = CanopySetup()

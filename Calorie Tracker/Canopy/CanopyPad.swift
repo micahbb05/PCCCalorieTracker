@@ -78,20 +78,18 @@ private struct CanopyPadFloating: ViewModifier {
 
 /// Opens Settings, over the page on an iPad. There the tabs would take a pushed page's title's place, and hiding them
 /// happens after the page has slid in, which makes it jump.
-struct CanopySettingsButton<Page: View>: View {
-    let open: () -> Void
-    @ViewBuilder let page: () -> Page
+struct CanopySettingsButton: View {
+    let push: () -> Void
+    let openSheet: () -> Void
     @Environment(\.canopyPad) private var pad
 
     var body: some View {
-        if pad == nil {
-            NavigationLink(destination: page) { label }
-        } else {
-            Button(action: open) { label }
+        Button("Settings", systemImage: "gearshape") {
+            // The same as the arrows between days.
+            Haptics.selection()
+            if pad == nil { push() } else { openSheet() }
         }
     }
-
-    private var label: some View { Label("Settings", systemImage: "gearshape") }
 }
 
 /// Makes an iPad's tabs light on dark, as they sit on navy in light mode too. `toolbarColorScheme` only reaches the bar

@@ -52,7 +52,7 @@ extension ContentView {
     private var canopyTrackingSettings: some View {
         CanopySettingsPage(title: "Tracking") {
             CanopySettingsCard {
-                NavigationLink { canopyNutrientPicker } label: {
+                NavigationLink { canopyNutrientPicker.canopyBackHaptic() } label: {
                     CanopySettingValue(title: "Nutrients", value: activeNutrients.count.formatted(), showsChevron: true)
                 }
                 .canopyTap(.plain)
@@ -258,6 +258,7 @@ private struct CanopySettingsPage<Cards: View>: View {
                 .padding(.top, 18)
         }
         .overlay(alignment: .top) { CanopyPadCorners() }
+        .canopyBackHaptic()
     }
 }
 

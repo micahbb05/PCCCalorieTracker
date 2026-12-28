@@ -14,9 +14,10 @@ extension ContentView {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                CanopySettingsButton { canopy.goalSheet = .settings } page: { canopySettings }
+                CanopySettingsButton { canopy.isSettingsPushed = true } openSheet: { canopy.goalSheet = .settings }
             }
         }
+        .navigationDestination(isPresented: $canopy.isSettingsPushed) { AnyView(canopySettings) }
         .canopySheet(item: $canopy.goalSheet) { AnyView(canopyGoalSheet($0)) }
     }
 

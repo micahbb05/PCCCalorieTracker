@@ -600,6 +600,7 @@ extension ContentView {
         canopy.setup = CanopySetup()
         canopy.setup.isReplay = true
         canopy.goalSheet = nil
+        canopy.isSettingsPushed = false
         hasCompletedOnboarding = false
     }
 

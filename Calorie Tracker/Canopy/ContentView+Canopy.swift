@@ -78,8 +78,6 @@ struct CanopyState {
     var mealRequest: MealGroup?
     /// Screens pushed from the plus tab.
     var addPath: [ContentView.AddDestination] = []
-    /// When the plus tab was last opened, so a double tap on the plus doesn't also open the camera.
-    var addOpenedAt = Date.distantPast
     /// The day shown on Today. Nil means today, so it follows midnight.
     var shownDay: String?
     /// Steps and workouts read from Health for past days.
@@ -154,8 +152,9 @@ extension ContentView {
         }
         // Leaving a past day ends looking at it, so the tab opens on today.
         .onChange(of: selectedTab) { old, new in
-            if old == .today { canopy.shownDay = nil }
-            if new == .add { canopy.addOpenedAt = .now }
+            // Only when there is a change, as any would build the tab being opened a second time.
+            if old == .today, canopy.shownDay != nil { canopy.shownDay = nil }
+            if new == .add { CanopyPlusLabel.addOpenedAt = .now }
         }
         .modifier(CanopyBottomBar(isShown: !jobs.isEmpty || !timers.isEmpty) {
             HStack(spacing: 0) {
@@ -205,7 +204,7 @@ extension ContentView {
             if tab == .today, selectedTab == .today, canopy.shownDay != nil {
                 withAnimation(.snappy) { canopy.shownDay = nil }
             }
-            if tab == .add, isCanopyPlusCamera, Date.now.timeIntervalSince(canopy.addOpenedAt) > 0.5 {
+            if tab == .add, isCanopyPlusCamera, Date.now.timeIntervalSince(CanopyPlusLabel.addOpenedAt) > 0.5 {
                 Haptics.impact(.light)
                 openCanopyCamera()
             }
@@ -417,6 +416,9 @@ private struct CanopyDiscardAlert: ViewModifier {
 /// The plus, or the camera it turns into on the Add page.
 struct CanopyPlusLabel: View {
     static let canBeCamera = UIDevice.current.userInterfaceIdiom == .phone
+    /// When the Add tab was last opened, so a double tap on the plus doesn't also open the camera. Kept out of the
+    /// app's state, where saving it would build the whole page a second time just as it opens.
+    @MainActor static var addOpenedAt = Date.distantPast
 
     let isCamera: Bool
     /// A photo needs a subscription.
@@ -425,6 +427,8 @@ struct CanopyPlusLabel: View {
 
     var body: some View {
         if !isCamera {
+            // Drawn ahead of time, so it's ready when the page opens.
+            let _ = Self.canBeCamera ? Self.filledCamera(isDark: isDark) : nil
             Label("Add", systemImage: "plus")
         } else if isLocked {
             Label { Text("Use a photo, needs a subscription") } icon: { Image(uiImage: Self.lockedCamera) }

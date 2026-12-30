@@ -57,6 +57,10 @@ nonisolated enum DayArchive {
             return secondary
         }
         if newer.isDamaged { UnreadableData.keep(primary, key: key) }
+        // Identical healthy copies still need canonical encoding for legacy entries.
+        if !newer.isDamaged && primary.utf8.elementsEqual(secondary.utf8) {
+            return StableJSON.string(newer.days) ?? primary
+        }
         guard let older = read(secondary, as: type) else { return primary }
         if older.isDamaged { UnreadableData.keep(secondary, key: key) }
         var days = older.days.merging(newer.days) { _, newer in newer }

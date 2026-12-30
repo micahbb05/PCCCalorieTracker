@@ -285,6 +285,16 @@ final class PersistentAppStateStore {
         fetchRecord()?.snapshot
     }
 
+    /// A missing goal or preference needs only its persisted value. Avoid merging
+    /// whole histories that the first frame already reads directly from defaults.
+    func launchFallback(defaults: UserDefaults) -> PersistentAppStateSnapshot? {
+        guard defaults.string(forKey: DayArchive.foodKey)?.isEmpty == false,
+              defaults.string(forKey: DayArchive.exerciseKey)?.isEmpty == false else {
+            return exportSnapshot(defaults: defaults)
+        }
+        return loadSnapshot()
+    }
+
     /// Read-only export of the full user snapshot.
     /// This does not write to SwiftData or UserDefaults; it only reads and returns the richest available snapshot.
     func exportSnapshot(defaults: UserDefaults) -> PersistentAppStateSnapshot? {

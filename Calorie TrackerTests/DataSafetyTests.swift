@@ -38,6 +38,50 @@ final class DataSafetyTests: XCTestCase {
         return String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
+    // MARK: - Launch
+
+    func testCompleteLaunchReadsCurrentValuesWithoutFetchingFallback() throws {
+        let day = "2026-06-01"
+        let foods = [day: [meal("Oats")]]
+        let workouts = [day: [run(20)]]
+        defaults.set(try json(foods), forKey: DayArchive.foodKey)
+        defaults.set(try json(workouts), forKey: DayArchive.exerciseKey)
+        defaults.set(try json([day: 2100]), forKey: "dailyCalorieGoalArchiveData")
+        defaults.set(try json([day: 300]), forKey: "dailyBurnedCalorieArchiveData")
+        defaults.set(try json([day: "fixed"]), forKey: "dailyGoalTypeArchiveData")
+        defaults.set(try json(CalibrationState.default), forKey: "calibrationStateData")
+        defaults.set(try json(CalorieBalanceState.default), forKey: "calorieBalanceStateData")
+        func unexpectedFallback() -> PersistentAppStateSnapshot? {
+            XCTFail("Complete defaults should not open the fallback store")
+            return nil
+        }
+        let state = ContentView.loadLaunchCacheState(defaults: defaults, snapshot: unexpectedFallback())
+        XCTAssertEqual(state.dailyEntryArchive, foods)
+        XCTAssertEqual(state.dailyExerciseArchive, workouts)
+        XCTAssertEqual(state.dailyCalorieGoalArchive[day], 2100)
+        XCTAssertEqual(state.dailyBurnedCalorieArchive[day], 300)
+        XCTAssertEqual(state.dailyGoalTypeArchive[day], "fixed")
+    }
+
+    func testMissingLaunchValuesShareOneFallbackEvenWhenNil() {
+        var reads = 0
+        func fallback() -> PersistentAppStateSnapshot? {
+            reads += 1
+            return nil
+        }
+        defaults.set("", forKey: DayArchive.foodKey)
+        let state = ContentView.loadLaunchCacheState(defaults: defaults, snapshot: fallback())
+        XCTAssertEqual(reads, 1)
+        XCTAssertTrue(state.dailyEntryArchive.isEmpty)
+        XCTAssertTrue(state.dailyExerciseArchive.isEmpty)
+    }
+
+    func testMatchingCopiesStillProduceCanonicalJSON() throws {
+        let canonical = try json(["2026-06-01": [meal("Oats")]])
+        let raw = "  " + canonical
+        XCTAssertEqual(DayArchive.merged(primary: raw, secondary: raw, key: "test-food", as: MealEntry.self), canonical)
+    }
+
     // MARK: - Reading
 
     func testReadsAWholeHistoryUnchanged() throws {

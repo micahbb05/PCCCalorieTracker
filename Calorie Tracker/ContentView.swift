@@ -184,14 +184,16 @@ struct ContentView: View {
     }
 
     static func loadLaunchCacheState(defaults: UserDefaults = .standard) -> LaunchCacheState {
-        let snapshot = PersistentAppStateStore.shared.exportSnapshot(defaults: defaults)
-        return loadLaunchCacheState(defaults: defaults, snapshot: snapshot)
+        loadLaunchCacheState(defaults: defaults, snapshot: PersistentAppStateStore.shared.launchFallback(defaults: defaults))
     }
 
     static func loadLaunchCacheState(
         defaults: UserDefaults = .standard,
-        snapshot: PersistentAppStateSnapshot?
+        snapshot makeSnapshot: @autoclosure () -> PersistentAppStateSnapshot?
     ) -> LaunchCacheState {
+        // Only fetch the fallback if a launch value is missing. The normal
+        // on-appear bootstrap still reconciles both stores, including Siri edits.
+        lazy var snapshot = makeSnapshot()
         let todayDayIdentifier = launchDayIdentifier()
         let dailyEntryArchive = readDayArchive(
             MealEntry.self, key: dailyEntryArchiveStorageKey, defaults: defaults, fallback: snapshot?.dailyEntryArchiveData
@@ -239,20 +241,20 @@ struct ContentView: View {
     }
 
     private static func readDayArchive<Item: Decodable>(
-        _ type: Item.Type, key: String, defaults: UserDefaults, fallback: String?
+        _ type: Item.Type, key: String, defaults: UserDefaults, fallback: @autoclosure () -> String?
     ) -> [String: [Item]] {
         let stored = defaults.string(forKey: key) ?? ""
-        return DayArchive.read(stored.isEmpty ? fallback ?? "" : stored, as: type)?.days ?? [:]
+        return DayArchive.read(stored.isEmpty ? fallback() ?? "" : stored, as: type)?.days ?? [:]
     }
 
     static func decodeArchive<T: Decodable>(
         _ type: T.Type,
         key: String,
         defaults: UserDefaults,
-        fallbackJSONString: String? = nil
+        fallbackJSONString: @autoclosure () -> String? = nil
     ) -> T? {
         let stored = defaults.string(forKey: key)
-        let resolved = ((stored?.isEmpty == false) ? stored : fallbackJSONString) ?? ""
+        let resolved = ((stored?.isEmpty == false) ? stored : fallbackJSONString()) ?? ""
         guard
             !resolved.isEmpty,
             let data = resolved.data(using: .utf8)

@@ -48,6 +48,31 @@ private struct CanopyWindowAppearance: UIViewRepresentable {
 
     final class Probe: UIView {
         var style = UIUserInterfaceStyle.unspecified
+        /// The look the app had when it was left, kept until it is opened again. iOS otherwise draws it in light and in
+        /// dark each time, to have a picture of both, and the light one could flash on a dark phone.
+        private var leftStyle: UIUserInterfaceStyle?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(sceneLeft), name: UIScene.didEnterBackgroundNotification, object: nil)
+            center.addObserver(self, selector: #selector(sceneReturns), name: UIScene.willEnterForegroundNotification, object: nil)
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { fatalError() }
+
+        @objc private func sceneLeft(_ notification: Notification) {
+            guard let window, notification.object as? UIScene === window.windowScene else { return }
+            leftStyle = window.traitCollection.userInterfaceStyle
+            apply(fades: false)
+        }
+
+        @objc private func sceneReturns(_ notification: Notification) {
+            guard let window, notification.object as? UIScene === window.windowScene else { return }
+            leftStyle = nil
+            apply(fades: false)
+        }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -56,11 +81,12 @@ private struct CanopyWindowAppearance: UIViewRepresentable {
 
         private weak var fadingSnapshot: UIView?
 
-        func apply() {
+        func apply(fades: Bool = true) {
+            let style = leftStyle ?? style
             guard let window, window.overrideUserInterfaceStyle != style else { return }
             // Fade the previous frame as a whole so dynamic colors and the picker
             // can settle together underneath. Skip initial setup and Reduce Motion.
-            let snapshot = window.isKeyWindow && !UIAccessibility.isReduceMotionEnabled
+            let snapshot = fades && window.isKeyWindow && !UIAccessibility.isReduceMotionEnabled
                 ? window.snapshotView(afterScreenUpdates: false) : nil
             fadingSnapshot?.removeFromSuperview()
             if let snapshot {

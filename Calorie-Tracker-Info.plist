@@ -28,12 +28,5 @@
 	<false/>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
-	<!-- The launch screen follows the phone's light or dark mode, never the app's own setting. The header's navy suits
-	     both; the default white flashed before a dark app. -->
-	<key>UILaunchScreen</key>
-	<dict>
-		<key>UIColorName</key>
-		<string>LaunchBackground</string>
-	</dict>
 </dict>
 </plist>

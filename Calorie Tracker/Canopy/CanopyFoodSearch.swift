@@ -95,7 +95,7 @@ struct CanopySearchBar: View {
             .padding(.trailing, showsBarcode ? 4 : 14)
             .frame(height: typeSize.isAccessibilitySize ? 60 : 46)
             // Behind the field, not on it: glass makes a field dark, and its keyboard with it.
-            .background { Color.clear.glassEffect(.regular.interactive(), in: .capsule) }
+            .background { Color.clear.canopyGlass(.interactive, in: .capsule) }
 
             // Large words need the whole bar once something is typed.
             if common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
@@ -226,7 +226,7 @@ private struct CanopyRoundGlass: LabelStyle {
             .font(.system(size: isLarge ? 27 : 19, weight: .medium))
             .foregroundStyle(.white)
             .frame(width: isLarge ? 60 : 46, height: isLarge ? 60 : 46)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .canopyGlass(.interactive, in: .circle)
             .contentShape(.circle)
     }
 }

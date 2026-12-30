@@ -291,7 +291,7 @@ struct CanopySubscribeSheet: View {
             } label: {
                 Text(isBusy ? "Please wait…" : "Subscribe").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
             }
-            .canopyTap(.glassProminent)
+            .canopyProminentTap()
             .tint(Canopy.button)
             .padding(.top, 16)
             .disabled(isBusy || (selectedProduct == nil && !CanopyStoreKit.isPreview))
@@ -501,7 +501,7 @@ struct CanopyAINoticeSheet: View {
             Button(action: onMain) {
                 Text(main).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
             }
-            .canopyTap(.glassProminent)
+            .canopyProminentTap()
             .tint(Canopy.button)
             Button { if let onOther { onOther() } else { dismiss() } } label: {
                 Text(other).font(.headline).foregroundStyle(Canopy.pickedText).frame(maxWidth: .infinity, minHeight: 50)

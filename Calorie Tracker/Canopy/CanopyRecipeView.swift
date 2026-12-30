@@ -293,7 +293,7 @@ struct CanopyRecipeView: View {
             guard isServingAutomatic, isEditing || recipe.ingredientWeight != nil else { return }
             recipe.useAutomaticServing()
         }
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             CanopyMainButton(title: actionTitle, shortTitle: shortActionTitle) {
                 onDone(finished, meal, savesChanges ? changedSavedRecipe : nil)
                 dismiss()
@@ -764,7 +764,7 @@ struct CanopyFoodPicker: View {
                 }
             )
         }
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             if let buttonTitle, !picked.isEmpty, !isTyping {
                 CanopyMainButton(title: buttonTitle, action: finish)
             }

@@ -37,7 +37,7 @@ struct CanopyLogAgainView: View {
         .scrollBounceBehavior(.basedOnSize)
         .navigationTitle("Log again")
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             CanopyMainButton(
                 title: "Log \(portion.calories.formatted()) cal to today's \(meal.title.lowercased())",
                 shortTitle: "Log \(portion.calories.formatted()) cal"

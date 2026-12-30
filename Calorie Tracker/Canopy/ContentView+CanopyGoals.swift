@@ -1240,7 +1240,7 @@ struct CanopyGoalAmount: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .frame(width: 30, height: 30)
         }
-        .buttonStyle(.glass)
+        .canopyGlassButton(.circle)
         .buttonBorderShape(.circle)
         .buttonRepeatBehavior(.enabled)
         .accessibilityLabel("\(label), \(title)")
@@ -1279,7 +1279,7 @@ private struct CanopyGoalTypingBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .safeAreaBar(edge: .bottom) {
+            .canopyBottomBar {
                 if isKeyboardUp, isEnabled {
                     CanopyTypingButton(title: title) { CanopyKeyboard.hide() }
                         .padding(.horizontal, 20)

@@ -246,7 +246,7 @@ struct CanopyFoodEditor: View {
                 .foregroundStyle(.red)
             }
         }
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             CanopyMainButton(
                 title: action.title(calories: portion.calories, meal: meal),
                 shortTitle: action.title(calories: portion.calories, meal: nil),
@@ -690,7 +690,7 @@ struct CanopyMainButton: View {
                     .frame(minWidth: 40)
                     .padding(.vertical, 6)
                 }
-                .canopyTap(.glass)
+                .canopyGlassTap()
                 // Works even while the main action is waiting for something to be typed.
                 .environment(\.isEnabled, true)
                 .transition(.opacity)
@@ -700,7 +700,7 @@ struct CanopyMainButton: View {
                     .frame(maxWidth: .infinity, minHeight: typeSize.isAccessibilitySize ? 48 : nil)
                     .padding(.vertical, 6)
             }
-            .canopyTap(.glassProminent)
+            .canopyProminentTap()
             .tint(Canopy.button)
         }
         // It floats over the page, so it stays small enough to see past.

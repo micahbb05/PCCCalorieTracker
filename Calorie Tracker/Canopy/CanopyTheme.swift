@@ -123,20 +123,20 @@ struct CanopyScreen<Header: View, Rows: View>: View {
         .navigationTitle((isCollapsed ? headline : nil) ?? title)
         // A subtitle that changes loses its size limit at accessibility sizes and no longer fits the bar.
         .modifier(CanopySubtitle(
+            title: (isCollapsed ? headline : nil) ?? title,
             text: (isCollapsed && !typeSize.isAccessibilitySize ? collapsedSubtitle : nil) ?? subtitle,
             live: liveSubtitle
         ))
         .navigationBarTitleDisplayMode(.inline)
         // The bar's own background tints the navy, so draw the same solid colour behind it instead.
-        .scrollEdgeEffectHidden(true, for: .top)
+        .canopyNoTopEdgeEffect()
         .overlay(alignment: .top) {
             Canopy.head
                 .frame(height: 0)
                 .background(Canopy.head, ignoresSafeAreaEdges: .top)
                 .allowsHitTesting(false)
         }
-        .toolbarBackgroundVisibility(usesSolidBar ? .visible : .hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .canopyHeadBar(isSolid: usesSolidBar)
     }
 
     @ViewBuilder
@@ -263,15 +263,6 @@ private struct CanopyBottomFade: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-private struct CanopySubtitle: ViewModifier {
-    let text: String?
-    let live: (() -> String?)?
-
-    func body(content: Content) -> some View {
-        content.navigationSubtitle(text.map { live?() ?? $0 } ?? "")
     }
 }
 

@@ -101,7 +101,7 @@ struct CanopyHealthWorkoutView: View {
         } label: {
             Text("Done").fontWeight(.semibold).frame(maxWidth: .infinity)
         }
-        .canopyTap(.glassProminent)
+        .canopyProminentTap()
         .tint(Canopy.button)
         .controlSize(.large)
         .disabled(isCounted && isZeroTyped)

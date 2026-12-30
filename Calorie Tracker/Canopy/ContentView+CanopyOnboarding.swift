@@ -242,12 +242,11 @@ extension ContentView {
         AlpineWelcome()
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .canopyClearBar()
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 CanopySetupTitle()
-            }.sharedBackgroundVisibility(.hidden)
+            }.canopyNoBarGlass()
             // Opened again from Settings, there is already a goal to go back to.
             if canopy.setup.isReplay {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -712,8 +711,7 @@ extension ContentView {
         }
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .canopyClearBar()
         .alpineBar {
             AlpineAction(title: "Start tracking") {
                 let suggested = canopySetupMacros

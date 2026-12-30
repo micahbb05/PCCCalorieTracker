@@ -110,7 +110,7 @@ struct CanopyNutrientChoices: View {
                 .foregroundStyle(Canopy.arc)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .canopyGlass(.interactive, in: .capsule)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
         }

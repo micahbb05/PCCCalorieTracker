@@ -35,7 +35,7 @@ struct CanopyBarcodeScreen: View {
                     } label: {
                         Text("Enter number").fontWeight(.medium).padding(.horizontal, 6)
                     }
-                    .canopyTap(.glass)
+                    .canopyGlassTap()
                     .buttonBorderShape(.capsule)
                     .controlSize(.large)
                     .accessibilityHint("Types the number under the bars instead of scanning it")
@@ -112,10 +112,10 @@ struct CanopyBarcodeScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             CanopyStackingRow(spacing: 10, stackedAlignment: .center, stackedSpacing: 10) {
                 if let onEnterManually {
-                    Button(action: onEnterManually) { label("Enter food") }.canopyTap(.glass)
+                    Button(action: onEnterManually) { label("Enter food") }.canopyGlassTap()
                 }
                 Button(action: onRetry) { label("Scan again") }
-                    .canopyTap(.glassProminent)
+                    .canopyProminentTap()
                     .tint(Canopy.button)
             }
             .controlSize(.large)
@@ -123,7 +123,7 @@ struct CanopyBarcodeScreen: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .glassEffect(.regular, in: .rect(cornerRadius: 32))
+        .canopyGlass(in: .rect(cornerRadius: 32))
     }
 
     private func label(_ text: String) -> some View {

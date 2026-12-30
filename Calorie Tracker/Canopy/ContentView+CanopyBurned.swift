@@ -36,7 +36,7 @@ extension ContentView {
                         CanopyRow("Walking", subtitle: "Connect Apple Health to count your steps", symbol: "figure.walk")
                         Button("Connect") { Task { await askForSteps() } }
                             .font(.subheadline.weight(.semibold))
-                            .canopyTap(.glassProminent)
+                            .canopyProminentTap()
                             .tint(Canopy.button)
                             .disabled(canopy.stepAccess.isAsking)
                             .accessibilityLabel("Connect Apple Health")
@@ -170,7 +170,7 @@ extension ContentView {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
-            .canopyTap(.glassProminent)
+            .canopyProminentTap()
             .tint(Canopy.button)
             .listRowSeparator(.hidden)
         }

@@ -68,7 +68,7 @@ struct CanopyPaceControl: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 4)
         }
-        .buttonStyle(.glass)
+        .canopyGlassButton()
         .buttonBorderShape(.capsule)
         .accessibilityHint(unit == .pounds ? "Sets calories a day instead" : "Sets pounds a week instead")
     }

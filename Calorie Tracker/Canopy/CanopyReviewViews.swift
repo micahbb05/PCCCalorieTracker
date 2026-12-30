@@ -165,7 +165,7 @@ struct CanopyEstimateView: View {
         .sheet(isPresented: $isAddingDetails) {
             AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, portions) }
         }
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             if isUpdating {
                 CanopyMainButton(title: "Updating…") {}
                     .disabled(true)
@@ -337,7 +337,7 @@ struct CanopyExerciseView: View {
             }
         }
         .canopyUnsavedChanges(editing != nil && current != original)
-        .safeAreaBar(edge: .bottom) {
+        .canopyBottomBar {
             CanopyMainButton(title: editing != nil ? "Save" : calories > 0 ? "Add \(calories.formatted()) cal burned" : "Add exercise") {
                 if editing != nil, current == original { return dismiss() }
                 let custom = name.trimmingCharacters(in: .whitespacesAndNewlines)

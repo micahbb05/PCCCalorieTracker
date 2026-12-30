@@ -57,7 +57,7 @@ extension ContentView {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                     }
-                    .canopyTap(.glassProminent)
+                    .canopyProminentTap()
                     .tint(Canopy.button)
                     .accessibilityLabel("Add food to \(canopyDayPhrase(canopyDay))")
                     .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 10, trailing: 20))
@@ -458,7 +458,7 @@ private struct CanopyAddExerciseRow: View {
                     .font(.body.weight(.semibold))
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .frame(width: 38, height: 38)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .canopyGlass(.interactive, in: .circle)
                     .accessibilityHidden(true)
                 Text("Add exercise").canopyLineLimit(2)
                 Spacer(minLength: 0)

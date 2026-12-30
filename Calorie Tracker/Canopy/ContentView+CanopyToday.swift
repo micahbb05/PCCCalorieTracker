@@ -372,9 +372,13 @@ extension ContentView {
         let walking = isCanopyDayToday ? effectiveActivityCaloriesToday : burn?.walking ?? 0
         let total = changes.applied(to: logged).reduce(0) { $0 + $1.calories } + (steps > 0 ? walking : 0)
         let hasActivity = !logged.isEmpty || steps > 0
-        // Always there today, as exercise is added from its last row.
+        // Always there today, as exercise is added from its title.
         if hasActivity || isCanopyDayToday {
-            CanopySectionTitle(title: "Activity", detail: hasActivity ? "\(total.formatted()) cal" : nil)
+            CanopySectionTitle(
+                title: "Activity",
+                detail: hasActivity ? "\(total.formatted()) cal" : nil,
+                add: isCanopyDayToday ? .init(label: "Add exercise") { isAddExerciseSheetPresented = true } : nil
+            )
             if !hasActivity, !isUsingSyncedHealthFallback {
                 Text("Your workouts and steps show up here.")
                     .font(.subheadline)
@@ -421,9 +425,6 @@ extension ContentView {
                 )
                 .accessibilityElement(children: .combine)
             }
-            if isCanopyDayToday {
-                CanopyAddExerciseRow { isAddExerciseSheetPresented = true }
-            }
             if isCanopyDayToday, isUsingSyncedHealthFallback {
                 Text("Activity is synced from your iPhone.")
                     .font(.footnote)
@@ -444,30 +445,6 @@ extension ContentView {
             CanopyMealSplit(split: split)
                 .listRowSeparator(.hidden)
         }
-    }
-}
-
-/// The last row of today's activity. Its plus is glass, where the rows above have their symbols.
-private struct CanopyAddExerciseRow: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "plus")
-                    .font(.body.weight(.semibold))
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                    .frame(width: 38, height: 38)
-                    .canopyGlass(.interactive, in: .circle)
-                    .accessibilityHidden(true)
-                Text("Add exercise").canopyLineLimit(2)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(Canopy.accent)
-            .contentShape(.rect)
-        }
-        .canopyTap(.plain)
-        .listRowSeparator(.hidden, edges: .bottom)
     }
 }
 

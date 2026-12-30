@@ -330,23 +330,45 @@ struct CanopyFoodHeading: View {
 }
 
 struct CanopySectionTitle: View {
+    /// A plus at the end of the title. `label` is only read aloud.
+    struct Add {
+        let label: String
+        let action: () -> Void
+    }
+
     let title: String
     var detail: String?
     /// Right under the page's header.
     var isFirst = false
+    var add: Add?
 
     var body: some View {
-        CanopyStackingRow(alignment: .firstTextBaseline) {
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(Canopy.ink)
-                .accessibilityAddTraits(.isHeader)
-            CanopyRowSpacer(minLength: 12)
-            if let detail {
-                Text(detail)
-                    .font(.subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(Canopy.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            CanopyStackingRow(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(Canopy.ink)
+                    .accessibilityAddTraits(.isHeader)
+                CanopyRowSpacer(minLength: 12)
+                if let detail {
+                    Text(detail)
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(Canopy.secondary)
+                }
+            }
+            if let add {
+                Button(action: add.action) {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Canopy.accent)
+                        // Easy to hit, without making the title taller.
+                        .padding(14)
+                        .contentShape(.rect)
+                }
+                .canopyTap(.plain)
+                .padding(-14)
+                .accessibilityLabel(add.label)
             }
         }
         .listRowInsets(EdgeInsets(top: isFirst ? Canopy.firstRowTop : 20, leading: 20, bottom: 6, trailing: 20))

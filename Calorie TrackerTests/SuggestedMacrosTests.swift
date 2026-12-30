@@ -56,4 +56,18 @@ final class SuggestedMacrosTests: XCTestCase {
         XCTAssertEqual(macros.goal(for: NetCarbs.key), macros.carbs - 30)
         XCTAssertNil(macros.goal(for: "mg_sodium"))
     }
+
+    func testOnlyTrackedMacrosThatDifferAreSuggested() {
+        let body = SuggestedMacros.Body(age: 35, heightInches: 70, pounds: 180)
+        let suggested = SuggestedMacros(calories: 2000, body: body, aim: .lose)
+        var goals = ["g_protein": 150, "g_fat": suggested.fat, "mg_sodium": 1500]
+        let new = CanopySuggestedGoals(suggested, keys: ["g_protein", "g_fat", "mg_sodium"], goals: goals)
+        XCTAssertEqual(new.changes.map(\.id), ["g_protein"])
+        XCTAssertEqual(new.changes.first?.old, 150)
+        XCTAssertEqual(new.changes.first?.new, suggested.protein)
+        XCTAssertTrue(new.isWorthOffering)
+
+        goals["g_protein"] = suggested.protein + 5
+        XCTAssertFalse(CanopySuggestedGoals(suggested, keys: ["g_protein", "g_fat"], goals: goals).isWorthOffering)
+    }
 }

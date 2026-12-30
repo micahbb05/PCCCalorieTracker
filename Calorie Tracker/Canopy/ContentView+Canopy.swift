@@ -54,6 +54,7 @@ struct CanopyState {
         case basis
         case nutrientList
         case nutrient(String)
+        case suggestedGoals
         case weekends
         case balance
         case saveUp

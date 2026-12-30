@@ -192,24 +192,21 @@ extension ContentView {
             AnyView(alpineWelcome)
                 .navigationDestination(for: CanopySetup.Step.self) { step in
                     switch step {
-                    case .details: AnyView(canopySetupBody.toolbar { canopyRedoSkip(from: .details) })
-                    case .goal: AnyView(canopySetupGoal.toolbar { canopyRedoSkip(from: .goal) })
-                    case .activity: AnyView(canopySetupActivity.toolbar { canopyRedoSkip(from: .activity) })
+                    case .details: AnyView(canopySetupBody)
+                    case .goal: AnyView(canopySetupGoal)
+                    case .activity: AnyView(canopySetupActivity)
                     case .ownCalories: AnyView(canopyOwnCalories)
-                    case .nutrients: AnyView(canopySetupNutrients.toolbar { canopySetupSkip(from: .nutrients) })
+                    case .nutrients: AnyView(canopySetupNutrients)
                     case .color:
-                        AnyView(CanopyColorPage(progress: .init(step: 5)) { continueCanopySetup(from: .color, to: .menu) }
-                            .toolbar { canopySetupSkip(from: .color) })
+                        AnyView(CanopyColorPage(progress: .init(step: 5)) { continueCanopySetup(from: .color, to: .menu) })
                     case .menu:
                         AnyView(CanopyMenuQuestion(progress: .init(step: 6), isReturning: false) {
                             continueCanopySetup(from: .menu, to: .sharing)
-                        }
-                        .toolbar { canopySetupSkip(from: .menu) })
+                        })
                     case .sharing:
                         AnyView(CanopySharingQuestion(progress: .init(step: 7)) { _ in
                             continueCanopySetup(from: .sharing, to: .review)
-                        }
-                        .toolbar { canopySetupSkip(from: .sharing) })
+                        })
                     case .review: AnyView(alpineReview)
                     }
                 }
@@ -234,21 +231,8 @@ extension ContentView {
         canopy.setup.path.append(next)
     }
 
-    /// The calorie goal needs the first three steps, so only the ones after them can be skipped.
-    private func canopySetupSkip(from step: CanopySetup.Step) -> some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button("Skip") { continueCanopySetup(from: step, to: .review) }
-                .accessibilityHint("Skips the rest of setup")
-        }
-    }
-
-    /// Someone going through setup again already has a goal, so the first steps can be skipped too.
-    @ToolbarContentBuilder
-    private func canopyRedoSkip(from step: CanopySetup.Step) -> some ToolbarContent {
-        if canopyCanSkipFromStart { canopySetupSkip(from: step) }
-    }
-
-    private var canopyCanSkipFromStart: Bool { canopy.setup.isReplay && !isMissingGoalDetails }
+    /// Opened again from Settings, setup can be closed, since there is already a goal to go back to.
+    private var canopyCanCloseSetup: Bool { canopy.setup.isReplay && !isMissingGoalDetails }
 
     private var canopyWelcome: AlpineWelcome {
         guard canopy.setup.isDetailsOnly else { return AlpineWelcome() }
@@ -268,10 +252,9 @@ extension ContentView {
             ToolbarItem(placement: .topBarLeading) {
                 CanopySetupTitle()
             }.sharedBackgroundVisibility(.hidden)
-            // Opened again from Settings, there is already a goal to go back to.
-            if canopyCanSkipFromStart {
+            if canopyCanCloseSetup {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Skip") { skipOnboarding() }
+                    Button("Close setup", systemImage: "xmark") { skipOnboarding() }
                 }
             }
         }
@@ -621,7 +604,9 @@ extension ContentView {
     // MARK: - Suggested goals
 
     /// For a usual day. Today's own goal can still be low in the morning, when it follows calories burned.
-    private var canopySetupMacros: SuggestedMacros {
+    private var canopySetupMacros: SuggestedMacros { suggestedMacros(for: canopy.setup.body.profile) }
+
+    func suggestedMacros(for profile: BMRProfile?) -> SuggestedMacros {
         let plan = weightGoalPlan
         let calories: Int
         let aim: SuggestedMacros.Aim
@@ -644,7 +629,7 @@ extension ContentView {
         }
         let isVeryActive = caloriePlanningMode == .weightGoal
             && [.veryActive, .extremelyActive].contains(weightGoalState.activityLevel)
-        let body = canopy.setup.body.profile.map {
+        let body = profile.map {
             SuggestedMacros.Body(age: $0.age, heightInches: $0.heightFeet * 12 + $0.heightInches, pounds: Double($0.weightPounds))
         }
         return SuggestedMacros(calories: calories, body: body, aim: aim, isVeryActive: isVeryActive)
@@ -838,7 +823,7 @@ extension ContentView {
         }
     }
 
-    /// Kept, so Skip is still there after the app is closed partway through.
+    /// Kept, so setup can still be closed after the app is closed partway through.
     static var isRedoingSetup: Bool {
         get { UserDefaults.standard.bool(forKey: "isRedoingSetup") }
         set { UserDefaults.standard.set(newValue ? true : nil, forKey: "isRedoingSetup") }

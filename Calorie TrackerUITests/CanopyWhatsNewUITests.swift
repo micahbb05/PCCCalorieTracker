@@ -121,12 +121,17 @@ final class CanopyWhatsNewUITests: XCTestCase {
         app.buttons["More, Protein"].tap()
         see("Protein goal", app, "goals-sheet-changed")
         app.buttons["Done"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["What matters to you?"].waitForExistence(timeout: 10))
         sleep(1)
         XCTAssertEqual(protein.value as? String, "135 g a day")
         let carbs = app.buttons["Carbs goal"].value as? String
         XCTAssertNotNil(carbs)
-        app.buttons["Skip"].tap()
+        for (title, next) in [("What matters to you?", "Continue"), ("Pick your color", "Continue"),
+                              ("Do you eat at PCC?", "Not now"), ("Share the foods you add?", "Don’t share")] {
+            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
+            sleep(1)
+            app.buttons[next].tap()
+        }
         see("You’re all set.", app, "goals-review")
         app.buttons["Start tracking"].tap()
         XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
@@ -162,37 +167,24 @@ final class CanopyWhatsNewUITests: XCTestCase {
         XCTAssertEqual(app.buttons["Carbs goal"].value as? String, carbs)
     }
 
-    /// Someone new can skip once there is a goal. Redoing setup can be skipped from the start.
-    func testSkippingSetup() {
+    /// Setup has no Skip. Opened again from Settings it can be closed from the first page, even after leaving the app.
+    func testClosingSetup() {
+        let welcome = "Choose a daily calorie target or let it adjust with your activity."
         let app = XCUIApplication()
-        app.launchArguments = ["-bmrSourceRaw", "manual", "-manualBMRCalories", "1700"]
+        app.launchArguments = ["-bmrSourceRaw", "manual", "-manualBMRCalories", "1700", "-canopyTheme", "blue"]
         launchFresh(app)
-        see("Choose a daily calorie target or let it adjust with your activity.", app, "skip-1-welcome")
-        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
-        app.buttons["Continue"].tap()
-        see("About you", app, "skip-2-details")
-        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
-        app.buttons["Continue"].tap()
-        see("What’s your goal?", app, "skip-3-goal")
-        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
-        app.buttons["Continue"].tap()
-        see("Should your goal follow your activity?", app, "skip-3-activity")
-        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
-        app.buttons["Continue"].tap()
-
-        let pages: [(String, String?)] = [("What matters to you?", "Continue"), ("Pick your color", "Continue"),
-                     ("Do you eat at PCC?", "Not now"), ("Share the foods you add?", nil)]
-        for (title, next) in pages {
-            see(title, app, "skip-4-\(title)")
-            app.buttons["Skip"].tap()
-            see("You’re all set.", app, "skip-5-review")
-            // Back to the page that was skipped, then on to the next one.
-            guard let next else { break }
-            app.navigationBars.buttons.firstMatch.tap()
-            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), "Back didn't return to \(title)")
-            app.buttons[next].tap()
+        let pages: [(String, String)] = [
+            (welcome, "Continue"), ("About you", "Continue"), ("What’s your goal?", "Continue"),
+            ("Should your goal follow your activity?", "Continue"), ("What matters to you?", "Continue"),
+            ("Pick your color", "Continue"), ("Do you eat at PCC?", "Not now"), ("Share the foods you add?", "Don’t share"),
+            ("You’re all set.", "Start tracking"),
+        ]
+        for (index, page) in pages.enumerated() {
+            see(page.0, app, "close-\(index)")
+            XCTAssertFalse(app.buttons["Skip"].exists, "Skip on \(page.0)")
+            XCTAssertFalse(app.buttons["Close setup"].exists, "Someone new could close \(page.0)")
+            app.buttons[page.1].tap()
         }
-        app.buttons["Start tracking"].tap()
         XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
 
         app.buttons["Goals"].firstMatch.tap()
@@ -203,18 +195,18 @@ final class CanopyWhatsNewUITests: XCTestCase {
         let again = app.buttons["Go through setup again"]
         XCTAssertTrue(again.waitForExistence(timeout: 10))
         again.tap()
-        see("Choose a daily calorie target or let it adjust with your activity.", app, "skip-6-again")
-        XCTAssertTrue(app.buttons["Skip"].exists)
-        // Still there after closing the app partway, and on the first steps.
+        see(welcome, app, "close-again")
+        app.buttons["Continue"].tap()
+        see("About you", app, "close-again-details")
+        XCTAssertFalse(app.buttons["Skip"].exists)
         app.terminate()
         app.launch()
-        see("Choose a daily calorie target or let it adjust with your activity.", app, "skip-7-reopened")
-        XCTAssertTrue(app.buttons["Skip"].exists, "Skip was lost")
-        app.buttons["Continue"].tap()
-        see("About you", app, "skip-8-details")
-        app.buttons["Skip"].tap()
-        see("You’re all set.", app, "skip-9-review")
-        app.buttons["Start tracking"].tap()
+        see(welcome, app, "close-reopened")
+        XCTAssertTrue(app.buttons["Close setup"].exists, "There was no way out")
+        app.buttons["Close setup"].tap()
         XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10), "Setup came back")
     }
 }

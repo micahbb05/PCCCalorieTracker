@@ -371,8 +371,20 @@ extension ContentView {
         let steps = isCanopyDayToday ? stepActivityService.todayStepCount : burn == nil ? 0 : past?.steps ?? 0
         let walking = isCanopyDayToday ? effectiveActivityCaloriesToday : burn?.walking ?? 0
         let total = changes.applied(to: logged).reduce(0) { $0 + $1.calories } + (steps > 0 ? walking : 0)
-        if !logged.isEmpty || steps > 0 || (isCanopyDayToday && isUsingSyncedHealthFallback) {
-            CanopySectionTitle(title: "Activity", detail: "\(total.formatted()) cal")
+        let hasActivity = !logged.isEmpty || steps > 0
+        // Always there today, as exercise is added from its heading.
+        if hasActivity || isCanopyDayToday {
+            if isCanopyDayToday {
+                CanopyActivityHeading(calories: hasActivity ? total : nil) { isAddExerciseSheetPresented = true }
+            } else {
+                CanopySectionTitle(title: "Activity", detail: "\(total.formatted()) cal")
+            }
+            if !hasActivity, !isUsingSyncedHealthFallback {
+                Text("Your workouts and steps show up here.")
+                    .font(.subheadline)
+                    .foregroundStyle(Canopy.secondary)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(logged.sorted { $0.createdAt > $1.createdAt }) { exercise in
                 let isOwn = own.contains { $0.id == exercise.id }
                 let corrected = isOwn ? nil : changes.calories(for: exercise.id)
@@ -433,6 +445,48 @@ extension ContentView {
             CanopyMealSplit(split: split)
                 .listRowSeparator(.hidden)
         }
+    }
+}
+
+/// Today's activity heading, with a button to add exercise.
+private struct CanopyActivityHeading: View {
+    /// Nil while there is no activity yet.
+    let calories: Int?
+    let onAdd: () -> Void
+
+    var body: some View {
+        CanopyStackingRow(spacing: 10, stackedSpacing: 10) {
+            CanopyStackingRow(alignment: .firstTextBaseline, spacing: 8) {
+                Text("Activity")
+                    .font(.headline)
+                    .foregroundStyle(Canopy.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let calories {
+                    Text("\(calories.formatted()) cal")
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(Canopy.secondary)
+                }
+            }
+            CanopyRowSpacer(minLength: 12)
+            Button(action: onAdd) {
+                HStack(spacing: 5) {
+                    Image(systemName: "plus").font(.footnote.weight(.bold))
+                    Text("Exercise").lineLimit(1)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Canopy.accent)
+                .padding(.horizontal, 13)
+                .frame(minHeight: 36)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                // Easier to tap than it looks.
+                .contentShape(.rect.inset(by: -4))
+            }
+            .canopyTap(.plain)
+            .accessibilityLabel("Add exercise")
+        }
+        .listRowInsets(EdgeInsets(top: 20, leading: 20, bottom: 6, trailing: 20))
+        .listRowSeparator(.hidden)
     }
 }
 

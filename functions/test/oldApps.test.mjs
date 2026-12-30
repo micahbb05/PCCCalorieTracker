@@ -28,6 +28,12 @@ before(() => {
     if (env !== String(this.environment).toLowerCase()) throw new Error("wrong environment");
     return { appTransactionId: id };
   };
+  // A signed purchase reads "production:<customer>:<product>".
+  SignedDataVerifier.prototype.verifyAndDecodeTransaction = async function (signed) {
+    const [env, id, productId] = signed.split(":");
+    if (env !== String(this.environment).toLowerCase()) throw new Error("wrong environment");
+    return { appTransactionId: id, productId };
+  };
   globalThis.fetch = async (url, options) => {
     if (!String(url).includes("generativelanguage")) return realFetch(url, options);
     geminiCalls++;
@@ -105,11 +111,38 @@ test("a forged proof and the parts only 2.0 has never pass as version 1.2", asyn
   const before = geminiCalls;
   for (const [route, body] of Object.entries(v12)) assert.equal((await send(route, body, "forged")).status, 401, route);
   assert.equal((await send("analyzeFoodText", { ...meal, describePreview: true })).status, 401);
-  assert.equal((await send("aiAccessStatus", {})).status, 401);
+  assert.equal((await send("aiAccessStatus", {}, "forged")).status, 401);
   assert.equal((await send("aiDescribeLogged", { previewId: randomUUID() })).status, 401);
   const pass = { deviceId: randomUUID(), secret: randomUUID() + randomUUID() };
   assert.equal((await send("aiJobRegisterDevice", pass)).status, 401);
   assert.equal((await send("aiJobRegisterDevice", pass, `production:${randomUUID()}`)).status, 200);
+  assert.equal(geminiCalls, before);
+});
+
+test("a device that can't get a proof, like App Review's, still sees the plans and gains nothing", async () => {
+  const status = await send("aiAccessStatus", { refresh: false });
+  assert.deepEqual([status.status, status.body], [200, { plan: "free", left: 5, ended: false }]);
+  // The app asks to refresh when it knows of a purchase, which must not be answered as "no subscription".
+  assert.equal((await send("aiAccessStatus", { refresh: true })).status, 401);
+  const pass = { deviceId: randomUUID(), secret: randomUUID() + randomUUID() };
+  assert.equal((await send("aiJobRegisterDevice", pass)).status, 401);
+});
+
+test("a signed purchase stands in for a missing app receipt, and a wrong one is refused", async () => {
+  const id = randomUUID(), monthly = "Micah.CalorieTracker.pro.monthly";
+  const purchase = value => ({ "x-apple-transaction": value });
+  const status = await send("aiAccessStatus", {}, undefined, purchase(`sandbox:${id}:${monthly}`));
+  assert.equal(status.body.account, accountFor(id, Environment.SANDBOX));
+  await accountRef(status.body.account).set({ checkedAt: Date.now(), subscription: { plan: "monthly", expiresAt: Date.now() + 60000, active: true, renews: true, trial: false } });
+  assert.equal((await send("aiAccessStatus", {}, undefined, purchase(`sandbox:${id}:${monthly}`))).body.plan, "subscribed");
+  const pass = { deviceId: randomUUID(), secret: randomUUID() + randomUUID() };
+  assert.equal((await send("aiJobRegisterDevice", pass, undefined, purchase(`sandbox:${id}:${monthly}`))).status, 200);
+  const before = geminiCalls;
+  for (const wrong of ["forged", `production:${id}:something.else`]) {
+    assert.equal((await send("aiAccessStatus", {}, undefined, purchase(wrong))).status, 401);
+    // Nor does it pass as version 1.2, which sends nothing.
+    assert.equal((await send("analyzeFoodText", meal, undefined, purchase(wrong))).status, 401);
+  }
   assert.equal(geminiCalls, before);
 });
 

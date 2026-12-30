@@ -232,7 +232,8 @@ struct CanopyAddView: View {
             isTyping: $isTyping,
             onSubmit: submitSearch,
             onBarcode: { onMethod(.barcode) },
-            onPhoto: { onMethod(.camera) }
+            onPhoto: { onMethod(.camera) },
+            showsPhoto: !CanopyPlusLabel.canBeCamera
         )
     }
 

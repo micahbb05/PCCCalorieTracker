@@ -76,7 +76,8 @@ extension ContentView {
             ) { photos, details in
                 close()
                 analyzeAIFoodPhotos(photos, details: details, arePrepared: true)
-            })
+            }
+            .navigationTransition(.zoom(sourceID: CanopyCameraButton.photo, in: canopyCameraZoom)))
         }
         return AnyView(PlateImagePickerView(
             source: source,
@@ -328,11 +329,13 @@ extension ContentView {
     var isShowingModal: Bool {
         !hasCompletedOnboarding
             || canopy.isShowingWhatsNew
+            || canopy.isAskingForDetails
             || aiPhotoItems != nil
             || aiTextPlateItems != nil
             || aiPlateReview != nil
             || foodReviewItem != nil
             || aiFoodPhotoRequestedPickerSource != nil
+            || canopy.isScanning
             || aiDetailsRequest != nil
             || editingEntry != nil
             || foodLogEntryPickerContext != nil

@@ -265,6 +265,7 @@ extension ContentView {
         onboardingPage = OnboardingPage.welcome.rawValue
         hasRequestedHealthDuringOnboarding = false
         hasCompletedOnboarding = true
+        Self.isRedoingSetup = false
         canopy.setup = CanopySetup()
     }
 
@@ -280,6 +281,7 @@ extension ContentView {
         onboardingPage = OnboardingPage.welcome.rawValue
         hasRequestedHealthDuringOnboarding = false
         hasCompletedOnboarding = true
+        Self.isRedoingSetup = false
         canopy.setup = CanopySetup()
     }
 

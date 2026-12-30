@@ -1,5 +1,5 @@
 import { describe, enabled, oldApp, oldAppsFree, sandboxEnabled, logDescription, withAccess } from "./aiAccess.js";
-import { accountFor, identify, createAccessEndpoint, type AppleIdentity } from "./appleSubscriptions.js";
+import { accountFor, identify, createAccessEndpoint, sendsProof, type AppleIdentity } from "./appleSubscriptions.js";
 export { appStoreNotifications, appStoreSandboxNotifications } from "./appleSubscriptions.js";
 import { onRequest, Request } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
@@ -20,7 +20,7 @@ import { createSubmitFoods } from "./foodQueue.js";
 import { eatenPortion, isPlausibleLookup, withServingFields } from "./eatenAmount.js";
 
 admin.initializeApp();
-export const aiAccessStatus = createAccessEndpoint(req => verifyAIRequestIdentity(req));
+export const aiAccessStatus = createAccessEndpoint(req => verifyAIRequestIdentity(req, "optionalForStatus"));
 
 const usdaApiKeySecret = defineSecret("USDA_API_KEY");
 const geminiApiKeySecret = defineSecret("GEMINI_API_KEY");
@@ -206,9 +206,10 @@ function isValidClientInstanceId(value: string): boolean {
 
 /**
  * Who must send Apple's proof once subscriptions are on: everyone, everyone but version 1.2 (only for the
- * routes it calls), or no one (sharing foods, which has nothing to do with a subscription).
+ * routes it calls), or no one (sharing foods, which has nothing to do with a subscription). The status check
+ * lets a missing proof through too: some devices, App Review's among them, can't get one, and must still see the plans.
  */
-type AppleProof = "required" | "optionalForOldApps" | "unused";
+type AppleProof = "required" | "optionalForOldApps" | "optionalForStatus" | "unused";
 
 async function verifyAIRequestIdentity(req: HttpRequest, proof: AppleProof = "required"): Promise<{
   ok: boolean;
@@ -245,10 +246,11 @@ async function verifyAIRequestIdentity(req: HttpRequest, proof: AppleProof = "re
 
   let apple: AppleIdentity | undefined;
   // A proof that is sent but fails verification is refused, never treated as an old app.
-  const isOldApp = proof === "optionalForOldApps" && oldAppsFree() && !req.get("X-Apple-App-Transaction");
+  const isOldApp = proof === "optionalForOldApps" && oldAppsFree() && !sendsProof(req);
   if (proof !== "unused" && (enabled() || sandboxEnabled())) {
     try { apple = await identify(req); } catch { /* Unverified proofs cannot grant access. */ }
-    if (enabled() && !apple && !isOldApp) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
+    const showsPlansOnly = proof === "optionalForStatus" && !sendsProof(req);
+    if (enabled() && !apple && !isOldApp && !showsPlansOnly) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
   }
   const ipAddress = extractClientIp(req);
   const identityHash = toSha256(`${appId}:${clientInstanceId}`);

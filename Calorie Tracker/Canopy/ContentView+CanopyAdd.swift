@@ -58,7 +58,7 @@ extension ContentView {
         }
     }
 
-    private func openCanopyCamera() {
+    func openCanopyCamera() {
         guard !CanopyAIAccess.shared.isLocked else {
             CanopyAIAccess.shared.asking = .photo
             return
@@ -71,9 +71,9 @@ extension ContentView {
 
     /// Shortcuts, widgets and links name the original screens, so point each at its place here.
     func openCanopyDestination(_ destination: AddDestination) {
-        canopy.addPath = []
+        canopy.isScanning = destination == .barcode
         switch destination {
-        case .barcode: canopy.addPath = [.barcode]
+        case .barcode: break
         case .aiPhoto: openCanopyCamera()
         case .quickAdd: canopy.addShelf = .saved
         case .manualEntry: canopy.sheet = .manual
@@ -398,9 +398,19 @@ extension ContentView {
 
     // MARK: - Screens
 
-    @ViewBuilder
-    func canopyAddScreen(_ destination: AddDestination) -> some View {
-        if destination == .barcode {
+    /// The camera or the scanner. One page, so going from one to the other changes what is on it instead of closing it.
+    var canopyCameraPage: Binding<CanopyCameraPage?> {
+        Binding {
+            canopy.isScanning ? .barcode : aiFoodPhotoRequestedPickerSource.map { .photo($0) }
+        } set: { page in
+            guard page == nil else { return }
+            canopy.isScanning = false
+            aiFoodPhotoRequestedPickerSource = nil
+        }
+    }
+
+    var canopyScanner: some View {
+        NavigationStack {
             CanopyBarcodeScreen(
                 isLookingUp: isBarcodeLookupInFlight,
                 didScan: hasScannedBarcodeInCurrentSheet,
@@ -413,8 +423,25 @@ extension ContentView {
             ) { code in
                 Task { await handleScannedBarcode(code) }
             }
-            .onDisappear(perform: cancelBarcodeLookup)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") {
+                        Haptics.impact(.light)
+                        canopy.isScanning = false
+                    }
+                    .tint(.white)
+                }
+            }
         }
+        .environment(\.canopyPad, nil)
+        .canopySheet(item: $foodReviewItem, onDismiss: closedFoodReview) { AnyView(canopyFoodReview($0)) }
+        .canopySheet(item: $canopy.sheet) { AnyView(canopySheet($0)) }
+        .onDisappear {
+            cancelBarcodeLookup()
+            closedFoodReview()
+        }
+        .canopySwipeToClose()
+        .navigationTransition(.zoom(sourceID: CanopyCameraButton.barcode, in: canopyCameraZoom))
     }
 
     @ViewBuilder

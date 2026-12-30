@@ -354,6 +354,7 @@ struct CanopySubscribeSheet: View {
             switch try await product.purchase() {
             case .success(let result):
                 let transaction = try result.payloadValue
+                CanopyStoreKit.latestPurchase = result.jwsRepresentation
                 if await access.refreshAccess(force: true), case .subscribed = access.plan {
                     await transaction.finish()
                     completed()

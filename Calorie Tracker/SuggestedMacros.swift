@@ -1,23 +1,22 @@
 import Foundation
 
-/// Protein, fat and carbs to start with, from body details, the goal and its calories.
+/// Protein, fat and carbs to start with, from body details and the goal's calories.
 ///
-/// - Protein: 1.2 to 1.6 g per kg (Dietary Guidelines for Americans 2025–2030). Gains from strength training level
-///   off near 1.6 (Morton 2018), and more protein keeps more muscle while losing weight (PubMed 39002131).
+/// - Protein: 2 g per kg, whichever way weight is going. That is the top of the usual range for people who exercise,
+///   1.4 to 2 (ISSN 2017). Gains from strength training level off near 1.6 on average, with 2.2 still possible
+///   (Morton 2018), and more protein keeps more muscle while losing weight (PubMed 39002131).
 /// - Fat and carbs: the ranges in the Dietary Reference Intakes, 20–35% and 45–65% of calories, with 130 g of carbs
-///   as the daily minimum. Research gives ranges, not one best split, so these are only suggestions.
+///   as the daily minimum. Fat starts at 25%, which leaves more for carbs.
 nonisolated struct SuggestedMacros: Equatable {
-    enum Aim { case lose, maintain, gain }
-
     struct Body {
         let age: Int
         let heightInches: Int
         let pounds: Double
 
-        /// Weight in kg, but no more than at a BMI of 30, so protein doesn't get too high for a larger body.
+        /// Weight in kg, but no more than at a BMI of 25, so protein doesn't get too high for a larger body.
         fileprivate var proteinKilograms: Double {
             let meters = Double(heightInches) * 0.0254
-            return min(pounds * 0.45359237, 30 * meters * meters)
+            return min(pounds * 0.45359237, 25 * meters * meters)
         }
     }
 
@@ -26,16 +25,15 @@ nonisolated struct SuggestedMacros: Equatable {
     let carbs: Int
 
     /// `body` is nil when only calories burned at rest are known, which leaves a split by percentage.
-    init(calories: Int, body: Body?, aim: Aim, isVeryActive: Bool = false) {
+    init(calories: Int, body: Body?) {
         let calories = Double(max(calories, 1))
         var protein = calories * 0.2 / 4
-        var fat = calories * 0.3 / 9
+        var fat = calories * 0.25 / 9
 
         // The studies on protein by weight are of adults.
         if let body, body.age >= 18 {
-            let perKilogram = aim == .maintain ? (isVeryActive ? 1.4 : 1.2) : 1.6
             let most = calories * 0.35 / 4
-            protein = min(body.proteinKilograms * perKilogram, most)
+            protein = min(body.proteinKilograms * 2, most)
             // Fat makes room for carbs first, then protein does.
             fat = min(fat, max(calories * 0.2, calories * 0.55 - protein * 4) / 9)
             if calories - protein * 4 - fat * 9 < Self.leastCarbs * 4 {

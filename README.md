@@ -1,5 +1,3 @@
-> **NEVER MERGE THIS BRANCH INTO `main`.** `ios-18-support` holds the iOS 18 version and stays separate, at Micah's request (2026-12-29). Do not merge, rebase or cherry-pick it into `main`, and do not open a pull request for it.
-
 # Calorie Tracker
 
 Calorie Tracker is an iOS app for logging food, calories, and nutrients.

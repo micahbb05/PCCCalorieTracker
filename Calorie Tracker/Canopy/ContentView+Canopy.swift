@@ -133,7 +133,7 @@ extension ContentView {
                         .navigationDestination(for: AddDestination.self) { AnyView(canopyAddScreen($0)) }
                 }
             } label: {
-                CanopyPlusLabel(isCamera: isCanopyPlusCamera, isLocked: CanopyAIAccess.shared.isLocked)
+                CanopyPlusLabel(isCamera: isCanopyPlusCamera, isLocked: CanopyAIAccess.shared.isLocked, isDark: colorScheme == .dark)
             }
         }
         .sensoryFeedback(.selection, trigger: selectedTab)
@@ -421,6 +421,7 @@ struct CanopyPlusLabel: View {
     let isCamera: Bool
     /// A photo needs a subscription.
     let isLocked: Bool
+    let isDark: Bool
 
     var body: some View {
         if !isCamera {
@@ -428,8 +429,32 @@ struct CanopyPlusLabel: View {
         } else if isLocked {
             Label { Text("Use a photo, needs a subscription") } icon: { Image(uiImage: Self.lockedCamera) }
         } else {
-            Label("Use a photo", systemImage: "camera")
+            Label { Text("Use a photo") } icon: { Image(uiImage: Self.filledCamera(isDark: isDark)) }
         }
+    }
+
+    /// The size of the round button the system puts the plus in on an iPhone.
+    private static let buttonSize: CGFloat = 62
+
+    @MainActor private static var filledCameras: [UIColor: UIImage] = [:]
+
+    /// A white camera on the theme's color. A tab can't have a background, so the image is as large as its button.
+    @MainActor private static func filledCamera(isDark: Bool) -> UIImage {
+        // The accent is too light under white in dark mode, where filled buttons have a color of their own.
+        let fill = UIColor(isDark ? Canopy.button : Canopy.accent)
+            .resolvedColor(with: UITraitCollection(userInterfaceStyle: isDark ? .dark : .light))
+        if let made = filledCameras[fill] { return made }
+        let camera = UIImage(systemName: "camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal) ?? UIImage()
+        let size = CGSize(width: buttonSize, height: buttonSize)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            fill.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+            camera.draw(at: CGPoint(x: (size.width - camera.size.width) / 2, y: (size.height - camera.size.height) / 2))
+        }
+        .withRenderingMode(.alwaysOriginal)
+        filledCameras[fill] = image
+        return image
     }
 
     /// A tab only draws an image, so the lock is part of it, in a gap cut from the camera's corner.

@@ -54,6 +54,7 @@ struct CanopyState {
         case basis
         case nutrientList
         case nutrient(String)
+        case suggestedGoals
         case weekends
         case balance
         case saveUp
@@ -103,6 +104,8 @@ struct CanopyState {
     var goalPreview: Double?
     var setup = CanopySetup()
     var stepAccess = CanopyStepAccess()
+    /// The goal can't be worked out until body details are added again, in place of the tabs.
+    var isAskingForDetails = false
     /// What's new in 2.0, in place of the tabs.
     var isShowingWhatsNew = CanopyWhatsNew.isDue()
     /// Finished requests waiting for a yes before they are thrown away together.

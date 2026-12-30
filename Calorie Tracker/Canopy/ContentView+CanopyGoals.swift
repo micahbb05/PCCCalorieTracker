@@ -555,6 +555,16 @@ extension ContentView {
                 )
                 .listRowSeparator(.hidden)
             }
+        case .suggestedGoals:
+            let suggested = canopySuggestedGoals
+            CanopySheet {
+                CanopySuggestedGoalsPage(
+                    suggested: suggested,
+                    proteinRate: suggestedProteinRate(suggested)
+                ) { useCanopySuggestedGoals(suggested) }
+            }
+            .canopyDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         case .weekends:
             CanopyAmountSheet(title: "Some days") { canopyWeekends }
         case .balance:
@@ -822,6 +832,35 @@ extension ContentView {
         canopyNutrientGoalList { key in
             dismissKeyboard()
             canopy.goalSheet = .nutrient(key)
+        }
+        if !shouldDeferCalorieDisplay, !isMissingGoalDetails, canopySuggestedGoals.isWorthOffering {
+            Button("Suggested goals") {
+                dismissKeyboard()
+                canopy.goalSheet = .suggestedGoals
+            }
+            .canopyTap(.borderless)
+            .foregroundStyle(Canopy.accent)
+            .frame(maxWidth: .infinity, minHeight: 30)
+            .listRowSeparator(.hidden)
+        }
+    }
+
+    private var canopySuggestedGoals: CanopySuggestedGoals {
+        CanopySuggestedGoals(suggestedMacros(for: resolvedBMRProfile), keys: trackedNutrientKeys, goals: nutrientGoals)
+    }
+
+    /// Someone who set protein per pound keeps it that way, at the rate that gives the suggested goal.
+    private func suggestedProteinRate(_ suggested: CanopySuggestedGoals) -> Int? {
+        guard proteinPerPound > 0, let weight = proteinGoalWeight,
+              let protein = suggested.changes.first(where: { $0.id == ProteinByWeight.nutrientKey }) else { return nil }
+        return ProteinByWeight.rate(goal: protein.new, pounds: weight.pounds)
+    }
+
+    private func useCanopySuggestedGoals(_ suggested: CanopySuggestedGoals) {
+        // Without a weight to follow, the old rate would only bring the old goal back.
+        if suggested.changes(ProteinByWeight.nutrientKey) { proteinPerPound = suggestedProteinRate(suggested) ?? 0 }
+        withAnimation(.snappy) {
+            for change in suggested.changes { nutrientGoals[change.id] = change.new }
         }
     }
 

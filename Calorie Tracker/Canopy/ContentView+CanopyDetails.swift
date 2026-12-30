@@ -110,12 +110,25 @@ extension ContentView {
 
     /// Leaves out what food predicts, which only the full page shows.
     func canopyWeightTrend(_ range: NetHistoryRange, showsExpected: Bool = false) -> CanopyWeightTrend {
-        let now = Date()
+        let now = Date(), days = dayIdentifiers(forLast: range.dayCount), learned = learnedWeights
+        var expected: [WeightChangePoint] = []
+        if showsExpected, let learned {
+            var change = 0.0
+            for day in days {
+                change += learned.changes[day] ?? 0
+                guard let date = date(fromCentralDayIdentifier: day) else { continue }
+                expected.append(WeightChangePoint(date: date, change: change, series: .expected))
+            }
+        } else if showsExpected {
+            // Without a learned burn, the one counted each day is all there is to go by.
+            expected = expectedWeightChangePoints(for: range, aggregation: .daily)
+        }
         return CanopyWeightTrend(
             weighIns: healthWeighIns,
-            start: dayIdentifiers(forLast: range.dayCount).first.flatMap { date(fromCentralDayIdentifier: $0) } ?? now,
+            start: days.first.flatMap { date(fromCentralDayIdentifier: $0) } ?? now,
             end: now,
-            expected: showsExpected ? expectedWeightChangePoints(for: range, aggregation: .daily) : []
+            learned: learned,
+            expected: expected
         )
     }
 

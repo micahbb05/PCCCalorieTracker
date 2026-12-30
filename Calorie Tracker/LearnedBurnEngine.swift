@@ -86,24 +86,81 @@ enum LearnedBurnEngine {
         let first = counts.firstIndex { $0.pounds != nil }
         guard !known.isEmpty, first != nil || carried != nil else { return nil }
 
-        // Before any weigh-ins, the best guess is a typical active person's burn.
-        let start = known.prefix(14)
-        var burn = average(start.map {
-            Double($0.measured!.resting) * startingRestShare
-                + Double($0.measured!.activity) * (startingActivityShare - activityShare) - $0.digestion
-        })
+        var burn = startingBurn(known)
         if let carried {
             let before = days[..<counts.startIndex].filter { $0.measured != nil && $0.intake != nil }.suffix(recentDays)
             burn = Double(carried.base) - average((before.isEmpty ? known.prefix(recentDays) : before).map(\.digestion))
         }
-        var weight = first.flatMap { days[$0].pounds } ?? 0, water = 0.0
+        let learned = learn(
+            from: first.map { days[$0...] } ?? [], burn: burn,
+            burnError: carried == nil ? startingBurnError : carriedBurnError
+        )
+
+        let recent = known.suffix(recentDays)
+        let base = learned.burn + average(recent.map(\.digestion))
+        let averageMeasured = average(recent.map { counted($0.measured!) })
+        return Estimate(
+            day: day,
+            base: Int(base.rounded()),
+            averageBurn: Int((averageMeasured + base).rounded()),
+            margin: Int((1.645 * learned.burnVar.squareRoot()).rounded()),
+            averageMeasured: Int(averageMeasured.rounded()),
+            foodDays: counts.filter { $0.measured != nil && $0.intake != nil }.count,
+            weighIns: weighIns
+        )
+    }
+
+    /// What all the weigh-ins and food together say about weight.
+    struct WeightHistory {
+        /// Each morning's weight without the water, after that day's weigh-in. Nil before the first one.
+        let weights: [Double?]
+        /// Pounds each day's food should add, with the burn as it's known now. Nil when food or burn isn't known.
+        let changes: [Double?]
+    }
+
+    /// `days` are consecutive, oldest first, ending today, which has only a weight. Nil without any food and weight.
+    ///
+    /// A burn carried over from Weekly is left out: it starts too late to say anything about the days before it.
+    static func weightHistory(from days: [Day]) -> WeightHistory? {
+        let known = days.filter { $0.measured != nil && $0.intake != nil }
+        guard !known.isEmpty, let first = days.firstIndex(where: { $0.pounds != nil }) else { return nil }
+        let learned = learn(from: days[first...], burn: startingBurn(known), burnError: startingBurnError)
+        return WeightHistory(
+            weights: Array(repeating: nil, count: first) + learned.weights.map(Optional.some),
+            // Today's weigh-in is what these are compared with, so it has no say in them.
+            changes: days.map { poundsAdded(on: $0, burn: learned.burnBeforeLast) }
+        )
+    }
+
+    /// Before any weigh-ins, the best guess is a typical active person's burn.
+    private static func startingBurn(_ known: [Day]) -> Double {
+        average(known.prefix(14).map {
+            Double($0.measured!.resting) * startingRestShare
+                + Double($0.measured!.activity) * (startingActivityShare - activityShare) - $0.digestion
+        })
+    }
+
+    private static func poundsAdded(on day: Day, burn: Double) -> Double? {
+        guard let measured = day.measured, let intake = day.intake else { return nil }
+        return (Double(intake) - counted(measured) - day.digestion - burn) / caloriesPerPound
+    }
+
+    /// Goes through `days`, which start with a weigh-in.
+    private static func learn(
+        from days: ArraySlice<Day>, burn startingBurn: Double, burnError: Double
+    ) -> (burn: Double, burnVar: Double, burnBeforeLast: Double, weights: [Double]) {
+        var burn = startingBurn, burnBeforeLast = startingBurn
+        var weights: [Double] = []
+        weights.reserveCapacity(days.count)
+        var weight = days.first?.pounds ?? 0, water = 0.0
         // How uncertain each one is, and how their errors move together.
         let waterVariance = waterSwing * waterSwing, scaleVariance = scaleError * scaleError
-        var weightVar = waterVariance + scaleVariance, burnVar = pow(carried == nil ? startingBurnError : carriedBurnError, 2)
+        var weightVar = waterVariance + scaleVariance, burnVar = burnError * burnError
         var waterVar = waterVariance
         var weightBurn = 0.0, weightWater = 0.0, burnWater = 0.0
 
-        for item in first.map({ days[$0...] }) ?? [] {
+        for item in days {
+            burnBeforeLast = burn
             if item.isWeightShift { weightVar += weightShiftSize * weightShiftSize }
             if let pounds = item.pounds {
                 let w = weightVar + weightWater, b = weightBurn + burnWater, u = weightWater + waterVar
@@ -122,8 +179,10 @@ enum LearnedBurnEngine {
                 burnWater -= b * u / total
             }
 
-            if let measured = item.measured, let intake = item.intake {
-                weight += (Double(intake) - counted(measured) - item.digestion - burn) / caloriesPerPound
+            weights.append(weight)
+
+            if let change = poundsAdded(on: item, burn: burn) {
+                weight += change
                 weightVar += burnVar / (caloriesPerPound * caloriesPerPound) - 2 * weightBurn / caloriesPerPound
                 weightWater = (weightWater - burnWater / caloriesPerPound) * waterCarryover
                 weightBurn -= burnVar / caloriesPerPound
@@ -140,18 +199,7 @@ enum LearnedBurnEngine {
             burnVar += dailyBurnDrift * dailyBurnDrift
         }
 
-        let recent = known.suffix(recentDays)
-        let base = burn + average(recent.map(\.digestion))
-        let averageMeasured = average(recent.map { counted($0.measured!) })
-        return Estimate(
-            day: day,
-            base: Int(base.rounded()),
-            averageBurn: Int((averageMeasured + base).rounded()),
-            margin: Int((1.645 * burnVar.squareRoot()).rounded()),
-            averageMeasured: Int(averageMeasured.rounded()),
-            foodDays: counts.filter { $0.measured != nil && $0.intake != nil }.count,
-            weighIns: weighIns
-        )
+        return (burn, burnVar, burnBeforeLast, weights)
     }
 
     private static func counted(_ measured: (resting: Int, activity: Int)) -> Double {

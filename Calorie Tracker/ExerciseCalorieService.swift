@@ -142,6 +142,19 @@ struct ExerciseCalorieService {
         return cyclingMET(speedMph: mph)
     }
 
+    /// Workouts from Health that have a formula of their own. Nil for the rest.
+    /// Values are from the 2024 Compendium of Physical Activities (yoga, general: 2.3; elliptical, moderate effort: 5.0),
+    /// less the 1 that resting already counts for.
+    static func calories(for kind: WorkoutCalorieRules.Kind, seconds: Double, weightPounds: Int) -> Int? {
+        let met: Double
+        switch kind {
+        case .yoga: met = 2.3 - 1
+        case .elliptical: met = 5.0 - 1
+        case .running, .lifting, .cycling, .other: return nil
+        }
+        return calories(weightPounds: weightPounds, hours: seconds / 3600, metValue: met)
+    }
+
     static func fullCalories(
         type: ExerciseType,
         durationMinutes: Int,

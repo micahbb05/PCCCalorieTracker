@@ -223,7 +223,7 @@ struct CanopyExerciseView: View {
         var amount: Double
     }
 
-    /// Opens on the last workout, since most people repeat a few.
+    /// Opens on the last workout, since most people repeat a few. A new run or ride always starts at 1 mile.
     init(
         weightPounds: Int,
         last: ExerciseEntry? = nil,
@@ -238,7 +238,7 @@ struct CanopyExerciseView: View {
         let last = editing ?? last.flatMap { ExerciseType.allCases.contains($0.exerciseType) ? $0 : nil }
         _type = State(initialValue: last?.exerciseType ?? .weightLifting)
         _name = State(initialValue: last?.customName ?? "")
-        _miles = State(initialValue: last?.distanceMiles.flatMap { $0 > 0 ? $0 : nil } ?? 3)
+        _miles = State(initialValue: editing?.distanceMiles.flatMap { $0 > 0 ? $0 : nil } ?? 1)
         let isTimed = (last?.exerciseType == .weightLifting || last?.exerciseType == .swimming) && (last?.durationMinutes ?? 0) > 0
         _minutes = State(initialValue: isTimed ? Double(last?.durationMinutes ?? 45) : 45)
         let isCustom = last?.exerciseType == .directCalories && (last?.calories ?? 0) > 0

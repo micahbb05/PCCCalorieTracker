@@ -38,6 +38,10 @@ struct CanopyFoodEditor: View {
     /// Set when this iPhone made the numbers.
     var phoneSource: CanopyPhoneSource?
 
+    /// A name that only says how the food was added, such as "Nutrition Facts Scan". It shows behind the empty name field,
+    /// and stays the name if nothing is typed over it.
+    private let stockName: String?
+
     @State private var portion: CanopyPortion
     @State private var meal: MealGroup?
     /// As the screen opened, to tell whether anything has changed.
@@ -77,10 +81,20 @@ struct CanopyFoodEditor: View {
         self.onAddDetails = onAddDetails
         self.phoneSource = phoneSource
         self.onDone = onDone
+        var portion = portion
+        stockName = CanopyFoodSuggestions.isStockName(portion.food.name) ? portion.food.name : nil
+        if stockName != nil { portion.food.name = "" }
         _portion = State(initialValue: portion)
         _meal = State(initialValue: meal)
         _originalPortion = State(initialValue: portion)
         _originalMeal = State(initialValue: meal)
+    }
+
+    /// The food as it leaves this screen.
+    private var namedPortion: CanopyPortion {
+        var named = portion
+        if let stockName, named.food.name.trimmingCharacters(in: .whitespaces).isEmpty { named.food.name = stockName }
+        return named
     }
 
     /// Carbs and fiber, when net carbs is tracked without them. They are what it is worked out from.
@@ -119,7 +133,7 @@ struct CanopyFoodEditor: View {
             nutritionHeader
         } rows: {
             VStack(alignment: .leading, spacing: 2) {
-                TextField("Food name", text: $portion.food.name, axis: .vertical)
+                TextField("Food name", text: $portion.food.name, prompt: stockName.map { Text($0) }, axis: .vertical)
                     .lineLimit(1...3)
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Canopy.ink)
@@ -138,6 +152,12 @@ struct CanopyFoodEditor: View {
                     Text(source).font(.subheadline).foregroundStyle(Canopy.secondary)
                 }
             }
+            // The whole row starts typing, not only the words.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+            .contentShape(.rect)
+            .onTapGesture { focus = .name }
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
 
             if amountScales {
                 CanopyStackingRow(spacing: 12) {
@@ -147,7 +167,7 @@ struct CanopyFoodEditor: View {
                         .accessibilityHidden(true)
                     CanopyRowSpacer(minLength: 0)
                     CanopyServingButton(
-                        name: portion.food.name,
+                        name: namedPortion.food.name,
                         amount: portion.amount,
                         unit: servingUnit,
                         caloriesPerUnit: portion.food.calories / portion.food.servingAmount,
@@ -206,7 +226,7 @@ struct CanopyFoodEditor: View {
             }
             if let onSaveFood {
                 Button {
-                    onSaveFood(portion)
+                    onSaveFood(namedPortion)
                     hasSaved = true
                 } label: {
                     Label(hasSaved ? "Saved to your foods" : "Save to my foods", systemImage: hasSaved ? "checkmark" : "bookmark")
@@ -232,13 +252,13 @@ struct CanopyFoodEditor: View {
                 shortTitle: action.title(calories: portion.calories, meal: nil),
                 onNext: nextField.map { next in { focus = next } }
             ) {
-                onDone(portion, meal)
+                onDone(namedPortion, meal)
                 dismiss()
             }
             .disabled(!hasNutrition || isZeroTyped)
         }
         .sheet(isPresented: $isAddingDetails) {
-            AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, portion) }
+            AIDetailsSheet(title: "Tell AI more") { onAddDetails?($0, namedPortion) }
         }
         .onAppear { if !hasNutrition { focus = .calories } }
         .canopyUnsavedChanges(hasChanges)

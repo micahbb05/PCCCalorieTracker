@@ -27,6 +27,10 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
     let trackedNutrients: [TrackedNutrient]
     let nextDayGoalCalories: Int?
     let nextDayBurnedCalories: Int?
+    /// False on a secondary device until its primary has sent today's goal; the goal above is then only a stand-in.
+    let isGoalKnown: Bool
+    /// True on a secondary device, which can't work out a new day's goal itself.
+    let followsPrimaryDevice: Bool
 
     private enum CodingKeys: String, CodingKey {
         case updatedAt
@@ -40,6 +44,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         case trackedNutrients
         case nextDayGoalCalories
         case nextDayBurnedCalories
+        case isGoalKnown
+        case followsPrimaryDevice
     }
 
     init(
@@ -53,7 +59,9 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         selectedAppIconChoiceRaw: String,
         trackedNutrients: [TrackedNutrient],
         nextDayGoalCalories: Int? = nil,
-        nextDayBurnedCalories: Int? = nil
+        nextDayBurnedCalories: Int? = nil,
+        isGoalKnown: Bool = true,
+        followsPrimaryDevice: Bool = false
     ) {
         self.updatedAt = updatedAt
         self.consumedCalories = consumedCalories
@@ -66,6 +74,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         self.trackedNutrients = trackedNutrients
         self.nextDayGoalCalories = nextDayGoalCalories
         self.nextDayBurnedCalories = nextDayBurnedCalories
+        self.isGoalKnown = isGoalKnown
+        self.followsPrimaryDevice = followsPrimaryDevice
     }
 
     init(from decoder: Decoder) throws {
@@ -82,6 +92,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         trackedNutrients = try container.decodeIfPresent([TrackedNutrient].self, forKey: .trackedNutrients) ?? []
         nextDayGoalCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayGoalCalories)
         nextDayBurnedCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayBurnedCalories)
+        isGoalKnown = try container.decodeIfPresent(Bool.self, forKey: .isGoalKnown) ?? true
+        followsPrimaryDevice = try container.decodeIfPresent(Bool.self, forKey: .followsPrimaryDevice) ?? false
     }
 
     private static func inferredGoalTypeRaw(goalCalories: Int, burnedCalories: Int) -> String {
@@ -103,7 +115,7 @@ enum WidgetSnapshotStore {
 
 extension WidgetCalorieSnapshot {
     /// This snapshot as it should read on `date`: unchanged the same day, otherwise a new day with
-    /// nothing eaten and the starting goal the app worked out in advance.
+    /// nothing eaten and the starting goal the app worked out in advance. A secondary device has to wait for its primary.
     func resolved(on date: Date) -> WidgetCalorieSnapshot {
         if Calendar.autoupdatingCurrent.isDate(updatedAt, inSameDayAs: date) { return self }
         let goal = max(nextDayGoalCalories ?? goalCalories, 1)
@@ -118,7 +130,9 @@ extension WidgetCalorieSnapshot {
             selectedAppIconChoiceRaw: selectedAppIconChoiceRaw,
             trackedNutrients: trackedNutrients.map {
                 .init(key: $0.key, name: $0.name, unit: $0.unit, total: 0, goal: max($0.goal, 1), progress: 0)
-            }
+            },
+            isGoalKnown: !followsPrimaryDevice,
+            followsPrimaryDevice: followsPrimaryDevice
         )
     }
 }
@@ -187,8 +201,11 @@ extension WidgetCalorieSnapshot {
     )
 
     var nonNegativeProgress: Double {
-        max(progress, 0)
+        isGoalKnown ? max(progress, 0) : 0
     }
+
+    var caloriesLeftText: String { isGoalKnown ? caloriesLeft.formatted() : "—" }
+    var goalText: String { isGoalKnown ? goalCalories.formatted() : "—" }
 
     var clampedProgress: Double {
         min(nonNegativeProgress, 1)
@@ -246,7 +263,7 @@ private struct DashboardLeftRingCore: View {
                 .rotationEffect(.degrees(-90))
 
             VStack(spacing: 0) {
-                Text("\(snapshot.caloriesLeft)")
+                Text(snapshot.caloriesLeftText)
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -352,7 +369,7 @@ struct CalorieWidgetView: View {
             VStack(alignment: .leading, spacing: 18 * scale) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2 * scale) {
-                        Text("\(entry.snapshot.caloriesLeft)")
+                        Text(entry.snapshot.caloriesLeftText)
                             .font(.system(size: 56 * scale, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .lineLimit(1)
@@ -390,7 +407,7 @@ struct CalorieWidgetView: View {
                         .minimumScaleFactor(0.72)
                         .foregroundStyle(Color.white.opacity(0.72))
                     Spacer(minLength: 8 * scale)
-                    Text("Goal: \(entry.snapshot.goalCalories)")
+                    Text("Goal: \(entry.snapshot.goalText)")
                         .font(.system(size: 18 * scale, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)
@@ -417,7 +434,7 @@ struct CalorieWidgetView: View {
                 )
                 .rotationEffect(.degrees(-90))
 
-            Text("\(Int((entry.snapshot.clampedProgress * 100).rounded()))%")
+            Text(entry.snapshot.isGoalKnown ? "\(Int((entry.snapshot.clampedProgress * 100).rounded()))%" : "—")
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -434,7 +451,7 @@ struct CalorieWidgetView: View {
                 .lineLimit(1)
                 .foregroundStyle(.secondary)
 
-            Text("\(entry.snapshot.caloriesLeft)")
+            Text(entry.snapshot.caloriesLeftText)
                 .font(.system(size: 24, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
@@ -449,7 +466,7 @@ struct CalorieWidgetView: View {
     }
 
     private var accessoryInlineWidget: some View {
-        Text("Left \(entry.snapshot.caloriesLeft) • Goal \(entry.snapshot.goalCalories)")
+        Text("Left \(entry.snapshot.caloriesLeftText) • Goal \(entry.snapshot.goalText)")
             .font(.system(size: 13, weight: .semibold, design: .rounded))
             .monospacedDigit()
             .lineLimit(1)

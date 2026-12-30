@@ -31,6 +31,9 @@ struct CanopySearchBar: View {
             }
     }
 
+    /// Clearing takes its place once something is typed, and a restaurant's menu has no barcodes.
+    private var showsBarcode: Bool { text.isEmpty && common.scope == nil }
+
     private var field: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -72,44 +75,46 @@ struct CanopySearchBar: View {
                         .canopyTap(.plain)
                         .labelStyle(.iconOnly)
                         .foregroundStyle(Canopy.headSecondary)
+                } else if showsBarcode {
+                    Button { Haptics.impact(.light); onBarcode() } label: {
+                        Image(systemName: "barcode.viewfinder")
+                            .font(.system(size: typeSize.isAccessibilitySize ? 27 : 19, weight: .medium))
+                            .foregroundStyle(.white)
+                            // The full height of the bar, so a tap near it doesn't open the keyboard.
+                            .frame(width: 48)
+                            .frame(maxHeight: .infinity)
+                            .contentShape(.rect)
+                    }
+                    .accessibilityLabel("Scan a barcode")
                 }
             }
             .buttonStyle(.plain)
-            // The bar keeps its height, beside buttons that do too.
+            // The bar keeps its height, beside a button that does too.
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .padding(.leading, common.scope == nil ? 14 : 6)
-            .padding(.trailing, 14)
+            .padding(.trailing, showsBarcode ? 4 : 14)
             .frame(height: typeSize.isAccessibilitySize ? 60 : 46)
-            // Behind the field, not on it: glass makes a field dark, and its keyboard with it. The buttons' glass
-            // is grouped without it, as a group draws its glass over what isn't on glass itself.
+            // Behind the field, not on it: glass makes a field dark, and its keyboard with it.
             .background { Color.clear.glassEffect(.regular.interactive(), in: .capsule) }
 
             // Large words need the whole bar once something is typed.
             if common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
-                GlassEffectContainer(spacing: 8) {
-                    HStack(spacing: 8) {
-                        Button("Scan a barcode", systemImage: "barcode.viewfinder", action: { Haptics.impact(.light); onBarcode() })
-                            .labelStyle(CanopyRoundGlass())
-                            .accessibilityLabel("Scan a barcode")
-                        Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
-                            .labelStyle(CanopyRoundGlass())
-                            .accessibilityLabel(isLocked ? "Use a photo, needs a subscription" : "Use a photo")
+                Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
+                    .labelStyle(CanopyRoundGlass())
+                    .accessibilityLabel(isLocked ? "Use a photo, needs a subscription" : "Use a photo")
+                    .overlay(alignment: .bottomTrailing) {
+                        if isLocked {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Canopy.arc)
+                                .frame(width: 20, height: 20)
+                                .background(Canopy.head, in: .circle)
+                                .offset(x: 3, y: 3)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                     }
-                }
-                // Outside the glass group, which would melt it into the button.
-                .overlay(alignment: .bottomTrailing) {
-                    if isLocked {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(Canopy.arc)
-                            .frame(width: 20, height: 20)
-                            .background(Canopy.head, in: .circle)
-                            .offset(x: 3, y: 3)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .transition(.opacity)
+                    .transition(.opacity)
             }
         }
         .buttonStyle(.plain)

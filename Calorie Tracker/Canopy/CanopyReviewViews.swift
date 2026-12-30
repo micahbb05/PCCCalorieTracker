@@ -209,7 +209,8 @@ struct CanopyExerciseView: View {
     @State private var type: ExerciseType
     @State private var name: String
     @State private var minutes: Double
-    @State private var miles: Double
+    @State private var runMiles: Double
+    @State private var rideMiles: Double
     @State private var burned: Double
     @State private var isZeroTyped = false
     /// As the screen opened, to tell whether anything has changed.
@@ -223,7 +224,7 @@ struct CanopyExerciseView: View {
         var amount: Double
     }
 
-    /// Opens on the last workout, since most people repeat a few. A new run or ride always starts at 1 mile.
+    /// Opens on the last kind of workout, since most people repeat a few.
     init(
         weightPounds: Int,
         last: ExerciseEntry? = nil,
@@ -238,7 +239,10 @@ struct CanopyExerciseView: View {
         let last = editing ?? last.flatMap { ExerciseType.allCases.contains($0.exerciseType) ? $0 : nil }
         _type = State(initialValue: last?.exerciseType ?? .weightLifting)
         _name = State(initialValue: last?.customName ?? "")
-        _miles = State(initialValue: editing?.distanceMiles.flatMap { $0 > 0 ? $0 : nil } ?? 1)
+        // A new run or ride starts at an even mile, not at the odd distance of the last one.
+        let miles = editing?.distanceMiles.flatMap { $0 > 0 ? $0 : nil } ?? 1
+        _runMiles = State(initialValue: miles)
+        _rideMiles = State(initialValue: miles)
         let isTimed = (last?.exerciseType == .weightLifting || last?.exerciseType == .swimming) && (last?.durationMinutes ?? 0) > 0
         _minutes = State(initialValue: isTimed ? Double(last?.durationMinutes ?? 45) : 45)
         let isCustom = last?.exerciseType == .directCalories && (last?.calories ?? 0) > 0
@@ -247,7 +251,7 @@ struct CanopyExerciseView: View {
         original = Values(
             type: type,
             name: last?.customName ?? "",
-            amount: Self.amount(type, minutes: _minutes.wrappedValue, miles: _miles.wrappedValue, burned: _burned.wrappedValue)
+            amount: Self.amount(type, minutes: _minutes.wrappedValue, miles: miles, burned: _burned.wrappedValue)
         )
     }
 
@@ -269,6 +273,7 @@ struct CanopyExerciseView: View {
         return ExerciseType.allCases + [old]
     }
 
+    private var miles: Double { type == .running ? runMiles : rideMiles }
     private var usesDistance: Bool { type == .running || type == .cycling }
 
     private var calories: Int {
@@ -311,14 +316,14 @@ struct CanopyExerciseView: View {
             CanopySectionTitle(title: usesDistance ? "Distance" : type == .directCalories ? "Calories burned" : "Time")
             Group {
                 if usesDistance {
-                    CanopyAmountControl(amount: $miles, unit: "mi", common: [1, 2, 3, 5], isZeroTyped: $isZeroTyped)
+                    CanopyAmountControl(amount: type == .running ? $runMiles : $rideMiles, unit: "mi", common: [1, 2, 3, 5], isZeroTyped: $isZeroTyped)
                 } else if type == .directCalories {
                     CanopyAmountControl(amount: $burned, unit: "cal", common: [100, 200, 300, 500], isZeroTyped: $isZeroTyped)
                 } else {
                     CanopyAmountControl(amount: $minutes, unit: "min", common: [20, 30, 45, 60], isZeroTyped: $isZeroTyped)
                 }
             }
-            .id(usesDistance ? "mi" : type == .directCalories ? "cal" : "min")
+            .id(usesDistance ? type.rawValue : type == .directCalories ? "cal" : "min")
             .listRowSeparator(.hidden)
             if let onDelete {
                 Button("Delete", systemImage: "trash", role: .destructive) {

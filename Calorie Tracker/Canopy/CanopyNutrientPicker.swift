@@ -55,6 +55,11 @@ struct CanopyNutrientChoices: View {
     @Binding var trackedKeys: [String]
 
     var isSetup = false
+    /// Setup shows each tracked nutrient's goal, to tap and change.
+    var goal: ((NutrientDefinition) -> Int)?
+    var onEditGoal: (NutrientDefinition) -> Void = { _ in }
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum Group: String, CaseIterable {
         case macros = "Macros"
@@ -77,9 +82,42 @@ struct CanopyNutrientChoices: View {
                 CanopySectionTitle(title: group.rawValue)
                     .padding(.top, isSetup && group != .macros ? 20 : 0)
                     .padding(.bottom, isSetup ? 4 : 0)
-                ForEach(members) { row($0, isLast: $0.key == members.last?.key) }
+                ForEach(members) { nutrient in
+                    if isSetup { setupRow(nutrient) } else { row(nutrient, isLast: nutrient.key == members.last?.key) }
+                }
             }
         }
+    }
+
+    /// The goal is its own button, beside the one that checks the nutrient. Below it with large text.
+    @ViewBuilder
+    private func setupRow(_ nutrient: NutrientDefinition) -> some View {
+        let shown = trackedKeys.contains(nutrient.key) ? goal?(nutrient) : nil
+        row(nutrient, isLast: true)
+            .overlay(alignment: .trailing) {
+                if let shown, !typeSize.isAccessibilitySize { goalButton(nutrient, shown).padding(.trailing, 32) }
+            }
+        if let shown, typeSize.isAccessibilitySize { goalButton(nutrient, shown).padding(.leading, 12) }
+    }
+
+    private func goalButton(_ nutrient: NutrientDefinition, _ goal: Int) -> some View {
+        Button {
+            Haptics.impact(.light)
+            onEditGoal(nutrient)
+        } label: {
+            Text("\(goal.formatted()) \(nutrient.unit)")
+                .font(.body.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Canopy.arc)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(nutrient.name) goal")
+        .accessibilityValue("\(goal.formatted()) \(nutrient.unit) a day")
+        .accessibilityHint("Changes the goal")
     }
 
     private func row(_ nutrient: NutrientDefinition, isLast: Bool) -> some View {

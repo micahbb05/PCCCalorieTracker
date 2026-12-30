@@ -86,6 +86,8 @@ struct CanopyState {
     var progressRange = ContentView.NetHistoryRange.sevenDays
     /// The full weight history is read from Health once per launch.
     var hasLoadedWeights = false
+    /// Kept between redraws, since working them out goes through every day.
+    let learnedWeights = CanopyLearnedWeights.Memory()
     /// Foods on a day's page whose separate logs are showing, by the id of each log.
     var foodsShowingLogs: Set<UUID> = []
     var undo: CanopyUndo?

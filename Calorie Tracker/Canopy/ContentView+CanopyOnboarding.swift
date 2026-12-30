@@ -20,6 +20,11 @@ struct CanopySetup {
     var isReplay = false
     /// Continue was tapped before every detail was usable.
     var showsMissingDetails = false
+    /// Nutrients that had a goal when setup opened.
+    var savedGoals: Set<String> = []
+    /// Nutrients whose goal was changed in setup.
+    var editedGoals: Set<String> = []
+    var editingGoal: NutrientDefinition?
 }
 
 /// Body details as they are typed in. They are saved only once complete.
@@ -529,14 +534,120 @@ extension ContentView {
     // MARK: - Nutrients
 
     private var canopySetupNutrients: some View {
-        AlpinePage(progress: .init(step: 3), title: "What matters to you?", detail: "Choose what to track alongside calories. You can change this anytime.") {
+        let suggested = canopySetupMacros
+        return AlpinePage(progress: .init(step: 3), title: "What matters to you?", detail: "Choose what to track alongside calories. You can change this anytime.") {
             VStack(alignment: .leading, spacing: 0) {
-                CanopyNutrientChoices(nutrients: availableNutrients, trackedKeys: $trackedNutrientKeys, isSetup: true)
+                CanopyNutrientChoices(
+                    nutrients: availableNutrients, trackedKeys: $trackedNutrientKeys, isSetup: true,
+                    goal: { canopySetupGoal(for: $0.key, suggested: suggested) },
+                    onEditGoal: { canopy.setup.editingGoal = $0 }
+                )
             }
         }
+        .canopySheet(item: $canopy.setup.editingGoal) { AnyView(canopySetupGoalSheet($0)) }
         .alpineBar {
             AlpineAction(title: "Continue") { continueCanopySetup(from: .nutrients, to: .color) }
         }
+    }
+
+    // MARK: - Suggested goals
+
+    /// For a usual day. Today's own goal can still be low in the morning, when it follows calories burned.
+    private var canopySetupMacros: SuggestedMacros {
+        let plan = weightGoalPlan
+        let calories: Int
+        let aim: SuggestedMacros.Aim
+        if caloriePlanningMode == .weightGoal {
+            calories = plan.calories
+            aim = switch plan.goalType {
+            case .deficit: .lose
+            case .surplus: .gain
+            case .fixed: .maintain
+            }
+        } else {
+            calories = switch goalType {
+            case .deficit: max(plan.tdee - storedDeficitCalories, 800)
+            case .surplus: plan.tdee + storedSurplusCalories
+            case .fixed: storedFixedGoalCalories
+            }
+            // Within a tenth of what a usual day burns is about maintaining.
+            let share = Double(calories) / Double(plan.tdee)
+            aim = share < 0.9 ? .lose : share > 1.1 ? .gain : .maintain
+        }
+        let isVeryActive = caloriePlanningMode == .weightGoal
+            && [.veryActive, .extremelyActive].contains(weightGoalState.activityLevel)
+        let body = canopy.setup.body.profile.map {
+            SuggestedMacros.Body(age: $0.age, heightInches: $0.heightFeet * 12 + $0.heightInches, pounds: Double($0.weightPounds))
+        }
+        return SuggestedMacros(calories: calories, body: body, aim: aim, isVeryActive: isVeryActive)
+    }
+
+    /// The app fills in standard goals by itself, so for someone new only a different one was chosen.
+    private func canopySetupKeepsGoal(_ key: String) -> Bool {
+        if canopy.setup.editedGoals.contains(key) { return true }
+        guard let saved = nutrientGoals[key], canopy.setup.savedGoals.contains(key) else { return false }
+        return canopy.setup.isReplay || !dailyEntryArchive.isEmpty || saved != NutrientCatalog.definition(for: key).defaultGoal
+    }
+
+    private func canopySetupGoal(for key: String, suggested: SuggestedMacros) -> Int {
+        if canopySetupKeepsGoal(key), let goal = nutrientGoals[key] { return goal }
+        return suggested.goal(for: key) ?? NutrientCatalog.definition(for: key).defaultGoal
+    }
+
+    private func setCanopySetupGoal(_ key: String, to goal: Int) {
+        canopy.setup.editedGoals.insert(key)
+        nutrientGoals[key] = goal
+    }
+
+    private func canopySetupGoalSheet(_ nutrient: NutrientDefinition) -> some View {
+        let suggested = canopySetupMacros
+        let goal = Binding(
+            get: { canopySetupGoal(for: nutrient.key, suggested: suggested) },
+            set: { new in
+                // Closing the sheet saves too, which on its own doesn't make a suggestion the person's choice.
+                guard new != canopySetupGoal(for: nutrient.key, suggested: suggested) else { return }
+                setCanopySetupGoal(nutrient.key, to: new)
+            }
+        )
+        return CanopyAmountSheet(title: "\(nutrient.name) goal") {
+            if nutrient.key == ProteinByWeight.nutrientKey {
+                CanopyProteinGoal(
+                    nutrient: nutrient, goal: goal,
+                    rate: Binding(get: { proteinPerPound }, set: { rate in
+                        // Following weight starts from the goal on screen, even one that was only suggested.
+                        setCanopySetupGoal(nutrient.key, to: goal.wrappedValue)
+                        proteinPerPound = rate
+                    }),
+                    weight: proteinGoalWeight
+                )
+            } else {
+                CanopyGoalAmount(
+                    title: nutrient.name, unit: "\(nutrient.unit) a day",
+                    value: Binding(get: { Double(goal.wrappedValue) }, set: { goal.wrappedValue = Int($0.rounded()) }),
+                    range: Double(nutrient.minGoal)...Double(nutrient.maxGoal), step: Double(nutrient.step)
+                )
+            }
+        }
+        .canopyAlwaysDark()
+        // For the sheet's glass, which otherwise follows the phone's light look and hides light words.
+        .preferredColorScheme(.dark)
+    }
+
+    private var alpineReviewGoals: some View {
+        let suggested = canopySetupMacros
+        let nutrients = availableNutrients.filter { trackedNutrientKeys.contains($0.key) }
+        return VStack(spacing: 12) {
+            ForEach(nutrients) { nutrient in
+                CanopyStackingRow {
+                    Text(CanopyNutrientChoices.title(nutrient, among: availableNutrients)).foregroundStyle(Canopy.headSecondary)
+                    CanopyRowSpacer(minLength: 12)
+                    Text("\(canopySetupGoal(for: nutrient.key, suggested: suggested).formatted()) \(nutrient.unit)")
+                        .fontWeight(.semibold).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.horizontal, 18)
     }
 
     private var alpineReviewWords: some View {
@@ -544,8 +655,7 @@ extension ContentView {
             Text("You’re all set.").font(.largeTitle.bold())
             alpineTarget
             if !trackedNutrientKeys.isEmpty {
-                Text("Tracking: \(availableNutrients.filter { trackedNutrientKeys.contains($0.key) }.map(\.name).formatted(.list(type: .and)))")
-                    .foregroundStyle(Canopy.headSecondary)
+                alpineReviewGoals
             }
             Button("Edit goal") { canopy.setup.path = [.details, .goal] }
         }
@@ -568,8 +678,9 @@ extension ContentView {
         .toolbarColorScheme(.dark, for: .navigationBar)
         .alpineBar {
             AlpineAction(title: "Start tracking") {
-                for key in trackedNutrientKeys where nutrientGoals[key] == nil {
-                    nutrientGoals[key] = NutrientCatalog.definition(for: key).defaultGoal
+                let suggested = canopySetupMacros
+                for key in trackedNutrientKeys {
+                    nutrientGoals[key] = canopySetupGoal(for: key, suggested: suggested)
                 }
                 completeOnboarding()
             }
@@ -586,6 +697,7 @@ extension ContentView {
         var setup = CanopySetup()
         setup.hasStarted = true
         setup.isReplay = canopy.setup.isReplay
+        setup.savedGoals = Set(nutrientGoals.keys)
         setup.restingCalories = min(max(storedManualBMRCalories, 800), 4000)
         let typed = manualBodyProfile
         if typed.isComplete {

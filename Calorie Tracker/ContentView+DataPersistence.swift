@@ -683,8 +683,8 @@ extension ContentView {
     func syncWidgetSnapshot(force: Bool = false) {
         guard !isDayRolloverPending else { return }
         // `force` is for new-day resets, where clearing yesterday's food matters more than waiting
-        // for today's activity.
-        if !force, shouldDeferCalorieDisplay {
+        // for today's activity. A secondary device shows a dash until its primary sends the goal.
+        if !force, shouldDeferCalorieDisplay, !shouldUseSyncedPrimaryHealthSource {
             syncDeferredWidgetFoodSnapshot()
             return
         }
@@ -704,6 +704,7 @@ extension ContentView {
 
     func saveWidgetSnapshot(goal: Int, burned: Int) {
         let safeGoal = max(goal, 1)
+        let followsPrimary = shouldUseSyncedPrimaryHealthSource
         let nextDay = CalorieModelEngine.nextDayBaseline(
             after: todayDayIdentifier,
             consumed: totalCalories,
@@ -741,8 +742,10 @@ extension ContentView {
             goalTypeRaw: goalTypeForDay(todayDayIdentifier).rawValue,
             selectedAppIconChoiceRaw: selectedAppIconChoiceRaw,
             trackedNutrients: Array(nutrientSummaries),
-            nextDayGoalCalories: nextDay?.goal,
-            nextDayBurnedCalories: nextDay?.burned
+            nextDayGoalCalories: followsPrimary ? nil : nextDay?.goal,
+            nextDayBurnedCalories: followsPrimary ? nil : nextDay?.burned,
+            isGoalKnown: !(followsPrimary && shouldDeferCalorieDisplay),
+            followsPrimaryDevice: followsPrimary
         )
         WidgetSnapshotStore.save(snapshot)
     }

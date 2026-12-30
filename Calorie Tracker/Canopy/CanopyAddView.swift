@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The plus tab: one search bar for everything, and the foods you eat most below it.
 struct CanopyAddView: View {
-    enum Method { case camera, barcode, manual, exercise }
+    enum Method { case camera, barcode, manual }
 
     enum Shelf: String, CaseIterable, Identifiable {
         case recent = "Recent", saved = "Saved", recipes = "Recipes"
@@ -16,9 +16,10 @@ struct CanopyAddView: View {
     let caloriesEaten: Int
     let caloriesBurned: Int
     let goalType: ContentView.GoalType
-    let canLogExercise: Bool
     /// Nil when protein isn't tracked.
     let protein: CanopyProteinToday?
+    /// The rest of what is tracked, for the panel beside the foods on an iPad.
+    let otherNutrients: [CanopyNutrientToday]
     let openingMeal: MealGroup
     /// The meal for this moment, checked again each minute while the page is open.
     let mealNow: () -> MealGroup
@@ -123,11 +124,8 @@ struct CanopyAddView: View {
         .environment(\.canopyAmountDraft, amountDraft)
         .canopySubscribeSheet(Bindable(CanopyAIAccess.shared).asking)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
-                if canLogExercise {
-                    Button("Add exercise", systemImage: "figure.run") { Haptics.impact(.light); onMethod(.exercise) }
-                }
             }
         }
         .animation(.snappy, value: picked.isEmpty)
@@ -243,7 +241,8 @@ struct CanopyAddView: View {
     private var header: some View {
         CanopyLeftHeader(
             caloriesLeftNow: caloriesLeft, caloriesEaten: caloriesEaten, calorieGoal: calorieGoal,
-            caloriesBurned: caloriesBurned, goalType: goalType, protein: protein, picked: picked,
+            caloriesBurned: caloriesBurned, goalType: goalType, protein: protein,
+            otherNutrients: otherNutrients, picked: picked,
             draft: amountDraft
         )
     }

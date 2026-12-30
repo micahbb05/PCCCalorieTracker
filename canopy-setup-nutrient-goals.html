@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Setup nutrient goals</title>
+<meta name="claude:search" content="Interactive demo of a calorie tracker's setup page for choosing nutrients. Two phone screens sit side by side, the page now and the same page with a suggested goal on each nutrient. Change the sample weight and calories, tap goals to edit them, and continue to the last setup page.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1322);--ink:light-dark(#14203f,#eef2fc);--soft:light-dark(#53607f,#aab6d3);--field:light-dark(#e6edfd,#18213a);--accent:light-dark(#2a5bd0,#7ea5ff);--on:light-dark(#fff,#0d1322);--pro:light-dark(#2a5bd0,#7ea5ff);--carb:light-dark(#e2a53c,#f6cb80);--fat:light-dark(#dc7389,#f3a6b4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow-x:clip}
+section,header{padding:32px max(16px,calc((100vw - 1040px)/2))}
+header{padding-bottom:20px}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;letter-spacing:-.01em;margin:0 0 16px}
+p{margin:0;max-width:66ch}header p,.note{color:var(--soft)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:8px}
+.phone :focus-visible{outline-color:#fff}
+.controls{background:var(--field);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 32px;padding-block:20px}
+.controls label,.controls .lab{display:flex;justify-content:space-between;font-weight:600}
+.controls output{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--accent)}
+.seg{display:flex;background:color-mix(in srgb,var(--ink) 10%,transparent);border-radius:12px;padding:3px;margin-top:4px}
+.seg button{flex:1;min-height:44px;border-radius:10px;text-align:center;font-weight:600;font-size:15px}
+.seg [aria-pressed=true]{background:var(--accent);color:var(--on)}
+.phones{display:grid;grid-template-columns:repeat(2,minmax(0,390px));justify-content:center;gap:24px clamp(20px,6vw,80px)}
+figure{margin:0}figcaption{font-weight:700;font-size:20px;margin-bottom:12px}
+figcaption span{display:block;font-weight:400;font-size:15px;color:var(--soft)}
+.phone{position:relative;height:720px;border-radius:48px;border:9px solid #05070d;background:#1a2b58;color:#fff;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 0 0 1px #56607a}
+.top{height:60px;flex:none;display:grid;grid-template-columns:60px 1fr 60px;align-items:center;padding:12px 16px 0}
+.bars{display:flex;gap:4px;justify-content:center}.bars i{width:20px;height:4px;border-radius:4px;background:#ffffff38}.bars .on{background:#fff}
+.top button{min-height:44px;font-size:16px}.top .skip{text-align:right}
+.scr{flex:1;overflow-y:auto;padding:14px 20px 20px;scrollbar-width:none}
+.step{color:#9cc0ff;font-size:13px;font-weight:700;letter-spacing:.08em}
+.big{font-size:31px;line-height:1.1;font-weight:700;letter-spacing:-.01em;margin:6px 0 8px}
+.sub{color:#b9c6e6}
+.group{font-weight:600;font-size:17px;margin:22px 0 2px}
+.row{display:flex;align-items:center;min-height:52px;border-top:1px solid #ffffff1c}
+.group+.row{border-top:0}
+.pick{flex:1;display:flex;align-items:center;gap:12px;min-height:52px;font-weight:500}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.amt{min-height:44px;padding:0 10px;color:#9cc0ff;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ck{width:44px;height:48px;display:grid;place-items:center end;flex:none}
+.ck i{width:23px;height:23px;border-radius:50%;border:2px solid #ffffff4d;display:grid;place-items:center}
+.ck .on{background:#9cc0ff;border-color:#9cc0ff}.ck .on::after{content:"";width:5px;height:10px;border:solid #1a2b58;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
+.go{margin:8px 20px 22px;min-height:52px;border-radius:30px;background:#fff;color:#1a2b58;font-weight:600;font-size:17px;text-align:center;flex:none}
+.done{flex:1;overflow-y:auto;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:20px;text-align:center}
+.done .big{margin:0}.target{background:#ffffff14;border-radius:22px;padding:16px}.target b{display:block;font-size:28px}
+.list{text-align:left}.list .row{justify-content:space-between;min-height:44px}.list .row:first-child{border:0}.list b{font-variant-numeric:tabular-nums}
+.shade{position:absolute;inset:0;background:#0007}
+.sheet{position:absolute;inset:auto 0 0;background:#22304f;border-radius:30px 30px 0 0;padding:20px 20px 28px}
+.sheet h3{margin:0;font-size:18px;text-align:center}
+.sheet .seg{margin-top:16px;background:#ffffff1a}.sheet .seg [aria-pressed=true]{background:#fff;color:#1a2b58}
+.nudge{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;text-align:center;margin:18px 0}
+.nudge button{width:52px;height:52px;border-radius:50%;background:#ffffff1f;font-size:28px;line-height:1;text-align:center}
+.nudge b{display:block;font-size:42px;line-height:1.1;font-variant-numeric:tabular-nums}
+.sheet .go{width:100%;margin:16px 0 0}
+.why{color:#b9c6e6;text-align:center;font-size:15px}
+.bar{margin-bottom:22px}.bar>div:first-child{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;margin-bottom:6px}
+.track{position:relative;display:flex;height:46px;background:var(--field)}
+.track i{font-style:normal;font-size:14px;font-weight:600;color:#10182c;display:flex;align-items:center;padding-left:8px;overflow:hidden;white-space:nowrap}
+.track .p{color:var(--on)}
+.mark{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink)}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px 40px;margin:0}
+dt{font-weight:700;font-size:18px}dd{margin:2px 0 0;color:var(--soft)}
+@media(max-width:680px){.phones{grid-template-columns:minmax(0,390px)}.new{order:-1}}
+</style></head><body>
+<header><h1>Nutrient goals in setup</h1><p>The same step 3, with a suggested goal beside each nutrient you check. Tap a blue amount to change it.</p></header>
+<section class="controls" aria-label="Sample person">
+<div><label for="w">Weight <output id="wo"></output></label><input id="w" type="range" min="100" max="320" step="5" value="180"></div>
+<div><label for="c">Calorie goal <output id="co"></output></label><input id="c" type="range" min="1200" max="3500" step="50" value="1900"></div>
+<div><div class="lab">Who is in setup</div><div class="seg" id="who"><button data-who="new">New user</button><button data-who="redo">Redoing setup</button></div></div>
+</section>
+<section class="phones">
+<figure><figcaption>Now<span>Goals are set, but never shown</span></figcaption><div class="phone" id="old"></div></figure>
+<figure class="new"><figcaption>With suggested goals<span>Nothing extra to do, just Continue</span></figcaption><div class="phone" id="new"></div></figure>
+</section>
+<section><h2>Do the goals add up to the calories?</h2><div id="sums"></div><p class="note">The dark line is the calorie goal. This compares protein, carbs and fat even when some aren’t checked.</p></section>
+<section style="background:var(--field)"><h2>How each goal is suggested</h2><dl>
+<div><dt>Protein</dt><dd>0.7 g per pound of body weight, up to 35% of calories.</dd></div>
+<div><dt>Fat</dt><dd>30% of calories.</dd></div>
+<div><dt>Carbs</dt><dd>The calories left after protein and fat. Net carbs also take off the fiber goal.</dd></div>
+<div><dt>Everything else</dt><dd>The app’s standard amount, such as 30 g of fiber or 2,300 mg of sodium.</dd></div>
+<div><dt>Skip</dt><dd>Uses the suggestions for whatever is checked.</dd></div>
+<div><dt>Redoing setup</dt><dd>Goals you already have stay the same. Only nutrients without one get a suggestion.</dd></div>
+</dl></section>
+<script>{
+const N=[['Macros',[['p','Protein','g',150,5,'#9cc0ff'],['c','Carbs','g',250,5,'#f6cb80'],['n','Net Carbs','g',200,5,'#e4e08a'],['f','Fat','g',70,5,'#f3a6b4']]],
+['Fiber, sugar and fats',[['fi','Fiber','g',30,1],['su','Sugar','g',50,1],['as','Added Sugar','g',30,1],['sf','Saturated Fat','g',20,1],['ch','Cholesterol','mg',300,10]]],
+['Vitamins and minerals',[['so','Sodium','mg',2300,50],['po','Potassium','mg',3500,50],['ca','Calcium','mg',1000,25],['ir','Iron','mg',18,1],['vc','Vitamin C','mg',90,5],['vd','Vitamin D','mcg',20,1]]]];
+const all=N.flatMap(g=>g[1]),def=k=>all.find(n=>n[0]===k),$=i=>document.getElementById(i),fmt=n=>n.toLocaleString('en-US'),r5=x=>Math.round(x/5)*5;
+const mine={p:180,c:200};
+let s={w:180,c:1900,who:'new',on:['p','c','f','fi'],set:{},rate:0,sheet:null,page:{old:'pick',new:'pick'}};
+const sug=k=>{const p=r5(Math.min(.7*s.w,s.c*.35/4)),f=r5(s.c*.3/9),c=Math.max(10,r5((s.c-p*4-f*9)/4));return{p,f,c,n:Math.max(10,c-30)}[k]??def(k)[3]};
+const goal=k=>k==='p'&&s.rate?Math.round(s.rate*s.w):s.set[k]??(s.who==='redo'?mine[k]:undefined)??sug(k);
+const oldGoal=k=>(s.who==='redo'?mine[k]:undefined)??def(k)[3];
+const top=(id,back)=>`<div class="top">${back?`<button data-back="${id}" aria-label="Back">‹ Back</button>`:'<span></span>'}<div class="bars">${back?'':[1,2,3,4,5,6].map(i=>`<i class="${i<4?'on':''}"></i>`).join('')}</div>${back?'<span></span>':`<button class="skip" data-next="${id}">Skip</button>`}</div>`;
+const pick=id=>top(id)+`<div class="scr"><div class="step">STEP 3 OF 6</div><div class="big">What matters to you?</div><div class="sub">${id==='new'?'Choose what to track alongside calories. Tap a goal to change it.':'Choose what to track alongside calories. You can change this anytime.'}</div>${N.map(g=>`<div class="group">${g[0]}</div>`+g[1].map(n=>{const on=s.on.includes(n[0]);return`<div class="row"><button class="pick" data-t="${n[0]}" aria-pressed="${on}"><i class="dot" style="background:${n[5]||'#a8dcc4'}"></i>${n[1]}</button>${on&&id==='new'?`<button class="amt" data-e="${n[0]}" aria-label="Change ${n[1]} goal">${fmt(goal(n[0]))} ${n[2]}</button>`:''}<button class="ck" data-t="${n[0]}" tabindex="-1" aria-hidden="true"><i class="${on?'on':''}"></i></button></div>`}).join('')).join('')}</div><button class="go" data-next="${id}">Continue</button>`;
+const done=id=>{const on=all.filter(n=>s.on.includes(n[0]));return top(id,1)+`<div class="done"><div class="big">You’re all set.</div><div class="target"><span class="sub">Daily target</span><b>${fmt(s.c)} cal</b></div>${!on.length?'':id==='old'?`<div class="sub">Tracking: ${new Intl.ListFormat('en').format(on.map(n=>n[1]))}</div>`:`<div class="list">${on.map(n=>`<div class="row"><span>${n[1]}</span><b>${fmt(goal(n[0]))} ${n[2]}</b></div>`).join('')}</div>`}</div><button class="go" data-back="${id}">Start again</button>`};
+const why=k=>{if(s.rate&&k==='p')return`${fmt(goal(k))} g a day at ${s.w} lb`;if(s.set[k]!=null)return`Suggested: ${fmt(sug(k))} ${def(k)[2]}`;if(s.who==='redo'&&mine[k])return'The goal you already had';return{p:.7*s.w>s.c*.35/4?'Suggested: 35% of your calories':'Suggested: 0.7 g per pound',f:'Suggested: 30% of your calories',c:'Suggested: the calories left after protein and fat',n:'Suggested: carbs minus your fiber'}[k]||'The standard amount'};
+const sheet=()=>{const k=s.sheet,n=def(k),per=k==='p'&&s.rate;return`<div class="shade" data-close></div><div class="sheet" role="dialog" aria-label="${n[1]} goal"><h3>${n[1]} goal</h3>${k==='p'?`<div class="seg"><button data-per="0" aria-pressed="${!per}">Fixed</button><button data-per="1" aria-pressed="${!!per}">Per pound</button></div>`:''}<div class="nudge"><button data-n="-1" aria-label="Less">−</button><div><b>${per?s.rate.toFixed(2):fmt(goal(k))}</b><span class="sub">${per?'grams per pound':n[2]+' a day'}</span></div><button data-n="1" aria-label="More">+</button></div><div class="why">${why(k)}</div><button class="go" data-close>Done</button></div>`};
+const bar=(t,g)=>{const v=[g('p')*4,g('c')*4,g('f')*9],sum=v[0]+v[1]+v[2],d=sum-s.c,max=Math.max(3600,sum);return`<div class="bar"><div><b>${t}</b><span>${fmt(sum)} cal, ${Math.abs(d)<=15?'matches the goal':fmt(Math.abs(d))+(d>0?' over':' under')+' the goal'}</span></div><div class="track">${['Protein','Carbs','Fat'].map((x,i)=>`<i class="${'pcf'[i]}" style="width:${v[i]/max*100}%;background:var(--${['pro','carb','fat'][i]})">${x}</i>`).join('')}<span class="mark" style="left:${s.c/max*100}%"></span></div></div>`};
+const draw=()=>{for(const id of['old','new']){const y=$(id).querySelector('.scr')?.scrollTop||0;$(id).innerHTML=(s.page[id]==='pick'?pick(id):done(id))+(id==='new'&&s.sheet?sheet():'');const e=$(id).querySelector('.scr');if(e)e.scrollTop=y}
+$('w').value=s.w;$('c').value=s.c;$('wo').textContent=s.w+' lb';$('co').textContent=fmt(s.c)+' cal';
+document.querySelectorAll('[data-who]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.who===s.who));
+$('sums').innerHTML=bar('Now',oldGoal)+bar('With suggested goals',goal)};
+document.addEventListener('click',e=>{const b=e.target.closest('button,[data-close]');if(!b)return;const d=b.dataset,k=s.sheet;
+if(d.t)s.on=s.on.includes(d.t)?s.on.filter(x=>x!==d.t):[...s.on,d.t];
+else if(d.e)s.sheet=d.e;
+else if('close'in d)s.sheet=null;
+else if(d.per){if(+d.per)s.rate=s.rate||Math.round(goal('p')/s.w*100)/100;else if(s.rate){s.set.p=goal('p');s.rate=0}}
+else if(d.n){if(k==='p'&&s.rate)s.rate=Math.min(2.5,Math.max(.1,Math.round((s.rate+d.n*.01)*100)/100));else s.set[k]=Math.max(def(k)[4],goal(k)+d.n*def(k)[4])}
+else if(d.next)s.page[d.next]='done';
+else if(d.back)s.page[d.back]='pick';
+else if(d.who){s.who=d.who;s.set={};s.rate=0;s.sheet=null}
+else return;
+const key=Object.entries(d)[0];draw();
+if(d.e||d.per||d.n||'close'in d||d.t){const a=key[0]==='close'?`[data-e="${k}"]`:key[0]==='e'?'.sheet .go':`[data-${key[0]}="${key[1]}"]`,root=b.closest?.('.phone')?.id;(($(root)||$(d.t?'new':'new')).querySelector(a))?.focus({preventScroll:true})}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&s.sheet){const k=s.sheet;s.sheet=null;draw();document.querySelector(`[data-e="${k}"]`)?.focus()}});
+for(const i of['w','c'])$(i).addEventListener('input',e=>{s[i]=+e.target.value;draw()});
+const h=window.claude?.hot;h?.snapshot?.(()=>s);const start=d=>{if(d?.page)s=d;draw()};h?.ready?h.ready(start):start(h?.data);
+}</script></body></html>

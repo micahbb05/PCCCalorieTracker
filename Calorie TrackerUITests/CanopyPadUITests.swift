@@ -34,7 +34,8 @@ final class CanopyPadUITests: XCTestCase {
     @MainActor
     private func pages(_ way: String, orientation: UIDeviceOrientation) {
         XCUIDevice.shared.orientation = orientation
-        let app = CanopyInsightUITests().launch()
+        let nutrients = "\"[\\\"g_protein\\\",\\\"g_carbs\\\",\\\"g_fat\\\",\\\"g_fiber\\\",\\\"mg_sodium\\\"]\""
+        let app = CanopyInsightUITests().launch(extra: ["-trackedNutrientsData", nutrients])
         XCTAssertTrue(app.buttons["Previous day"].firstMatch.waitForExistence(timeout: 20))
         picture("\(way)-today")
         tap(app.buttons["Previous day"].firstMatch, in: app)

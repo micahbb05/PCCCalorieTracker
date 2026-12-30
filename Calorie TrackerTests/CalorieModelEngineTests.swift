@@ -85,6 +85,32 @@ final class CalorieModelEngineTests: XCTestCase {
         XCTAssertEqual(result.caloriesLeft, 1500)
         XCTAssertEqual(result.goalTypeRaw, ContentView.GoalType.deficit.rawValue)
         XCTAssertNil(result.nextDayGoalCalories)
+        XCTAssertTrue(result.isGoalKnown)
+        XCTAssertTrue(result.followsPrimaryDevice)
+    }
+
+    func testSecondaryWidgetHasNoGoalUntilThePrimarySendsIt() throws {
+        var state = state()
+        state.usesPrimaryDeviceTotals = true
+        state.goalArchive["2026-12-21"] = 2300
+        state.burnedArchive["2026-12-21"] = 2600
+        state.dailyEntryArchive[tuesday] = [meal(320, on: tuesday)]
+
+        let waiting = snapshot(state)
+        XCTAssertFalse(waiting.isGoalKnown)
+        XCTAssertEqual(waiting.consumedCalories, 320)
+        XCTAssertEqual(try JSONDecoder().decode(WidgetCalorieSnapshot.self, from: JSONEncoder().encode(waiting)).isGoalKnown, false)
+
+        // The same goal as the stand-in still has to be saved once it is real.
+        state.goalArchive[tuesday] = waiting.goalCalories
+        state.burnedArchive[tuesday] = waiting.burnedCalories
+        let known = snapshot(state)
+        XCTAssertTrue(known.isGoalKnown)
+        XCTAssertFalse(WidgetSnapshotStore.isEquivalentContent(waiting, known))
+
+        state.usesPrimaryDeviceTotals = false
+        state.goalArchive = [:]
+        XCTAssertTrue(snapshot(state).isGoalKnown)
     }
 
     func testActivityRaisesBurnAndGoalTogether() {

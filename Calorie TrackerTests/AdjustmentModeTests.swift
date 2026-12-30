@@ -50,6 +50,20 @@ final class AdjustmentModeTests: XCTestCase {
         XCTAssertNil(LearnedBurnEngine.estimate(for: tuesday, from: []))
     }
 
+    func testFoodPredictsWeightWithTheLearnedBurn() throws {
+        // Loses 400 calories' worth a day, though the formulas say food and burn are even.
+        let pounds = { (index: Int) in 180 - Double(index) * 400 / LearnedBurnEngine.caloriesPerPound }
+        var days = (0..<120).map { LearnedBurnEngine.Day(measured: (1700, 300), intake: 2000, digestion: 200, pounds: pounds($0)) }
+        days[60].intake = nil
+        days.append(.init(pounds: pounds(120)))
+        let history = try XCTUnwrap(LearnedBurnEngine.weightHistory(from: days))
+        XCTAssertEqual(history.weights.count, days.count)
+        XCTAssertEqual(try XCTUnwrap(history.weights[120]), pounds(120), accuracy: 0.2)
+        XCTAssertEqual(history.changes[90..<120].compactMap { $0 }.reduce(0, +), pounds(120) - pounds(90), accuracy: 0.3)
+        XCTAssertNil(history.changes[60])
+        XCTAssertNil(history.changes[120])
+    }
+
     func testWrongFoodDaysAreLeftOut() throws {
         var days = (0..<120).map { index in
             LearnedBurnEngine.Day(

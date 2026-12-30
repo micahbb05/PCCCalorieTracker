@@ -105,12 +105,21 @@ test("a forged proof and the parts only 2.0 has never pass as version 1.2", asyn
   const before = geminiCalls;
   for (const [route, body] of Object.entries(v12)) assert.equal((await send(route, body, "forged")).status, 401, route);
   assert.equal((await send("analyzeFoodText", { ...meal, describePreview: true })).status, 401);
-  assert.equal((await send("aiAccessStatus", {})).status, 401);
+  assert.equal((await send("aiAccessStatus", {}, "forged")).status, 401);
   assert.equal((await send("aiDescribeLogged", { previewId: randomUUID() })).status, 401);
   const pass = { deviceId: randomUUID(), secret: randomUUID() + randomUUID() };
   assert.equal((await send("aiJobRegisterDevice", pass)).status, 401);
   assert.equal((await send("aiJobRegisterDevice", pass, `production:${randomUUID()}`)).status, 200);
   assert.equal(geminiCalls, before);
+});
+
+test("a device that can't get a proof, like App Review's, still sees the plans and gains nothing", async () => {
+  const status = await send("aiAccessStatus", { refresh: false });
+  assert.deepEqual([status.status, status.body], [200, { plan: "free", left: 5, ended: false }]);
+  // The app asks to refresh when it knows of a purchase, which must not be answered as "no subscription".
+  assert.equal((await send("aiAccessStatus", { refresh: true })).status, 401);
+  const pass = { deviceId: randomUUID(), secret: randomUUID() + randomUUID() };
+  assert.equal((await send("aiJobRegisterDevice", pass)).status, 401);
 });
 
 test("sharing foods never needs a proof", async () => {

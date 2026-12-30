@@ -121,7 +121,12 @@ export function createAccessEndpoint(verify: (req: Request) => Promise<{ok: bool
     const auth = await verify(req);
     if (!auth.ok) { res.sendStatus(auth.status ?? 401); return; }
     if (!auth.appleId) {
-      if (enabled()) res.sendStatus(401); else res.json({ plan: "open" });
+      if (!enabled()) res.json({ plan: "open" });
+      // The app hides the plans when this check fails. Without Apple's proof there is no account to look up, so
+      // answer as for someone new. This grants nothing: AI requests are checked on their own.
+      // A refresh means the app knows of a purchase, and must not be told it is gone.
+      else if (req.body?.refresh === true) res.sendStatus(401);
+      else res.json(access({}));
       return;
     }
     const env = auth.appleEnvironment ?? environment();

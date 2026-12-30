@@ -176,6 +176,18 @@ enum HealthKitReader {
         )
     }
 
+    /// Whether Health was read and has no complete profile. Nil when it couldn't be read, which says nothing.
+    static func hasNoProfile(store: HKHealthStore) async -> Bool? {
+        guard HKHealthStore.isHealthDataAvailable() else { return true }
+        do {
+            return try await profile(store: store) == nil
+        } catch let error as HKError {
+            return [.errorNoData, .errorAuthorizationNotDetermined, .errorAuthorizationDenied].contains(error.code) ? true : nil
+        } catch {
+            return nil
+        }
+    }
+
     /// Whatever body details Health has, even when some are missing. Weight and height are rounded.
     static func bodyDetails(store: HKHealthStore) async -> (age: Int?, sex: BMRSex?, heightInches: Int?, weightPounds: Int?) {
         let sex: BMRSex? = switch try? await biologicalSex(store: store) {

@@ -55,6 +55,8 @@ extension ContentView {
             uiTestPCCMenuRoot
         } else if hasCompletedOnboarding, canopy.isShowingWhatsNew {
             AnyView(canopyWhatsNew)
+        } else if hasCompletedOnboarding, canopy.isAskingForDetails {
+            AnyView(canopyOnboarding)
         } else if hasCompletedOnboarding {
             AnyView(rootShellModalHost)
         } else if AppUI.isCanopy {
@@ -67,6 +69,7 @@ extension ContentView {
     var rootLifecycleHost: some View {
         AnyView(rootStateSyncHost)
             .onAppear(perform: handleOnAppear)
+            .task(id: canCheckForMissingDetails) { await askForMissingDetails() }
             .onChange(of: entries) { _, _ in
                 syncCurrentEntriesToArchive()
                 recordEntryChanges()

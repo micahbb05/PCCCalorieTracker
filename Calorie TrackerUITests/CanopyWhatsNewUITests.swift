@@ -204,7 +204,17 @@ final class CanopyWhatsNewUITests: XCTestCase {
         XCTAssertTrue(again.waitForExistence(timeout: 10))
         again.tap()
         see("Choose a daily calorie target or let it adjust with your activity.", app, "skip-6-again")
+        XCTAssertTrue(app.buttons["Skip"].exists)
+        // Still there after closing the app partway, and on the first steps.
+        app.terminate()
+        app.launch()
+        see("Choose a daily calorie target or let it adjust with your activity.", app, "skip-7-reopened")
+        XCTAssertTrue(app.buttons["Skip"].exists, "Skip was lost")
+        app.buttons["Continue"].tap()
+        see("About you", app, "skip-8-details")
         app.buttons["Skip"].tap()
+        see("You’re all set.", app, "skip-9-review")
+        app.buttons["Start tracking"].tap()
         XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
     }
 }

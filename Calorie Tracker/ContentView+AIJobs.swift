@@ -328,6 +328,7 @@ extension ContentView {
     var isShowingModal: Bool {
         !hasCompletedOnboarding
             || canopy.isShowingWhatsNew
+            || canopy.isAskingForDetails
             || aiPhotoItems != nil
             || aiTextPlateItems != nil
             || aiPlateReview != nil

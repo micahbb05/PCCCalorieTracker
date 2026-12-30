@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Setup in seven steps: body details, goal, activity, nutrients, color, PCC menu, sharing. The header shows the calories they work out to.
 struct CanopySetup {
-    enum Step: Hashable { case details, goal, activity, nutrients, color, menu, sharing, review }
+    enum Step: Hashable { case details, goal, activity, nutrients, color, menu, sharing, review, ownCalories }
 
     /// Where the numbers for calories burned at rest come from. Nil until someone chooses.
     enum Source { case health, details, measured }
@@ -18,6 +18,9 @@ struct CanopySetup {
     var hasStarted = false
     /// Setup was opened again from Settings, so it was already finished once.
     var isReplay = false
+    /// Setup was finished before, and only body details are missing. The same pages, without the other steps.
+    var isDetailsOnly = false
+    var ownCalories = 2000
     /// Continue was tapped before every detail was usable.
     var showsMissingDetails = false
     /// Nothing has been logged or planned before, so setup picks where to start.
@@ -189,9 +192,10 @@ extension ContentView {
             AnyView(alpineWelcome)
                 .navigationDestination(for: CanopySetup.Step.self) { step in
                     switch step {
-                    case .details: AnyView(canopySetupBody)
-                    case .goal: AnyView(canopySetupGoal)
-                    case .activity: AnyView(canopySetupActivity)
+                    case .details: AnyView(canopySetupBody.toolbar { canopyRedoSkip(from: .details) })
+                    case .goal: AnyView(canopySetupGoal.toolbar { canopyRedoSkip(from: .goal) })
+                    case .activity: AnyView(canopySetupActivity.toolbar { canopyRedoSkip(from: .activity) })
+                    case .ownCalories: AnyView(canopyOwnCalories)
                     case .nutrients: AnyView(canopySetupNutrients.toolbar { canopySetupSkip(from: .nutrients) })
                     case .color:
                         AnyView(CanopyColorPage(progress: .init(step: 5)) { continueCanopySetup(from: .color, to: .menu) }
@@ -238,8 +242,24 @@ extension ContentView {
         }
     }
 
+    /// Someone going through setup again already has a goal, so the first steps can be skipped too.
+    @ToolbarContentBuilder
+    private func canopyRedoSkip(from step: CanopySetup.Step) -> some ToolbarContent {
+        if canopyCanSkipFromStart { canopySetupSkip(from: step) }
+    }
+
+    private var canopyCanSkipFromStart: Bool { canopy.setup.isReplay && !isMissingGoalDetails }
+
+    private var canopyWelcome: AlpineWelcome {
+        guard canopy.setup.isDetailsOnly else { return AlpineWelcome() }
+        return AlpineWelcome(
+            title: "A few details\nare missing.",
+            detail: "Your food and settings are still here. Your calorie goal needs your age, sex, height, and weight."
+        )
+    }
+
     private var alpineWelcome: some View {
-        AlpineWelcome()
+        canopyWelcome
         .background(Canopy.head.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -249,7 +269,7 @@ extension ContentView {
                 CanopySetupTitle()
             }.sharedBackgroundVisibility(.hidden)
             // Opened again from Settings, there is already a goal to go back to.
-            if canopy.setup.isReplay {
+            if canopyCanSkipFromStart {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Skip") { skipOnboarding() }
                 }
@@ -277,6 +297,12 @@ extension ContentView {
                 .frame(minHeight: 44)
                 .foregroundStyle(.white)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                if canopy.setup.isDetailsOnly {
+                    Button("Set my own calories") { canopy.setup.path = [.ownCalories] }
+                        .frame(minHeight: 44)
+                        .foregroundStyle(Canopy.arc)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                }
             }
             // The button is 360 wide on an iPad.
             .frame(maxWidth: UIDevice.current.userInterfaceIdiom == .pad ? 404 : .infinity)
@@ -286,9 +312,9 @@ extension ContentView {
     }
 
     private var canopySetupBody: some View {
-        AlpinePage(progress: .init(step: 1), title: "About you", detail: canopy.setup.source == .measured
+        AlpinePage(progress: canopy.setup.isDetailsOnly ? nil : .init(step: 1), title: "About you", detail: canopy.setup.source == .measured
                           ? "Enter the calories you burn at rest from your own test."
-                          : "We use these details to estimate how many calories you burn at rest.") {
+                          : "We use these details to estimate how many calories you burn at rest.", note: nil) {
             if canopy.setup.source == .measured {
                 AlpineAmount(title: "Measured calories at rest", value: $canopy.setup.restingCalories, range: 800...4000)
                 Button { canopy.setup.source = .details } label: {
@@ -303,7 +329,7 @@ extension ContentView {
             }
         }
         .alpineBar {
-            if canopy.setup.showsMissingDetails, canopySetupRestingCalories == nil, let problem = canopy.setup.body.problem {
+            if canopy.setup.showsMissingDetails, canopySetupRestingCalories == nil, let problem = canopySetupProblem {
                 Label(problem, systemImage: "exclamationmark.circle")
                     .font(.subheadline).foregroundStyle(Canopy.arcOverGoal)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -314,13 +340,14 @@ extension ContentView {
                 guard canopySetupRestingCalories != nil else {
                     dismissKeyboard()
                     canopy.setup.showsMissingDetails = true
-                    if let problem = canopy.setup.body.problem {
+                    if let problem = canopySetupProblem {
                         AccessibilityNotification.Announcement(problem).post()
                     }
                     return
                 }
                 canopy.setup.showsMissingDetails = false
                 saveCanopyBody()
+                guard !canopy.setup.isDetailsOnly else { return finishCanopyDetails() }
                 startCanopyPlan()
                 canopy.setup.path = [.details, .goal]
             }
@@ -384,9 +411,12 @@ extension ContentView {
     }
 
     private var canopySetupRestingCalories: Int? {
-        canopy.setup.source == .measured
-            ? canopy.setup.restingCalories
-            : CalorieModelEngine.bmr(for: canopy.setup.body.profile)
+        guard canopy.setup.source == .measured else { return CalorieModelEngine.bmr(for: canopy.setup.body.profile) }
+        return canopy.setup.restingCalories > 0 ? canopy.setup.restingCalories : nil
+    }
+
+    private var canopySetupProblem: String? {
+        canopy.setup.source == .measured ? "Add your measured calories to continue." : canopy.setup.body.problem
     }
 
     // MARK: - Your goal
@@ -734,9 +764,17 @@ extension ContentView {
         guard !canopy.setup.hasStarted else { return }
         var setup = CanopySetup()
         setup.hasStarted = true
-        setup.isReplay = canopy.setup.isReplay
+        setup.isReplay = canopy.setup.isReplay || Self.isRedoingSetup
+        if canopy.setup.isDetailsOnly {
+            setup.isDetailsOnly = true
+            // Typed into setup before iCloud said it was already finished.
+            setup.body = canopy.setup.body
+            setup.ownCalories = storedFixedGoalCalories
+        }
         setup.savedGoals = Set(nutrientGoals.keys)
-        setup.restingCalories = min(max(storedManualBMRCalories, 800), 4000)
+        // The number the app starts with is only a stand-in, so it isn't offered as someone's own.
+        let hasMeasured = bmrSource == .manual || storedManualBMRCalories != 1800
+        setup.restingCalories = hasMeasured ? min(max(storedManualBMRCalories, 800), 4000) : 0
         let typed = manualBodyProfile
         if typed.isComplete {
             _ = setup.body.fill(
@@ -774,6 +812,7 @@ extension ContentView {
     func replaySetup() {
         canopy.setup = CanopySetup()
         canopy.setup.isReplay = true
+        Self.isRedoingSetup = true
         canopy.goalSheet = nil
         canopy.isSettingsPushed = false
         hasCompletedOnboarding = false
@@ -783,14 +822,94 @@ extension ContentView {
         await requestUnifiedHealthAccessAndRefresh()
         await lookForSteps()
         let known = await HealthKitReader.bodyDetails(store: HKHealthStore())
-        guard canopy.setup.isConnecting, !hasCompletedOnboarding else { return }
+        guard canopy.setup.isConnecting, !hasCompletedOnboarding || canopy.setup.isDetailsOnly else { return }
         withAnimation {
             canopy.setup.fromHealth = canopy.setup.body.fill(
                 age: known.age, sex: known.sex, heightInches: known.heightInches, weightPounds: known.weightPounds
             )
             canopy.setup.source = .health
             canopy.setup.isConnecting = false
-            canopy.setup.path = [.details]
+            if canopy.setup.isDetailsOnly, canopy.setup.fromHealth.count == CanopyBodyDetails.Field.allCases.count {
+                saveCanopyBody()
+                finishCanopyDetails()
+            } else {
+                canopy.setup.path = [.details]
+            }
+        }
+    }
+
+    /// Kept, so Skip is still there after the app is closed partway through.
+    static var isRedoingSetup: Bool {
+        get { UserDefaults.standard.bool(forKey: "isRedoingSetup") }
+        set { UserDefaults.standard.set(newValue ? true : nil, forKey: "isRedoingSetup") }
+    }
+
+    // MARK: - Missing details
+
+    /// The goal comes from body details, and there are none, so it would be a guess.
+    var isMissingGoalDetails: Bool {
+        AppUI.isCanopy && canopyBasis != .fixed && bmrSource != .manual
+            && !shouldUseSyncedPrimaryHealthSource && CalorieModelEngine.bmr(for: resolvedBMRProfile) == nil
+    }
+
+    /// Asks for body details that didn't come back, such as after reinstalling, since they aren't kept in iCloud.
+    /// Only once iCloud and Health have been read, and never over something that's open.
+    /// Runs the check when all of this comes true, in whatever order, and again each time the app is opened.
+    var canCheckForMissingDetails: Bool {
+        scenePhase == .active && hasCompletedOnboarding && hasBootstrappedCloudSync && isMissingGoalDetails
+    }
+
+    func askForMissingDetails() async {
+        #if DEBUG
+        // Screen tests that start past setup have no details, and most are about something else.
+        if UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["hasCompletedOnboarding"] != nil,
+           ProcessInfo.processInfo.environment["ASKS_FOR_DETAILS"] == nil { return }
+        #endif
+        guard canCheckForMissingDetails else { return }
+        // Health can be out of reach for a moment, such as right after unlocking.
+        var hasNoProfile = await HealthKitReader.hasNoProfile(store: HKHealthStore())
+        for _ in 0..<5 where hasNoProfile == nil {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            hasNoProfile = await HealthKitReader.hasNoProfile(store: HKHealthStore())
+        }
+        // Reading takes a moment, so all of it is checked again.
+        guard hasNoProfile == true, !Task.isCancelled, hasCompletedOnboarding, isMissingGoalDetails, !canopy.isAskingForDetails,
+              canopy.isShowingWhatsNew || !isShowingModal, canopy.goalSheet == nil, !canopy.isSettingsPushed else { return }
+        var setup = CanopySetup()
+        setup.isDetailsOnly = true
+        setup.body = canopy.setup.body
+        canopy.setup = setup
+        withAnimation { canopy.isAskingForDetails = true }
+    }
+
+    private func finishCanopyDetails() {
+        dismissKeyboard()
+        seedWeightGoalFromCurrentProfileIfNeeded()
+        saveWeightGoalState()
+        scheduleAdaptiveWeightGoalEvaluation(force: true)
+        syncCurrentDayGoalArchive()
+        persistStateSnapshot()
+        withAnimation { canopy.isAskingForDetails = false }
+        canopy.setup = CanopySetup()
+    }
+
+    private var canopyOwnCalories: some View {
+        AlpinePage(progress: nil, title: "Set your own calories", detail: "Your goal stays at this number until you change it.", note: nil) {
+            CanopyGoalAmount(
+                title: "Calories each day", unit: "calories every day",
+                value: Binding(get: { Double(canopy.setup.ownCalories) }, set: { canopy.setup.ownCalories = Int($0.rounded()) }),
+                range: 800...6000, step: 50, onPreview: { canopy.goalPreview = $0 }
+            )
+        }
+        .alpineBar {
+            AlpineAction(title: "Continue") {
+                dismissKeyboard()
+                let calories = canopy.goalPreview.map { Int($0.rounded()) } ?? canopy.setup.ownCalories
+                canopy.goalPreview = nil
+                setCanopyBasis(.fixed)
+                storedFixedGoalCalories = calories
+                finishCanopyDetails()
+            }
         }
     }
 

@@ -326,7 +326,8 @@ struct AlpineAmount: View {
                     adjust(-50)
                     CanopyNumberTextField(title: title, value: Binding(
                         get: { value },
-                        set: { value = min(max($0, range.lowerBound), range.upperBound) }
+                        // Zero is an empty box.
+                        set: { value = $0 == 0 ? 0 : min(max($0, range.lowerBound), range.upperBound) }
                     ), focus: $editing, field: true)
                     .canopyBigNumber(48, design: .rounded)
                     .foregroundStyle(.white)

@@ -58,7 +58,7 @@ extension ContentView {
         }
     }
 
-    private func openCanopyCamera() {
+    func openCanopyCamera() {
         guard !CanopyAIAccess.shared.isLocked else {
             CanopyAIAccess.shared.asking = .photo
             return

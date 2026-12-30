@@ -78,6 +78,8 @@ struct CanopyState {
     var mealRequest: MealGroup?
     /// Screens pushed from the plus tab.
     var addPath: [ContentView.AddDestination] = []
+    /// When the plus tab was last opened, so a double tap on the plus doesn't also open the camera.
+    var addOpenedAt = Date.distantPast
     /// The day shown on Today. Nil means today, so it follows midnight.
     var shownDay: String?
     /// Steps and workouts read from Health for past days.
@@ -124,12 +126,14 @@ extension ContentView {
             Tab("Goals", systemImage: "target", value: AppTab.profile) {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .profile) { AnyView(canopyGoals) }.equatable() }
             }
-            Tab("Add", systemImage: "plus", value: AppTab.add, role: canopyPlusRole) {
+            Tab(value: AppTab.add, role: canopyPlusRole) {
                 NavigationStack(path: $canopy.addPath) {
                     PausedWhenHidden(isShown: selectedTab == .add) { canopyAdd }
                         .equatable()
                         .navigationDestination(for: AddDestination.self) { AnyView(canopyAddScreen($0)) }
                 }
+            } label: {
+                CanopyPlusLabel(isCamera: isCanopyPlusCamera, isLocked: CanopyAIAccess.shared.isLocked)
             }
         }
         .sensoryFeedback(.selection, trigger: selectedTab)
@@ -149,8 +153,9 @@ extension ContentView {
             if let job = aiJobs.jobs.first(where: { $0.serverID == id }) { showPhotoProblem(job, asked: false) }
         }
         // Leaving a past day ends looking at it, so the tab opens on today.
-        .onChange(of: selectedTab) { old, _ in
+        .onChange(of: selectedTab) { old, new in
             if old == .today { canopy.shownDay = nil }
+            if new == .add { canopy.addOpenedAt = .now }
         }
         .modifier(CanopyBottomBar(isShown: !jobs.isEmpty || !timers.isEmpty) {
             HStack(spacing: 0) {
@@ -187,13 +192,22 @@ extension ContentView {
         .canopySheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
     }
 
-    /// Tapping Today while on a past day returns to today.
+    /// On an iPhone's Add page the plus takes a photo. An iPad's tabs are at the top, so its camera stays beside search.
+    private var isCanopyPlusCamera: Bool {
+        CanopyPlusLabel.canBeCamera && selectedTab == .add && canopy.addPath.isEmpty
+    }
+
+    /// Tapping Today while on a past day returns to today, and the plus again opens the camera.
     private var canopyTab: Binding<AppTab> {
         Binding {
             selectedTab
         } set: { tab in
             if tab == .today, selectedTab == .today, canopy.shownDay != nil {
                 withAnimation(.snappy) { canopy.shownDay = nil }
+            }
+            if tab == .add, isCanopyPlusCamera, Date.now.timeIntervalSince(canopy.addOpenedAt) > 0.5 {
+                Haptics.impact(.light)
+                openCanopyCamera()
             }
             selectedTab = tab
         }
@@ -398,4 +412,42 @@ private struct CanopyDiscardAlert: ViewModifier {
             Text("They haven't been logged yet.")
         }
     }
+}
+
+/// The plus, or the camera it turns into on the Add page.
+struct CanopyPlusLabel: View {
+    static let canBeCamera = UIDevice.current.userInterfaceIdiom == .phone
+
+    let isCamera: Bool
+    /// A photo needs a subscription.
+    let isLocked: Bool
+
+    var body: some View {
+        if !isCamera {
+            Label("Add", systemImage: "plus")
+        } else if isLocked {
+            Label { Text("Use a photo, needs a subscription") } icon: { Image(uiImage: Self.lockedCamera) }
+        } else {
+            Label("Use a photo", systemImage: "camera")
+        }
+    }
+
+    /// A tab only draws an image, so the lock is part of it, in a gap cut from the camera's corner.
+    private static let lockedCamera: UIImage = {
+        let camera = UIImage(systemName: "camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)) ?? UIImage()
+        let lock = UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)) ?? UIImage()
+        let size = CGSize(width: camera.size.width + 8, height: camera.size.height + 8)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            camera.draw(at: CGPoint(x: 4, y: 4))
+            let place = CGRect(
+                x: size.width - lock.size.width, y: size.height - lock.size.height,
+                width: lock.size.width, height: lock.size.height
+            )
+            context.cgContext.setBlendMode(.clear)
+            UIBezierPath(roundedRect: place.insetBy(dx: -2, dy: -2), cornerRadius: 4).fill()
+            context.cgContext.setBlendMode(.normal)
+            lock.draw(in: place)
+        }
+        .withRenderingMode(.alwaysTemplate)
+    }()
 }

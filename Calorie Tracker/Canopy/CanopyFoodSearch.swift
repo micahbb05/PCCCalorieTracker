@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Search on navy, with the barcode and camera buttons beside it.
+/// Search on navy, with barcode inside it and one button beside it.
 struct CanopySearchBar: View {
     @Binding var text: String
     let common: CanopyCommonSearch
@@ -8,6 +8,8 @@ struct CanopySearchBar: View {
     let onSubmit: () -> Void
     let onBarcode: () -> Void
     let onPhoto: () -> Void
+    /// Takes the camera's place, where the plus is the camera.
+    var onManual: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
     private var isLocked: Bool { CanopyAIAccess.shared.isLocked }
     @Environment(\.canopyPad) private var pad
@@ -27,6 +29,24 @@ struct CanopySearchBar: View {
                 if !Task.isCancelled, common.scope == nil, let filter = common.filter(in: text) {
                     common.scope = filter.brand
                     text = filter.rest
+                }
+            }
+    }
+
+    private var photoButton: some View {
+        Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
+            .labelStyle(CanopyRoundGlass())
+            .accessibilityLabel(isLocked ? "Use a photo, needs a subscription" : "Use a photo")
+            .overlay(alignment: .bottomTrailing) {
+                if isLocked {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Canopy.arc)
+                        .frame(width: 20, height: 20)
+                        .background(Canopy.head, in: .circle)
+                        .offset(x: 3, y: 3)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
     }
@@ -99,22 +119,16 @@ struct CanopySearchBar: View {
 
             // Large words need the whole bar once something is typed.
             if common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
-                Button("Use a photo", systemImage: "camera", action: { Haptics.impact(.light); onPhoto() })
-                    .labelStyle(CanopyRoundGlass())
-                    .accessibilityLabel(isLocked ? "Use a photo, needs a subscription" : "Use a photo")
-                    .overlay(alignment: .bottomTrailing) {
-                        if isLocked {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Canopy.arc)
-                                .frame(width: 20, height: 20)
-                                .background(Canopy.head, in: .circle)
-                                .offset(x: 3, y: 3)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
+                Group {
+                    if let onManual {
+                        Button("Enter manually", systemImage: "square.and.pencil", action: { Haptics.impact(.light); onManual() })
+                            .labelStyle(CanopyRoundGlass())
+                            .accessibilityLabel("Enter manually")
+                    } else {
+                        photoButton
                     }
-                    .transition(.opacity)
+                }
+                .transition(.opacity)
             }
         }
         .buttonStyle(.plain)

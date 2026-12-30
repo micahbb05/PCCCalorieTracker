@@ -124,8 +124,11 @@ struct CanopyAddView: View {
         .environment(\.canopyAmountDraft, amountDraft)
         .canopySubscribeSheet(Bindable(CanopyAIAccess.shared).asking)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
+            // Beside search on an iPhone, where the plus is the camera.
+            if !CanopyPlusLabel.canBeCamera {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Enter manually", systemImage: "square.and.pencil") { Haptics.impact(.light); onMethod(.manual) }
+                }
             }
         }
         .animation(.snappy, value: picked.isEmpty)
@@ -232,7 +235,8 @@ struct CanopyAddView: View {
             isTyping: $isTyping,
             onSubmit: submitSearch,
             onBarcode: { onMethod(.barcode) },
-            onPhoto: { onMethod(.camera) }
+            onPhoto: { onMethod(.camera) },
+            onManual: CanopyPlusLabel.canBeCamera ? { onMethod(.manual) } : nil
         )
     }
 

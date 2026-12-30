@@ -53,6 +53,7 @@ struct CanopyBarcodeScreen: View {
             }
         }
         .canopyCameraChrome()
+        .statusBarHidden()
         .tint(.white)
         .animation(.snappy, value: isBusy)
         .animation(.snappy, value: failure)

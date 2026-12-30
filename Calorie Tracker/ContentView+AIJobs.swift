@@ -76,7 +76,8 @@ extension ContentView {
             ) { photos, details in
                 close()
                 analyzeAIFoodPhotos(photos, details: details, arePrepared: true)
-            })
+            }
+            .navigationTransition(.zoom(sourceID: CanopyCameraButton.photo, in: canopyCameraZoom)))
         }
         return AnyView(PlateImagePickerView(
             source: source,
@@ -334,6 +335,7 @@ extension ContentView {
             || aiPlateReview != nil
             || foodReviewItem != nil
             || aiFoodPhotoRequestedPickerSource != nil
+            || canopy.isScanning
             || aiDetailsRequest != nil
             || editingEntry != nil
             || foodLogEntryPickerContext != nil

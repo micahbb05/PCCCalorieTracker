@@ -697,6 +697,8 @@ struct ContentView: View {
     @State var selectedTab: AppTab = .today
     /// Navigation state used only by the Canopy interface.
     @State var canopy = CanopyState()
+    /// Links Canopy's cameras to the buttons they open from.
+    @Namespace var canopyCameraZoom
     @State var selectedAddDestination: AddDestination = .manualEntry
     @State var isAddDestinationPickerPresented = false
     @State var selectedMenuVenue: DiningVenue = .fourWinds

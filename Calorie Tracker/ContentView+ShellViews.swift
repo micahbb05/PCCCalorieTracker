@@ -354,12 +354,11 @@ extension ContentView {
             .sheet(isPresented: $isUSDASearchPresented) {
                 usdaSearchSheet
             }
-            .canopySheet(item: $foodReviewItem, onDismiss: {
-                guard foodReviewItem == nil else { return }
-                resetFoodReviewState()
-                cancelAIJobReview()
-                hasScannedBarcodeInCurrentSheet = false
-            }) { context in
+            .canopySheet(item: Binding(
+                // Over Canopy's scanner, the scanner opens it.
+                get: { canopy.isScanning ? nil : foodReviewItem },
+                set: { foodReviewItem = $0 }
+            ), onDismiss: closedFoodReview) { context in
                 if AppUI.isCanopy {
                     AnyView(canopyFoodReview(context))
                 } else {
@@ -406,7 +405,12 @@ extension ContentView {
                     loadPhoto: { await aiJobs.firstPhoto(for: request.id) }
                 ) { aiJobs.addDetails($0, to: request.id) }
             }
-            .fullScreenCover(item: $aiFoodPhotoRequestedPickerSource) { aiFoodPhotoCapture($0) }
+            .fullScreenCover(item: canopyCameraPage) { page in
+                switch page {
+                case let .photo(source): aiFoodPhotoCapture(source)
+                case .barcode: AnyView(canopyScanner)
+                }
+            }
             .canopyReviewCover(isPresented: Binding(
                 get: { aiPhotoItems != nil },
                 set: { if !$0 { clearAIPhotoMultiItemState() } }
@@ -570,6 +574,13 @@ extension ContentView {
             .sheet(isPresented: $isResetConfirmationPresented) {
                 resetTodaySheet
             }
+    }
+
+    func closedFoodReview() {
+        guard foodReviewItem == nil else { return }
+        resetFoodReviewState()
+        cancelAIJobReview()
+        hasScannedBarcodeInCurrentSheet = false
     }
 
     func addExercise(_ draft: AddExerciseDraft) {

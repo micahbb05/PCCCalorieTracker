@@ -902,7 +902,7 @@ extension ContentView {
         barcodeErrorToastTask?.cancel()
         barcodeErrorToastMessage = nil
         if AppUI.isCanopy {
-            canopy.addPath = []
+            canopy.isScanning = false
         }
         Haptics.notification(.success)
 

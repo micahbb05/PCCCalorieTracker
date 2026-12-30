@@ -12,6 +12,59 @@ extension View {
     }
 }
 
+/// The page over the app that takes photos or scans.
+enum CanopyCameraPage: Identifiable {
+    case photo(PlateImagePickerView.Source), barcode
+
+    /// The same for both, so that changing one for the other keeps the page open.
+    var id: Int { 0 }
+}
+
+/// The buttons a camera grows out of, and shrinks back into when it closes. Opening this way is also what lets a
+/// page that fills the screen be swiped down to close.
+enum CanopyCameraButton: Hashable { case photo, barcode }
+
+extension EnvironmentValues {
+    @Entry var canopyCameraZoom: Namespace.ID?
+}
+
+extension View {
+    func canopyCameraSource(_ button: CanopyCameraButton) -> some View { modifier(CanopyCameraSource(button: button)) }
+}
+
+private struct CanopyCameraSource: ViewModifier {
+    let button: CanopyCameraButton
+    @Environment(\.canopyCameraZoom) private var zoom
+
+    func body(content: Content) -> some View {
+        if let zoom { content.matchedTransitionSource(id: button, in: zoom) } else { content }
+    }
+}
+
+/// Stands where the plus is, as a page can't grow out of a tab itself.
+struct CanopyPlusCameraSource: View {
+    @Environment(\.canopyCameraZoom) private var zoom
+
+    var body: some View {
+        Color.clear
+            .overlay(alignment: .bottomTrailing) {
+                if let zoom {
+                    // Anything fully clear is left out of the transition.
+                    Circle()
+                        .fill(.white.opacity(0.01))
+                        .frame(width: CanopyPlusLabel.buttonSize, height: CanopyPlusLabel.buttonSize)
+                        .matchedTransitionSource(id: CanopyCameraButton.photo, in: zoom) {
+                            $0.clipShape(.rect(cornerRadius: CanopyPlusLabel.buttonSize / 2))
+                        }
+                        .padding(21)
+                }
+            }
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct CanopyLightButton: View {
     @Binding var isOn: Bool
 

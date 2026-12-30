@@ -78,7 +78,8 @@ struct CanopyState {
     /// The meal to open the plus tab on, from a reminder.
     var mealRequest: MealGroup?
     /// Screens pushed from the plus tab.
-    var addPath: [ContentView.AddDestination] = []
+    /// The barcode scanner, over everything like the camera.
+    var isScanning = false
     /// The day shown on Today. Nil means today, so it follows midnight.
     var shownDay: String?
     /// Steps and workouts read from Health for past days.
@@ -128,12 +129,14 @@ extension ContentView {
             Tab("Goals", systemImage: "target", value: AppTab.profile) {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .profile) { AnyView(canopyGoals) }.equatable() }
             }
-            Tab("Add", systemImage: "plus", value: AppTab.add, role: canopyPlusRole) {
-                NavigationStack(path: $canopy.addPath) {
-                    PausedWhenHidden(isShown: selectedTab == .add) { canopyAdd }
-                        .equatable()
-                        .navigationDestination(for: AddDestination.self) { AnyView(canopyAddScreen($0)) }
+            Tab(value: AppTab.add, role: canopyPlusRole) {
+                NavigationStack {
+                    PausedWhenHidden(isShown: selectedTab == .add) { canopyAdd }.equatable()
                 }
+                .overlay { if CanopyPlusLabel.canBeCamera { CanopyPlusCameraSource() } }
+                .environment(\.canopyCameraZoom, canopyCameraZoom)
+            } label: {
+                CanopyPlusLabel(isCamera: isCanopyPlusCamera, isLocked: CanopyAIAccess.shared.isLocked, isDark: colorScheme == .dark)
             }
         }
         .sensoryFeedback(.selection, trigger: selectedTab)
@@ -153,8 +156,10 @@ extension ContentView {
             if let job = aiJobs.jobs.first(where: { $0.serverID == id }) { showPhotoProblem(job, asked: false) }
         }
         // Leaving a past day ends looking at it, so the tab opens on today.
-        .onChange(of: selectedTab) { old, _ in
-            if old == .today { canopy.shownDay = nil }
+        .onChange(of: selectedTab) { old, new in
+            // Only when there is a change, as any would build the tab being opened a second time.
+            if old == .today, canopy.shownDay != nil { canopy.shownDay = nil }
+            if new == .add { CanopyPlusLabel.addOpenedAt = .now }
         }
         .modifier(CanopyBottomBar(isShown: !jobs.isEmpty || !timers.isEmpty) {
             HStack(spacing: 0) {
@@ -188,16 +193,29 @@ extension ContentView {
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
         .modifier(canopyDiscardAlert(isOnList: false))
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
-        .canopySheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
+        .canopySheet(item: Binding(
+            // Over the scanner, the scanner opens it.
+            get: { canopy.isScanning ? nil : canopy.sheet },
+            set: { canopy.sheet = $0 }
+        ), onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
     }
 
-    /// Tapping Today while on a past day returns to today.
+    /// On an iPhone's Add page the plus takes a photo. An iPad's tabs are at the top, so its camera stays beside search.
+    private var isCanopyPlusCamera: Bool {
+        CanopyPlusLabel.canBeCamera && selectedTab == .add
+    }
+
+    /// Tapping Today while on a past day returns to today, and the plus again opens the camera.
     private var canopyTab: Binding<AppTab> {
         Binding {
             selectedTab
         } set: { tab in
             if tab == .today, selectedTab == .today, canopy.shownDay != nil {
                 withAnimation(.snappy) { canopy.shownDay = nil }
+            }
+            if tab == .add, isCanopyPlusCamera, Date.now.timeIntervalSince(CanopyPlusLabel.addOpenedAt) > 0.5 {
+                Haptics.impact(.light)
+                openCanopyCamera()
             }
             selectedTab = tab
         }
@@ -402,4 +420,72 @@ private struct CanopyDiscardAlert: ViewModifier {
             Text("They haven't been logged yet.")
         }
     }
+}
+
+/// The plus, or the camera it turns into on the Add page.
+struct CanopyPlusLabel: View {
+    static let canBeCamera = UIDevice.current.userInterfaceIdiom == .phone
+    /// When the Add tab was last opened, so a double tap on the plus doesn't also open the camera. Kept out of the
+    /// app's state, where saving it would build the whole page a second time just as it opens.
+    @MainActor static var addOpenedAt = Date.distantPast
+
+    let isCamera: Bool
+    /// A photo needs a subscription.
+    let isLocked: Bool
+    let isDark: Bool
+
+    var body: some View {
+        if !isCamera {
+            // Drawn ahead of time, so it's ready when the page opens.
+            let _ = Self.canBeCamera ? Self.filledCamera(isDark: isDark) : nil
+            Label("Add", systemImage: "plus")
+        } else if isLocked {
+            Label { Text("Use a photo, needs a subscription") } icon: { Image(uiImage: Self.lockedCamera) }
+        } else {
+            Label { Text("Use a photo") } icon: { Image(uiImage: Self.filledCamera(isDark: isDark)) }
+        }
+    }
+
+    /// The size of the round button the system puts the plus in on an iPhone.
+    static let buttonSize: CGFloat = 62
+
+    @MainActor private static var filledCameras: [UIColor: UIImage] = [:]
+
+    /// A white camera on the theme's color. A tab can't have a background, so the image is as large as its button.
+    @MainActor private static func filledCamera(isDark: Bool) -> UIImage {
+        // The accent is too light under white in dark mode, where filled buttons have a color of their own.
+        let fill = UIColor(isDark ? Canopy.button : Canopy.accent)
+            .resolvedColor(with: UITraitCollection(userInterfaceStyle: isDark ? .dark : .light))
+        if let made = filledCameras[fill] { return made }
+        let camera = UIImage(systemName: "camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium))?
+            .withTintColor(.white, renderingMode: .alwaysOriginal) ?? UIImage()
+        let size = CGSize(width: buttonSize, height: buttonSize)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            fill.setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: size)).fill()
+            camera.draw(at: CGPoint(x: (size.width - camera.size.width) / 2, y: (size.height - camera.size.height) / 2))
+        }
+        .withRenderingMode(.alwaysOriginal)
+        filledCameras[fill] = image
+        return image
+    }
+
+    /// A tab only draws an image, so the lock is part of it, in a gap cut from the camera's corner.
+    private static let lockedCamera: UIImage = {
+        let camera = UIImage(systemName: "camera", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium)) ?? UIImage()
+        let lock = UIImage(systemName: "lock.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold)) ?? UIImage()
+        let size = CGSize(width: camera.size.width + 8, height: camera.size.height + 8)
+        return UIGraphicsImageRenderer(size: size).image { context in
+            camera.draw(at: CGPoint(x: 4, y: 4))
+            let place = CGRect(
+                x: size.width - lock.size.width, y: size.height - lock.size.height,
+                width: lock.size.width, height: lock.size.height
+            )
+            context.cgContext.setBlendMode(.clear)
+            UIBezierPath(roundedRect: place.insetBy(dx: -2, dy: -2), cornerRadius: 4).fill()
+            context.cgContext.setBlendMode(.normal)
+            lock.draw(in: place)
+        }
+        .withRenderingMode(.alwaysTemplate)
+    }()
 }

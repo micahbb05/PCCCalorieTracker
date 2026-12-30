@@ -328,7 +328,7 @@ final class CanopyAIAccessUITests: XCTestCase {
         sheet("Get Pro estimates", "ended-plans", in: app)
     }
 
-    /// Without a plan the app is as it was.
+    /// Without a known plan nothing is locked, but the plans can still be found.
     @MainActor
     func testOffByDefault() {
         continueAfterFailure = false
@@ -337,7 +337,7 @@ final class CanopyAIAccessUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Use a photo"].waitForExistence(timeout: 5))
         openAISettings(in: app)
         XCTAssertTrue(app.staticTexts["Estimates"].exists)
-        XCTAssertFalse(app.staticTexts["Subscription"].exists)
+        XCTAssertTrue(app.staticTexts["Subscription"].exists)
         picture("off-settings")
     }
 }

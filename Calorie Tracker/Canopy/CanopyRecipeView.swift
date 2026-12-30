@@ -892,6 +892,7 @@ struct CanopyFoodPicker: View {
                     estimate { [CanopyPortion(try await sources.lookUpBarcode(code))] }
                 }
             }
+            .canopySwipeToClose()
             .navigationTransition(.zoom(sourceID: CanopyCameraButton.barcode, in: cameraZoom))
         }
     }

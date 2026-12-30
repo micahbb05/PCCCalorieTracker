@@ -425,7 +425,7 @@ extension ContentView {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Back", systemImage: "chevron.backward") {
+                    Button("Close", systemImage: "xmark") {
                         Haptics.impact(.light)
                         canopy.isScanning = false
                     }
@@ -440,6 +440,7 @@ extension ContentView {
             cancelBarcodeLookup()
             closedFoodReview()
         }
+        .canopySwipeToClose()
         .navigationTransition(.zoom(sourceID: CanopyCameraButton.barcode, in: canopyCameraZoom))
     }
 

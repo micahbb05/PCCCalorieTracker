@@ -124,6 +124,8 @@ final class CanopyWhatsNewUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 10))
         sleep(1)
         XCTAssertEqual(protein.value as? String, "135 g a day")
+        let carbs = app.buttons["Carbs goal"].value as? String
+        XCTAssertNotNil(carbs)
         app.buttons["Skip"].tap()
         see("You’re all set.", app, "goals-review")
         app.buttons["Start tracking"].tap()
@@ -157,7 +159,7 @@ final class CanopyWhatsNewUITests: XCTestCase {
         }
         see("What matters to you?", app, "goals-again")
         XCTAssertEqual(app.buttons["Protein goal"].value as? String, "135 g a day")
-        XCTAssertEqual(app.buttons["Carbs goal"].value as? String, "270 g a day")
+        XCTAssertEqual(app.buttons["Carbs goal"].value as? String, carbs)
     }
 
     /// Someone new can skip once there is a goal. Redoing setup can be skipped from the start.

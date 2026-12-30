@@ -575,7 +575,6 @@ final class CanopyInsightUITests: XCTestCase {
 
         app.terminate()
         app.launch()
-        tap(app.buttons["Add"].firstMatch, in: app)
         tap(app.buttons["Add exercise"].firstMatch, in: app, scrolls: true)
         for type in ["Running", "Cycling"] {
             tap(app.buttons[type].firstMatch, in: app)

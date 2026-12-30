@@ -137,6 +137,25 @@ final class CanopyWhatsNewUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Protein' AND (label CONTAINS '135' OR value CONTAINS '135')")).firstMatch.exists)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Protein'")).firstMatch.tap()
         see("Protein goal", app, "goals-page-sheet")
+        app.buttons["Done"].firstMatch.tap()
+
+        // Redoing setup with another plan keeps the goals already there.
+        app.buttons["Settings"].firstMatch.tap()
+        let about = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'About & setup'")).firstMatch
+        for _ in 0..<4 where !about.waitForExistence(timeout: 2) || !about.isHittable { app.swipeUp() }
+        about.tap()
+        XCTAssertTrue(app.buttons["Go through setup again"].waitForExistence(timeout: 10))
+        app.buttons["Go through setup again"].tap()
+        for title in ["About you", "Your daily goal", "What matters to you?"] {
+            XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
+            if title == "What matters to you?" { app.buttons["Gain"].tap() }
+            app.buttons["Continue"].tap()
+            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
+            sleep(1)
+        }
+        see("What matters to you?", app, "goals-again")
+        XCTAssertEqual(app.buttons["Protein goal"].value as? String, "135 g a day")
+        XCTAssertEqual(app.buttons["Carbs goal"].value as? String, "270 g a day")
     }
 
     /// Someone new can skip once there is a goal. Redoing setup can be skipped from the start.

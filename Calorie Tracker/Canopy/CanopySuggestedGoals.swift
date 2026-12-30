@@ -38,7 +38,7 @@ struct CanopySuggestedGoalsPage: View {
     var body: some View {
         List {
             Group {
-                Text("Based on your weight, your goal and your calories.")
+                Text("Based on your weight and your calorie goal.")
                     .foregroundStyle(Canopy.secondary)
                     .listRowSeparator(.hidden)
                 ForEach(suggested.changes) { change in

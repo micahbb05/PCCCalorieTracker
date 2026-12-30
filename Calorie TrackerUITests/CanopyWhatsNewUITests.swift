@@ -110,7 +110,7 @@ final class CanopyWhatsNewUITests: XCTestCase {
             see(title, app, "goals-\(title)")
         }
         let protein = app.buttons["Protein goal"]
-        XCTAssertEqual(protein.value as? String, "130 g a day")
+        XCTAssertEqual(protein.value as? String, "160 g a day")
         XCTAssertFalse(app.buttons["Carbs goal"].exists)
         for name in ["Carbs", "Fat", "Fiber"] { app.buttons[name].firstMatch.tap() }
         XCTAssertTrue(app.buttons["Carbs goal"].exists)
@@ -123,7 +123,7 @@ final class CanopyWhatsNewUITests: XCTestCase {
         app.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["What matters to you?"].waitForExistence(timeout: 10))
         sleep(1)
-        XCTAssertEqual(protein.value as? String, "135 g a day")
+        XCTAssertEqual(protein.value as? String, "165 g a day")
         let carbs = app.buttons["Carbs goal"].value as? String
         XCTAssertNotNil(carbs)
         for (title, next) in [("What matters to you?", "Continue"), ("Pick your color", "Continue"),
@@ -143,7 +143,7 @@ final class CanopyWhatsNewUITests: XCTestCase {
         shot.name = "goals-saved"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Protein' AND (label CONTAINS '135' OR value CONTAINS '135')")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Protein' AND (label CONTAINS '165' OR value CONTAINS '165')")).firstMatch.exists)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Protein'")).firstMatch.tap()
         see("Protein goal", app, "goals-page-sheet")
         app.buttons["Done"].firstMatch.tap()
@@ -163,7 +163,7 @@ final class CanopyWhatsNewUITests: XCTestCase {
             sleep(1)
         }
         see("What matters to you?", app, "goals-again")
-        XCTAssertEqual(app.buttons["Protein goal"].value as? String, "135 g a day")
+        XCTAssertEqual(app.buttons["Protein goal"].value as? String, "165 g a day")
         XCTAssertEqual(app.buttons["Carbs goal"].value as? String, carbs)
     }
 

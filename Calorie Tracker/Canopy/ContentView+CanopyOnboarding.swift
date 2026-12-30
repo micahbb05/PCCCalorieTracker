@@ -608,31 +608,19 @@ extension ContentView {
 
     func suggestedMacros(for profile: BMRProfile?) -> SuggestedMacros {
         let plan = weightGoalPlan
-        let calories: Int
-        let aim: SuggestedMacros.Aim
-        if caloriePlanningMode == .weightGoal {
-            calories = plan.calories
-            aim = switch plan.goalType {
-            case .deficit: .lose
-            case .surplus: .gain
-            case .fixed: .maintain
-            }
+        let calories = if caloriePlanningMode == .weightGoal {
+            plan.calories
         } else {
-            calories = switch goalType {
+            switch goalType {
             case .deficit: max(plan.tdee - storedDeficitCalories, 800)
             case .surplus: plan.tdee + storedSurplusCalories
             case .fixed: storedFixedGoalCalories
             }
-            // Within a tenth of what a usual day burns is about maintaining.
-            let share = Double(calories) / Double(plan.tdee)
-            aim = share < 0.9 ? .lose : share > 1.1 ? .gain : .maintain
         }
-        let isVeryActive = caloriePlanningMode == .weightGoal
-            && [.veryActive, .extremelyActive].contains(weightGoalState.activityLevel)
         let body = profile.map {
             SuggestedMacros.Body(age: $0.age, heightInches: $0.heightFeet * 12 + $0.heightInches, pounds: Double($0.weightPounds))
         }
-        return SuggestedMacros(calories: calories, body: body, aim: aim, isVeryActive: isVeryActive)
+        return SuggestedMacros(calories: calories, body: body)
     }
 
     /// The app fills in standard goals by itself, so for someone new only a different one was chosen.

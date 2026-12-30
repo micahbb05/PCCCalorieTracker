@@ -137,7 +137,7 @@ extension WidgetCalorieSnapshot {
     }
 }
 
-private enum CalorieWidgetData {
+enum CalorieWidgetData {
     static let kind = "CalorieTrackerCalorieWidget"
     static let dashboardKind = "CalorieTrackerDashboardWidget"
 }
@@ -302,7 +302,7 @@ struct CalorieWidgetView: View {
     @ViewBuilder
     private var widgetContent: some View {
         #if os(watchOS)
-        WatchComplication(snapshot: entry.snapshot, family: family)
+        GaugeComplication(snapshot: entry.snapshot, family: family)
         #else
         switch family {
         case .systemSmall:
@@ -473,11 +473,17 @@ struct CalorieWidgetView: View {
     }
 }
 
-#if os(watchOS)
-/// The app's gauge on a watch face, with the same number and colors.
-private struct WatchComplication: View {
+#if os(watchOS) || APP_UI_canopy
+/// The app's gauge on a watch face or the Lock Screen, with the same number and colors.
+struct GaugeComplication: View {
     let snapshot: WidgetCalorieSnapshot
     let family: WidgetFamily
+    /// The Lock Screen's circle is larger than a watch face's.
+    #if os(watchOS)
+    private let circleScale: CGFloat = 1
+    #else
+    private let circleScale: CGFloat = 1.4
+    #endif
 
     private var reading: GaugeReading {
         GaugeReading(
@@ -490,18 +496,18 @@ private struct WatchComplication: View {
         switch family {
         case .accessoryCircular:
             VStack(spacing: 0) {
-                arc(radius: 19, line: 5)
+                arc(radius: 19 * circleScale, line: 5 * circleScale)
                     .overlay(alignment: .bottom) {
                         Text(reading.value.formatted())
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 13 * circleScale, weight: .semibold))
                             .minimumScaleFactor(0.6)
-                            .frame(width: 29)
-                            .offset(y: 5)
+                            .frame(width: 29 * circleScale)
+                            .offset(y: 5 * circleScale)
                     }
                 Text(reading.caption.split(separator: " ").first.map(String.init) ?? "")
-                    .font(.system(size: 9, weight: .medium))
+                    .font(.system(size: 9 * circleScale, weight: .medium))
                     .foregroundStyle(.secondary)
-                    .padding(.top, 5)
+                    .padding(.top, 5 * circleScale)
             }
             .monospacedDigit()
             .lineLimit(1)
@@ -524,6 +530,10 @@ private struct WatchComplication: View {
                 .minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
             }
+            #if !os(watchOS)
+            // The Lock Screen cuts off anything past its edge, such as the arc's round end.
+            .padding(.leading, 4)
+            #endif
             .frame(maxHeight: .infinity)
             .accessibilityElement(children: .combine)
         }
@@ -858,10 +868,15 @@ struct CalorieTrackerDashboardWidget: Widget {
 @main
 struct CalorieTrackerWidgets: WidgetBundle {
     var body: some Widget {
+        #if os(iOS) && APP_UI_canopy
+        CanopyCaloriesWidget()
+        CanopyNutrientsWidget()
+        #else
         CalorieTrackerCalorieWidget()
         #if !os(watchOS)
         CalorieTrackerDashboardWidget()
         CalorieTrackerGaugeWidget()
+        #endif
         #endif
         #if os(iOS)
         SmartLogLiveActivityWidget()

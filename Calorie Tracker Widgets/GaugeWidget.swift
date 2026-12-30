@@ -17,6 +17,53 @@ struct CalorieTrackerGaugeWidget: Widget {
     }
 }
 
+#if APP_UI_canopy
+/// Canopy's widgets keep the original ones' kinds, so a widget already on someone's Home Screen
+/// changes to the new look instead of going blank.
+struct CanopyCaloriesWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: CalorieWidgetData.kind, provider: CalorieWidgetProvider()) { entry in
+            CanopyCaloriesWidgetView(entry: entry)
+                .redacted(reason: entry.hasData ? [] : .placeholder)
+        }
+        .configurationDisplayName("Calories")
+        .description("See the calories you have left today.")
+        .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+        .contentMarginsDisabled()
+    }
+}
+
+struct CanopyNutrientsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: CalorieWidgetData.dashboardKind, provider: CalorieWidgetProvider()) { entry in
+            GaugeWidgetView(snapshot: entry.snapshot)
+                .redacted(reason: entry.hasData ? [] : .placeholder)
+                .containerBackground(Canopy.head, for: .widget)
+        }
+        .configurationDisplayName("Calories and nutrients")
+        .description("See the calories you have left today, with your nutrients.")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+    }
+}
+
+/// The gauge on the Home Screen, and the Watch's version of it on the Lock Screen.
+private struct CanopyCaloriesWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: CalorieWidgetEntry
+
+    var body: some View {
+        if family == .systemSmall {
+            GaugeWidgetView(snapshot: entry.snapshot)
+                .containerBackground(Canopy.head, for: .widget)
+        } else {
+            GaugeComplication(snapshot: entry.snapshot, family: family)
+                .containerBackground(.clear, for: .widget)
+        }
+    }
+}
+#endif
+
 struct GaugeWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let snapshot: WidgetCalorieSnapshot

@@ -92,6 +92,53 @@ final class CanopyWhatsNewUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
     }
 
+    /// Goals on the nutrients page fit the person, can be changed there, and are the ones saved.
+    func testSuggestedGoals() {
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-bmrSourceRaw", "bodyDetails", "-manualProfileAge", "35", "-manualProfileSexRaw", "male",
+            "-manualProfileHeightFeet", "5", "-manualProfileHeightInches", "10", "-manualProfileWeightPounds", "180",
+            "-caloriePlanningModeRaw", "weightGoal", "-whatsNewSeen", "2.0", "-canopyTheme", "blue",
+        ]
+        launchFresh(app)
+        for title in ["About you", "Your daily goal", "What matters to you?"] {
+            XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
+            if title == "What matters to you?" { app.buttons["Lose"].tap() }
+            app.buttons["Continue"].tap()
+            see(title, app, "goals-\(title)")
+        }
+        let protein = app.buttons["Protein goal"]
+        XCTAssertEqual(protein.value as? String, "130 g a day")
+        XCTAssertFalse(app.buttons["Carbs goal"].exists)
+        for name in ["Carbs", "Fat", "Fiber"] { app.buttons[name].firstMatch.tap() }
+        XCTAssertTrue(app.buttons["Carbs goal"].exists)
+        see("What matters to you?", app, "goals-checked")
+
+        protein.tap()
+        see("Protein goal", app, "goals-sheet")
+        app.buttons["More, Protein"].tap()
+        see("Protein goal", app, "goals-sheet-changed")
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertEqual(protein.value as? String, "135 g a day")
+        app.buttons["Skip"].tap()
+        see("You’re all set.", app, "goals-review")
+        app.buttons["Start tracking"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+        app.buttons["Goals"].firstMatch.tap()
+        sleep(2)
+        app.swipeUp()
+        sleep(1)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "goals-saved"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Protein' AND (label CONTAINS '135' OR value CONTAINS '135')")).firstMatch.exists)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Protein'")).firstMatch.tap()
+        see("Protein goal", app, "goals-page-sheet")
+    }
+
     /// Someone new can skip once there is a goal. Redoing setup can be skipped from the start.
     func testSkippingSetup() {
         let app = XCUIApplication()

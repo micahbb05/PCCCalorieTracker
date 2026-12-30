@@ -62,4 +62,12 @@ extension ExerciseEntry {
             reclassifiedWalkingCalories: reclassifiedWalkingCalories, createdAt: createdAt
         )
     }
+
+    nonisolated func replacingWalking(_ walking: Int) -> ExerciseEntry {
+        ExerciseEntry(
+            id: id, exerciseType: exerciseType, customName: customName, symbolName: symbolName,
+            durationMinutes: durationMinutes, distanceMiles: distanceMiles, calories: calories,
+            reclassifiedWalkingCalories: walking, createdAt: createdAt
+        )
+    }
 }

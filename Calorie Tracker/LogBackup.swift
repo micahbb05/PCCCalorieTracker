@@ -12,7 +12,8 @@ nonisolated struct LogBackup: Codable, Equatable {
         "dailyCalorieGoalArchiveData", "dailyBurnedCalorieArchiveData", "dailyCalibrationOffsetArchiveData",
         "dailyGoalTypeArchiveData", "quickAddFoodsData", "recipesData", "healthWeighInsData", "adjustmentLedgerData",
         "calibrationStateData", "weightGoalStateData", "calorieBalanceStateData", "trackedNutrientsData",
-        "nutrientGoalsData", NutrientGoalHistory.key, SaveUpPlan.key, BreakPlan.key, HealthWorkoutChanges.key, "syncMarksData", "lastCentralDayIdentifier", "goalTypeRaw", "caloriePlanningModeRaw",
+        "nutrientGoalsData", NutrientGoalHistory.key, SaveUpPlan.key, BreakPlan.key, HealthWorkoutChanges.key, WorkoutCalorieRules.key,
+        "syncMarksData", "lastCentralDayIdentifier", "goalTypeRaw", "caloriePlanningModeRaw",
         "bmrSourceRaw", "manualProfileSexRaw", "selectedAppIconChoice", "aiPortionMeasurementPreferenceRaw",
         "appThemeStyle", "quickAddSectionOverridesData"
     ]

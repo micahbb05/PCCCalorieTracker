@@ -44,7 +44,31 @@ enum HealthKitReader {
         profile: BMRProfile?,
         store: HKHealthStore
     ) async throws -> [ExerciseEntry] {
-        HealthKitWorkoutMapper.makeExerciseEntries(from: try await rawWorkouts(in: interval, store: store), profile: profile)
+        try await exercises(from: try await rawWorkouts(in: interval, store: store), profile: profile, store: store)
+    }
+
+    /// The workouts as exercise, each with the walking calories its steps would count for a second time.
+    static func exercises(
+        from workouts: [HKWorkout], profile: BMRProfile?, store: HKHealthStore
+    ) async throws -> [ExerciseEntry] {
+        let spans = Dictionary(
+            workouts.map { ($0.uuid, DateInterval(start: $0.startDate, end: max($0.endDate, $0.startDate))) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var exercises: [ExerciseEntry] = []
+        for entry in HealthKitWorkoutMapper.makeExerciseEntries(from: workouts, profile: profile) {
+            // A run's steps are worked out from its distance.
+            guard entry.exerciseType != .running, let span = spans[entry.id], span.duration > 0 else {
+                exercises.append(entry)
+                continue
+            }
+            let metrics = await HealthKitStepMetricsLogic.fetchStepMetrics(in: span, healthStore: store)
+            if let error = metrics.stepError, isTemporarilyUnavailable(error) { throw error }
+            exercises.append(entry.replacingWalking(CalorieModelEngine.stepCalories(
+                steps: metrics.steps, distanceMeters: metrics.distanceMeters, profile: profile
+            )))
+        }
+        return exercises
     }
 
     /// Every workout Health has, walks and duplicates included.

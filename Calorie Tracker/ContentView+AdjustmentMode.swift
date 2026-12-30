@@ -376,15 +376,16 @@ extension ContentView {
                 let resting = bmrSource == .manual
                     ? manualBMRCalories
                     : CalorieModelEngine.bmr(for: profile) ?? manualBMRCalories
+                guard let workouts = try? await HealthKitReader.exercises(
+                    from: workoutsByDay[day] ?? [], profile: profile, store: store
+                ) else { return nil }
                 let formula = CalorieModelEngine.burned(
                     bmr: resting,
                     stepCalories: CalorieModelEngine.stepCalories(
                         steps: Int(count.rounded()), distanceMeters: distances[day] ?? 0, profile: profile
                     ),
                     exercises: exercises(forDayIdentifier: day)
-                        + healthWorkoutChanges.applied(
-                            to: HealthKitWorkoutMapper.makeExerciseEntries(from: workoutsByDay[day] ?? [], profile: profile)
-                        ),
+                        + healthWorkoutChanges.applied(to: workouts),
                     profile: profile,
                     adjustment: .none
                 )

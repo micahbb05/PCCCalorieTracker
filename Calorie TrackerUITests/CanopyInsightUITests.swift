@@ -546,4 +546,43 @@ final class CanopyInsightUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'calorie-tracker-foods'")).firstMatch.waitForExistence(timeout: 15))
         picture("export-spreadsheet")
     }
+
+    @MainActor
+    func testWorkoutCaloriesAndOneMile() {
+        continueAfterFailure = false
+        let app = launch()
+        tap(app.buttons["Goals"].firstMatch, in: app)
+        tap(app.buttons["Settings"].firstMatch, in: app)
+        tap(app.buttons["Tracking"].firstMatch, in: app)
+        let row = app.buttons["Workout calories"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        picture("workout-calories-row")
+        row.tap()
+        XCTAssertTrue(app.buttons["Running"].firstMatch.waitForExistence(timeout: 5))
+        picture("workout-calories")
+        for kind in ["Running", "Weightlifting", "Cycling", "Yoga", "Elliptical"] {
+            let button = app.buttons[kind].firstMatch
+            // An earlier run's choice is still saved.
+            if !button.isSelected { button.tap() }
+            XCTAssertTrue(button.isSelected)
+            button.tap()
+            XCTAssertFalse(button.isSelected)
+        }
+        picture("workout-calories-health")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertEqual(row.value as? String, "Apple Health")
+
+        app.terminate()
+        app.launch()
+        tap(app.buttons["Add"].firstMatch, in: app)
+        tap(app.buttons["Add exercise"].firstMatch, in: app, scrolls: true)
+        for type in ["Running", "Cycling"] {
+            tap(app.buttons[type].firstMatch, in: app)
+            let amount = app.textFields["Amount"].firstMatch
+            XCTAssertTrue(amount.waitForExistence(timeout: 5))
+            XCTAssertEqual(amount.value as? String, "1")
+        }
+        picture("one-mile")
+    }
 }

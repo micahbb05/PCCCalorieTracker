@@ -635,9 +635,9 @@ extension ContentView {
             if let pounds { profile?.weightPounds = Int(pounds.rounded()) }
 
             let dayWorkouts = workoutsByDay[day] ?? []
-            let counted = healthWorkoutChanges.applied(
-                to: HealthKitWorkoutMapper.makeExerciseEntries(from: dayWorkouts, profile: profile)
-            )
+            let measured = try await HealthKitReader.exercises(from: dayWorkouts, profile: profile, store: store)
+            let walking = Dictionary(measured.map { ($0.id, $0.reclassifiedWalkingCalories) }, uniquingKeysWith: { first, _ in first })
+            let counted = healthWorkoutChanges.applied(to: measured)
             let countedIDs = Set(counted.map(\.id))
             for workout in dayWorkouts {
                 let entry = HealthKitWorkoutMapper.makeExerciseEntry(from: workout, profile: profile)
@@ -649,7 +649,7 @@ extension ContentView {
                     distanceMiles: entry.distanceMiles,
                     calories: healthWorkoutChanges.calories(for: entry.id) ?? entry.calories,
                     healthCalories: workout.totalEnergyBurned.map { Int($0.doubleValue(for: .kilocalorie()).rounded()) },
-                    overlappingStepCalories: entry.reclassifiedWalkingCalories,
+                    overlappingStepCalories: walking[entry.id] ?? entry.reclassifiedWalkingCalories,
                     countsTowardBurned: countedIDs.contains(entry.id)
                 ))
             }

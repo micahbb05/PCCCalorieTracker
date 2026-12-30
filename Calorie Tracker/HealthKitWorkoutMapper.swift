@@ -14,7 +14,14 @@ struct HealthKitWorkoutMapper {
     /// - Workouts from every source app/device are kept (Strava, lifting apps, Watch, etc.).
     ///   Only near-identical duplicates of the same activity (heavy time overlap, e.g. one
     ///   workout synced by two apps) are collapsed into one.
-    static func makeExerciseEntries(from workouts: [HKWorkout], profile: BMRProfile?) -> [ExerciseEntry] {
+    static func makeExerciseEntries(
+        from workouts: [HKWorkout], profile: BMRProfile?, rules: WorkoutCalorieRules = .load()
+    ) -> [ExerciseEntry] {
+        withoutDuplicates(workouts).map { makeExerciseEntry(from: $0, profile: profile, rules: rules) }
+    }
+
+    /// The workouts that count: no walks, and one copy of each.
+    static func withoutDuplicates(_ workouts: [HKWorkout]) -> [HKWorkout] {
         let counted = workouts
             .filter { $0.workoutActivityType != .walking }
             .sorted { $0.startDate < $1.startDate }
@@ -35,7 +42,7 @@ struct HealthKitWorkoutMapper {
             kept.append(workout)
         }
 
-        return kept.map { makeExerciseEntry(from: $0, profile: profile) }
+        return kept
     }
 
     private static func isLikelyDuplicate(_ a: HKWorkout, _ b: HKWorkout) -> Bool {
@@ -53,7 +60,19 @@ struct HealthKitWorkoutMapper {
         return overlap / shorter >= 0.8
     }
 
-    static func makeExerciseEntry(from workout: HKWorkout, profile: BMRProfile?) -> ExerciseEntry {
+    static func kind(of activity: HKWorkoutActivityType) -> WorkoutCalorieRules.Kind {
+        switch activity {
+        case .running: .running
+        case .cycling, .handCycling: .cycling
+        case .yoga: .yoga
+        case .elliptical: .elliptical
+        default: isStrengthActivity(activity) ? .lifting : .other
+        }
+    }
+
+    static func makeExerciseEntry(
+        from workout: HKWorkout, profile: BMRProfile?, rules: WorkoutCalorieRules = .load()
+    ) -> ExerciseEntry {
         let activityType = workout.workoutActivityType
         let presentation = presentation(for: workout.workoutActivityType)
         let durationMinutes = max(Int(workout.duration / 60), 1)
@@ -64,7 +83,10 @@ struct HealthKitWorkoutMapper {
             return (workout.duration / 60.0) / miles
         }()
 
-        let estimatedCalories = ExerciseCalorieService.fullCalories(
+        let kind = kind(of: activityType)
+        let estimatedCalories = ExerciseCalorieService.calories(
+            for: kind, seconds: workout.duration, weightPounds: weightPounds
+        ) ?? ExerciseCalorieService.fullCalories(
             type: presentation.exerciseType,
             durationMinutes: durationMinutes,
             distanceMiles: distanceMiles,
@@ -76,7 +98,9 @@ struct HealthKitWorkoutMapper {
             guard let quantity = workout.totalEnergyBurned else { return nil }
             return max(Int(quantity.doubleValue(for: .kilocalorie()).rounded()), 0)
         }()
-        let shouldPreferEstimatedCalories = activityType == .running || isStrengthActivity(activityType)
+        let shouldPreferEstimatedCalories = rules.source(
+            for: kind, on: CalorieModelEngine.dayIdentifier(for: workout.startDate)
+        ) == .estimate
 
         let calories: Int = {
             if shouldPreferEstimatedCalories {

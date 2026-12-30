@@ -239,12 +239,10 @@ struct CanopyExerciseView: View {
         let last = editing ?? last.flatMap { ExerciseType.allCases.contains($0.exerciseType) ? $0 : nil }
         _type = State(initialValue: last?.exerciseType ?? .weightLifting)
         _name = State(initialValue: last?.customName ?? "")
-        let lastMiles = last?.distanceMiles.flatMap { $0 > 0 ? $0 : nil }
-        // A new run starts at an even mile, not at the odd distance of the last one.
-        let runMiles = editing == nil ? 1 : lastMiles ?? 1
-        let rideMiles = editing != nil || last?.exerciseType == .cycling ? lastMiles ?? 3 : 3
-        _runMiles = State(initialValue: runMiles)
-        _rideMiles = State(initialValue: rideMiles)
+        // A new run or ride starts at an even mile, not at the odd distance of the last one.
+        let miles = editing?.distanceMiles.flatMap { $0 > 0 ? $0 : nil } ?? 1
+        _runMiles = State(initialValue: miles)
+        _rideMiles = State(initialValue: miles)
         let isTimed = (last?.exerciseType == .weightLifting || last?.exerciseType == .swimming) && (last?.durationMinutes ?? 0) > 0
         _minutes = State(initialValue: isTimed ? Double(last?.durationMinutes ?? 45) : 45)
         let isCustom = last?.exerciseType == .directCalories && (last?.calories ?? 0) > 0
@@ -253,7 +251,7 @@ struct CanopyExerciseView: View {
         original = Values(
             type: type,
             name: last?.customName ?? "",
-            amount: Self.amount(type, minutes: _minutes.wrappedValue, miles: type == .running ? runMiles : rideMiles, burned: _burned.wrappedValue)
+            amount: Self.amount(type, minutes: _minutes.wrappedValue, miles: miles, burned: _burned.wrappedValue)
         )
     }
 

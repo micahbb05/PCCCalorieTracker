@@ -56,9 +56,21 @@ extension ContentView {
                     CanopySettingValue(title: "Nutrients", value: activeNutrients.count.formatted(), showsChevron: true)
                 }
                 .canopyTap(.plain)
+                // Other devices show the primary's totals and don't read workouts themselves.
+                if isCurrentDevicePrimaryHealthSource {
+                    NavigationLink { canopyWorkoutCaloriesSettings } label: { CanopyWorkoutCaloriesRow() }
+                        .canopyTap(.plain)
+                }
                 CanopySettingToggle(title: "Meal reminders", detail: "When you miss a meal you usually log", isOn: $smartMealRemindersEnabled)
                 CanopyMenuSetting()
             }
+        }
+    }
+
+    private var canopyWorkoutCaloriesSettings: some View {
+        CanopySettingsPage(title: "Workout calories") {
+            // Today's workouts are read again, so they count the new way.
+            CanopyWorkoutFormulas { Task { await healthKitService.refreshWorkouts() } }
         }
     }
 
@@ -357,6 +369,63 @@ private struct CanopySettingsCategory: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(spokenValue ?? value ?? "")
+    }
+}
+
+private struct CanopyWorkoutCaloriesRow: View {
+    @AppStorage(WorkoutCalorieRules.key) private var storedRules = ""
+
+    var body: some View {
+        CanopySettingValue(
+            title: "Workout calories",
+            value: (WorkoutCalorieRules(data: storedRules) ?? WorkoutCalorieRules()).summary, showsChevron: true
+        )
+    }
+}
+
+/// The workouts that use the app's formulas, each with a checkmark.
+private struct CanopyWorkoutFormulas: View {
+    let onChange: () -> Void
+
+    @AppStorage(WorkoutCalorieRules.key) private var storedRules = ""
+
+    private var rules: WorkoutCalorieRules { WorkoutCalorieRules(data: storedRules) ?? WorkoutCalorieRules() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CanopySettingsCard(title: "Use the app’s formulas for") {
+                ForEach(WorkoutCalorieRules.Kind.choices) { kind in
+                    let isOn = rules.source(for: kind) == .estimate
+                    Button { set(kind, to: isOn ? .health : .estimate) } label: {
+                        HStack(spacing: 12) {
+                            Text(kind.title).foregroundStyle(Canopy.ink)
+                            Spacer(minLength: 0)
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(Canopy.accent)
+                                .opacity(isOn ? 1 : 0)
+                                .accessibilityHidden(true)
+                        }
+                        .canopySettingRow()
+                    }
+                    .canopyTap(.plain)
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+            Text("All other workouts use Apple Health.")
+                .font(.subheadline)
+                .foregroundStyle(Canopy.secondary)
+                .padding(.horizontal, 16)
+        }
+        .sensoryFeedback(.selection, trigger: storedRules)
+    }
+
+    private func set(_ kind: WorkoutCalorieRules.Kind, to source: WorkoutCalorieRules.Source) {
+        var rules = rules
+        rules.set(source, for: kind, from: CalorieModelEngine.dayIdentifier())
+        guard let data = StableJSON.string(rules) else { return }
+        storedRules = data
+        onChange()
     }
 }
 

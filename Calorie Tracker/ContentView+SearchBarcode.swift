@@ -7,7 +7,7 @@ extension ContentView {
     func presentAddDestinationPicker() {
         dismissKeyboard()
         if AppUI.isCanopy {
-            canopy.addPath = []
+            canopy.isScanning = false
             selectedTab = .add
             return
         }

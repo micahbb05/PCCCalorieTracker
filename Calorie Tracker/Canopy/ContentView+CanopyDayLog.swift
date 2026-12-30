@@ -274,7 +274,11 @@ extension ContentView {
         barcodeErrorToastTask?.cancel()
         barcodeErrorToastMessage = nil
         isAddConfirmationPresented = false
-        canopy.addPath = []
+        // Along with whatever was open over the scanner, which would otherwise open again without it.
+        if canopy.isScanning {
+            canopy.isScanning = false
+            canopy.sheet = nil
+        }
         Haptics.notification(.success)
         let day = canopyDayPhrase(day ?? todayDayIdentifier)
         offerCanopyUndo(text ?? (count == 1 ? "Added to \(day)" : "Added \(count) foods to \(day)"), isAdded: true, restore: undo)

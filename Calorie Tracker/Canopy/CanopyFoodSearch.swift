@@ -106,6 +106,7 @@ struct CanopySearchBar: View {
                             .contentShape(.rect)
                     }
                     .accessibilityLabel("Scan a barcode")
+                    .canopyCameraSource(.barcode)
                 }
             }
             .buttonStyle(.plain)
@@ -119,7 +120,7 @@ struct CanopySearchBar: View {
 
             // Large words need the whole bar once something is typed.
             if showsPhoto, common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
-                photoButton.transition(.opacity)
+                photoButton.canopyCameraSource(.photo).transition(.opacity)
             }
         }
         .buttonStyle(.plain)

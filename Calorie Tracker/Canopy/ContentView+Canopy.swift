@@ -77,7 +77,8 @@ struct CanopyState {
     /// The meal to open the plus tab on, from a reminder.
     var mealRequest: MealGroup?
     /// Screens pushed from the plus tab.
-    var addPath: [ContentView.AddDestination] = []
+    /// The barcode scanner, over everything like the camera.
+    var isScanning = false
     /// The day shown on Today. Nil means today, so it follows midnight.
     var shownDay: String?
     /// Steps and workouts read from Health for past days.
@@ -125,11 +126,11 @@ extension ContentView {
                 NavigationStack { PausedWhenHidden(isShown: selectedTab == .profile) { AnyView(canopyGoals) }.equatable() }
             }
             Tab(value: AppTab.add, role: canopyPlusRole) {
-                NavigationStack(path: $canopy.addPath) {
-                    PausedWhenHidden(isShown: selectedTab == .add) { canopyAdd }
-                        .equatable()
-                        .navigationDestination(for: AddDestination.self) { AnyView(canopyAddScreen($0)) }
+                NavigationStack {
+                    PausedWhenHidden(isShown: selectedTab == .add) { canopyAdd }.equatable()
                 }
+                .overlay { if CanopyPlusLabel.canBeCamera { CanopyPlusCameraSource() } }
+                .environment(\.canopyCameraZoom, canopyCameraZoom)
             } label: {
                 CanopyPlusLabel(isCamera: isCanopyPlusCamera, isLocked: CanopyAIAccess.shared.isLocked, isDark: colorScheme == .dark)
             }
@@ -188,12 +189,16 @@ extension ContentView {
         .sheet(isPresented: $canopy.isShowingAllJobs) { AnyView(canopyJobList) }
         .modifier(canopyDiscardAlert(isOnList: false))
         .sheet(isPresented: $isWeeklyInsightPresented) { AnyView(CanopySheet(closesWithDone: true) { canopyWeeklyInsight }) }
-        .canopySheet(item: $canopy.sheet, onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
+        .canopySheet(item: Binding(
+            // Over the scanner, the scanner opens it.
+            get: { canopy.isScanning ? nil : canopy.sheet },
+            set: { canopy.sheet = $0 }
+        ), onDismiss: offerCanopyRecipeFix) { AnyView(canopySheet($0)) }
     }
 
     /// On an iPhone's Add page the plus takes a photo. An iPad's tabs are at the top, so its camera stays beside search.
     private var isCanopyPlusCamera: Bool {
-        CanopyPlusLabel.canBeCamera && selectedTab == .add && canopy.addPath.isEmpty
+        CanopyPlusLabel.canBeCamera && selectedTab == .add
     }
 
     /// Tapping Today while on a past day returns to today, and the plus again opens the camera.
@@ -438,7 +443,7 @@ struct CanopyPlusLabel: View {
     }
 
     /// The size of the round button the system puts the plus in on an iPhone.
-    private static let buttonSize: CGFloat = 62
+    static let buttonSize: CGFloat = 62
 
     @MainActor private static var filledCameras: [UIColor: UIImage] = [:]
 

@@ -679,6 +679,7 @@ struct CanopyFoodPicker: View {
     /// Set when the photo camera should give way to the barcode one.
     @State private var scansNext = false
     @State private var isScanning = false
+    @Namespace private var cameraZoom
     @State private var isEnteringManually = false
     @State private var openRecipe: Recipe?
     @State private var didLogRecipe = false
@@ -763,6 +764,7 @@ struct CanopyFoodPicker: View {
                     }
                 }
             )
+            .environment(\.canopyCameraZoom, cameraZoom)
         }
         .safeAreaBar(edge: .bottom) {
             if let buttonTitle, !picked.isEmpty, !isTyping {
@@ -880,6 +882,7 @@ struct CanopyFoodPicker: View {
                 isTakingPhoto = false
                 estimate(photos)
             }
+            .navigationTransition(.zoom(sourceID: CanopyCameraButton.photo, in: cameraZoom))
         }
         .fullScreenCover(isPresented: $isScanning) {
             CanopySheet {
@@ -889,6 +892,7 @@ struct CanopyFoodPicker: View {
                     estimate { [CanopyPortion(try await sources.lookUpBarcode(code))] }
                 }
             }
+            .navigationTransition(.zoom(sourceID: CanopyCameraButton.barcode, in: cameraZoom))
         }
     }
 

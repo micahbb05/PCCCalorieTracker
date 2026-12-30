@@ -85,6 +85,8 @@ struct CanopyPhotoScreen: View {
         }
         .tint(.white)
         .statusBarHidden()
+        // Swiping down closes the camera, but never with photos that haven't been sent.
+        .interactiveDismissDisabled(!photos.isEmpty || isCapturing || isLoading)
         .animation(.snappy, value: photos.map(\.id))
         .animation(.snappy, value: shownID)
         .animation(.snappy, value: problem)

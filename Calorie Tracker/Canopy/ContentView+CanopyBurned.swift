@@ -31,10 +31,22 @@ extension ContentView {
                     )
                 }
                 CanopyRow("At rest", subtitle: canopyRestDetail, value: rest.formatted(), symbol: "moon")
-                CanopyRow(
-                    "Walking", subtitle: canopyStepsDetail,
-                    value: isWaiting ? "--" : walking.formatted(), symbol: "figure.walk"
-                )
+                if canopyOffersSteps {
+                    CanopyStackingRow {
+                        CanopyRow("Walking", subtitle: "Connect Apple Health to count your steps", symbol: "figure.walk")
+                        Button("Connect") { Task { await askForSteps() } }
+                            .font(.subheadline.weight(.semibold))
+                            .canopyTap(.glassProminent)
+                            .tint(Canopy.button)
+                            .disabled(canopy.stepAccess.isAsking)
+                            .accessibilityLabel("Connect Apple Health")
+                    }
+                } else {
+                    CanopyRow(
+                        "Walking", subtitle: canopyStepsDetail,
+                        value: isWaiting ? "--" : walking.formatted(), symbol: "figure.walk"
+                    )
+                }
                 CanopyRow(
                     "Exercise", subtitle: canopyExerciseDetail,
                     value: isWaiting ? "--" : exercise.formatted(), symbol: "dumbbell"
@@ -51,6 +63,12 @@ extension ContentView {
             }
         }
         .animation(.snappy, value: bmrSourceRaw)
+        .task(id: scenePhase) { await lookForSteps() }
+    }
+
+    /// Until asked once. After that, the row says where to turn steps on.
+    private var canopyOffersSteps: Bool {
+        !shouldUseSyncedPrimaryHealthSource && canopy.stepAccess.hasSteps == false && !canopy.stepAccess.isMissing
     }
 
     // MARK: - What each part is from
@@ -78,7 +96,8 @@ extension ContentView {
         // Another device's steps aren't synced, only the calories from them.
         if shouldUseSyncedPrimaryHealthSource { return nil }
         let steps = stepActivityService.todayStepCount
-        return steps > 0 ? "\(steps.formatted()) steps" : nil
+        if steps > 0 { return "\(steps.formatted()) steps" }
+        return canopy.stepAccess.isMissing ? "Turn on steps in the Health app" : nil
     }
 
     private var canopyExerciseDetail: String? { canopyExerciseDetail(exercises + effectiveTodayHealthWorkouts) }

@@ -137,6 +137,17 @@ struct CanopyChoiceCard<Picture: View>: View {
     }
 }
 
+/// Steps from Apple Health, which a goal that follows activity needs.
+struct CanopyStepAccess {
+    static let howToTurnOn = "Turn on steps in the Health app to use this."
+
+    /// Nil until looked for. Health never says that reading was declined, only whether anything comes through.
+    var hasSteps: Bool?
+    var isAsking = false
+    /// Asked for, and none came through.
+    var isMissing = false
+}
+
 extension CanopyChoiceCard where Picture == EmptyView {
     init(title: String, detail: String? = nil, symbol: String? = nil, isSelected: Bool, action: @escaping () -> Void) {
         self.init(title: title, detail: detail, symbol: symbol, isSelected: isSelected, action: action) { EmptyView() }

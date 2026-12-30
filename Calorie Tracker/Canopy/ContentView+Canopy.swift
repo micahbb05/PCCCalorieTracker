@@ -102,6 +102,7 @@ struct CanopyState {
     /// The pace being dragged or typed on Goals, before it is saved.
     var goalPreview: Double?
     var setup = CanopySetup()
+    var stepAccess = CanopyStepAccess()
     /// What's new in 2.0, in place of the tabs.
     var isShowingWhatsNew = CanopyWhatsNew.isDue()
     /// Finished requests waiting for a yes before they are thrown away together.

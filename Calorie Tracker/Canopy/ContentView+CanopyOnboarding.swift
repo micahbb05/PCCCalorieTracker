@@ -435,12 +435,14 @@ extension ContentView {
                 normalizeTrackingState()
                 guard canopyBasis != .fixed else { return canopy.setup.path = [.details, .goal, .nutrients] }
                 if canopy.setup.isNew, !canopy.setup.hasSeenActivity {
-                    setCanopyBasis(canopyHasHealth ? .burned : .weighIns)
+                    setCanopyBasis(canopy.stepAccess.hasSteps == true ? .burned : .weighIns)
                 }
                 canopy.setup.hasSeenActivity = true
                 canopy.setup.path = [.details, .goal, .activity]
             }
         }
+        // Decides where the next page starts.
+        .task(id: scenePhase) { await lookForSteps() }
     }
 
     private func canopySetupDirection(_ direction: CanopyDirection, _ title: String, _ symbol: String) -> some View {
@@ -459,37 +461,29 @@ extension ContentView {
     // MARK: - Following activity
 
     private var canopySetupActivity: some View {
-        let isConnected = canopyHasHealth
-        let follows = canopyBasis == .burned
+        let follows = canopyBasis == .burned, showsFollowing = follows || canopy.stepAccess.isAsking
         return AlpinePage(progress: .init(step: 3), title: "Should your goal follow your activity?") {
             VStack(alignment: .leading, spacing: 10) {
                 CanopyChoiceCard(
-                    title: "Yes, adjust it each day", detail: canopyFollowsActivityDetail, isSelected: follows
-                ) { withAnimation(.snappy) { setCanopyBasis(.burned) } } picture: { CanopyWeekOfGoals(followsActivity: true) }
+                    title: "Yes, adjust it each day", detail: canopyFollowsActivityDetail, isSelected: showsFollowing
+                ) { followCanopyActivity() } picture: { CanopyWeekOfGoals(followsActivity: true) }
                 CanopyChoiceCard(
-                    title: "No, keep it the same", detail: "One goal, based on your usual activity.", isSelected: !follows
-                ) { withAnimation(.snappy) { setCanopyBasis(.weighIns) } } picture: { CanopyWeekOfGoals(followsActivity: false) }
+                    title: "No, keep it the same", detail: "One goal, based on your usual activity.", isSelected: !showsFollowing
+                ) { stopFollowingCanopyActivity(.weighIns) } picture: { CanopyWeekOfGoals(followsActivity: false) }
                 if !follows {
                     CanopyUsualActivityRow(level: canopyUsualActivity, isFromHealth: canopyIsActivityFromHealth)
-                }
-                if follows, !isConnected {
-                    Button { Task { await requestUnifiedHealthAccessAndRefresh() } } label: {
-                        Text("\(Text("Connect Apple Health").fontWeight(.semibold).foregroundStyle(Canopy.arc)) to count your steps too.")
-                            .font(.subheadline)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(.rect)
-                    }
-                    .canopyTap(.plain)
-                    .padding(.horizontal, 4)
                 }
             }
             CanopyWeighInNote().padding(.horizontal, 4)
         }
-        .task(id: isConnected) { await readCanopySetupActivity() }
+        .task(id: canopy.stepAccess.hasSteps) { await readCanopySetupActivity() }
+        .task(id: scenePhase) { await lookForSteps() }
         .alpineBar {
             canopySetupResult
-            AlpineAction(title: "Continue") { continueCanopySetup(from: .activity, to: .nutrients) }
+            AlpineAction(title: "Continue") {
+                canopy.stepAccess.isAsking = false
+                continueCanopySetup(from: .activity, to: .nutrients)
+            }
         }
     }
 
@@ -525,7 +519,7 @@ extension ContentView {
     }
 
     private func readCanopySetupActivity() async {
-        guard canopyHasHealth, canopy.setup.recentDays.isEmpty,
+        guard canopy.stepAccess.hasSteps == true, canopy.setup.recentDays.isEmpty,
               let first = trailingDayIdentifiers(endingAt: Date(), count: 28, endingOffsetDays: 1).first else { return }
         #if DEBUG
         let test = Self.activityForTests?.map { (resting: resolvedBMRCalories, activity: $0) }
@@ -787,6 +781,7 @@ extension ContentView {
 
     private func connectCanopyHealth() async {
         await requestUnifiedHealthAccessAndRefresh()
+        await lookForSteps()
         let known = await HealthKitReader.bodyDetails(store: HKHealthStore())
         guard canopy.setup.isConnecting, !hasCompletedOnboarding else { return }
         withAnimation {

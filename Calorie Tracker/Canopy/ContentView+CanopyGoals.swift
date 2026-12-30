@@ -1,3 +1,4 @@
+import HealthKit
 import SwiftUI
 
 extension ContentView {
@@ -600,17 +601,17 @@ extension ContentView {
     }
 
     private var canopyBasisChoices: some View {
-        let basis = canopyBasis
+        let basis = canopyBasis, selected = canopy.stepAccess.isAsking ? .burned : basis
         return VStack(alignment: .leading, spacing: 12) {
             CanopyChoiceCard(
-                title: CanopyBasis.burned.title, detail: canopyFollowsActivityDetail, isSelected: basis == .burned
-            ) { setCanopyBasis(.burned) } picture: { CanopyWeekOfGoals(followsActivity: true) }
+                title: CanopyBasis.burned.title, detail: canopyFollowsActivityDetail, isSelected: selected == .burned
+            ) { followCanopyActivity() } picture: { CanopyWeekOfGoals(followsActivity: true) }
             CanopyChoiceCard(
-                title: CanopyBasis.weighIns.title, detail: "One goal, based on your usual activity.", isSelected: basis == .weighIns
-            ) { setCanopyBasis(.weighIns) } picture: { CanopyWeekOfGoals(followsActivity: false) }
+                title: CanopyBasis.weighIns.title, detail: "One goal, based on your usual activity.", isSelected: selected == .weighIns
+            ) { stopFollowingCanopyActivity(.weighIns) } picture: { CanopyWeekOfGoals(followsActivity: false) }
             CanopyChoiceCard(
-                title: CanopyBasis.fixed.title, detail: "You pick the calories. Nothing changes them.", isSelected: basis == .fixed
-            ) { setCanopyBasis(.fixed) }
+                title: CanopyBasis.fixed.title, detail: "You pick the calories. Nothing changes them.", isSelected: selected == .fixed
+            ) { stopFollowingCanopyActivity(.fixed) }
             if basis == .weighIns {
                 CanopyUsualActivityRow(level: canopyUsualActivity, isFromHealth: canopyIsActivityFromHealth)
             }
@@ -618,13 +619,99 @@ extension ContentView {
                 CanopyWeighInNote().padding(.horizontal, 4).padding(.top, 6)
             }
         }
-        .animation(.snappy, value: basis)
+        .animation(.snappy, value: selected)
         .listRowSeparator(.hidden)
+        .task(id: scenePhase) { await lookForSteps() }
     }
 
     var canopyFollowsActivityDetail: String {
-        canopyHasHealth
-            ? "Eat more on active days, less on quiet ones." : "Eat more on days you log exercise."
+        let access = canopy.stepAccess
+        if canopyBasis == .burned {
+            // Chosen before steps were needed, so only logged exercise moves the goal.
+            if access.hasSteps == false { return "Eat more on days you log exercise." }
+        } else if access.isMissing, !access.isAsking {
+            return CanopyStepAccess.howToTurnOn
+        }
+        return "Eat more on active days, less on quiet ones."
+    }
+
+    // MARK: - Steps from Apple Health
+
+    /// Asks for Apple Health when there are no steps yet, and keeps the goal as it was if none come through.
+    func followCanopyActivity() {
+        guard canopyBasis != .burned, !canopy.stepAccess.isAsking else { return }
+        // On a secondary, activity comes from the primary device.
+        if shouldUseSyncedPrimaryHealthSource || canopy.stepAccess.hasSteps == true {
+            withAnimation(.snappy) { setCanopyBasis(.burned) }
+            return
+        }
+        Task {
+            guard await askForSteps() else { return }
+            withAnimation(.snappy) { setCanopyBasis(.burned) }
+        }
+    }
+
+    /// Picking another kind of goal also stops waiting for Apple Health.
+    func stopFollowingCanopyActivity(_ basis: CanopyBasis) {
+        withAnimation(.snappy) {
+            canopy.stepAccess.isAsking = false
+            setCanopyBasis(basis)
+        }
+    }
+
+    /// Whether steps came through, unless something else was picked meanwhile.
+    @discardableResult
+    func askForSteps() async -> Bool {
+        guard !canopy.stepAccess.isAsking else { return false }
+        withAnimation(.snappy) { canopy.stepAccess.isAsking = true }
+        // Apple's sheet only shows once. Without it, the answer would come too fast to see.
+        async let pause: Void? = try? Task.sleep(for: .milliseconds(600))
+        #if DEBUG
+        if Self.stepAnswerForTests != nil { Self.hasAskedForStepsInTest = true } else { await requestUnifiedHealthAccessAndRefresh() }
+        #else
+        await requestUnifiedHealthAccessAndRefresh()
+        #endif
+        let found = await readHasSteps()
+        _ = await pause
+        let isStillAsking = canopy.stepAccess.isAsking
+        withAnimation(.snappy) {
+            canopy.stepAccess.isAsking = false
+            canopy.stepAccess.hasSteps = found ?? canopy.stepAccess.hasSteps
+            canopy.stepAccess.isMissing = found != true
+        }
+        guard isStillAsking else { return false }
+        if found != true { AccessibilityNotification.Announcement(CanopyStepAccess.howToTurnOn).post() }
+        return found == true
+    }
+
+    /// Checks without asking, such as after coming back from the Health app.
+    func lookForSteps() async {
+        guard scenePhase == .active, !shouldUseSyncedPrimaryHealthSource, !canopy.stepAccess.isAsking,
+              let found = await readHasSteps(), canopy.stepAccess.hasSteps != found else { return }
+        withAnimation(.snappy) {
+            canopy.stepAccess.hasSteps = found
+            if found { canopy.stepAccess.isMissing = false }
+        }
+    }
+
+    /// Any steps in the last four weeks. Nil when Health can't be read right now.
+    private func readHasSteps() async -> Bool? {
+        #if DEBUG
+        if let answer = Self.stepAnswerForTests { return Self.hasAskedForStepsInTest && answer == "allow" }
+        if Self.activityForTests != nil { return true }
+        #endif
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        let now = Date()
+        guard let start = CalorieModelEngine.calendar.date(byAdding: .day, value: -28, to: now) else { return nil }
+        do {
+            return try await !HealthKitReader.dailyTotals(
+                for: .stepCount, unit: .count(), in: DateInterval(start: start, end: now), store: HKHealthStore()
+            ).isEmpty
+        } catch let error as HKError where [.errorAuthorizationNotDetermined, .errorAuthorizationDenied].contains(error.code) {
+            return false
+        } catch {
+            return nil
+        }
     }
 
     var canopyUsualActivity: Binding<TDEEActivityLevel> {
@@ -633,14 +720,7 @@ extension ContentView {
 
     /// Filled in from Health, and not changed since.
     var canopyIsActivityFromHealth: Bool {
-        canopyHasHealth && weightGoalState.hasPickedActivity == false
-    }
-
-    var canopyHasHealth: Bool {
-        #if DEBUG
-        if Self.activityForTests != nil { return true }
-        #endif
-        return healthKitService.authorizationState == .connected
+        canopy.stepAccess.hasSteps != false && weightGoalState.hasPickedActivity == false
     }
 
     #if DEBUG
@@ -648,6 +728,10 @@ extension ContentView {
     static let activityForTests: [Int]? = ProcessInfo.processInfo.environment["HEALTH_ACTIVITY"].map {
         $0.split(separator: ",").compactMap { Int($0) }
     }
+
+    /// "allow" or "decline", since Apple's sheet never answers there. Until asked, there are no steps.
+    private static let stepAnswerForTests = ProcessInfo.processInfo.environment["HEALTH_ANSWER"]
+    private static var hasAskedForStepsInTest = false
     #endif
 
     @ViewBuilder

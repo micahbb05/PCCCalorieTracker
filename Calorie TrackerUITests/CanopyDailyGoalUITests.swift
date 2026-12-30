@@ -22,11 +22,13 @@ final class CanopyDailyGoalUITests: XCTestCase {
         found.tap()
     }
 
-    private func setup(activity: String? = nil) -> XCUIApplication {
+    /// `answer` is what happens in Apple's sheet: "allow" or "decline".
+    private func setup(activity: String? = nil, answer: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-bmrSourceRaw", "manual", "-manualBMRCalories", "1800"]
         app.launchEnvironment = ["FRESH_START": "1", "APP_UI": "canopy"]
         app.launchEnvironment["HEALTH_ACTIVITY"] = activity
+        app.launchEnvironment["HEALTH_ANSWER"] = answer
         app.launch()
         tap("Continue", app)
         XCTAssertTrue(app.staticTexts["About you"].waitForExistence(timeout: 10))
@@ -36,7 +38,7 @@ final class CanopyDailyGoalUITests: XCTestCase {
     }
 
     func testSetupWithoutHealth() {
-        let app = setup()
+        let app = setup(answer: "decline")
         picture("1-goal-pounds")
         XCTAssertTrue(button("464 cal daily deficit", app).exists)
         tap("464 cal", app)
@@ -54,8 +56,60 @@ final class CanopyDailyGoalUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Should your goal follow your activity?"].waitForExistence(timeout: 10))
         XCTAssertTrue(button("No, keep it the same", app).isSelected)
         picture("5-same-no-health")
+        for _ in 1...2 {
+            tap("Yes, adjust it each day", app)
+            XCTAssertTrue(message(in: app).waitForExistence(timeout: 5), "Nothing said why")
+            XCTAssertTrue(button("No, keep it the same", app).isSelected, "It didn't go back")
+            XCTAssertFalse(button("Yes, adjust it each day", app).isSelected)
+        }
+        picture("6-declined")
+        tap("Continue", app)
+        XCTAssertTrue(app.staticTexts["What matters to you?"].waitForExistence(timeout: 10))
+    }
+
+    private func message(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Turn on steps in the Health app'")).firstMatch
+    }
+
+    /// Details typed in by hand, then Health allowed by picking Yes.
+    func testAllowingHealthLater() {
+        let app = setup(activity: "210,260,640,240,480,280,720,190,300,610,220,510,260,700", answer: "allow")
+        tap("Continue", app)
+        XCTAssertTrue(button("No, keep it the same", app).waitForExistence(timeout: 10))
+        XCTAssertTrue(button("No, keep it the same", app).isSelected)
         tap("Yes, adjust it each day", app)
-        picture("6-follows-no-health")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Most days'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(button("Yes, adjust it each day", app).isSelected)
+        XCTAssertFalse(message(in: app).exists)
+        picture("6-allowed")
+    }
+
+    /// On Goals, declining keeps whichever goal there was. Calories you burn offers Health too.
+    func testDecliningOnGoals() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["APP_UI": "canopy", "FRESH_START": "1", "HEALTH_ANSWER": "decline"]
+        app.launchArguments = [
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-goalTypeRaw", "fixed",
+            "-caloriePlanningModeRaw", "calorieBased", "-bmrSourceRaw", "manual", "-manualBMRCalories", "1800",
+        ]
+        app.launch()
+        tap("Goals", app)
+        app.swipeUp()
+        tap("Calories you burn", app)
+        XCTAssertTrue(app.buttons["Connect Apple Health"].waitForExistence(timeout: 10))
+        picture("19-burned-connect")
+        app.buttons["Connect Apple Health"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Turn on steps'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Connect Apple Health"].exists)
+        picture("20-burned-declined")
+        tap("Done", app)
+        app.swipeDown()
+        tap("Daily goal", app)
+        tap("Follows activity", app)
+        sleep(2)
+        XCTAssertTrue(message(in: app).exists)
+        XCTAssertTrue(button("My own number", app).isSelected, "The goal before was lost")
+        picture("21-goals-declined")
     }
 
     func testSetupWithHealth() {
@@ -98,7 +152,7 @@ final class CanopyDailyGoalUITests: XCTestCase {
 
     func testGoalsPage() {
         let app = XCUIApplication()
-        app.launchEnvironment = ["APP_UI": "canopy", "FRESH_START": "1"]
+        app.launchEnvironment = ["APP_UI": "canopy", "FRESH_START": "1", "HEALTH_ANSWER": "allow"]
         app.launchArguments = [
             "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO", "-goalTypeRaw", "deficit",
             "-bmrSourceRaw", "manual", "-manualBMRCalories", "1800",
@@ -109,6 +163,7 @@ final class CanopyDailyGoalUITests: XCTestCase {
         tap("Daily goal", app)
         for (index, choice) in ["Same every day", "Follows activity", "My own number"].enumerated() {
             tap(choice, app)
+            sleep(1)
             XCTAssertTrue(button(choice, app).isSelected, choice)
             picture("10-popup-\(index)")
         }

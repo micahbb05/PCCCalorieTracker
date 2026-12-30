@@ -78,9 +78,8 @@ extension ContentView {
     private var canopyAISettings: some View {
         let access = CanopyAIAccess.shared
         return CanopySettingsPage(title: "AI & permissions") {
-            if access.plan != .open {
-                CanopySettingsCard(title: "Subscription") { CanopySubscriptionSettings() }
-            }
+            // Always here: the plans must be findable even when the plan couldn't be checked.
+            CanopySettingsCard(title: "Subscription") { CanopySubscriptionSettings() }
             CanopySettingsCard(title: "Google AI") {
                 CanopyAIConsentSettings()
                 DisclosureGroup {
@@ -686,15 +685,16 @@ private struct CanopySubscriptionSettings: View {
     var body: some View {
         let access = CanopyAIAccess.shared
         switch access.plan {
-        case .open: EmptyView()
-        case let .free(left):
-            CanopySettingRow(title: "AI subscription", detail: status(left)) {
+        case .open, .free:
+            CanopySettingRow(title: "AI subscription", detail: access.freeLeft.map(status) ?? "Monthly or yearly") {
                 Button("See plans") { asking = .settings }
                     .canopyTap(.bordered)
                     .buttonBorderShape(.capsule)
                     .tint(Canopy.accent)
             }
             .canopySubscribeSheet($asking)
+            // Not known yet, or the check at launch failed.
+            .task { if access.plan == .open { await access.refreshAccess(force: await CanopyStoreKit.hasEntitlement()) } }
             Button {
                 Task {
                     restoring = true

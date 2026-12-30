@@ -153,6 +153,19 @@ final class CanopyAIAccessUITests: XCTestCase {
         sheet("Get Pro estimates", "free-plans", in: app)
     }
 
+    /// What App Review met: the plan can't be checked, as when offline, and the plans must still be there.
+    @MainActor
+    func testPlansWhenThePlanIsUnknown() {
+        continueAfterFailure = false
+        let app = launch("")
+        openAISettings(in: app)
+        XCTAssertTrue(app.staticTexts["Restore purchases"].exists || app.buttons["Restore purchases"].exists)
+        picture("unknown-settings")
+        tap(app.buttons["See plans"].firstMatch, in: app)
+        XCTAssertTrue(app.buttons["Subscribe"].waitForExistence(timeout: 5))
+        picture("unknown-plans")
+    }
+
     @MainActor
     func testAddOnceLocked() {
         continueAfterFailure = false

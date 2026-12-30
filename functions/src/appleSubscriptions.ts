@@ -50,9 +50,15 @@ export function accountFor(id: string, env = environment()) {
 
 export type AppleIdentity = { id: string; environment: Environment };
 
+const appHeader = "X-Apple-App-Transaction";
+/** A signed purchase, sent by apps whose device can't get the app's own receipt. It names the same customer. */
+const purchaseHeader = "X-Apple-Transaction";
+export const sendsProof = (req: Request) => !!(req.get(appHeader) || req.get(purchaseHeader));
+
 export async function identify(req: Request): Promise<AppleIdentity | undefined> {
   if (!enabled() && !sandboxEnabled()) return undefined;
-  const signed = req.get("X-Apple-App-Transaction");
+  const app = req.get(appHeader);
+  const signed = app || req.get(purchaseHeader);
   if (!signed || signed.length > 24000) return undefined;
   const environments = new Set<Environment>();
   if (enabled()) environments.add(environment());
@@ -60,8 +66,15 @@ export async function identify(req: Request): Promise<AppleIdentity | undefined>
   let lastError: unknown;
   for (const env of environments) {
     try {
-      const app = await apple(env).verifyAndDecodeAppTransaction(signed);
-      if (app.appTransactionId) return { id: app.appTransactionId, environment: env };
+      if (app) {
+        const { appTransactionId } = await apple(env).verifyAndDecodeAppTransaction(signed);
+        if (appTransactionId) return { id: appTransactionId, environment: env };
+      } else {
+        const { appTransactionId, productId } = await apple(env).verifyAndDecodeTransaction(signed);
+        if (appTransactionId && productId && Object.values(products).includes(productId)) {
+          return { id: appTransactionId, environment: env };
+        }
+      }
     } catch (error) { lastError = error; }
   }
   if (lastError) throw lastError;

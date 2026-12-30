@@ -20,20 +20,35 @@ enum CanopyStoreKit {
         try await Product.products(for: CanopyAIPlan.allCases.map(productID))
     }
 
+    /// The purchase just made, which may not be among the current entitlements yet.
+    static var latestPurchase: String?
+
+    /// Some devices, App Review's among them, can't get the app's own receipt. A signed purchase names the same
+    /// customer, so it is sent instead when there is one.
     static func applyProof(to request: inout URLRequest) async throws {
         guard !isPreview else { return }
-        let proof = try await AppTransaction.shared
-        _ = try proof.payloadValue
-        request.setValue(proof.jwsRepresentation, forHTTPHeaderField: "X-Apple-App-Transaction")
+        do {
+            let proof = try await AppTransaction.shared
+            _ = try proof.payloadValue
+            request.setValue(proof.jwsRepresentation, forHTTPHeaderField: "X-Apple-App-Transaction")
+        } catch {
+            var purchase = latestPurchase
+            if purchase == nil { purchase = await entitlement() }
+            guard let purchase else { throw error }
+            request.setValue(purchase, forHTTPHeaderField: "X-Apple-Transaction")
+        }
     }
 
-    static func hasEntitlement() async -> Bool {
+    static func hasEntitlement() async -> Bool { await entitlement() != nil }
+
+    /// The active subscription, as signed by Apple.
+    private static func entitlement() async -> String? {
         for await result in StoreKit.Transaction.currentEntitlements {
             if case .verified(let transaction) = result,
                CanopyAIPlan.allCases.contains(where: { productID($0) == transaction.productID }),
-               transaction.revocationDate == nil, !transaction.isUpgraded { return true }
+               transaction.revocationDate == nil, !transaction.isUpgraded { return result.jwsRepresentation }
         }
-        return false
+        return nil
     }
 
     struct Status: Decodable {

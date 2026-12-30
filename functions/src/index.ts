@@ -1,5 +1,5 @@
 import { describe, enabled, oldApp, oldAppsFree, sandboxEnabled, logDescription, withAccess } from "./aiAccess.js";
-import { accountFor, identify, createAccessEndpoint, type AppleIdentity } from "./appleSubscriptions.js";
+import { accountFor, identify, createAccessEndpoint, sendsProof, type AppleIdentity } from "./appleSubscriptions.js";
 export { appStoreNotifications, appStoreSandboxNotifications } from "./appleSubscriptions.js";
 import { onRequest, Request } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
@@ -246,10 +246,10 @@ async function verifyAIRequestIdentity(req: HttpRequest, proof: AppleProof = "re
 
   let apple: AppleIdentity | undefined;
   // A proof that is sent but fails verification is refused, never treated as an old app.
-  const isOldApp = proof === "optionalForOldApps" && oldAppsFree() && !req.get("X-Apple-App-Transaction");
+  const isOldApp = proof === "optionalForOldApps" && oldAppsFree() && !sendsProof(req);
   if (proof !== "unused" && (enabled() || sandboxEnabled())) {
     try { apple = await identify(req); } catch { /* Unverified proofs cannot grant access. */ }
-    const showsPlansOnly = proof === "optionalForStatus" && !req.get("X-Apple-App-Transaction");
+    const showsPlansOnly = proof === "optionalForStatus" && !sendsProof(req);
     if (enabled() && !apple && !isOldApp && !showsPlansOnly) return { ok: false, status: 401, error: "Refresh your App Store transaction." };
   }
   const ipAddress = extractClientIp(req);

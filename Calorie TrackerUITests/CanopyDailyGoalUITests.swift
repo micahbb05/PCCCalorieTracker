@@ -212,6 +212,120 @@ final class CanopyDailyGoalUITests: XCTestCase {
         picture("27-missing-own-goals")
     }
 
+    private func fillInDetails(_ app: XCUIApplication) {
+        for (field, text) in [("Age", "35"), ("Height, feet", "5"), ("Height, inches", "10"), ("Weight", "180")] {
+            let box = app.textFields.matching(NSPredicate(format: "label ENDSWITH %@", field)).firstMatch
+            XCTAssertTrue(box.waitForExistence(timeout: 5), field)
+            box.tap()
+            box.typeText(text)
+        }
+        app.buttons["Male"].firstMatch.tap()
+    }
+
+    private func see(_ title: String, _ app: XCUIApplication, skips: Bool? = nil, line: UInt = #line) {
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title, line: line)
+        sleep(1)
+        if let skips { XCTAssertEqual(app.buttons["Skip"].exists, skips, "Skip on \(title)", line: line) }
+    }
+
+    private func redoSetup(_ app: XCUIApplication) {
+        app.tabBars.buttons["Goals"].tap()
+        XCTAssertTrue(app.buttons["Settings"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Settings"].firstMatch.tap()
+        let about = button("About & setup", app)
+        for _ in 0..<4 where !about.waitForExistence(timeout: 2) || !about.isHittable { app.swipeUp() }
+        about.tap()
+        tap("Go through setup again", app)
+    }
+
+    /// Someone whose phone already shares steps changes to Follows activity.
+    func testFollowingActivityWhenAlreadyShared() {
+        let app = XCUIApplication()
+        app.launchEnvironment = [
+            "APP_UI": "canopy", "FRESH_START": "1", "HEALTH_ACTIVITY": "210,260,640,240,480,280,720,190,300,610,220,510,260,700",
+        ]
+        app.launchArguments = [
+            "-hasCompletedOnboarding", "YES", "-whatsNewSeen", "2.0", "-sharesFoods", "NO",
+            "-bmrSourceRaw", "manual", "-manualBMRCalories", "1800",
+        ]
+        app.launch()
+        tap("Goals", app)
+        tap("Daily goal", app)
+        tap("My own number", app)
+        XCTAssertTrue(button("My own number", app).isSelected)
+        tap("Follows activity", app)
+        sleep(2)
+        XCTAssertTrue(button("Follows activity", app).isSelected)
+        XCTAssertFalse(message(in: app).exists)
+        picture("28-already-shared")
+    }
+
+    /// A whole first setup typed by hand, then setup again from Settings: Skip throughout, and an empty measured number.
+    func testRedoingSetup() {
+        let welcome = "Choose a daily calorie target or let it adjust with your activity."
+        let app = XCUIApplication()
+        app.launchEnvironment = ["APP_UI": "canopy", "FRESH_START": "1", "HEALTH_ANSWER": "decline"]
+        app.launch()
+        see(welcome, app, skips: false)
+        tap("Enter details manually", app)
+        see("About you", app, skips: false)
+        fillInDetails(app)
+        tap("Continue", app)
+        see("What’s your goal?", app, skips: false)
+        tap("Continue", app)
+        see("Should your goal follow your activity?", app, skips: false)
+        tap("Continue", app)
+        see("What matters to you?", app, skips: true)
+        app.buttons["Skip"].tap()
+        see("You’re all set.", app)
+        tap("Start tracking", app)
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+
+        redoSetup(app)
+        see(welcome, app, skips: true)
+        picture("29-redo-welcome")
+        tap("Continue", app)
+        see("About you", app, skips: true)
+        picture("30-redo-details")
+        tap("I know my measured", app)
+        sleep(1)
+        picture("31-redo-measured-empty")
+        tap("Continue", app)
+        XCTAssertTrue(app.staticTexts["Add your measured calories to continue."].waitForExistence(timeout: 5), "It wasn't empty")
+        let box = app.textFields.firstMatch
+        box.tap()
+        box.typeText("1650")
+        picture("32-redo-measured-typed")
+        tap("Continue", app)
+        see("What’s your goal?", app, skips: true)
+        tap("Continue", app)
+        see("Should your goal follow your activity?", app, skips: true)
+        tap("Continue", app)
+        see("What matters to you?", app, skips: true)
+        tap("Continue", app)
+        see("Pick your color", app, skips: true)
+        tap("Continue", app)
+        see("Do you eat at PCC?", app, skips: true)
+        tap("Not now", app)
+        see("Share the foods you add?", app, skips: true)
+        app.buttons["Skip"].tap()
+        see("You’re all set.", app)
+        tap("Start tracking", app)
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+
+        // Someone's own number is still offered back.
+        redoSetup(app)
+        see(welcome, app, skips: true)
+        tap("Continue", app)
+        see("About you", app, skips: true)
+        XCTAssertEqual(app.textFields.firstMatch.value as? String, "1650")
+        picture("33-redo-measured-kept")
+        app.buttons["Skip"].tap()
+        see("You’re all set.", app)
+        tap("Start tracking", app)
+        XCTAssertTrue(app.tabBars.buttons["Progress"].waitForExistence(timeout: 10))
+    }
+
     func testGoalsPage() {
         let app = XCUIApplication()
         app.launchEnvironment = ["APP_UI": "canopy", "FRESH_START": "1", "HEALTH_ANSWER": "allow"]

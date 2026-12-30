@@ -14,7 +14,6 @@ extension ContentView {
             caloriesEaten: totalCalories,
             caloriesBurned: burnedCaloriesToday,
             goalType: goalTypeForDay(todayDayIdentifier),
-            canLogExercise: isCurrentDevicePrimaryHealthSource,
             protein: activeNutrients.contains { $0.key == "g_protein" }
                 ? CanopyProteinToday(eaten: totalNutrient(for: "g_protein"), goal: goalForNutrient("g_protein")) : nil,
             otherNutrients: activeNutrients.filter { $0.key != "g_protein" }.map {
@@ -56,7 +55,6 @@ extension ContentView {
         case .camera: openCanopyCamera()
         case .barcode: openAddDestination(.barcode)
         case .manual: canopy.sheet = .manual
-        case .exercise: if isCurrentDevicePrimaryHealthSource { isAddExerciseSheetPresented = true }
         }
     }
 

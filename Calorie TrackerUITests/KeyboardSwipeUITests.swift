@@ -88,7 +88,10 @@ final class KeyboardSwipeUITests: XCTestCase {
     @MainActor
     func testExerciseSheet() {
         launch()
-        app.buttons["Add exercise"].tap()
+        app.buttons["Today"].firstMatch.tap()
+        let exercise = app.buttons["Add exercise"].firstMatch
+        for _ in 0..<8 where !exercise.isHittable { app.swipeUp(velocity: .slow) }
+        exercise.tap()
         let cancel = app.buttons["Cancel"].firstMatch
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
         let field = app.textFields.element(boundBy: app.textFields.count - 1)

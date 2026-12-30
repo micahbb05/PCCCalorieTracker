@@ -371,8 +371,16 @@ extension ContentView {
         let steps = isCanopyDayToday ? stepActivityService.todayStepCount : burn == nil ? 0 : past?.steps ?? 0
         let walking = isCanopyDayToday ? effectiveActivityCaloriesToday : burn?.walking ?? 0
         let total = changes.applied(to: logged).reduce(0) { $0 + $1.calories } + (steps > 0 ? walking : 0)
-        if !logged.isEmpty || steps > 0 || (isCanopyDayToday && isUsingSyncedHealthFallback) {
-            CanopySectionTitle(title: "Activity", detail: "\(total.formatted()) cal")
+        let hasActivity = !logged.isEmpty || steps > 0
+        // Always there today, as exercise is added from its last row.
+        if hasActivity || isCanopyDayToday {
+            CanopySectionTitle(title: "Activity", detail: hasActivity ? "\(total.formatted()) cal" : nil)
+            if !hasActivity, !isUsingSyncedHealthFallback {
+                Text("Your workouts and steps show up here.")
+                    .font(.subheadline)
+                    .foregroundStyle(Canopy.secondary)
+                    .listRowSeparator(.hidden)
+            }
             ForEach(logged.sorted { $0.createdAt > $1.createdAt }) { exercise in
                 let isOwn = own.contains { $0.id == exercise.id }
                 let corrected = isOwn ? nil : changes.calories(for: exercise.id)
@@ -413,6 +421,9 @@ extension ContentView {
                 )
                 .accessibilityElement(children: .combine)
             }
+            if isCanopyDayToday {
+                CanopyAddExerciseRow { isAddExerciseSheetPresented = true }
+            }
             if isCanopyDayToday, isUsingSyncedHealthFallback {
                 Text("Activity is synced from your iPhone.")
                     .font(.footnote)
@@ -433,6 +444,30 @@ extension ContentView {
             CanopyMealSplit(split: split)
                 .listRowSeparator(.hidden)
         }
+    }
+}
+
+/// The last row of today's activity. Its plus is glass, where the rows above have their symbols.
+private struct CanopyAddExerciseRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "plus")
+                    .font(.body.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .frame(width: 38, height: 38)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .accessibilityHidden(true)
+                Text("Add exercise").canopyLineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Canopy.accent)
+            .contentShape(.rect)
+        }
+        .canopyTap(.plain)
+        .listRowSeparator(.hidden, edges: .bottom)
     }
 }
 

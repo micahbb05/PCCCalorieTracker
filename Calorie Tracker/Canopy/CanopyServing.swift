@@ -40,7 +40,8 @@ struct CanopyUnit {
     }
 
     func nextAmount(after amount: Double) -> Double {
-        if let nudge { return amount + nudge }
+        // From below the first step, land on it. Miles went 0.1, 0.6, 1.1 instead of 0.5 and 1.
+        if let nudge { return amount < nudge ? nudge : amount + nudge }
         if amount < 0.25 { return 0.25 }
         if amount < 0.5 { return 0.5 }
         return amount.rounded(.down) + 1

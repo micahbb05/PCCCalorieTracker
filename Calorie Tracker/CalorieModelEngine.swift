@@ -73,14 +73,17 @@ enum CalorieModelEngine {
         return max(Int((weightKg * meters / 1000 * netWalkingCaloriesPerKgPerKm).rounded()), 0)
     }
 
-    /// Step calories already covered by logged exercise (a run's steps, for example).
+    /// Step calories already covered by exercise: a run's steps, or those taken while lifting or on a hike.
     static func reclassifiedWalkingCalories(
         exercises: [ExerciseEntry],
         stepCalories: Int,
         profile: BMRProfile?
     ) -> Int {
         let requested = exercises.reduce(0) { total, entry in
-            guard entry.exerciseType == .running else { return total + max(entry.reclassifiedWalkingCalories, 0) }
+            guard entry.exerciseType == .running else {
+                // Never more than the workout itself, or adding one would lower the day's total.
+                return total + min(max(entry.reclassifiedWalkingCalories, 0), max(entry.calories, 0))
+            }
             let inferred = ExerciseCalorieService.walkingEquivalentCalories(
                 type: .running,
                 durationMinutes: entry.durationMinutes,

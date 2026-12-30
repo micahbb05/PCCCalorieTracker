@@ -168,8 +168,10 @@ final class CanopyLargeTextUITests: XCTestCase {
         picture("52-goals")
         app.swipeUp(velocity: .slow)
         picture("53-goals-more")
-        tap(app.buttons["Add"].firstMatch, in: app)
-        tap(app.buttons["Add exercise"].firstMatch, in: app)
+        tap(app.buttons["Today"].firstMatch, in: app)
+        let exercise = app.buttons["Add exercise"].firstMatch
+        for _ in 0..<8 where !exercise.isHittable { app.swipeUp(velocity: .slow) }
+        tap(exercise, in: app)
         picture("54-exercise")
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Search on navy, with barcode inside it and one button beside it.
+/// Search on navy, with barcode inside it and the camera beside it.
 struct CanopySearchBar: View {
     @Binding var text: String
     let common: CanopyCommonSearch
@@ -8,8 +8,8 @@ struct CanopySearchBar: View {
     let onSubmit: () -> Void
     let onBarcode: () -> Void
     let onPhoto: () -> Void
-    /// Takes the camera's place, where the plus is the camera.
-    var onManual: (() -> Void)?
+    /// Not where the plus is the camera.
+    var showsPhoto = true
     @Environment(\.dynamicTypeSize) private var typeSize
     private var isLocked: Bool { CanopyAIAccess.shared.isLocked }
     @Environment(\.canopyPad) private var pad
@@ -118,17 +118,8 @@ struct CanopySearchBar: View {
             .background { Color.clear.glassEffect(.regular.interactive(), in: .capsule) }
 
             // Large words need the whole bar once something is typed.
-            if common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
-                Group {
-                    if let onManual {
-                        Button("Enter manually", systemImage: "square.and.pencil", action: { Haptics.impact(.light); onManual() })
-                            .labelStyle(CanopyRoundGlass())
-                            .accessibilityLabel("Enter manually")
-                    } else {
-                        photoButton
-                    }
-                }
-                .transition(.opacity)
+            if showsPhoto, common.scope == nil && (!typeSize.isAccessibilitySize || text.isEmpty) {
+                photoButton.transition(.opacity)
             }
         }
         .buttonStyle(.plain)

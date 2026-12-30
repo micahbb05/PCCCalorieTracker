@@ -17,6 +17,9 @@ extension ContentView {
             canLogExercise: isCurrentDevicePrimaryHealthSource,
             protein: activeNutrients.contains { $0.key == "g_protein" }
                 ? CanopyProteinToday(eaten: totalNutrient(for: "g_protein"), goal: goalForNutrient("g_protein")) : nil,
+            otherNutrients: activeNutrients.filter { $0.key != "g_protein" }.map {
+                CanopyNutrientToday(nutrient: $0, eaten: totalNutrient(for: $0.key), goal: goalForNutrient($0.key))
+            },
             openingMeal: genericMealGroup(for: Date()),
             mealNow: { genericMealGroup(for: Date()) },
             libraryVersion: canopyLibraryVersion,

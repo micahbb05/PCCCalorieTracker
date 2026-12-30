@@ -19,6 +19,8 @@ struct CanopyAddView: View {
     let canLogExercise: Bool
     /// Nil when protein isn't tracked.
     let protein: CanopyProteinToday?
+    /// The rest of what is tracked, for the panel beside the foods on an iPad.
+    let otherNutrients: [CanopyNutrientToday]
     let openingMeal: MealGroup
     /// The meal for this moment, checked again each minute while the page is open.
     let mealNow: () -> MealGroup
@@ -243,7 +245,8 @@ struct CanopyAddView: View {
     private var header: some View {
         CanopyLeftHeader(
             caloriesLeftNow: caloriesLeft, caloriesEaten: caloriesEaten, calorieGoal: calorieGoal,
-            caloriesBurned: caloriesBurned, goalType: goalType, protein: protein, picked: picked,
+            caloriesBurned: caloriesBurned, goalType: goalType, protein: protein,
+            otherNutrients: otherNutrients, picked: picked,
             draft: amountDraft
         )
     }

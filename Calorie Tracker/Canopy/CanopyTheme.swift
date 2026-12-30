@@ -68,6 +68,8 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     /// of rows below the screen and corrects itself as they appear, which makes the first scroll stick and jump.
     /// Its rows bring their own space and lines with `canopyStillRow`.
     var isStill = false
+    /// On an upright iPad, puts the header across the top however wide the iPad is, and lets it and the rows fill the width.
+    var fillsUprightPad = false
     /// Keep the dark bar scheme active while the window switches appearance.
     var usesSolidBar = false
     /// Goes over the rows when the header is beside them. The page puts it at the top itself otherwise.
@@ -85,8 +87,9 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     @Environment(\.canopyPad) private var pad
 
     /// The header stays beside the rows, even where it would make way for them on a smaller screen.
-    private var hasPane: Bool { pad?.isWide == true && Header.self != EmptyView.self }
-    private var margin: CGFloat { pad?.margin(column: isStill ? CanopyPad.pageWidth : CanopyPad.columnWidth, besidePane: hasPane) ?? 0 }
+    private var hasPane: Bool { pad?.isWide == true && !fillsPad && Header.self != EmptyView.self }
+    private var fillsPad: Bool { fillsUprightPad && pad?.isUpright == true }
+    private var margin: CGFloat { fillsPad ? 0 : pad?.margin(column: isStill ? CanopyPad.pageWidth : CanopyPad.columnWidth, besidePane: hasPane) ?? 0 }
     private var headerIsRow: Bool { showsHeader && !hasPane }
 
     var body: some View {
@@ -219,7 +222,7 @@ struct CanopyScreen<Header: View, Rows: View>: View {
     private var headerRow: some View {
         headerContent
             .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
-            .frame(maxWidth: pad == nil ? .infinity : CanopyPad.columnWidth - 40)
+            .frame(maxWidth: pad == nil || fillsPad ? .infinity : CanopyPad.columnWidth - 40)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 20)
             .padding(.top, 4)

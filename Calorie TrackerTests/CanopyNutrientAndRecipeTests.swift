@@ -4,6 +4,18 @@ import XCTest
 /// Where a day's nutrients came from, recipes made from picked foods, and copies of recipes.
 @MainActor
 final class CanopyNutrientAndRecipeTests: XCTestCase {
+    func testWhatIsLeftOfANutrientOnlyGoesOverALimit() {
+        func left(_ key: String, _ eaten: Int, _ planned: Int) -> CanopyNutrientToday.Left {
+            CanopyNutrientToday(nutrient: NutrientCatalog.definition(for: key), eaten: eaten, goal: 100).left(planned: planned)
+        }
+        XCTAssertEqual(left("mg_sodium", 60, 30), .left(10))
+        XCTAssertEqual(left("mg_sodium", 60, 40), .left(0))
+        XCTAssertEqual(left("mg_sodium", 60, 55), .over(15))
+        XCTAssertEqual(left("g_carbs", 60, 30), .left(10))
+        XCTAssertEqual(left("g_carbs", 60, 40), .reached)
+        XCTAssertEqual(left("g_carbs", 60, 55), .reached)
+    }
+
     private func entry(_ name: String, _ nutrients: [String: Int]) -> MealEntry {
         MealEntry(id: UUID(), name: name, calories: 100, nutrientValues: nutrients, createdAt: Date(), mealGroup: .lunch)
     }

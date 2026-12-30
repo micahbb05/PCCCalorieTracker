@@ -1,9 +1,9 @@
 import HealthKit
 import SwiftUI
 
-/// Setup in six steps: body details, goal, nutrients, color, PCC menu, sharing. The header shows the calories they work out to.
+/// Setup in seven steps: body details, goal, activity, nutrients, color, PCC menu, sharing. The header shows the calories they work out to.
 struct CanopySetup {
-    enum Step: Hashable { case details, goal, nutrients, color, menu, sharing, review }
+    enum Step: Hashable { case details, goal, activity, nutrients, color, menu, sharing, review }
 
     /// Where the numbers for calories burned at rest come from. Nil until someone chooses.
     enum Source { case health, details, measured }
@@ -20,6 +20,13 @@ struct CanopySetup {
     var isReplay = false
     /// Continue was tapped before every detail was usable.
     var showsMissingDetails = false
+    /// Nothing has been logged or planned before, so setup picks where to start.
+    var isNew = false
+    var hasPlan = false
+    /// The goal follows activity or stays the same because of what was picked, not where setup started.
+    var hasSeenActivity = false
+    /// Resting burn and activity on recent days in Apple Health.
+    var recentDays: [(resting: Int, activity: Int)] = []
     /// Nutrients that had a goal when setup opened.
     var savedGoals: Set<String> = []
     /// Nutrients whose goal was changed in setup.
@@ -175,25 +182,6 @@ private struct CanopyHeightRow: View {
     }
 }
 
-private struct CanopyActivityRow: View {
-    @Binding var level: TDEEActivityLevel
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        CanopyStackingRow {
-            Text("Activity").accessibilityHidden(true)
-            CanopyRowSpacer()
-            Picker("Activity", selection: $level) {
-                ForEach(TDEEActivityLevel.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            // The menu otherwise takes less width than its longest choices need, and wraps them.
-            .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
-        }
-    }
-}
-
 extension ContentView {
 
     var canopyOnboarding: some View {
@@ -203,17 +191,18 @@ extension ContentView {
                     switch step {
                     case .details: AnyView(canopySetupBody)
                     case .goal: AnyView(canopySetupGoal)
+                    case .activity: AnyView(canopySetupActivity)
                     case .nutrients: AnyView(canopySetupNutrients.toolbar { canopySetupSkip(from: .nutrients) })
                     case .color:
-                        AnyView(CanopyColorPage(progress: .init(step: 4)) { continueCanopySetup(from: .color, to: .menu) }
+                        AnyView(CanopyColorPage(progress: .init(step: 5)) { continueCanopySetup(from: .color, to: .menu) }
                             .toolbar { canopySetupSkip(from: .color) })
                     case .menu:
-                        AnyView(CanopyMenuQuestion(progress: .init(step: 5), isReturning: false) {
+                        AnyView(CanopyMenuQuestion(progress: .init(step: 6), isReturning: false) {
                             continueCanopySetup(from: .menu, to: .sharing)
                         }
                         .toolbar { canopySetupSkip(from: .menu) })
                     case .sharing:
-                        AnyView(CanopySharingQuestion(progress: .init(step: 6)) { _ in
+                        AnyView(CanopySharingQuestion(progress: .init(step: 7)) { _ in
                             continueCanopySetup(from: .sharing, to: .review)
                         }
                         .toolbar { canopySetupSkip(from: .sharing) })
@@ -241,7 +230,7 @@ extension ContentView {
         canopy.setup.path.append(next)
     }
 
-    /// The calorie goal needs the first two steps, so only the ones after them can be skipped.
+    /// The calorie goal needs the first three steps, so only the ones after them can be skipped.
     private func canopySetupSkip(from step: CanopySetup.Step) -> some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Button("Skip") { continueCanopySetup(from: step, to: .review) }
@@ -332,6 +321,7 @@ extension ContentView {
                 }
                 canopy.setup.showsMissingDetails = false
                 saveCanopyBody()
+                startCanopyPlan()
                 canopy.setup.path = [.details, .goal]
             }
         }
@@ -402,51 +392,155 @@ extension ContentView {
     // MARK: - Your goal
 
     private var canopySetupGoal: some View {
-        let weight = caloriePlanningMode == .weightGoal
-        return AlpinePage(progress: .init(step: 2), title: "Your daily goal", detail: weight
-                          ? "Choose your weekly pace and usual activity."
-                          : goalType == .fixed ? "Keep the same calorie target every day." : "Your target adjusts with the calories you burn.") {
-            if weight {
-                canopySetupWeightGoal
+        let isOwn = canopyBasis == .fixed
+        let direction = canopyDirection
+        return AlpinePage(progress: .init(step: 2), title: isOwn ? "Set your own calories" : "What’s your goal?") {
+            if isOwn {
+                CanopyGoalAmount(
+                    title: "Calories each day", unit: "calories every day",
+                    value: Binding(get: { Double(storedFixedGoalCalories) }, set: { storedFixedGoalCalories = Int($0.rounded()) }),
+                    range: 800...6000, step: 50, onPreview: { canopy.goalPreview = $0 }
+                )
             } else {
-                Picker("Goal", selection: $goalTypeRaw) {
-                    ForEach(GoalType.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                VStack(spacing: 10) {
+                    canopySetupDirection(.lose, "Lose weight", "arrow.down.right")
+                    canopySetupDirection(.maintain, "Maintain weight", "equal")
+                    canopySetupDirection(.gain, "Gain weight", "arrow.up.right")
                 }
-                .canopySegmented()
-                .sensoryFeedback(.selection, trigger: goalTypeRaw)
-                switch goalType {
-                case .deficit: AlpineAmount(title: "Daily deficit", value: $storedDeficitCalories)
-                case .surplus: AlpineAmount(title: "Daily surplus", value: $storedSurplusCalories)
-                case .fixed: AlpineAmount(title: "Daily intake", value: $storedFixedGoalCalories, range: 800...6000)
-                }
-                if goalType != .fixed {
-                    Toggle("Different goal on some days", isOn: $useWeekendDeficit)
-                    if useWeekendDeficit {
-                        CanopyWeekdayPicker(days: $differentGoalDays) { withAnimation(.snappy) { useWeekendDeficit = false } }
-                        CanopyNumberRow(
-                            title: goalType == .surplus ? "Surplus on these days" : "Deficit on these days", unit: "cal",
-                            value: Binding(get: { storedWeekendDeficitCalories }, set: { storedWeekendDeficitCalories = min($0, 2500) })
-                        )
+                if direction == .maintain {
+                    Text("Eat about what you burn and hold your weight steady.")
+                        .foregroundStyle(Canopy.headSecondary)
+                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.center)
+                } else {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("How fast?").font(.headline).accessibilityAddTraits(.isHeader)
+                        canopyPaceControl { canopy.goalPreview = $0 }
                     }
                 }
             }
-            alpineTarget
-            if !weight, goalType != .fixed, healthKitService.authorizationState == .notConnected {
-                Button("Connect Apple Health to count activity") { Task { await requestUnifiedHealthAccessAndRefresh() } }
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            Button(weight ? "Set calories myself" : "Plan by weight instead") {
+            Button(isOwn ? "Help me choose instead" : "Set my own calories") {
                 Haptics.impact(.light)
-                caloriePlanningModeRaw = (weight ? CaloriePlanningMode.calorieBased : .weightGoal).rawValue
+                dismissKeyboard()
+                saveCanopyGoalPreview()
+                withAnimation(.snappy) { isOwn ? setCanopyBasis(.weighIns) : setOwnCanopyCalories() }
             }
+            .foregroundStyle(Canopy.arc)
             .frame(maxWidth: .infinity, minHeight: 44)
         }
         .alpineBar {
             AlpineAction(title: "Continue") {
+                dismissKeyboard()
+                saveCanopyGoalPreview()
                 normalizeTrackingState()
-                canopy.setup.path = [.details, .goal, .nutrients]
+                guard canopyBasis != .fixed else { return canopy.setup.path = [.details, .goal, .nutrients] }
+                if canopy.setup.isNew, !canopy.setup.hasSeenActivity {
+                    setCanopyBasis(canopyHasHealth ? .burned : .weighIns)
+                }
+                canopy.setup.hasSeenActivity = true
+                canopy.setup.path = [.details, .goal, .activity]
             }
         }
+    }
+
+    private func canopySetupDirection(_ direction: CanopyDirection, _ title: String, _ symbol: String) -> some View {
+        CanopyChoiceCard(title: title, symbol: symbol, isSelected: canopyDirection == direction) {
+            dismissKeyboard()
+            withAnimation(.snappy) { setCanopyDirection(direction) }
+        }
+    }
+
+    private func setOwnCanopyCalories() {
+        // Someone new starts from what the app would have picked.
+        if canopy.setup.isNew { storedFixedGoalCalories = min(max((weightGoalPlan.calories + 25) / 50 * 50, 800), 6000) }
+        setCanopyBasis(.fixed)
+    }
+
+    // MARK: - Following activity
+
+    private var canopySetupActivity: some View {
+        let isConnected = canopyHasHealth
+        let follows = canopyBasis == .burned
+        return AlpinePage(progress: .init(step: 3), title: "Should your goal follow your activity?") {
+            VStack(alignment: .leading, spacing: 10) {
+                CanopyChoiceCard(
+                    title: "Yes, adjust it each day", detail: canopyFollowsActivityDetail, isSelected: follows
+                ) { withAnimation(.snappy) { setCanopyBasis(.burned) } } picture: { CanopyWeekOfGoals(followsActivity: true) }
+                CanopyChoiceCard(
+                    title: "No, keep it the same", detail: "One goal, based on your usual activity.", isSelected: !follows
+                ) { withAnimation(.snappy) { setCanopyBasis(.weighIns) } } picture: { CanopyWeekOfGoals(followsActivity: false) }
+                if !follows {
+                    CanopyUsualActivityRow(level: canopyUsualActivity, isFromHealth: canopyIsActivityFromHealth)
+                }
+                if follows, !isConnected {
+                    Button { Task { await requestUnifiedHealthAccessAndRefresh() } } label: {
+                        Text("\(Text("Connect Apple Health").fontWeight(.semibold).foregroundStyle(Canopy.arc)) to count your steps too.")
+                            .font(.subheadline)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .canopyTap(.plain)
+                    .padding(.horizontal, 4)
+                }
+            }
+            CanopyWeighInNote().padding(.horizontal, 4)
+        }
+        .task(id: isConnected) { await readCanopySetupActivity() }
+        .alpineBar {
+            canopySetupResult
+            AlpineAction(title: "Continue") { continueCanopySetup(from: .activity, to: .nutrients) }
+        }
+    }
+
+    /// What the choice comes to.
+    private var canopySetupResult: some View {
+        let result = canopySetupGoalText
+        return CanopyStackingRow(alignment: .firstTextBaseline) {
+            Text(result.title).foregroundStyle(Canopy.headSecondary)
+            CanopyRowSpacer(minLength: 12)
+            Text("\(result.calories) cal")
+                .font(.title2.weight(.semibold))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: 548)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var canopySetupGoalText: (title: String, calories: String) {
+        guard canopyBasis == .burned else { return ("Your daily goal", weightGoalPlan.calories.formatted()) }
+        let pace = canopyPace, resting = resolvedBMRCalories, adjustment = burnAdjustment
+        func goal(_ activity: Int) -> Double {
+            max(Double(adjustment.burned(formula: resting + activity, resting: resting)) + pace, 1)
+        }
+        let days = canopy.setup.recentDays.map(\.activity).sorted()
+        guard days.count >= 7 else { return ("Before exercise", Int(goal(0).rounded()).formatted()) }
+        // Leaves out the few quietest and busiest days.
+        let edge = Int((Double(days.count) * 0.15).rounded())
+        let ends = [days[edge], days[days.count - 1 - edge]].map { (Int((goal($0) / 10).rounded()) * 10).formatted() }
+        return ("Most days", ends[0] == ends[1] ? ends[0] : ends.joined(separator: "–"))
+    }
+
+    private func readCanopySetupActivity() async {
+        guard canopyHasHealth, canopy.setup.recentDays.isEmpty,
+              let first = trailingDayIdentifiers(endingAt: Date(), count: 28, endingOffsetDays: 1).first else { return }
+        #if DEBUG
+        let test = Self.activityForTests?.map { (resting: resolvedBMRCalories, activity: $0) }
+        #else
+        let test: [(resting: Int, activity: Int)]? = nil
+        #endif
+        let days: [(resting: Int, activity: Int)]
+        if let test { days = test } else { days = await measuredHistory(from: first).map { Array($0.values) } ?? [] }
+        guard !days.isEmpty, !hasCompletedOnboarding else { return }
+        withAnimation(.snappy) { canopy.setup.recentDays = days }
+        guard weightGoalState.hasPickedActivity != true, weightGoalState.estimateConfidence == .starting,
+              let level = TDEEActivityLevel.matching(canopy.setup.recentDays) else { return }
+        weightGoalState.activityLevel = level
+        weightGoalState.hasPickedActivity = false
+        weightGoalState.estimatedTDEECalories = nil
     }
 
     private var alpineTarget: some View {
@@ -472,61 +566,11 @@ extension ContentView {
         .background(.white.opacity(0.08), in: .rect(cornerRadius: 22))
     }
 
-    @ViewBuilder
-    private var canopySetupWeightGoal: some View {
-        let change = canopySetupWeeklyChange
-        let direction = change < 0 ? -1 : (change > 0 ? 1 : 0)
-        Picker("Weight goal", selection: Binding(
-            get: { direction },
-            set: { setCanopySetupChange(Double($0) * (change == 0 ? ($0 > 0 ? 0.5 : 1) : abs(change))) }
-        )) {
-            Text("Lose").tag(-1)
-            Text("Maintain").tag(0)
-            Text("Gain").tag(1)
-        }
-        .canopySegmented()
-        .listRowSeparator(.hidden)
-        .sensoryFeedback(.selection, trigger: change)
-        if direction != 0 {
-            let pace = "\(abs(change).formatted(.number.precision(.fractionLength(0...2)))) lb a week"
-            CanopyStackingRow(spacing: 12) {
-                Text("How fast").accessibilityHidden(true)
-                CanopyRowSpacer()
-                Text(pace).foregroundStyle(Canopy.headSecondary).monospacedDigit().accessibilityHidden(true)
-                Stepper("How fast", value: Binding(
-                    get: { abs(change) },
-                    set: { setCanopySetupChange(Double(direction) * min(max(($0 * 4).rounded() / 4, 0.25), 2)) }
-                ), in: 0.25...2, step: 0.25)
-                .labelsHidden()
-                .accessibilityValue(pace)
-            }
-        }
-        if weightGoalState.estimateConfidence == .starting {
-            CanopyActivityRow(level: Binding(
-                get: { weightGoalState.activityLevel },
-                set: { level in
-                    weightGoalState.activityLevel = level
-                    // Worked out again from the new level.
-                    weightGoalState.estimatedTDEECalories = nil
-                }
-            ))
-            Text("\(weightGoalState.activityLevel.detail). This is a starting point; it adjusts as you log food and weigh in.")
-                .font(.footnote)
-                .foregroundStyle(Canopy.headSecondary)
-                .listRowSeparator(.hidden)
-        }
-    }
-
     private var canopySetupReferenceWeight: Double {
         max(weightGoalState.trendWeightPounds ?? effectiveHealthProfile.map { Double($0.weightPounds) } ?? 170, 1)
     }
 
-    private var canopySetupWeeklyChange: Double {
-        let pounds = resolvedWeeklyWeightGoalPounds(referenceWeight: canopySetupReferenceWeight)
-        return abs(pounds) < 0.005 ? 0 : pounds
-    }
-
-    private func setCanopySetupChange(_ pounds: Double) {
+    func setCanopySetupChange(_ pounds: Double) {
         weightGoalState.weeklyChangePounds = pounds
         weightGoalState.weeklyRateFraction = pounds / canopySetupReferenceWeight
     }
@@ -535,7 +579,7 @@ extension ContentView {
 
     private var canopySetupNutrients: some View {
         let suggested = canopySetupMacros
-        return AlpinePage(progress: .init(step: 3), title: "What matters to you?", detail: "Choose what to track alongside calories. You can change this anytime.") {
+        return AlpinePage(progress: .init(step: 4), title: "What matters to you?", detail: "Choose what to track alongside calories. You can change this anytime.") {
             VStack(alignment: .leading, spacing: 0) {
                 CanopyNutrientChoices(
                     nutrients: availableNutrients, trackedKeys: $trackedNutrientKeys, isSetup: true,
@@ -717,6 +761,19 @@ extension ContentView {
             }
         }
         canopy.setup = setup
+    }
+
+    /// Where someone new starts. Not until the goal page, because saved data may still be loading when setup opens.
+    private func startCanopyPlan() {
+        guard !canopy.setup.hasPlan else { return }
+        canopy.setup.hasPlan = true
+        canopy.setup.isNew = !canopy.setup.isReplay && dailyEntryArchive.values.allSatisfy(\.isEmpty)
+        guard canopy.setup.isNew else { return }
+        caloriePlanningModeRaw = CaloriePlanningMode.weightGoal.rawValue
+        storedPaceUnitRaw = WeightPace.Unit.pounds.rawValue
+        setCanopySetupChange(-1)
+        weightGoalState.activityLevel = .lightlyActive
+        weightGoalState.estimatedTDEECalories = nil
     }
 
     /// Opens setup again, on the current plan.

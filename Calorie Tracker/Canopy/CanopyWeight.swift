@@ -236,7 +236,7 @@ struct CanopyWeightPage: View {
                 HStack(spacing: 10) {
                     if isRefreshing { ProgressView() }
                     Text(trend.latest == nil
-                        ? "Weigh-ins from Apple Health show up here."
+                        ? "Your weigh-ins show up here. Tap + to add one."
                         : "There are no weigh-ins in this time.")
                         .font(.subheadline)
                         .foregroundStyle(Canopy.secondary)
@@ -335,7 +335,7 @@ struct CanopyWeightPage: View {
     }
 }
 
-/// Adds a weigh-in to Apple Health.
+/// Adds a weigh-in to Apple Health, or to the app without it.
 struct CanopyLogWeightView: View {
     let today: Double?
     let onSave: (Double) async throws -> Void

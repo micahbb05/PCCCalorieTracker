@@ -607,6 +607,13 @@ struct WeightGoalState: Codable, Equatable {
     var qualifyingWeighIns: Int
     var observationDayCount: Int
     var mostRecentSuggestedCalories: Int?
+    /// The last day the learned burn moved. Nil for an estimate from an earlier version of the app.
+    var burnMovedOn: String? = nil
+    /// True when the activity level was picked, and false when Apple Health filled it in.
+    var hasPickedActivity: Bool? = nil
+    /// The average burn food and weight show, give or take the margin. Kept while smart adjustment is off.
+    var learnedBurnCalories: Int? = nil
+    var learnedBurnMargin: Int? = nil
 
     static let `default` = WeightGoalState(
         targetWeightPounds: nil,
@@ -638,6 +645,10 @@ struct WeightGoalState: Codable, Equatable {
         case qualifyingWeighIns
         case observationDayCount
         case mostRecentSuggestedCalories
+        case burnMovedOn
+        case hasPickedActivity
+        case learnedBurnCalories
+        case learnedBurnMargin
     }
 
     init(
@@ -685,6 +696,10 @@ struct WeightGoalState: Codable, Equatable {
         qualifyingWeighIns = try container.decodeIfPresent(Int.self, forKey: .qualifyingWeighIns) ?? 0
         observationDayCount = try container.decodeIfPresent(Int.self, forKey: .observationDayCount) ?? 0
         mostRecentSuggestedCalories = try container.decodeIfPresent(Int.self, forKey: .mostRecentSuggestedCalories)
+        burnMovedOn = try container.decodeIfPresent(String.self, forKey: .burnMovedOn)
+        hasPickedActivity = try container.decodeIfPresent(Bool.self, forKey: .hasPickedActivity)
+        learnedBurnCalories = try container.decodeIfPresent(Int.self, forKey: .learnedBurnCalories)
+        learnedBurnMargin = try container.decodeIfPresent(Int.self, forKey: .learnedBurnMargin)
     }
 }
 
@@ -919,6 +934,16 @@ struct HealthWeighInDay: Codable, Equatable, Identifiable {
     let samples: [HealthWeighInSampleMetadata]
 
     var id: String { dayIdentifier }
+
+    /// Typed in without Apple Health, which has no sample for it. A read of Health mustn't drop these.
+    var isOnlyInApp: Bool { sampleCount == 0 }
+
+    static func typed(_ pounds: Double, on dayIdentifier: String, at date: Date) -> HealthWeighInDay {
+        HealthWeighInDay(
+            dayIdentifier: dayIdentifier, representativePounds: pounds, selectedSampleDate: date,
+            selectionMethod: .morningEarliest, sampleCount: 0, samples: []
+        )
+    }
 }
 
 extension MealGroup {

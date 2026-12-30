@@ -512,6 +512,8 @@ struct ContentView: View {
     @AppStorage("weekendDeficitCalories") var storedWeekendDeficitCalories: Int = 0
     @AppStorage("goalTypeRaw") var goalTypeRaw: String = GoalType.deficit.rawValue
     @AppStorage("caloriePlanningModeRaw") var caloriePlanningModeRaw: String = CaloriePlanningMode.weightGoal.rawValue
+    /// How the pace is set. Empty until someone picks.
+    @AppStorage("paceUnitRaw") var storedPaceUnitRaw: String = ""
     /// Remembers whether smart adjustment (calibration) was enabled before switching to a fixed goal.
     @AppStorage("calibrationWasEnabledBeforeFixed") var calibrationWasEnabledBeforeFixed: Bool = true
     @AppStorage("surplusCalories") var storedSurplusCalories: Int = 300

@@ -211,8 +211,8 @@ extension View {
 /// Where a page is among the ones that count as steps.
 struct AlpineProgress {
     let step: Int
-    var count = 6
-    /// Says "Step 1 of 6" above the title, besides the bars.
+    var count = 7
+    /// Says "Step 1 of 7" above the title, besides the bars.
     var isNamed = true
 }
 
@@ -220,7 +220,7 @@ struct AlpinePage<Content: View>: View {
     /// Nil for a page that isn't one of the steps, and can be answered either way.
     let progress: AlpineProgress?
     let title: String
-    let detail: String
+    var detail = ""
     /// Above the title of a page that isn't one of the steps.
     var note: String? = "Optional"
     @ViewBuilder let content: Content
@@ -234,7 +234,9 @@ struct AlpinePage<Content: View>: View {
                             .font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(Canopy.arc)
                     }
                     Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    Text(detail).foregroundStyle(Canopy.headSecondary).fixedSize(horizontal: false, vertical: true)
+                    if !detail.isEmpty {
+                        Text(detail).foregroundStyle(Canopy.headSecondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 content
             }
@@ -273,8 +275,8 @@ struct AlpinePage<Content: View>: View {
                     HStack(spacing: 5) {
                         ForEach(1...progress.count, id: \.self) { index in
                             Capsule().fill(index <= progress.step ? Color.white : Color.white.opacity(0.22))
-                                // Six still fit beside the back button on the narrowest iPhone.
-                                .frame(width: 26, height: 4)
+                                // Seven still fit beside the back button on the narrowest iPhone.
+                                .frame(width: 21, height: 4)
                         }
                     }.accessibilityHidden(true)
                 }

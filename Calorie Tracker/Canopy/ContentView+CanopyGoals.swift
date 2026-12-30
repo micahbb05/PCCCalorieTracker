@@ -119,7 +119,7 @@ extension ContentView {
                 ))
             }
         }
-        if basis == .burned {
+        if basis != .fixed {
             let isOn = calibrationState.isEnabled
             settings.append(.init(
                 title: "Smart adjustment", value: isOn ? "On" : "Off",
@@ -157,16 +157,16 @@ extension ContentView {
     /// Names the number being typed, not the day's total, which also moves with calories burned and balancing.
     private var canopySetGoalTitle: String {
         let typed = canopy.goalPreview
-        switch canopyBasis {
-        case .weighIns:
-            let pounds = typed ?? abs(canopyWeeklyChange.wrappedValue)
-            return "Set \(pounds.formatted(.number.precision(.fractionLength(0...2)))) lb a week"
-        case .burned:
-            let isSurplus = goalType == .surplus
-            let calories = typed.map { Int($0) } ?? (isSurplus ? storedSurplusCalories : storedDeficitCalories)
-            return "Set \(calories.formatted()) cal \(isSurplus ? "surplus" : "deficit")"
-        case .fixed:
+        if canopyBasis == .fixed {
             return "Set goal to \((typed.map { Int($0) } ?? storedFixedGoalCalories).formatted()) cal"
+        }
+        let calories = typed ?? abs(canopyPace)
+        switch canopyPaceUnit.wrappedValue {
+        case .pounds:
+            let pounds = WeightPace.pounds(forCalories: calories)
+            return "Set \(pounds.formatted(.number.precision(.fractionLength(0...2)))) lb a week"
+        case .calories:
+            return "Set \(Int(calories.rounded()).formatted()) cal \(canopyDirection == .gain ? "surplus" : "deficit")"
         }
     }
 
@@ -180,14 +180,15 @@ extension ContentView {
         switch canopyBasis {
         case .weighIns:
             var state = weightGoalState
-            state.weeklyChangePounds = canopyDirection == .gain ? pace : -pace
+            state.weeklyChangePounds = WeightPace.pounds(forCalories: canopyDirection == .gain ? pace : -pace)
             settings.weightGoalCalories = CalorieModelEngine.weightGoalPlan(
                 state: state,
                 bmr: resolvedBMRCalories,
                 profileWeightPounds: effectiveHealthProfile?.weightPounds
             ).calories
         case .burned:
-            if goalType == .surplus { settings.surplusCalories = Int(pace) } else { settings.deficitCalories = Int(pace) }
+            let calories = Int(pace.rounded())
+            if goalType == .surplus { settings.surplusCalories = calories } else { settings.deficitCalories = calories }
         case .fixed:
             settings.fixedGoalCalories = Int(pace)
         }
@@ -253,57 +254,108 @@ extension ContentView {
 
     // MARK: - What the goal is based on
 
-    private enum CanopyBasis: CaseIterable {
-        case weighIns, burned, fixed
+    enum CanopyBasis: CaseIterable {
+        case burned, weighIns, fixed
 
         var title: String {
             switch self {
-            case .weighIns: "Your weigh-ins"
-            case .burned: "Calories burned"
-            case .fixed: "A fixed number"
-            }
-        }
-
-        var detail: String {
-            switch self {
-            case .weighIns: "Choose pounds a week. The app learns what you burn from your food log and weight."
-            case .burned: "Eat a set amount above or below what you burned that day. Active days give you more."
-            case .fixed: "The same calories every day."
+            case .burned: "Follows activity"
+            case .weighIns: "Same every day"
+            case .fixed: "My own number"
             }
         }
     }
 
-    private enum CanopyDirection: String, CaseIterable {
+    enum CanopyDirection: String, CaseIterable {
         case lose = "Lose", maintain = "Maintain", gain = "Gain"
     }
 
-    private var canopyBasis: CanopyBasis {
+    var canopyBasis: CanopyBasis {
         if caloriePlanningMode == .weightGoal { return .weighIns }
         return goalType == .fixed ? .fixed : .burned
     }
 
-    private func setCanopyBasis(_ basis: CanopyBasis) {
+    /// The pace carries over, whichever way it was set.
+    func setCanopyBasis(_ basis: CanopyBasis) {
         let old = canopyBasis
         guard basis != old else { return }
-        let direction = canopyDirection
-        switch basis {
-        case .weighIns: caloriePlanningModeRaw = CaloriePlanningMode.weightGoal.rawValue
-        case .burned, .fixed: caloriePlanningModeRaw = CaloriePlanningMode.calorieBased.rawValue
-        }
+        let pace = old == .fixed ? canopyPaceBeforeFixed : canopyPace
         if basis == .fixed {
+            // Kept in both places, for when the goal stops being fixed.
+            setCanopyWeeklyPounds(WeightPace.pounds(forCalories: pace))
+            caloriePlanningModeRaw = CaloriePlanningMode.calorieBased.rawValue
             goalTypeRaw = GoalType.fixed.rawValue
             return
         }
-        // A fixed goal may be left over from an earlier plan.
-        if basis == .burned, goalType == .fixed { goalTypeRaw = GoalType.deficit.rawValue }
-        // Lose, maintain or gain carries over.
-        if old != .fixed { setCanopyDirection(direction) }
+        caloriePlanningModeRaw = (basis == .weighIns ? CaloriePlanningMode.weightGoal : .calorieBased).rawValue
+        setCanopyPace(pace, for: basis)
+    }
+
+    private var canopyPaceBeforeFixed: Double {
+        // Zero is maintaining. Only someone who never had a pace gets one.
+        guard weightGoalState.weeklyChangePounds != nil else { return -Double(storedDeficitCalories) }
+        return WeightPace.calories(forPounds: canopyWeeklyChange.wrappedValue)
+    }
+
+    // MARK: - Pace
+
+    /// Calories a day above what is burned, or below when negative.
+    var canopyPace: Double {
+        if caloriePlanningMode == .weightGoal { return WeightPace.calories(forPounds: canopyWeeklyChange.wrappedValue) }
+        return Double(goalType == .surplus ? storedSurplusCalories : -storedDeficitCalories)
+    }
+
+    private func setCanopyPace(_ calories: Double, for basis: CanopyBasis) {
+        if basis == .weighIns {
+            setCanopyWeeklyPounds(WeightPace.pounds(forCalories: calories))
+        } else if calories < 0 {
+            storedDeficitCalories = Int(-calories.rounded())
+            goalTypeRaw = GoalType.deficit.rawValue
+        } else {
+            // Maintaining is a surplus of zero, so days over and under what you burn can both be balanced.
+            storedSurplusCalories = Int(calories.rounded())
+            if calories == 0 { useWeekendDeficit = false }
+            goalTypeRaw = GoalType.surplus.rawValue
+        }
+    }
+
+    private func setCanopyWeeklyPounds(_ pounds: Double) {
+        // Setup saves it at the end, with everything else.
+        if hasCompletedOnboarding { canopyWeeklyChange.wrappedValue = pounds } else { setCanopySetupChange(pounds) }
+    }
+
+    /// People who set calories before keep doing so.
+    var canopyPaceUnit: Binding<WeightPace.Unit> {
+        Binding(
+            get: { WeightPace.Unit(rawValue: storedPaceUnitRaw) ?? (caloriePlanningMode == .weightGoal ? .pounds : .calories) },
+            set: { storedPaceUnitRaw = $0.rawValue }
+        )
+    }
+
+    /// The control for how fast, wherever it's shown. Ignores a late save once the goal is another kind.
+    func canopyPaceControl(onPreview: @escaping (Double?) -> Void = { _ in }) -> some View {
+        let basis = canopyBasis, direction = canopyDirection
+        return CanopyPaceControl(
+            isLosing: direction == .lose,
+            calories: Binding(
+                get: { abs(canopyPace) },
+                set: { calories in
+                    guard canopyBasis == basis, canopyDirection == direction else { return }
+                    setCanopyPace(direction == .lose ? -calories : calories, for: basis)
+                }
+            ),
+            most: basis == .burned
+                ? 2500 : WeightPace.calories(forPounds: AdaptiveWeightGoalEngine.maximumWeeklyChangePounds),
+            unit: canopyPaceUnit,
+            onPreview: onPreview
+        )
+        .id("\(basis) \(direction)")
     }
 
     /// Weekends are set as calories below burned, so only a goal to lose counted that way can have them.
     var canopyCanSetWeekendGoal: Bool { canopyBasis == .burned && canopyDirection == .lose && !useWeekendDeficit }
 
-    private var canopyDirection: CanopyDirection {
+    var canopyDirection: CanopyDirection {
         if caloriePlanningMode == .weightGoal {
             let change = canopyPlannedWeeklyChange
             return abs(change) < 0.001 ? .maintain : (change < 0 ? .lose : .gain)
@@ -312,41 +364,29 @@ extension ContentView {
         return amount == 0 ? .maintain : (goalType == .surplus ? .gain : .lose)
     }
 
-    private func setCanopyDirection(_ direction: CanopyDirection) {
+    /// A number still being typed, before its control goes away.
+    func saveCanopyGoalPreview() {
+        guard let typed = canopy.goalPreview else { return }
+        canopy.goalPreview = nil
+        if canopyBasis == .fixed {
+            storedFixedGoalCalories = Int(typed.rounded())
+        } else {
+            setCanopyPace(canopyDirection == .gain ? typed : -typed, for: canopyBasis)
+        }
+    }
+
+    func setCanopyDirection(_ direction: CanopyDirection) {
         guard direction != canopyDirection else { return }
-        if let pace = canopy.goalPreview {
-            // Still being typed, so save it before the control goes away.
-            if caloriePlanningMode == .weightGoal {
-                canopyWeeklyChange.wrappedValue = canopyDirection == .gain ? pace : -pace
-            } else if goalType == .surplus {
-                storedSurplusCalories = Int(pace)
-            } else {
-                storedDeficitCalories = Int(pace)
-            }
-            canopy.goalPreview = nil
+        saveCanopyGoalPreview()
+        let isPounds = canopyPaceUnit.wrappedValue == .pounds
+        let pace: Double = switch direction {
+        case .maintain: 0
+        case .lose where caloriePlanningMode == .calorieBased && storedDeficitCalories > 0: -Double(storedDeficitCalories)
+        case .gain where caloriePlanningMode == .calorieBased && storedSurplusCalories > 0: Double(storedSurplusCalories)
+        case .lose: isPounds ? -WeightPace.calories(forPounds: 1) : -500
+        case .gain: isPounds ? WeightPace.calories(forPounds: 0.5) : 250
         }
-        if caloriePlanningMode == .weightGoal {
-            let pace = abs(canopyWeeklyChange.wrappedValue)
-            switch direction {
-            case .lose: canopyWeeklyChange.wrappedValue = pace > 0 ? -pace : -1
-            case .maintain: canopyWeeklyChange.wrappedValue = 0
-            case .gain: canopyWeeklyChange.wrappedValue = pace > 0 ? pace : 0.5
-            }
-            return
-        }
-        switch direction {
-        case .lose:
-            if storedDeficitCalories == 0 { storedDeficitCalories = 500 }
-            goalTypeRaw = GoalType.deficit.rawValue
-        case .maintain:
-            // A surplus of zero, so days over and under what you burn can both be balanced.
-            storedSurplusCalories = 0
-            useWeekendDeficit = false
-            goalTypeRaw = GoalType.surplus.rawValue
-        case .gain:
-            if storedSurplusCalories == 0 { storedSurplusCalories = 300 }
-            goalTypeRaw = GoalType.surplus.rawValue
-        }
+        setCanopyPace(pace, for: canopyBasis)
     }
 
     private var canopyWeightGoal: Binding<WeightGoalState> {
@@ -434,39 +474,13 @@ extension ContentView {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-            } else if basis == .weighIns {
-                CanopyGoalAmount(
-                    title: "Pounds a week", unit: "lb a week",
-                    value: Binding(
-                        get: { abs(canopyWeeklyChange.wrappedValue) },
-                        set: { pace in
-                            guard canopyBasis == .weighIns, canopyDirection == direction else { return }
-                            canopyWeeklyChange.wrappedValue = direction == .lose ? -pace : pace
-                        }
-                    ),
-                    range: 0.05...AdaptiveWeightGoalEngine.maximumWeeklyChangePounds, step: 0.25,
-                    allowsDecimals: true, spacing: 30, onPreview: { canopy.goalPreview = $0 }
-                )
             } else {
-                CanopyGoalAmount(
-                    title: direction == .lose ? "Daily deficit" : "Daily surplus",
-                    unit: direction == .lose ? "calorie deficit" : "calorie surplus",
-                    value: canopyCalories(direction == .lose ? $storedDeficitCalories : $storedSurplusCalories) {
-                        canopyBasis == .burned && canopyDirection == direction
-                    },
-                    range: 1...2500, step: 50, onPreview: { canopy.goalPreview = $0 }
-                )
+                canopyPaceControl { canopy.goalPreview = $0 }
             }
         }
         .id("\(basis) \(direction) \(breakPlan != nil)")
         .listRowSeparator(.hidden)
-        if basis == .weighIns, weightGoalState.estimateConfidence == .starting {
-            Picker("Activity level", selection: canopyWeightGoal.activityLevel) {
-                ForEach(TDEEActivityLevel.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.menu)
-        }
-        canopyGoalRow("Based on", basis.title, opens: .basis)
+        canopyGoalRow("Daily goal", basis.title, opens: .basis)
     }
 
     /// Ignores a late save from a control that is no longer on screen.
@@ -507,7 +521,7 @@ extension ContentView {
     func canopyGoalSheet(_ sheet: CanopyState.GoalSheet) -> some View {
         switch sheet {
         case .basis:
-            canopyGoalSheet("Based on", detents: [.medium, .large]) { canopyBasisChoices }
+            canopyGoalSheet("Daily goal", detents: [.large]) { canopyBasisChoices }
         case .settings:
             CanopySheet(closesWithDone: true) { canopySettings }
         case .nutrientList:
@@ -586,28 +600,55 @@ extension ContentView {
     }
 
     private var canopyBasisChoices: some View {
-        ForEach(CanopyBasis.allCases, id: \.self) { basis in
-            let isSelected = basis == canopyBasis
-            Button {
-                setCanopyBasis(basis)
-            } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(basis.title).font(.body.weight(.medium)).foregroundStyle(Canopy.ink)
-                        Text(basis.detail).font(.subheadline).foregroundStyle(Canopy.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.title3)
-                        .foregroundStyle(isSelected ? AnyShapeStyle(Canopy.accent) : AnyShapeStyle(.tertiary))
-                        .accessibilityHidden(true)
-                }
-                .contentShape(.rect)
+        let basis = canopyBasis
+        return VStack(alignment: .leading, spacing: 12) {
+            CanopyChoiceCard(
+                title: CanopyBasis.burned.title, detail: canopyFollowsActivityDetail, isSelected: basis == .burned
+            ) { setCanopyBasis(.burned) } picture: { CanopyWeekOfGoals(followsActivity: true) }
+            CanopyChoiceCard(
+                title: CanopyBasis.weighIns.title, detail: "One goal, based on your usual activity.", isSelected: basis == .weighIns
+            ) { setCanopyBasis(.weighIns) } picture: { CanopyWeekOfGoals(followsActivity: false) }
+            CanopyChoiceCard(
+                title: CanopyBasis.fixed.title, detail: "You pick the calories. Nothing changes them.", isSelected: basis == .fixed
+            ) { setCanopyBasis(.fixed) }
+            if basis == .weighIns {
+                CanopyUsualActivityRow(level: canopyUsualActivity, isFromHealth: canopyIsActivityFromHealth)
             }
-            .canopyTap(.plain)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            if basis != .fixed {
+                CanopyWeighInNote().padding(.horizontal, 4).padding(.top, 6)
+            }
         }
+        .animation(.snappy, value: basis)
+        .listRowSeparator(.hidden)
     }
+
+    var canopyFollowsActivityDetail: String {
+        canopyHasHealth
+            ? "Eat more on active days, less on quiet ones." : "Eat more on days you log exercise."
+    }
+
+    var canopyUsualActivity: Binding<TDEEActivityLevel> {
+        Binding(get: { weightGoalState.activityLevel }, set: { setUsualActivity($0) })
+    }
+
+    /// Filled in from Health, and not changed since.
+    var canopyIsActivityFromHealth: Bool {
+        canopyHasHealth && weightGoalState.hasPickedActivity == false
+    }
+
+    var canopyHasHealth: Bool {
+        #if DEBUG
+        if Self.activityForTests != nil { return true }
+        #endif
+        return healthKitService.authorizationState == .connected
+    }
+
+    #if DEBUG
+    /// Each day's activity calories, for screen tests. The simulator's Health never connects.
+    static let activityForTests: [Int]? = ProcessInfo.processInfo.environment["HEALTH_ACTIVITY"].map {
+        $0.split(separator: ",").compactMap { Int($0) }
+    }
+    #endif
 
     @ViewBuilder
     private var canopyWeekends: some View {
@@ -638,7 +679,7 @@ extension ContentView {
                 useWeekendDeficit ? GoalDays.title(differentGoalDays, calendar: centralCalendar) : "Some days",
                 useWeekendDeficit
                     ? "\(storedWeekendDeficitCalories.formatted()) \(goalType == .surplus ? "surplus" : "deficit")"
-                    : "Same every day",
+                    : "Off",
                 isOn: useWeekendDeficit,
                 opens: .weekends
             )
@@ -655,7 +696,7 @@ extension ContentView {
                 )
             }
         }
-        if basis == .burned {
+        if basis != .fixed {
             canopyGoalRow("Smart adjustment", calibrationState.isEnabled ? "On" : "Off", isOn: calibrationState.isEnabled, opens: .adjustment)
         }
         canopyGoalRow("Calories you burn", burnedCaloriesToday.formatted(), opens: .burned)

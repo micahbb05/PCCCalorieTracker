@@ -71,7 +71,9 @@ final class CanopyWhatsNewUITests: XCTestCase {
         app.buttons["Continue"].tap()
         see("About you", app, "setup-2-details")
         app.buttons["Continue"].tap()
-        see("Your daily goal", app, "setup-3-goal")
+        see("What’s your goal?", app, "setup-3-goal")
+        app.buttons["Continue"].tap()
+        see("Should your goal follow your activity?", app, "setup-3-activity")
         app.buttons["Continue"].tap()
         see("What matters to you?", app, "setup-4-nutrients")
         app.buttons["Continue"].tap()
@@ -101,9 +103,9 @@ final class CanopyWhatsNewUITests: XCTestCase {
             "-caloriePlanningModeRaw", "weightGoal", "-whatsNewSeen", "2.0", "-canopyTheme", "blue",
         ]
         launchFresh(app)
-        for title in ["About you", "Your daily goal", "What matters to you?"] {
+        for title in ["About you", "What’s your goal?", "Should your goal follow your activity?", "What matters to you?"] {
             XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
-            if title == "What matters to you?" { app.buttons["Lose"].tap() }
+            if title == "Should your goal follow your activity?" { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Lose weight'")).firstMatch.tap() }
             app.buttons["Continue"].tap()
             see(title, app, "goals-\(title)")
         }
@@ -146,9 +148,9 @@ final class CanopyWhatsNewUITests: XCTestCase {
         about.tap()
         XCTAssertTrue(app.buttons["Go through setup again"].waitForExistence(timeout: 10))
         app.buttons["Go through setup again"].tap()
-        for title in ["About you", "Your daily goal", "What matters to you?"] {
+        for title in ["About you", "What’s your goal?", "Should your goal follow your activity?", "What matters to you?"] {
             XCTAssertTrue(app.buttons["Continue"].waitForExistence(timeout: 10))
-            if title == "What matters to you?" { app.buttons["Gain"].tap() }
+            if title == "Should your goal follow your activity?" { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Gain weight'")).firstMatch.tap() }
             app.buttons["Continue"].tap()
             XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
             sleep(1)
@@ -169,7 +171,10 @@ final class CanopyWhatsNewUITests: XCTestCase {
         see("About you", app, "skip-2-details")
         XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
         app.buttons["Continue"].tap()
-        see("Your daily goal", app, "skip-3-goal")
+        see("What’s your goal?", app, "skip-3-goal")
+        XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
+        app.buttons["Continue"].tap()
+        see("Should your goal follow your activity?", app, "skip-3-activity")
         XCTAssertFalse(app.buttons["Skip"].exists, "Skipped before there was a goal")
         app.buttons["Continue"].tap()
 

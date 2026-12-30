@@ -5,12 +5,31 @@ extension ContentView {
     var canopySmartAdjustment: some View {
         CanopyScreen(title: "Smart adjustment") {
             CanopyAdjustmentDial(
-                averageBurned: averageBurned, standard: averageBurnedByStandard, learned: canopyLearnedAverage,
+                averageBurned: canopyAverageInUse, standard: canopyStandardAverage, learned: canopyLearnedAverage,
                 isOn: calibrationState.isEnabled, caption: canopyDialCaption
             )
         } rows: {
             canopyAdjustmentRows
         }
+    }
+
+    private var canopyIsSameEveryDay: Bool { caloriePlanningMode == .weightGoal }
+
+    private var canopyAverageInUse: Int { canopyIsSameEveryDay ? resolvedAdaptiveTDEECalories : averageBurned }
+
+    private var canopyStandardAverage: Int { canopyIsSameEveryDay ? Int(usualActivityBurn.rounded()) : averageBurnedByStandard }
+
+    /// Another device works it out and sends only the result.
+    private var canopyLearnsHere: Bool { canopyIsSameEveryDay ? !shouldUseSyncedPrimaryHealthSource : canChooseAdjustmentMode }
+
+    /// Days of food and weigh-ins behind what was learned.
+    private var canopyLearnedFrom: (foodDays: Int, weighIns: Int)? {
+        guard canopyLearnsHere else { return nil }
+        if canopyIsSameEveryDay {
+            guard weightGoalState.learnedBurnCalories != nil else { return nil }
+            return (weightGoalState.qualifyingIntakeDays, weightGoalState.qualifyingWeighIns)
+        }
+        return adjustmentLedger.estimate.map { ($0.foodDays, $0.weighIns) }
     }
 
     @ViewBuilder
@@ -20,6 +39,7 @@ extension ContentView {
             set: { newValue in
                 calibrationState.isEnabled = newValue
                 saveCalibrationState()
+                if canopyIsSameEveryDay { evaluateAdaptiveWeightGoal(referenceDate: Date()) }
                 syncCurrentDayGoalArchive()
                 scheduleCalibrationEvaluation(force: true)
             }
@@ -31,15 +51,15 @@ extension ContentView {
                     .foregroundStyle(Canopy.secondary)
             }
         }
-        if let estimate = adjustmentLedger.estimate, canChooseAdjustmentMode {
+        if let estimate = canopyLearnedFrom {
             CanopyRow(title: "Days of food", value: estimate.foodDays.formatted())
             CanopyRow(
                 title: "Weigh-ins",
-                subtitle: estimate.weighIns < 8 ? "3 or 4 a week narrows the range" : nil,
+                subtitle: estimate.weighIns < 8 ? "3 a week narrows the range" : nil,
                 value: estimate.weighIns.formatted()
             )
         }
-        if calibrationState.isEnabled, canChooseAdjustmentMode {
+        if calibrationState.isEnabled, canopyLearnsHere {
             NavigationLink {
                 canopyAdjustmentDays
             } label: {
@@ -54,6 +74,11 @@ extension ContentView {
     }
 
     private var canopyLearnedAverage: CanopyAdjustmentDial.Learned? {
+        if canopyIsSameEveryDay {
+            guard canopyLearnsHere, let average = weightGoalState.learnedBurnCalories,
+                  let margin = weightGoalState.learnedBurnMargin else { return nil }
+            return .init(average: average, margin: margin)
+        }
         guard canChooseAdjustmentMode, adjustmentLedger.mode == .learned,
               let estimate = adjustmentLedger.estimate, let average = averageBurnedByLearned else { return nil }
         return .init(average: average, margin: estimate.margin)
@@ -62,19 +87,18 @@ extension ContentView {
     private var canopyDialCaption: String {
         guard calibrationState.isEnabled else { return "Standard estimate" }
         // Another device works it out and sends only the result.
-        guard canChooseAdjustmentMode else { return "calories a day" }
-        guard adjustmentLedger.mode == .learned else { return "From your weigh-ins" }
+        guard canopyLearnsHere else { return "calories a day" }
+        guard canopyIsSameEveryDay || adjustmentLedger.mode == .learned else { return "From your weigh-ins" }
         guard canopyLearnedAverage != nil else { return "Starting estimate" }
-        let difference = averageBurned - averageBurnedByStandard
+        let difference = canopyAverageInUse - canopyStandardAverage
         guard difference != 0 else { return "Same as standard" }
         return "\(abs(difference).formatted()) \(difference < 0 ? "less" : "more") than standard"
     }
 
     private var canopyAdjustmentText: String {
         if calibrationState.isEnabled {
-            return adjustmentLedger.estimate == nil
-                ? "Log your food and weigh in to make this fit you."
-                : "Learns from your food, weight, and activity."
+            if canopyLearnedFrom == nil { return "Log your food and weigh in to make this fit you." }
+            return canopyIsSameEveryDay ? "Learns from your food and weight." : "Learns from your food, weight, and activity."
         }
         if let learned = canopyLearnedAverage {
             return "Turn on to use what your weight shows, about \(learned.average.formatted()) a day."

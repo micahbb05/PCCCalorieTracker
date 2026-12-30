@@ -146,10 +146,18 @@ extension ContentView {
         .task { await refreshWeightChangeComparisonIfNeeded() }
     }
 
-    /// Saved to Health like a scale's weigh-in, then read back the same way.
+    /// Saved to Health like a scale's weigh-in, then read back the same way. Without Health, the app keeps it itself.
     private func logCanopyWeight(_ pounds: Double) async throws {
+        guard healthKitService.authorizationState == .connected else { return keepTypedWeighIn(pounds) }
         try await healthKitService.saveWeight(pounds: pounds)
         keepRecentWeighIns(await healthKitService.fetchReducedBodyMassHistory(days: 21))
+    }
+
+    private func keepTypedWeighIn(_ pounds: Double) {
+        let today = todayDayIdentifier
+        healthWeighIns = healthWeighIns.filter { $0.dayIdentifier != today } + [.typed(pounds, on: today, at: Date())]
+        saveHealthWeighIns()
+        scheduleAdaptiveWeightGoalEvaluation(force: true)
     }
 
     // MARK: - Week in review

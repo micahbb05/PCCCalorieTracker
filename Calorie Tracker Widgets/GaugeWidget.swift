@@ -61,6 +61,9 @@ private struct WidgetGauge: View {
             burned: snapshot.burnedCalories,
             goalType: snapshot.goalTypeRaw
         )
+        // Without a goal there is nothing to be left or over, so the arc stays empty.
+        let isKnown = snapshot.isGoalKnown
+        let caption = isKnown ? reading.caption : "left"
         let line = 10.5 * scale
         // Each round cap reaches half a line past its end, so leave a line's width plus a sliver.
         let gap = Double((line + 2.5 * scale) / (.pi * radius))
@@ -69,7 +72,7 @@ private struct WidgetGauge: View {
             ZStack(alignment: .bottom) {
                 ZStack {
                     GaugeArc().stroke(Canopy.headTrack, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                    ForEach(reading.segments(gap: gap), id: \.tone) { segment in
+                    ForEach(isKnown ? reading.segments(gap: gap) : [], id: \.tone) { segment in
                         GaugeArc()
                             .trim(from: segment.start, to: segment.end)
                             .stroke(segment.tone.color, style: StrokeStyle(lineWidth: line, lineCap: .round))
@@ -78,7 +81,7 @@ private struct WidgetGauge: View {
                 }
                 .frame(width: radius * 2, height: radius)
 
-                Text(reading.value.formatted())
+                Text(isKnown ? reading.value.formatted() : "—")
                     .font(.system(size: radius * 0.46, weight: .semibold))
                     .monospacedDigit()
                     .foregroundStyle(.white)
@@ -86,11 +89,11 @@ private struct WidgetGauge: View {
                     .minimumScaleFactor(0.5)
                     .frame(width: radius * 1.5)
             }
-            Text(reading.caption)
+            Text(caption)
                 .font(.system(size: 14 * scale))
                 .foregroundStyle(Canopy.headSecondary)
                 .padding(.top, -2 * scale)
-            Text("\(snapshot.consumedCalories.formatted()) of \(snapshot.goalCalories.formatted())")
+            Text("\(snapshot.consumedCalories.formatted()) of \(snapshot.goalText)")
                 .font(.system(size: 12 * scale))
                 .monospacedDigit()
                 .foregroundStyle(Canopy.headSecondary)
@@ -100,8 +103,8 @@ private struct WidgetGauge: View {
         .fixedSize()
         .padding(line / 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(reading.value.formatted()) calories \(reading.caption)")
-        .accessibilityValue("\(snapshot.consumedCalories.formatted()) of \(snapshot.goalCalories.formatted()) eaten")
+        .accessibilityLabel(isKnown ? "\(reading.value.formatted()) calories \(caption)" : "Waiting for today's goal from your primary device")
+        .accessibilityValue(isKnown ? "\(snapshot.consumedCalories.formatted()) of \(snapshot.goalText) eaten" : "\(snapshot.consumedCalories.formatted()) eaten")
     }
 }
 

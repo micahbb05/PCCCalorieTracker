@@ -221,7 +221,10 @@ final class BackgroundWidgetRefreshService {
             selectedAppIconChoiceRaw: state.selectedAppIconChoiceRaw,
             trackedNutrients: trackedNutrients(entries: entries, state: state),
             nextDayGoalCalories: state.usesPrimaryDeviceTotals ? nil : nextDay?.goal,
-            nextDayBurnedCalories: state.usesPrimaryDeviceTotals ? nil : nextDay?.burned
+            nextDayBurnedCalories: state.usesPrimaryDeviceTotals ? nil : nextDay?.burned,
+            isGoalKnown: !state.usesPrimaryDeviceTotals
+                || (state.goalArchive[today] != nil && state.burnedArchive[today] != nil),
+            followsPrimaryDevice: state.usesPrimaryDeviceTotals
         )
     }
 

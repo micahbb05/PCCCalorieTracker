@@ -23,6 +23,10 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
     /// Tomorrow's starting goal and burn, so the widget can roll over at midnight on its own.
     let nextDayGoalCalories: Int?
     let nextDayBurnedCalories: Int?
+    /// False on a secondary device until its primary has sent today's goal; the goal above is then only a stand-in.
+    let isGoalKnown: Bool
+    /// True on a secondary device, which can't work out a new day's goal itself.
+    let followsPrimaryDevice: Bool
 
     private enum CodingKeys: String, CodingKey {
         case updatedAt
@@ -36,6 +40,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         case trackedNutrients
         case nextDayGoalCalories
         case nextDayBurnedCalories
+        case isGoalKnown
+        case followsPrimaryDevice
     }
 
     init(
@@ -49,7 +55,9 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         selectedAppIconChoiceRaw: String,
         trackedNutrients: [TrackedNutrient],
         nextDayGoalCalories: Int? = nil,
-        nextDayBurnedCalories: Int? = nil
+        nextDayBurnedCalories: Int? = nil,
+        isGoalKnown: Bool = true,
+        followsPrimaryDevice: Bool = false
     ) {
         self.updatedAt = updatedAt
         self.consumedCalories = consumedCalories
@@ -62,6 +70,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         self.trackedNutrients = trackedNutrients
         self.nextDayGoalCalories = nextDayGoalCalories
         self.nextDayBurnedCalories = nextDayBurnedCalories
+        self.isGoalKnown = isGoalKnown
+        self.followsPrimaryDevice = followsPrimaryDevice
     }
 
     init(from decoder: Decoder) throws {
@@ -78,6 +88,8 @@ struct WidgetCalorieSnapshot: Codable, Equatable {
         trackedNutrients = try container.decode([TrackedNutrient].self, forKey: .trackedNutrients)
         nextDayGoalCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayGoalCalories)
         nextDayBurnedCalories = try container.decodeIfPresent(Int.self, forKey: .nextDayBurnedCalories)
+        isGoalKnown = try container.decodeIfPresent(Bool.self, forKey: .isGoalKnown) ?? true
+        followsPrimaryDevice = try container.decodeIfPresent(Bool.self, forKey: .followsPrimaryDevice) ?? false
     }
 
     private static func inferredGoalTypeRaw(goalCalories: Int, burnedCalories: Int) -> String {
@@ -128,6 +140,8 @@ enum WidgetSnapshotStore {
         guard Calendar.autoupdatingCurrent.isDate(lhs.updatedAt, inSameDayAs: rhs.updatedAt) else { return false }
         guard lhs.nextDayGoalCalories == rhs.nextDayGoalCalories else { return false }
         guard lhs.nextDayBurnedCalories == rhs.nextDayBurnedCalories else { return false }
+        guard lhs.isGoalKnown == rhs.isGoalKnown else { return false }
+        guard lhs.followsPrimaryDevice == rhs.followsPrimaryDevice else { return false }
         guard lhs.consumedCalories == rhs.consumedCalories else { return false }
         guard lhs.goalCalories == rhs.goalCalories else { return false }
         guard lhs.burnedCalories == rhs.burnedCalories else { return false }

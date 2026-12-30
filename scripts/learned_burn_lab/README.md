@@ -28,6 +28,28 @@ These count a pound as 2,900 calories when judging. At 3,250 the gain is smaller
 One log has few independent stretches: the chance that the gain is real is about 87-90% from the log alone.
 It is slightly worse if a pound really is worth 3,250 or more (110 -> 115), or if the current engine's beliefs are all exactly right (75 -> 87).
 
+## A goal that is the same every day (2026-12-30, in the app)
+
+`LearnedBurnEngine.steady` uses the test version's settings, starts from usual activity times resting, and leaves measured
+activity out. `AdaptiveWeightGoalEngine.burn` then holds the goal: daily moves until 28 days with food, after that at most
+weekly, at least 25 and at most 100 calories. Following activity is unchanged and still the app's older settings.
+
+480 made-up people used nowhere else, average miss over the next 28 days / on that single day (`final.py`):
+
+| Weigh-ins a week | Days since start | Same every day | Follows activity | Never learns |
+|---|---|---|---|---|
+| 1 | 28-56 | 181 / 220 | 208 / 208 | 248 / 281 |
+| 3 | 7-14 | 233 / 269 | 367 / 370 | 236 / 276 |
+| 3 | 28-56 | 141 / 188 | 148 / 150 | 248 / 281 |
+| 3 | 112-272 | 107 / 162 | 108 / 111 | 289 / 320 |
+| 7 | 28-56 | 132 / 179 | 134 / 136 | 248 / 281 |
+
+Usual activity is picked with some error here. Following activity starts from one fixed guess, which is why its first weeks are worse.
+Real log (one person, against the scale, 28 / 42 days): following activity 174 / 145, same every day 173 / 150 with weekly moves
+(Health activity left in for that run). Leaving Health activity out was no worse there, moving daily: 165 / 144 -> 164 / 136.
+
+`flat.py` compares the two kinds of goal, `flat2.py` the starting points and holding rules, `final.py` the shipped rule.
+
 ## Tried and left out
 
 Weigh-in time (predicts weigh-ins well, barely moves burn), carbs, sodium, weekday, slow water, heavier-tailed scale noise,

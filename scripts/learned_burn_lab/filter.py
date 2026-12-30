@@ -8,12 +8,12 @@ _l = ctypes.CDLL(lib)
 _d = np.ctypeslib.ndpointer(dtype=np.float64, flags="C")
 _l.run.argtypes = [ctypes.c_int, _d, _d, _d, _d]
 NAMES = ("drift burn0 water rho scale trend unknown cpp share share_sd intake_err carb clip diffuse slow slowrho "
-         "student adapt far_err at attau hour tef hour_sd at_sd cpp_sd partial fatk fatb cmix").split()
+         "student adapt far_err at attau hour tef hour_sd at_sd cpp_sd partial fatk fatb cmix start").split()
 # The app's LearnedBurnEngine today.
 CURRENT = dict(drift=7, burn0=250, water=.9, rho=.7, scale=.35, trend=.03, unknown=600, cpp=3250, share=.7, share_sd=0,
                intake_err=0, carb=0, clip=3, diffuse=0, slow=0, slowrho=.95, student=0, adapt=0, far_err=0,
                at=0, attau=14, hour=0, tef=1, hour_sd=0,
-               at_sd=0, cpp_sd=0, partial=0, fatk=0, fatb=0, cmix=1)
+               at_sd=0, cpp_sd=0, partial=0, fatk=0, fatb=0, cmix=1, start=0)
 
 
 def pack(D):

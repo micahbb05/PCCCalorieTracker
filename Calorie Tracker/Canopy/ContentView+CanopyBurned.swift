@@ -14,15 +14,17 @@ extension ContentView {
                 CanopyBurnArc(
                     parts: isWaiting ? [] : [(rest, Canopy.burnRest), (walking, Canopy.arc), (exercise, .white)],
                     value: isWaiting ? nil : burnedCaloriesToday,
-                    caption: isPlanned ? "a day, from your weigh-ins" : "calories today"
+                    caption: isPlanned ? weightGoalState.estimateConfidence == .starting ? "on a usual day" : "a day, from your food and weight" : "calories today"
                 )
             } rows: {
                 if isPlanned {
-                    CanopyRow(
-                        title: "Confidence",
-                        subtitle: "Log your food and weigh in 3 or 4 times a week",
-                        value: weightGoalState.estimateConfidence.rawValue
-                    )
+                    if calibrationState.isEnabled {
+                        CanopyRow(
+                            title: "Confidence",
+                            subtitle: "Log your food and weigh in 3 times a week",
+                            value: weightGoalState.estimateConfidence.rawValue
+                        )
+                    }
                     CanopySectionTitle(
                         title: "Measured today",
                         detail: isWaiting ? nil : (rest + walking + exercise).formatted()

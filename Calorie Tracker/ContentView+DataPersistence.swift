@@ -293,7 +293,9 @@ extension ContentView {
     /// ranges on Progress need. An empty read may have failed, so it changes nothing.
     static func mergedWeighIns(saved: [HealthWeighInDay], recent: [HealthWeighInDay]) -> [HealthWeighInDay] {
         guard let first = recent.map(\.dayIdentifier).min() else { return saved }
-        return saved.filter { $0.dayIdentifier < first } + recent
+        let read = Set(recent.map(\.dayIdentifier))
+        let kept = saved.filter { $0.dayIdentifier < first || ($0.isOnlyInApp && !read.contains($0.dayIdentifier)) }
+        return (kept + recent).sorted { $0.dayIdentifier < $1.dayIdentifier }
     }
 
     func keepRecentWeighIns(_ recent: [HealthWeighInDay]) {
@@ -313,7 +315,7 @@ extension ContentView {
         let reducedWeights = await healthKitService.fetchReducedBodyMassHistory(days: nil)
         guard !reducedWeights.isEmpty else { return }
 
-        healthWeighIns = reducedWeights
+        healthWeighIns = Self.mergedWeighIns(saved: healthWeighIns.filter(\.isOnlyInApp), recent: reducedWeights)
         saveHealthWeighIns()
     }
 

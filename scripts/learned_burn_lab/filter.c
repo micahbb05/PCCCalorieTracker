@@ -5,7 +5,7 @@
 #include <string.h>
 #define N 8
 enum {DRIFT, BURN0, WATER, RHO, SCALE, TREND, UNKNOWN, CPP, SHARE, SHARE_SD, INTAKE_ERR, CARB, CLIP, DIFFUSE, SLOW, SLOWRHO,
-      STUDENT, ADAPT, FAR_ERR, AT, ATTAU, HOUR, TEF, HOUR_SD, AT_SD, CPP_SD, PARTIAL, FATK, FATB, CMIX, NP};
+      STUDENT, ADAPT, FAR_ERR, AT, ATTAU, HOUR, TEF, HOUR_SD, AT_SD, CPP_SD, PARTIAL, FATK, FATB, CMIX, START, NP};
 
 static void sym(double P[N][N]) { for (int i=0;i<N;i++) for (int j=0;j<i;j++) P[i][j]=P[j][i]=.5*(P[i][j]+P[j][i]); }
 
@@ -16,7 +16,7 @@ void run(int n, const double *in, const double *p, double *out, double *pred) {
     double c=p[CPP], digs[28], cnt[28], act28[28]; int nk=0, nw=0, started=0;
     double b0=0; int k0=0;
     for (int i=0;i<n && k0<14;i++) { const double *r=in+7*i; if (isnan(r[0])||isnan(r[2])) continue;
-        b0+=r[0]*.4+r[1]*(.5-p[SHARE])-r[3]*p[TEF]; k0++; }
+        b0+=(p[START]>0?r[0]*(p[START]-1)-r[1]*p[SHARE]:r[0]*.4+r[1]*(.5-p[SHARE]))-r[3]*p[TEF]; k0++; }
     if (k0) b0/=k0;
     double carbAvg=NAN, carbPrev=0, inAvg=NAN, adaptVar=1, ema=0, ref=0; int ne=0;
     double wv=p[WATER]*p[WATER], sv=p[SCALE]*p[SCALE], slv=p[SLOW]*p[SLOW];

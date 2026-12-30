@@ -68,7 +68,7 @@ final class CanopyPadUITests: XCTestCase {
         picture("\(way)-sheet-amount")
         tap(app.buttons["Done"].firstMatch, in: app)
         tap(app.buttons["Goals"].firstMatch, in: app)
-        tap(app.buttons.matching(starting("Based on")).firstMatch, in: app)
+        tap(app.buttons.matching(starting("Daily goal")).firstMatch, in: app)
         picture("\(way)-sheet-basis")
         tap(app.buttons["Done"].firstMatch, in: app)
         tap(app.buttons["Add"].firstMatch, in: app)

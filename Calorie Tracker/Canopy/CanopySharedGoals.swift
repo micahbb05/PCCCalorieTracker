@@ -33,7 +33,7 @@ struct CanopySharedPlan: View {
             }
             .accessibilityElement(children: .combine)
             line
-            fact("Based on", basis)
+            fact("Daily goal", basis)
             if let days {
                 line
                 fact(days.title, days.detail)

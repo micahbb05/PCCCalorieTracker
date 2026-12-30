@@ -204,7 +204,6 @@ enum CalorieModelEngine {
         let weeklyChange = min(max(requested, -limit), limit)
         let calories = AdaptiveWeightGoalEngine.suggestedCalories(
             tdeeCalories: Double(tdee),
-            trendWeightPounds: trendWeight,
             requestedWeeklyChangePounds: weeklyChange,
             bmrCalories: bmr
         )

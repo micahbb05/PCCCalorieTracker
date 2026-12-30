@@ -140,14 +140,14 @@ enum LearnedBurnEngine {
         })
     }
 
-    private static func poundsAdded(on day: Day, burn: Double) -> Double? {
+    private static func poundsAdded(on day: Day, burn: Double, caloriesPerPound: Double = caloriesPerPound) -> Double? {
         guard let measured = day.measured, let intake = day.intake else { return nil }
         return (Double(intake) - counted(measured) - day.digestion - burn) / caloriesPerPound
     }
 
     /// Goes through `days`, which start with a weigh-in.
     private static func learn(
-        from days: ArraySlice<Day>, burn startingBurn: Double, burnError: Double
+        from days: ArraySlice<Day>, burn startingBurn: Double, burnError: Double, body: Body? = nil
     ) -> (burn: Double, burnVar: Double, burnBeforeLast: Double, weights: [Double]) {
         var burn = startingBurn, burnBeforeLast = startingBurn
         var weights: [Double] = []
@@ -181,7 +181,8 @@ enum LearnedBurnEngine {
 
             weights.append(weight)
 
-            if let change = poundsAdded(on: item, burn: burn) {
+            let caloriesPerPound = caloriesPerPound(at: weight, body: body)
+            if let change = poundsAdded(on: item, burn: burn, caloriesPerPound: caloriesPerPound) {
                 weight += change
                 weightVar += burnVar / (caloriesPerPound * caloriesPerPound) - 2 * weightBurn / caloriesPerPound
                 weightWater = (weightWater - burnWater / caloriesPerPound) * waterCarryover
@@ -200,6 +201,85 @@ enum LearnedBurnEngine {
         }
 
         return (burn, burnVar, burnBeforeLast, weights)
+    }
+
+    // MARK: - The same goal every day
+
+    /// What body fat is estimated from. Without it, a pound counts as `caloriesPerPound`.
+    struct Body {
+        var heightInches: Double
+        var age: Int
+        var isMale: Bool
+    }
+
+    struct Steady: Equatable {
+        /// Calories burned on an average day, give or take `margin`.
+        let averageBurn: Int
+        let margin: Int
+        /// Weight without the water.
+        let pounds: Double
+        let foodDays: Int
+        let weighIns: Int
+    }
+
+    /// Burn follows food: this share of a change in usual intake shows up in burn. About 14% is the body adapting;
+    /// the rest covers food that goes unlogged, which grows with how much is eaten.
+    private static let adaptation = 0.2
+    private static let adaptationDays = 14.0
+    /// How far to trust the body fat estimate over `caloriesPerPound`.
+    private static let bodyFatTrust = 0.75
+    private static let steadyBurnError = 300.0
+    /// The filter's own margin leaves out what it can't see, such as logging habits changing.
+    private static let steadyMarginScale = 1.7
+
+    /// The average burn for a goal that stays the same, from food and weight alone, starting from `level` times resting.
+    ///
+    /// Activity is left out on purpose. Weight already shows what usual activity adds, and measured activity made
+    /// the average no more accurate in testing. See `scripts/learned_burn_lab/README.md`.
+    /// `days` are consecutive, oldest first, ending yesterday. Nil without any food and weight to learn from.
+    static func steady(from days: [Day], level: Double, body: Body?) -> Steady? {
+        var days = days
+        for index in days.indices { days[index].measured?.activity = 0 }
+        let known = days.filter { $0.measured != nil && $0.intake != nil }
+        guard !known.isEmpty, let first = days.firstIndex(where: { $0.pounds != nil }) else { return nil }
+
+        let start = known.prefix(14)
+        let burn = average(start.map { Double($0.measured!.resting) * (level - 1) - $0.digestion })
+        let recent = known.suffix(recentDays)
+        let digestion = average(recent.map(\.digestion))
+
+        // Usual intake lately, compared with the first two weeks.
+        let startingIntake = average(start.map { Double($0.intake!) })
+        var usualIntake = startingIntake, foodDays = 0
+        for index in days.indices {
+            guard days[index].measured != nil, let intake = days[index].intake else { continue }
+            days[index].digestion += adaptation * (usualIntake - startingIntake)
+            foodDays += 1
+            if foodDays > 14 { usualIntake += (Double(intake) - usualIntake) / adaptationDays }
+        }
+
+        let learned = learn(from: days[first...], burn: burn, burnError: steadyBurnError, body: body)
+        let total = average(recent.map { Double($0.measured!.resting) }) + learned.burn + digestion
+            + adaptation * (usualIntake - startingIntake)
+        return Steady(
+            averageBurn: Int(total.rounded()),
+            margin: Int((1.645 * steadyMarginScale * learned.burnVar.squareRoot()).rounded()),
+            pounds: learned.weights.last ?? days[first].pounds!,
+            foodDays: known.count,
+            weighIns: days.filter { $0.pounds != nil }.count
+        )
+    }
+
+    /// Calories in a pound gained or lost. Lean people lose and gain more muscle and water with their fat, so theirs
+    /// holds fewer. (Body fat from BMI by Deurenberg, the fat share of weight change by Forbes.)
+    static func caloriesPerPound(at pounds: Double, body: Body?) -> Double {
+        guard let body, body.heightInches > 0 else { return caloriesPerPound }
+        let kilograms = pounds * 0.45359237, meters = body.heightInches * 0.0254
+        let percent = 1.2 * kilograms / (meters * meters) + 0.23 * Double(body.age) - (body.isMale ? 10.8 : 0) - 5.4
+        let fat = min(max(percent / 100, 0.08), 0.5) * kilograms
+        let lean = 10.4 / (10.4 + fat)
+        let estimate = (lean * 1816 + (1 - lean) * 9441) * 0.45359237
+        return (1 - bodyFatTrust) * caloriesPerPound + bodyFatTrust * estimate
     }
 
     private static func counted(_ measured: (resting: Int, activity: Int)) -> Double {

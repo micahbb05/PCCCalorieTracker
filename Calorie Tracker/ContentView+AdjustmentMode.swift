@@ -267,7 +267,7 @@ extension ContentView {
     }
 
     /// Food, burn and weight for each day from `first` up to `today`.
-    private func learnedDays(from first: String, before today: String) -> [LearnedBurnEngine.Day] {
+    func learnedDays(from first: String, before today: String) -> [LearnedBurnEngine.Day] {
         var day = first
         let ledger = adjustmentLedger
         let pounds = Dictionary(
@@ -335,7 +335,7 @@ extension ContentView {
     }
 
     /// The first day with food, going back at most two years.
-    private var firstFoodDay: String? {
+    var firstFoodDay: String? {
         guard let limit = centralCalendar.date(byAdding: .year, value: -2, to: Date()) else { return nil }
         let earliest = centralDayIdentifier(for: limit)
         return dailyEntryArchive.filter { $0.key >= earliest && !$0.value.isEmpty }.keys.min()
@@ -345,10 +345,16 @@ extension ContentView {
     /// weeks. Nil when Health can't be read.
     func adjustmentHistory() async -> [String: (resting: Int, activity: Int)]? {
         guard canChooseAdjustmentMode, HKHealthStore.isHealthDataAvailable(), var day = firstFoodDay else { return nil }
-        let today = todayDayIdentifier
         if adjustmentLedger.hasHistory, let recent = trailingDayIdentifiers(
             endingAt: Date(), count: 14, endingOffsetDays: 1
         ).first { day = max(day, recent) }
+        return await measuredHistory(from: day)
+    }
+
+    /// Resting burn and activity from Health for each day from `first` up to today.
+    func measuredHistory(from first: String) async -> [String: (resting: Int, activity: Int)]? {
+        let today = todayDayIdentifier
+        var day = first
         guard day < today, let start = CalorieModelEngine.date(fromDayIdentifier: day),
               let end = CalorieModelEngine.date(fromDayIdentifier: today) else { return nil }
         let interval = DateInterval(start: start, end: end)
@@ -422,6 +428,7 @@ extension ContentView {
             }
         }
         refreshLearnedBurn()
+        if caloriePlanningMode == .weightGoal { evaluateAdaptiveWeightGoal(referenceDate: Date()) }
         applyAdjustmentChange()
     }
 }

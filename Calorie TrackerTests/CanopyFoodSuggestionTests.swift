@@ -104,4 +104,9 @@ final class CanopyFoodSuggestionTests: XCTestCase {
         less.save(to: defaults)
         XCTAssertEqual(CanopyLessSuggested.load(from: defaults).request(for: "TEA", at: .lunch)?.times, 2)
     }
+
+    func testStockNamesAreOnlyTheOnesNobodyTypes() {
+        for name in ["Nutrition Facts Scan", " listed macros ", "Manual Entry"] { XCTAssertTrue(CanopyFoodSuggestions.isStockName(name), name) }
+        for name in ["Lunch", "Cheerios Nutrition Facts", "Snack", ""] { XCTAssertFalse(CanopyFoodSuggestions.isStockName(name), name) }
+    }
 }

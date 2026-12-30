@@ -4,6 +4,16 @@ import XCTest
 
 @MainActor
 final class CanopyPaletteTests: XCTestCase {
+    /// The launch screen can only use a color from the asset catalog, so it has its own copy of the header's.
+    func testLaunchScreenMatchesTheHeader() throws {
+        let launch = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "UILaunchScreen") as? [String: Any])
+        let color = try XCTUnwrap(UIColor(named: XCTUnwrap(launch["UIColorName"] as? String)))
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            XCTAssertEqual(luminance(Color(uiColor: color), traits), luminance(CanopyPalette(.blue).head, traits), accuracy: 0.002)
+        }
+    }
+
     func testContrastInBothAppearances() {
         for theme in CanopyTheme.allCases {
             let colors = CanopyPalette(theme)

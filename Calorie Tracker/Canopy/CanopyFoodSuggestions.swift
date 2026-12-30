@@ -51,11 +51,20 @@ enum CanopyFoodSuggestions {
     /// Names given to a whole photo or a quick entry. They say when something was eaten, but not what.
     private static let placeholders: Set<String> = [
         "breakfast", "lunch", "dinner", "brunch", "snack", "meal", "food", "total", "test", "ingredient",
-        "manual entry", "unnamed food", "unnamed recipe", "nutrition facts scan", "meal summary",
+        "manual entry", "unnamed food", "unnamed recipe", "nutrition facts scan", "listed macros", "meal summary",
     ]
 
     static func isPlaceholder(_ name: String) -> Bool {
         placeholders.contains(name) || name.hasPrefix("updated total") || name.hasSuffix("nutrition facts")
+    }
+
+    /// Names the app or AI gives a food it couldn't name. Unlike "Lunch", nobody types these.
+    private static let stockNames: Set<String> = [
+        "nutrition facts scan", "nutrition facts", "listed macros", "manual entry", "unnamed food",
+    ]
+
+    static func isStockName(_ name: String) -> Bool {
+        stockNames.contains(name.lowercased().trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private struct Event {

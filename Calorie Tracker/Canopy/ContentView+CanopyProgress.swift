@@ -19,7 +19,8 @@ extension ContentView {
             title: "Progress",
             subtitle: start.map { "Since \($0.formatted(.dateTime.month(.wide).day().year()))" } ?? "Last \(range.title.lowercased())",
             collapsedSubtitle: average.map { "\($0.formatted()) a day" },
-            isStill: true
+            isStill: true,
+            fillsUprightPad: true
         ) {
             VStack(spacing: 20) {
                 Picker("Range", selection: $canopy.progressRange) {
@@ -27,6 +28,7 @@ extension ContentView {
                 }
                 .canopySegmented()
                 .labelsHidden()
+                .frame(maxWidth: CanopyPad.columnWidth - 40)
                 VStack(spacing: 2) {
                     Text(average?.formatted() ?? "--")
                         .canopyBigNumber(46)

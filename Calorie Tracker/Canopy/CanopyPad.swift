@@ -7,6 +7,7 @@ import SwiftUI
 /// The room a page has on an iPad.
 struct CanopyPad: Equatable {
     var width: CGFloat
+    var height: CGFloat = 0
 
     /// The navy header beside the rows, when the iPad is on its side.
     static let paneWidth: CGFloat = 372
@@ -16,6 +17,9 @@ struct CanopyPad: Equatable {
     static let pageWidth: CGFloat = 860
 
     var isWide: Bool { width >= 960 }
+    var isUpright: Bool { height > width }
+    /// The calorie chart on Progress. Taller where it goes across the top of the page.
+    var chartHeight: CGFloat { isUpright ? (isWide ? 240 : 170) : CanopyProgressChart.usualHeight }
     /// Beside a column of rows this wide.
     func margin(column: CGFloat, besidePane: Bool) -> CGFloat {
         max(((besidePane ? width - Self.paneWidth : width) - column) / 2, 0)
@@ -47,17 +51,22 @@ extension View {
 
 private struct CanopyPadPages: ViewModifier {
     @Environment(\.horizontalSizeClass) private var widthClass
-    @State private var width: CGFloat = 0
+    @State private var size = CGSize.zero
 
     private var pad: CanopyPad? {
         guard UIDevice.current.userInterfaceIdiom == .pad, widthClass == .regular else { return nil }
-        return CanopyPad(width: width)
+        return CanopyPad(width: size.width, height: size.height)
     }
 
     func body(content: Content) -> some View {
         content
             .environment(\.canopyPad, pad)
-            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+            // The whole window, so the keyboard doesn't make an upright iPad look like one on its side.
+            .background {
+                Color.clear
+                    .ignoresSafeArea()
+                    .onGeometryChange(for: CGSize.self, of: \.size) { size = $0 }
+            }
     }
 }
 

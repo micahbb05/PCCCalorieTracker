@@ -251,7 +251,25 @@ extension ContentView {
         let today = todayDayIdentifier
         let ledger = adjustmentLedger
         guard let first = firstFoodDay, first < today else { return }
+        let days = learnedDays(from: first, before: today)
+        let carried = ledger.carriedOver.map { carried in
+            LearnedBurnEngine.Start(
+                index: CalorieModelEngine.date(fromDayIdentifier: carried.day).flatMap { start in
+                    CalorieModelEngine.date(fromDayIdentifier: first).map {
+                        max(CalorieModelEngine.calendar.dateComponents([.day], from: $0, to: start).day ?? 0, 0)
+                    }
+                } ?? 0,
+                base: carried.base
+            )
+        }
+        guard let estimate = LearnedBurnEngine.estimate(for: today, from: days, startingAt: carried) else { return }
+        updateAdjustmentLedger { $0.estimate = estimate }
+    }
+
+    /// Food, burn and weight for each day from `first` up to `today`.
+    private func learnedDays(from first: String, before today: String) -> [LearnedBurnEngine.Day] {
         var day = first
+        let ledger = adjustmentLedger
         let pounds = Dictionary(
             healthWeighIns.map { ($0.dayIdentifier, $0.representativePounds) }, uniquingKeysWith: { _, last in last }
         )
@@ -275,18 +293,45 @@ extension ContentView {
             guard let next = CalorieModelEngine.dayIdentifier(after: day) else { break }
             day = next
         }
-        let carried = ledger.carriedOver.map { carried in
-            LearnedBurnEngine.Start(
-                index: CalorieModelEngine.date(fromDayIdentifier: carried.day).flatMap { start in
-                    CalorieModelEngine.date(fromDayIdentifier: first).map {
-                        max(CalorieModelEngine.calendar.dateComponents([.day], from: $0, to: start).day ?? 0, 0)
-                    }
-                } ?? 0,
-                base: carried.base
-            )
+        return days
+    }
+
+    /// Weight and what food should have done to it, by day. Nil on a device that doesn't work out its own burn, and
+    /// until there is some food and weight to go by.
+    var learnedWeights: CanopyLearnedWeights? {
+        guard canChooseAdjustmentMode else { return nil }
+        let today = todayDayIdentifier
+        // Today's food and activity keep changing, and don't count yet.
+        var food = dailyEntryArchive, burned = adjustmentLedger.days
+        food[today] = nil
+        burned[today] = nil
+        let source = CanopyLearnedWeights.Source(
+            today: today, weighIns: healthWeighIns, food: food, burned: burned,
+            wrongFoodDays: adjustmentLedger.wrongFoodDays, weightShiftDays: adjustmentLedger.weightShiftDays
+        )
+        return canopy.learnedWeights.value(for: source) { workOutLearnedWeights(today: today) }
+    }
+
+    private func workOutLearnedWeights(today: String) -> CanopyLearnedWeights? {
+        guard let firstFood = firstFoodDay, firstFood < today,
+              let limit = centralCalendar.date(byAdding: .year, value: -2, to: Date()) else { return nil }
+        let earliest = centralDayIdentifier(for: limit)
+        let firstWeighIn = healthWeighIns.map(\.dayIdentifier).filter { $0 >= earliest }.min()
+        let first = min(firstWeighIn ?? firstFood, firstFood)
+        let days = learnedDays(from: first, before: today) + [LearnedBurnEngine.Day(
+            pounds: healthWeighIns.last { $0.dayIdentifier == today }?.representativePounds,
+            isWeightShift: adjustmentLedger.weightShiftDays.contains(today)
+        )]
+        guard let history = LearnedBurnEngine.weightHistory(from: days) else { return nil }
+        var weights: [String: Double] = [:], changes: [String: Double] = [:]
+        var day = first
+        for index in days.indices {
+            weights[day] = history.weights[index]
+            changes[day] = history.changes[index]
+            guard let next = CalorieModelEngine.dayIdentifier(after: day) else { break }
+            day = next
         }
-        guard let estimate = LearnedBurnEngine.estimate(for: today, from: days, startingAt: carried) else { return }
-        updateAdjustmentLedger { $0.estimate = estimate }
+        return CanopyLearnedWeights(weights: weights, changes: changes)
     }
 
     /// The first day with food, going back at most two years.

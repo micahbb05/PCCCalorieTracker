@@ -96,6 +96,16 @@ final class CanopyInsightTests: XCTestCase {
         XCTAssertTrue(none.expected.isEmpty)
     }
 
+    func testLearnedWeightsReplaceSmoothing() throws {
+        let weights = Dictionary(uniqueKeysWithValues: (0..<10).map { ("day\($0)", 180 - Double($0) * 0.2) })
+        let trend = CanopyWeightTrend(
+            weighIns: [weighIn(0, 182), weighIn(9, 176)], start: day(0), end: day(10),
+            learned: CanopyLearnedWeights(weights: weights, changes: [:])
+        )
+        XCTAssertEqual(trend.points.map(\.scale), [182, 176])
+        XCTAssertEqual(try XCTUnwrap(trend.change), -1.8, accuracy: 0.001)
+    }
+
     // MARK: Week in review
 
     private func week(_ eaten: [Int], goalType: ContentView.GoalType = .deficit, protein: Int = 150) -> CanopyWeek {

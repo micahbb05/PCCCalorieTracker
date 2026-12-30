@@ -146,12 +146,14 @@ struct CanopyProgressChart: View {
     let onOpenDay: (String) -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.canopyPad) private var pad
 
-    private let height: CGFloat = 116
+    static let usualHeight: CGFloat = 116
+    private var height: CGFloat { pad?.chartHeight ?? Self.usualHeight }
     private var isWeek: Bool { range == .sevenDays }
     /// Every bar has the same goal, as a fixed goal does, so one line goes across them all.
     private var isLevel: Bool { bars.count > 1 && bars.allSatisfy { $0.goal == bars[0].goal } }
-    private var spacing: CGFloat { isWeek ? 12 : bars.count > 25 ? 3 : 5 }
+    private var spacing: CGFloat { isWeek ? (height > Self.usualHeight ? 18 : 12) : bars.count > 25 ? 3 : 5 }
 
     var body: some View {
         let top = Double(max(bars.map { max($0.calories, $0.goal) }.max() ?? 1, 1)) * 1.05

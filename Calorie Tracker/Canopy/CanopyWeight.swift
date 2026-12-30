@@ -1,5 +1,37 @@
 import SwiftUI
 
+/// What the weigh-ins and food together say about weight, by day identifier.
+struct CanopyLearnedWeights {
+    /// Weight without the water, for each day since the first weigh-in.
+    let weights: [String: Double]
+    /// Pounds each day's food should have added. Days without food, or with food marked wrong, are left out.
+    let changes: [String: Double]
+
+    /// Everything they are worked out from.
+    struct Source: Equatable {
+        let today: String
+        let weighIns: [HealthWeighInDay]
+        let food: [String: [MealEntry]]
+        let burned: [String: AdjustmentLedger.Day]
+        let wrongFoodDays: [String]
+        let weightShiftDays: [String]
+    }
+
+    /// The last answer, until something it came from changes.
+    final class Memory {
+        private var source: Source?
+        private var saved: CanopyLearnedWeights?
+
+        func value(for source: Source, workOut: () -> CanopyLearnedWeights?) -> CanopyLearnedWeights? {
+            if self.source != source {
+                saved = workOut()
+                self.source = source
+            }
+            return saved
+        }
+    }
+}
+
 /// Weight with the day-to-day swings smoothed out, beside what the food log predicts.
 struct CanopyWeightTrend {
     struct Point: Equatable {
@@ -22,6 +54,10 @@ struct CanopyWeightTrend {
     /// The smoothed weight across the range, from its first day when that is known.
     let line: [Place]
     let expected: [Place]
+    /// Whether `expected` uses the burn learned from weigh-ins, so it stays close to the scale.
+    let isLearned: Bool
+    /// Pounds the last three days of food should have added. Nil unless all three are known.
+    let recentFood: Double?
     let latest: Point?
     /// Nil without two weights to compare.
     let change: Double?
@@ -32,9 +68,18 @@ struct CanopyWeightTrend {
 
     private static let day: TimeInterval = 86_400
 
-    /// - Parameter expected: Weight change predicted from food, added up by day since `start`.
-    init(weighIns: [HealthWeighInDay], start: Date, end: Date, expected: [ContentView.WeightChangePoint] = []) {
-        let all = Self.smoothed(weighIns)
+    /// - Parameters:
+    ///   - learned: Used in place of plain smoothing.
+    ///   - expected: Weight change predicted from food, added up by day since `start`.
+    init(
+        weighIns: [HealthWeighInDay], start: Date, end: Date,
+        learned: CanopyLearnedWeights? = nil, expected: [ContentView.WeightChangePoint] = []
+    ) {
+        let all = Self.smoothed(weighIns, learned: learned)
+        isLearned = learned != nil
+        let lastDays = expected.suffix(3).map { CalorieModelEngine.dayIdentifier(for: $0.date) }
+        let recent = lastDays.compactMap { learned?.changes[$0] }
+        recentFood = recent.count == 3 ? recent.reduce(0, +) : nil
         self.start = start
         self.end = end
         points = all.filter { $0.date >= start && $0.date <= end }
@@ -54,7 +99,10 @@ struct CanopyWeightTrend {
         }
         if let first = from, !logged.isEmpty {
             // A day's food shows on the scale the next morning.
-            let steps = logged.map { Place(date: $0.date.addingTimeInterval(Self.day), pounds: $0.change) }
+            let calendar = CalorieModelEngine.calendar
+            let steps = logged.map { point in
+                Place(date: calendar.date(byAdding: .day, value: 1, to: point.date) ?? point.date, pounds: point.change)
+            }
             let before = steps.last { $0.date <= first.date }?.pounds ?? 0
             self.expected = [first] + steps.filter { $0.date > first.date }
                 .map { Place(date: $0.date, pounds: first.pounds + $0.pounds - before) }
@@ -73,14 +121,15 @@ struct CanopyWeightTrend {
     }
 
     /// Each weigh-in moves the trend 16% of the way to it, and further after days without one.
-    static func smoothed(_ weighIns: [HealthWeighInDay]) -> [Point] {
+    /// Days in `learned` use its weight instead.
+    static func smoothed(_ weighIns: [HealthWeighInDay], learned: CanopyLearnedWeights? = nil) -> [Point] {
         var points: [Point] = []
         for weighIn in weighIns.sorted(by: { $0.selectedSampleDate < $1.selectedSampleDate }) {
             let scale = weighIn.representativePounds, date = weighIn.selectedSampleDate
             let pounds = points.last.map { last in
                 last.pounds + (scale - last.pounds) * (1 - pow(0.84, max(date.timeIntervalSince(last.date) / day, 0)))
             }
-            points.append(Point(date: date, pounds: pounds ?? scale, scale: scale))
+            points.append(Point(date: date, pounds: learned?.weights[weighIn.dayIdentifier] ?? pounds ?? scale, scale: scale))
         }
         return points
     }
@@ -92,6 +141,20 @@ struct CanopyWeightTrend {
         let part = date.timeIntervalSince(a.date) / max(b.date.timeIntervalSince(a.date), 1)
         return a.pounds + (b.pounds - a.pounds) * part
     }
+
+    /// What food predicted for the morning of `date`.
+    func predicted(on date: Date) -> Double? { expected.last { $0.date <= date }?.pounds }
+
+    /// Nil until a day of food says something about today.
+    var expectedToday: Double? {
+        expected.count > 1 ? expected.last.flatMap { CalorieModelEngine.calendar.isDate($0.date, inSameDayAs: end) ? $0.pounds : nil } : nil
+    }
+
+    /// The latest weigh-in, when it's from today.
+    var today: Point? { latest.flatMap { CalorieModelEngine.calendar.isDate($0.date, inSameDayAs: end) ? $0 : nil } }
+
+    /// Further above what was expected than ordinary days go. Food alone can't add that much overnight.
+    static let unusualGain = 1.7
 
     func nearest(to date: Date) -> Int? {
         points.indices.min { abs(points[$0].date.timeIntervalSince(date)) < abs(points[$1].date.timeIntervalSince(date)) }
@@ -136,6 +199,9 @@ struct CanopyWeightPage: View {
 
     private var caption: String {
         if let point {
+            if let expected = trend.predicted(on: point.date) {
+                return "\(point.date.formatted(.dateTime.month(.abbreviated).day())), scale \(CanopyWeightTrend.text(point.scale)), expected \(CanopyWeightTrend.text(expected))"
+            }
             return "\(point.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())), scale said \(CanopyWeightTrend.text(point.scale))"
         }
         if let change = trend.changeText(range) { return change }
@@ -183,9 +249,15 @@ struct CanopyWeightPage: View {
                     .listRowSeparator(.hidden)
                 key.listRowSeparator(.hidden)
             }
+            if let expected = trend.expectedToday {
+                todayRow(expected: expected).padding(.top, 8)
+            }
+            if let food = trend.recentFood {
+                CanopyRow(title: "Last 3 days of eating", subtitle: "What it changed besides water", value: "\(CanopyWeightTrend.signed(food)) lb")
+            }
             if let pace = trend.pace {
                 CanopyRow(title: "Pace", subtitle: "Over the last 30 days", value: "\(CanopyWeightTrend.signed(pace)) lb a week")
-                    .padding(.top, 8)
+                    .padding(.top, trend.expectedToday == nil ? 8 : 0)
             }
         }
         .sensoryFeedback(.selection, trigger: selected)
@@ -200,6 +272,37 @@ struct CanopyWeightPage: View {
         }
         .sheet(isPresented: $isLogging) {
             CanopyLogWeightView(pounds: startingWeight, today: today, onSave: onLog)
+        }
+    }
+
+    /// What the scale said today beside what food predicted, or a way to weigh in.
+    @ViewBuilder
+    private func todayRow(expected: Double) -> some View {
+        if let point = trend.today {
+            let isWater = trend.isLearned && point.scale - expected > CanopyWeightTrend.unusualGain
+            CanopyRow(
+                title: CalorieModelEngine.calendar.component(.hour, from: point.date) < 12 ? "This morning" : "Today",
+                subtitle: "Expected \(CanopyWeightTrend.text(expected))\(isWater ? ". Likely water." : " from your food")",
+                value: "\(CanopyWeightTrend.text(point.scale)) lb"
+            )
+        } else {
+            let words = CanopyRow(title: "Today", subtitle: "Expected \(CanopyWeightTrend.text(expected)) from your food")
+            let button = Button("Log weight") { isLogging = true }
+                .font(.subheadline.weight(.semibold))
+                .canopyTap(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .tint(Canopy.button)
+                .fixedSize()
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    words
+                    button
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    words
+                    button
+                }
+            }
         }
     }
 
@@ -419,6 +522,13 @@ private struct CanopyWeightChart: View {
 
             guard let index = selected ?? trend.points.indices.last, trend.points.indices.contains(index) else { return }
             let point = trend.points[index]
+            // Today's weigh-in is ringed, to set beside where the lines end.
+            if selected == nil, let today = trend.today {
+                let center = place(today.date, today.scale)
+                context.fill(circle(center, 7), with: .color(Canopy.accent))
+                context.fill(circle(center, 4), with: .color(Canopy.background))
+                return
+            }
             let center = place(point.date, point.pounds)
             if selected != nil {
                 context.stroke(
@@ -447,5 +557,6 @@ private struct CanopyWeightChart: View {
         guard let selected, trend.points.indices.contains(selected) else { return "\(trend.points.count) weigh-ins. Adjust to hear each one." }
         let point = trend.points[selected]
         return "\(point.date.formatted(.dateTime.month(.wide).day())): \(CanopyWeightTrend.text(point.pounds)) pounds, scale said \(CanopyWeightTrend.text(point.scale))"
+            + (trend.predicted(on: point.date).map { ", expected \(CanopyWeightTrend.text($0)) from food" } ?? "")
     }
 }

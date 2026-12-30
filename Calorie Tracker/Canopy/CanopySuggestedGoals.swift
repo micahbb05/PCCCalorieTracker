@@ -29,8 +29,8 @@ struct CanopySuggestedGoals: Equatable {
 /// Shows what would change before anything does.
 struct CanopySuggestedGoalsPage: View {
     let suggested: CanopySuggestedGoals
-    /// Protein follows body weight now, and a suggested number would stop that.
-    let stopsPerPound: Bool
+    /// The new rate when protein follows body weight, which it keeps doing.
+    let proteinRate: Int?
     let onUse: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -56,8 +56,8 @@ struct CanopySuggestedGoalsPage: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(change.nutrient.name), from \(change.old) to \(change.new) \(change.nutrient.unit)")
                 }
-                if stopsPerPound {
-                    Text("Protein will be a fixed number instead of per pound.")
+                if let proteinRate {
+                    Text("Protein will still follow your weight, at \(ProteinByWeight.text(proteinRate)).")
                         .font(.footnote)
                         .foregroundStyle(Canopy.secondary)
                         .listRowSeparator(.hidden)

@@ -560,7 +560,7 @@ extension ContentView {
             CanopySheet {
                 CanopySuggestedGoalsPage(
                     suggested: suggested,
-                    stopsPerPound: proteinPerPound > 0 && suggested.changes(ProteinByWeight.nutrientKey)
+                    proteinRate: suggestedProteinRate(suggested)
                 ) { useCanopySuggestedGoals(suggested) }
             }
             .canopyDetents([.medium, .large])
@@ -849,8 +849,16 @@ extension ContentView {
         CanopySuggestedGoals(suggestedMacros(for: resolvedBMRProfile), keys: trackedNutrientKeys, goals: nutrientGoals)
     }
 
+    /// Someone who set protein per pound keeps it that way, at the rate that gives the suggested goal.
+    private func suggestedProteinRate(_ suggested: CanopySuggestedGoals) -> Int? {
+        guard proteinPerPound > 0, let weight = proteinGoalWeight,
+              let protein = suggested.changes.first(where: { $0.id == ProteinByWeight.nutrientKey }) else { return nil }
+        return ProteinByWeight.rate(goal: protein.new, pounds: weight.pounds)
+    }
+
     private func useCanopySuggestedGoals(_ suggested: CanopySuggestedGoals) {
-        if suggested.changes(ProteinByWeight.nutrientKey) { proteinPerPound = 0 }
+        // Without a weight to follow, the old rate would only bring the old goal back.
+        if suggested.changes(ProteinByWeight.nutrientKey) { proteinPerPound = suggestedProteinRate(suggested) ?? 0 }
         withAnimation(.snappy) {
             for change in suggested.changes { nutrientGoals[change.id] = change.new }
         }

@@ -296,7 +296,7 @@ final class CanopyDailyGoalUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Use these"].waitForExistence(timeout: 5))
         let change = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Protein, from 150 to '")).firstMatch
         XCTAssertTrue(change.exists)
-        XCTAssertFalse(app.staticTexts["Protein will be a fixed number instead of per pound."].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Protein will still follow'")).firstMatch.exists)
         let new = change.label.components(separatedBy: " to ")[1].components(separatedBy: " ")[0]
         picture("35-suggested-sheet")
         app.buttons["Cancel"].firstMatch.tap()
@@ -312,7 +312,7 @@ final class CanopyDailyGoalUITests: XCTestCase {
 
         app = suggestedGoals(extra: ["-proteinPerPoundThousandths", "1200"])
         tap("Suggested goals", app)
-        XCTAssertTrue(app.staticTexts["Protein will be a fixed number instead of per pound."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Protein will still follow your weight, at 0'")).firstMatch.waitForExistence(timeout: 5))
         picture("37-suggested-per-pound")
     }
 
